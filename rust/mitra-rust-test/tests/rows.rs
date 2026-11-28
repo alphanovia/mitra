@@ -1,5 +1,9 @@
 //! The rows the macros print, and the values as Mitra writes them.
 
+// What a user's Cargo.toml writes, `mitra = { package = "mitra-rust-test", … }`:
+// the derive's paths are `::mitra::…`.
+extern crate mitra_rust_test as mitra;
+
 use mitra::{check, check_eq, given, row, Observe};
 
 #[derive(Debug, PartialEq, Observe)]

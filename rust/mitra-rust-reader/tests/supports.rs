@@ -12,7 +12,7 @@ use mitra_lang::explain::{explain, Explanation, Settings, Verdict, SHOWS};
 use mitra_lang::judgement::Prop;
 use mitra_lang::model::Model;
 use mitra_lang::parse::parse;
-use mitra_rust::reader::ledger;
+use mitra_rust_reader::reader::ledger;
 
 const MODEL: &str = "subject codes at \"src/lib.rs\" {
     ensure documented: \"every code has a page that explains it\";

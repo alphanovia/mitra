@@ -6,7 +6,7 @@ use mitra_lang::location::Location;
 use mitra_lang::model::{Model, Path, Tie};
 use mitra_lang::parse::parse;
 use mitra_lang::simulation::Value;
-use mitra_rust::reader::{
+use mitra_rust_reader::reader::{
     ledger, measurements, print_store, read_cargo_test, read_rust, read_store, Measurement,
     Outcome, Review, TestRun,
 };
@@ -326,7 +326,7 @@ error: test failed, to rerun pass `--test b`
 
 running 0 tests
 ";
-    let found: Vec<String> = mitra_rust::reader::stopped("cargo test", report)
+    let found: Vec<String> = mitra_rust_reader::reader::stopped("cargo test", report)
         .iter()
         .map(|f| f.to_string())
         .collect();
@@ -380,7 +380,7 @@ successes:
     tests::two
 mitra: row div (2, 1) -> 2
 ";
-    let (found, findings) = mitra_rust::reader::rows(&model, &ties, "report", report);
+    let (found, findings) = mitra_rust_reader::reader::rows(&model, &ties, "report", report);
     let found: Vec<(String, String)> = found
         .iter()
         .map(|m| (m.outputs[0].0.to_string(), m.by.clone()))
@@ -474,8 +474,8 @@ fn every_test_binary_is_named_and_read() {
             ),
         ]
     );
-    assert!(mitra_rust::reader::unread("cargo test", WORKSPACE_REPORT).is_empty());
-    assert!(mitra_rust::reader::stopped("cargo test", WORKSPACE_REPORT).is_empty());
+    assert!(mitra_rust_reader::reader::unread("cargo test", WORKSPACE_REPORT).is_empty());
+    assert!(mitra_rust_reader::reader::stopped("cargo test", WORKSPACE_REPORT).is_empty());
 }
 
 #[test]
@@ -533,7 +533,7 @@ test two ... hello from two
 ok
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ";
-    let found: Vec<String> = mitra_rust::reader::unread("cargo test", report)
+    let found: Vec<String> = mitra_rust_reader::reader::unread("cargo test", report)
         .iter()
         .map(|f| f.to_string())
         .collect();
@@ -596,7 +596,7 @@ mitra: row heat (1) -> 2
 ---- tests::last stdout ----
 mitra: given sun::light () -> 7
 ";
-    let (found, findings) = mitra_rust::reader::rows(&model, &ties, "report", report);
+    let (found, findings) = mitra_rust_reader::reader::rows(&model, &ties, "report", report);
     let found: Vec<String> = found
         .iter()
         .map(|m| {

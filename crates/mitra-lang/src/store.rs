@@ -1,7 +1,7 @@
 //! The text of evidence, in Mitra's own syntax, read against a model
 //! (`docs/design/reader.md`): a store of what people measured and
 //! reviewed, the `mitra:` comments of code, and rows. Text only: no file
-//! is read here (mitra-store reads the store's file, mitra-rust the
+//! is read here (mitra-store reads the store's file, mitra-rust-reader the
 //! code and what the tests printed).
 //!
 //! Nothing given is dropped quietly: what cannot be used is a

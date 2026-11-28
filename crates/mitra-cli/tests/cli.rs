@@ -268,6 +268,8 @@ fn the_dogfood_model_is_whole_and_checks() {
         "crates/mitra-cli/src/main.mitra",
         "--code",
         "crates",
+        "--code",
+        "rust",
         "--store",
         "evidence.mitra",
         "--no-test",
@@ -375,7 +377,7 @@ fn rows_and_reviews_seeing_a_test() {
     }
     let cargo = std::fs::read_to_string(format!("{root}/examples/heater/Cargo.toml"))
         .unwrap()
-        .replace("../../crates/mitra", &format!("{root}/crates/mitra"));
+        .replace("../../rust/mitra-rust-test", &format!("{root}/rust/mitra-rust-test"));
     std::fs::write(dir.join("Cargo.toml"), cargo).unwrap();
     let lib = std::fs::read_to_string(dir.join("src/lib.rs"))
         .unwrap()

@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2021"
 
 [dev-dependencies]
-mitra = { path = "../../crates/mitra" }
+mitra = { package = "mitra-rust-test", path = "../../rust/mitra-rust-test" }
 
 # Not part of Mitra's own build: an example project of its own.
 [workspace]

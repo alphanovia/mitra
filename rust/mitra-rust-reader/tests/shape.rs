@@ -5,8 +5,8 @@ use mitra_lang::location::Location;
 use mitra_lang::model::Model;
 use mitra_lang::model::{Path, Tie};
 use mitra_lang::parse::{load, Project};
-use mitra_rust::reader::{ledger, read_rust};
-use mitra_rust::shape::{shapes, VOICE};
+use mitra_rust_reader::reader::{ledger, read_rust};
+use mitra_rust_reader::shape::{shapes, VOICE};
 
 const MODEL: &str = r#"
 subject Heater {
@@ -208,7 +208,7 @@ fn a_row_of_a_record_with_rest_is_read_in_part() {
         at: Location::at(&["src", "lib.rs", "Heater", "decide"]),
     }];
     let report = "---- tests::warms stdout ----\nmitra: row Heater::decide (Heater { target: 20, on: false, cache: [1, 2] }, 18) -> Heater { target: 20, on: true, cache: [1, 2] }\n\ntest result: ok. 1 passed; 0 failed\n";
-    let (found, findings) = mitra_rust::reader::rows(&model, &ties, "cargo test", report);
+    let (found, findings) = mitra_rust_reader::reader::rows(&model, &ties, "cargo test", report);
     assert_eq!(findings, vec![]);
     assert_eq!(found.len(), 1);
     let shown = mitra_lang::print::value(&found[0].outputs[0].1);

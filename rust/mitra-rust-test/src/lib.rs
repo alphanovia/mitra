@@ -22,7 +22,7 @@
 //! by path, `f(…)`, `geo::flip(…)` or `Heater::decide(h, 18)` for a
 //! method, its receiver first, as the model's `self`.
 
-pub use mitra_derive::Observe;
+pub use mitra_rust_derive::Observe;
 
 /// A value written as Mitra writes it: `6`, `true`, `"text"`, `[1, 2]`,
 /// `Some(3)`, `(1, true)`, `Point { x: 1, y: 2 }`.

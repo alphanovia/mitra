@@ -3,10 +3,10 @@ resolver = "2"
 members = [
     "crates/mitra-lang",
     "crates/mitra-store",
-    "crates/mitra-rust",
+    "rust/mitra-rust-reader",
     "crates/mitra-cli",
-    "crates/mitra",
-    "crates/mitra-derive",
+    "rust/mitra-rust-test",
+    "rust/mitra-rust-derive",
 ]
 # Each example is a project of its own.
 exclude = ["examples"]

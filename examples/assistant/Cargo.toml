@@ -17,7 +17,7 @@ path = "src/bin/cli.rs"
 [dependencies]
 # The test crate: rows and givens are printed for `mitra explain`, from
 # unit tests and from the challenger's tests in tests/ alike.
-mitra = { path = "../../crates/mitra" }
+mitra = { package = "mitra-rust-test", path = "../../rust/mitra-rust-test" }
 
 # The wire: HTTP and JSON. The server is axum on hyper and tokio; the CLI
 # and the Ollama client are blocking ureq. None of it is tied to the model:

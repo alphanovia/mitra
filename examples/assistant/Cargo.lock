@@ -15,7 +15,7 @@ dependencies = [
  "axum",
  "hyper",
  "hyper-util",
- "mitra",
+ "mitra-rust-test",
  "serde",
  "serde_json",
  "tokio",
@@ -506,19 +506,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "mitra"
-version = "0.0.0"
-dependencies = [
- "mitra-derive",
-]
-
-[[package]]
-name = "mitra-derive"
+name = "mitra-rust-derive"
 version = "0.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+]
+
+[[package]]
+name = "mitra-rust-test"
+version = "0.0.0"
+dependencies = [
+ "mitra-rust-derive",
 ]
 
 [[package]]

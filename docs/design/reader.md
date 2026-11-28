@@ -1,6 +1,6 @@
 # The reader on core2
 
-`crates/mitra-rust/src/reader.rs` reads what comes from outside the model, and gives the
+`rust/mitra-rust-reader/src/reader.rs` reads what comes from outside the model, and gives the
 ledger: what was measured and what was reviewed. Nothing given is
 dropped quietly: what it cannot use is a finding of suit `R` (flagged),
 written as rustc writes, `finding[R004]: … --> file:line`.

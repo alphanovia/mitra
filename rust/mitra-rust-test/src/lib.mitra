@@ -1,5 +1,5 @@
 // The model of `crates/mitra`, the test macros: beside the code, read by
-// the dogfood through `use checks from "crates/mitra/src"`.
+// the dogfood through `use checks from "rust/mitra-rust-test/src"`.
 
 subject checks {
     ensure prints_rows: "`check_eq!(f(a, b), want)` and `check!(f(a, b))` print `mitra: row f (a, b) -> got` before they assert";

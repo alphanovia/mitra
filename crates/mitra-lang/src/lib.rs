@@ -1,5 +1,5 @@
 //! Mitra's language, reading no file and knowing no language of code
-//! (mitra-store reads the disk, mitra-rust the code). Each module is one
+//! (mitra-store reads the disk, mitra-rust-reader the code). Each module is one
 //! item of `docs/design/frozen.md`.
 //!
 //! On the experiment branch `core2`: `expression` (to freeze), and the

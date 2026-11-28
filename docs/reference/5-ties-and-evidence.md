@@ -22,8 +22,8 @@ root (the folder of `mitra.toml`), wherever the model sits.
 
 A model file can sit anywhere in the project. The habit Mitra suggests
 is beside the code it models: `check.mitra` next to `check.rs`. Mitra's
-own code is modelled that way: each `crates/<crate>/src/<module>.mitra`
-holds one module's part, and `crates/mitra-cli/src/main.mitra` is the
+own code is modelled that way: each `<crate>/src/<module>.mitra`, under
+`crates/` and `rust/`, holds one module's part, and `crates/mitra-cli/src/main.mitra` is the
 whole, reading the others with `use` ([chapter 7](7-contracts-and-use.md#use)).
 
 A tie can also be written in the model, after a name, with `at`. From
@@ -173,7 +173,8 @@ model, or the test failed, nothing is read on the way.
 
 ## Tests that write what they saw
 
-The `mitra` test crate (`crates/mitra`, a dev-dependency) writes the
+The test crate (`rust/mitra-rust-test`, a dev-dependency named `mitra`:
+`mitra = { package = "mitra-rust-test", path = … }`) writes the
 row for you. `check_eq!` calls the function, prints the row it saw,
 then asserts. From [examples/heater/src/lib.rs](../../examples/heater/src/lib.rs):
 

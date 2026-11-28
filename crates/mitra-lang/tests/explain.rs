@@ -518,7 +518,7 @@ subject location {
         ["finding[X014]: the test gave `S::lo::s` holding S { lo: 3, hi: 1 }, which breaks record claim `S::ordered`: the test, or the claim, is wrong\n --> measurements::0"]
     );
     given.insert("X014".to_string());
-    // X015, a tied test that failed: crates/mitra-rust/tests/supports.rs.
+    // X015, a tied test that failed: rust/mitra-rust-reader/tests/supports.rs.
     given.insert("X015".to_string());
     // X016: a measured point at which a loop never ends (tests/endless.rs).
     let halve = parse("subject S at \"src/s.rs\" {\n    fn halve(n: integer) -> k: integer { until(k: n, k <= 1) { k } }\n}").unwrap();

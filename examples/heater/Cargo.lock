@@ -6,23 +6,23 @@ version = 4
 name = "heater"
 version = "0.0.0"
 dependencies = [
- "mitra",
+ "mitra-rust-test",
 ]
 
 [[package]]
-name = "mitra"
-version = "0.0.0"
-dependencies = [
- "mitra-derive",
-]
-
-[[package]]
-name = "mitra-derive"
+name = "mitra-rust-derive"
 version = "0.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+]
+
+[[package]]
+name = "mitra-rust-test"
+version = "0.0.0"
+dependencies = [
+ "mitra-rust-derive",
 ]
 
 [[package]]
