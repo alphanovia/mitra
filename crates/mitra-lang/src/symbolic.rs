@@ -116,10 +116,23 @@ struct Run {
     sampled: bool,
     /// While a claim is read: the unknowns it read (choice I4).
     reads: Option<BTreeSet<u32>>,
+    /// The reading that split on each unknown, when an operation did.
+    wanted: BTreeMap<u32, Wanted>,
 }
 
 thread_local! {
     static RUN: RefCell<Option<Run>> = const { RefCell::new(None) };
+}
+
+/// The operation `op`, on `args`, split on the unknown `id`: kept for
+/// the domain that gives its cases.
+pub fn wanted(id: u32, op: &Op, args: &[Value]) {
+    RUN.with(|r| {
+        if let Some(run) = r.borrow_mut().as_mut() {
+            let with = args.iter().filter(|a| !matches!(a, Value::Unknown(_))).cloned().collect();
+            run.wanted.entry(id).or_insert(Wanted { op: op.clone(), with });
+        }
+    })
 }
 
 /// Whether a symbolic run is under way on this thread.
@@ -244,8 +257,11 @@ pub fn deep(v: &Value) -> Exactly {
 /// The cases of an unknown of type `of`, its parts unknowns of their
 /// own; and whether they are only samples. `None` when it has none
 /// Mitra can write (a `char`, a type parameter).
-fn cases(table: &mut Table, id: u32, of: &Type) -> Option<(Vec<Value>, bool)> {
+fn cases(table: &mut Table, id: u32, of: &Type, domain: &dyn Domain, wanted: Option<&Wanted>) -> Option<(Vec<Value>, bool)> {
     let samples = table.samples.clone();
+    if let Some(values) = domain.values(of, &samples, wanted) {
+        return Some((values, true));
+    }
     Some(match of {
         Type::Truth => (vec![Value::Truth(false), Value::Truth(true)], false),
         Type::Enum(e) => {
@@ -304,41 +320,6 @@ fn cases(table: &mut Table, id: u32, of: &Type) -> Option<(Vec<Value>, bool)> {
     })
 }
 
-/// The first value of a type, a few levels deep: what a row writes for
-/// a value the path never read.
-fn first_of(t: &Table, ty: &Type, depth: usize) -> Option<Value> {
-    if depth > 6 {
-        return None;
-    }
-    Some(match ty {
-        Type::Truth => Value::Truth(false),
-        Type::Int => Value::Int(BigInt::from(0)),
-        Type::Real => Value::Real(crate::simulation::Rational::integer(0)),
-        Type::Machine(m) => Value::Fixed(*m, if m.holds(&BigInt::from(0)) { BigInt::from(0) } else { m.lowest() }),
-        Type::Encoded(_) => Value::Text(String::new()),
-        Type::Byte => Value::Byte(0),
-        Type::Seq(e) => Value::Seq((**e).clone(), vec![]),
-        Type::Record(r) => Value::Record(
-            r.clone(),
-            r.fields.iter().map(|(_, f)| first_of(t, f, depth + 1)).collect::<Option<_>>()?,
-        ),
-        Type::Enum(e) => {
-            let e = t.whole(e);
-            // The first variant that ends, else the first.
-            let order = (0..e.variants.len()).filter(|i| e.variants[*i].1.is_empty()).chain(0..e.variants.len());
-            let mut found = None;
-            for i in order {
-                if let Some(holds) = e.variants[i].1.iter().map(|h| first_of(t, h, depth + 1)).collect::<Option<Vec<_>>>() {
-                    found = Some(Value::Variant(e.clone(), i, holds));
-                    break;
-                }
-            }
-            found?
-        }
-        Type::Char | Type::Param { .. } => return None,
-    })
-}
-
 /// The samples of a machine integer: those it holds, and its ends, where
 /// overflows begin (choice S6).
 fn machine_samples(m: &Machine, ints: &[BigInt]) -> Vec<Value> {
@@ -360,6 +341,11 @@ pub struct Settings {
     /// Paths up to this many cases away from the first are run before
     /// the others: 0, depth first.
     pub spread: usize,
+    /// Which path runs next (the user's S10: a seam, `Frontier`).
+    pub order: Order,
+    /// Where the values tried for a number come from (the user's S11: a
+    /// seam, `Domain`).
+    pub values: Values,
 }
 
 impl Default for Settings {
@@ -368,6 +354,103 @@ impl Default for Settings {
             runs: 512,
             samples: Samples::default(),
             spread: 0,
+            order: Order::Depth,
+            values: Values::Near,
+        }
+    }
+}
+
+/// The order paths run in: `[symbolic] order` in mitra.toml.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// The last split's paths first (with `spread`, those few cases off
+    /// the first run first).
+    Depth,
+    /// Paths in the order they were made: every path of few splits
+    /// before any of more.
+    Breadth,
+}
+
+/// The values a number takes at a split: `[symbolic] values`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Values {
+    /// The samples only.
+    Samples,
+    /// The samples, and each number the reading that split compares it
+    /// with, one below and one above (`x < 37`: 36, 37, 38).
+    Near,
+}
+
+/// Which path to run next: the seam a search strategy plugs into.
+trait Frontier {
+    fn push(&mut self, p: Pending);
+    fn pop(&mut self) -> Option<Pending>;
+}
+
+/// Depth first, or limited discrepancy with `spread`.
+struct Spread(std::collections::BinaryHeap<Pending>);
+impl Frontier for Spread {
+    fn push(&mut self, p: Pending) {
+        self.0.push(p)
+    }
+    fn pop(&mut self) -> Option<Pending> {
+        self.0.pop()
+    }
+}
+
+/// Breadth first: a queue.
+struct Breadth(std::collections::VecDeque<Pending>);
+impl Frontier for Breadth {
+    fn push(&mut self, p: Pending) {
+        self.0.push_back(p)
+    }
+    fn pop(&mut self) -> Option<Pending> {
+        self.0.pop_front()
+    }
+}
+
+/// What values a scalar unknown takes at a split, given the reading
+/// that split on it (the operation and its other arguments): the seam a
+/// solver plugs into. `None` keeps the structural cases (`cases`).
+trait Domain {
+    fn values(&self, of: &Type, samples: &Samples, wanted: Option<&Wanted>) -> Option<Vec<Value>>;
+}
+
+/// The reading that split on an unknown: its operation, and the values
+/// of its other arguments known then.
+#[derive(Clone, Debug)]
+pub struct Wanted {
+    pub op: Op,
+    pub with: Vec<Value>,
+}
+
+/// The samples, and with `near`, the numbers the split compares with.
+struct Sampled {
+    near: bool,
+}
+impl Domain for Sampled {
+    fn values(&self, of: &Type, samples: &Samples, wanted: Option<&Wanted>) -> Option<Vec<Value>> {
+        let mut ints = samples.ints.clone();
+        if self.near {
+            if let Some(w) = wanted.filter(|w| matches!(w.op, Op::Less | Op::AtMost | Op::Equal | Op::Within)) {
+                for v in &w.with {
+                    let n = match v {
+                        Value::Int(n) | Value::Fixed(_, n) => n.clone(),
+                        _ => continue,
+                    };
+                    for k in [-1, 0, 1] {
+                        let m = &n + BigInt::from(k);
+                        if !ints.contains(&m) {
+                            ints.push(m);
+                        }
+                    }
+                }
+            }
+        }
+        match of {
+            Type::Int => Some(ints.into_iter().map(Value::Int).collect()),
+            Type::Machine(m) => Some(machine_samples(m, &ints)),
+            _ => None,
         }
     }
 }
@@ -454,7 +537,11 @@ pub fn explore<T: Clone>(
     // `spread` (limited discrepancy search, choice S10): a budget cut
     // leaves early choices tried, not one subtree read to its end. Among
     // as many, the last made first: with `spread` 0, a depth-first search.
-    let mut stack: std::collections::BinaryHeap<Pending> = std::collections::BinaryHeap::new();
+    let mut stack: Box<dyn Frontier> = match settings.order {
+        Order::Depth => Box::new(Spread(std::collections::BinaryHeap::new())),
+        Order::Breadth => Box::new(Breadth(std::collections::VecDeque::new())),
+    };
+    let domain = Sampled { near: settings.values == Values::Near };
     let mut made = 0u64;
     stack.push(Pending { away: 0, made, fixed: BTreeMap::new(), order: vec![], sampled: false });
     let mut paths = Vec::new();
@@ -475,6 +562,7 @@ pub fn explore<T: Clone>(
                 called: vec![],
                 sampled,
                 reads: None,
+                wanted: BTreeMap::new(),
             })
         });
         let exact = Exact {
@@ -509,7 +597,7 @@ pub fn explore<T: Clone>(
             Err(Fault::Op(Undefined::Split(id))) => {
                 let mut t = table.lock().unwrap_or_else(|e| e.into_inner());
                 let of = t.made.get(id as usize).map(|(_, ty)| ty.clone());
-                match of.and_then(|of| cases(&mut t, id, &of)) {
+                match of.and_then(|of| cases(&mut t, id, &of, &domain, state.wanted.get(&id))) {
                     Some((all, by_samples)) => {
                         for (k, case) in all.into_iter().enumerate().rev() {
                             let mut fixed = state.fixed.clone();
@@ -673,13 +761,12 @@ fn filled(t: &Table, fixed: &BTreeMap<u32, Value>, v: &Value) -> Value {
     match v {
         Value::Unknown(id) => match fixed.get(id) {
             Some(known) => filled(t, fixed, known),
-            // Not read on this path: any value does; the first of its
-            // type is written (choice S8).
-            None => t
-                .made
-                .get(*id as usize)
-                .and_then(|(_, ty)| first_of(t, ty, 0))
-                .unwrap_or(Value::Unknown(*id)),
+            // Not read on this path: any value does, `_` (the user's
+            // S8, 2026-11-28), which a row reads as any value.
+            None => match t.made.get(*id as usize) {
+                Some((_, ty)) => Value::Any(ty.clone()),
+                None => Value::Unknown(*id),
+            },
         },
         Value::Record(r, vs) => Value::Record(r.clone(), vs.iter().map(|v| filled(t, fixed, v)).collect()),
         Value::Variant(e, i, vs) => Value::Variant(e.clone(), *i, vs.iter().map(|v| filled(t, fixed, v)).collect()),

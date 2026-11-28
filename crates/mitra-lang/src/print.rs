@@ -1146,7 +1146,7 @@ pub fn value(v: &Value) -> String {
         Value::Byte(b) => format!("b'{}'", std::ascii::escape_default(*b)),
         Value::Fixed(_, n) => n.to_string(),
         // A value a symbolic run did not read: any.
-        Value::Unknown(_) => "_".to_string(),
+        Value::Unknown(_) | Value::Any(_) => "_".to_string(),
         Value::Variant(e, i, holds) => {
             let name = e.variants.get(*i).map(|(n, _)| n.as_str()).unwrap_or("?");
             match holds.is_empty() {

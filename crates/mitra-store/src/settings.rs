@@ -37,6 +37,8 @@
 //! depth = 3               # steps of mitra mc --step
 //! spread = 0              # paths this many cases off the first run first
 //! reach = 64              # mitra search tries ±4, ±8… up to ±2^reach
+//! order = "depth"         # or "breadth": which path runs next
+//! values = "near"         # or "samples": numbers a split compares with tried too
 //! [test]                  # what explain and blame run with no --report
 //! command = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]
 //! ```
@@ -95,7 +97,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
         &["base_rate", "prior_weight", "checker", "link", "voices"],
     ),
     ("blame", &["diagnoses", "tries"]),
-    ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach"]),
+    ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach", "order", "values"]),
     ("test", &["command"]),
 ];
 
@@ -169,6 +171,16 @@ pub fn read(text: &str) -> Result<Settings> {
                 ("symbolic", "depth") => s.search.steps = count(1)?,
                 ("symbolic", "spread") => s.search.symbolic.spread = count(0)?,
                 ("symbolic", "reach") => s.search.reach = count(2)?,
+                ("symbolic", "order") => {
+                    use mitra_lang::symbolic::Order;
+                    let ways = [("depth", Order::Depth), ("breadth", Order::Breadth)];
+                    s.search.symbolic.order = one_of(value, &at, &ways, &fail)?
+                }
+                ("symbolic", "values") => {
+                    use mitra_lang::symbolic::Values;
+                    let ways = [("near", Values::Near), ("samples", Values::Samples)];
+                    s.search.symbolic.values = one_of(value, &at, &ways, &fail)?
+                }
                 ("budget", "steps") => s.agree.budget.steps = count(0)?,
                 ("budget", _) => s.agree.budget.depth = count(0)?,
                 ("explain", "rounds") => s.explain.rounds = count(0)?,

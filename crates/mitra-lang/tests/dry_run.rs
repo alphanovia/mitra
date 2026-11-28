@@ -517,3 +517,81 @@ fn a_trace_says_why_a_call_gave_no_value() {
     let text = search::trace_text(&m, &traces[0], &|_| None);
     assert!(text.contains("#0 N::twice(b: 200) -> no value: 400 is past `u8`, which holds 0 to 255"), "{text}");
 }
+
+// `_` in rows (the user's S8): any value, not stated.
+
+const SAVE: &str = "environment Disk {
+    fn write(name: [~char], text: [~char]) -> ok: bool;
+    fn exists(name: [~char]) -> b: bool;
+}
+subject P { record { a: integer, b: [~char] } }
+subject Notes {
+    use Disk::{write, exists};
+    fn save(text: [~char], p: P) -> n: integer {
+        if Disk::exists(\"notes.txt\") { 0 } else { let _w = Disk::write(\"notes.txt\", text); p.a }
+    } where {
+        claim small: n < 2;
+        ROWS
+    }
+}";
+
+#[test]
+fn a_row_with_underscores_holds_for_every_value_there() {
+    let rows = "examples {\n            given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 1, b: _ }) then 1,\n            given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 4, b: _ }) then 3\n        }";
+    let found = findings(&SAVE.replace("ROWS", rows));
+    let rows: Vec<&String> = found.iter().filter(|f| f.contains("example")).collect();
+    assert_eq!(rows.len(), 2, "{found:?}");
+    assert!(rows.iter().any(|f| f.contains("example 1: the body gives 4 at text = _, p = P { a: 4, b: _ }")), "{found:?}");
+    // Example 0 holds; example 1 breaks the claim too.
+    assert!(rows.iter().any(|f| f.contains("example 1 against claim `small`")), "{found:?}");
+    assert!(!found.iter().any(|f| f.contains("example 0")), "{found:?}");
+}
+
+#[test]
+fn mc_writes_underscore_for_what_a_path_never_read_and_the_row_pastes_back() {
+    let report = search::mc(&model(&SAVE.replace("ROWS", "")), &search::Settings::default(), None);
+    let shown: Vec<String> = report.findings.iter().map(|f| f.to_string()).collect();
+    let row = "given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when Notes::save(_, P { a: 2, b: _ }) then 2";
+    assert!(shown[0].contains(row), "{shown:?}");
+    let pasted = "examples { given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 2, b: _ }) then 2 }";
+    let found = findings(&SAVE.replace("ROWS", pasted));
+    assert!(found.iter().any(|f| f.starts_with("finding[A003]: example 0 against claim `small`: false at text = _, p = P { a: 2, b: _ }")), "{found:?}");
+}
+
+#[test]
+fn an_underscore_a_run_reads_is_said_unknown() {
+    let text = "environment Disk {\n    fn write(name: [~char], text: [~char]) -> ok: bool;\n}\nsubject W {\n    use Disk::write;\n    fn f(t: [~char]) -> b: bool { Disk::write(\"a\", t) } where {\n        examples { given Disk::write(_, _) -> _ when (\"x\") then true }\n    }\n}";
+    let found = findings(text);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("`_` is not known"), "{found:?}");
+}
+
+// Seams (the user's S10, S11): the order paths run in, and where the
+// values of a number come from.
+
+#[test]
+fn a_split_tries_the_numbers_it_is_compared_with() {
+    use mitra_lang::symbolic::Values;
+    let text = "subject N {\n    fn f(x: integer) -> y: integer { if x < 37 { 0 } else { 1 } } where {\n        claim low: y == 0;\n    }\n}";
+    let mut settings = search::Settings::default();
+    settings.symbolic.values = Values::Samples;
+    let samples = search::mc(&model(text), &settings, None);
+    assert!(matches!(verdict(&samples, "low"), Verdict::HoldsOnRead { .. }), "{samples:?}");
+    settings.symbolic.values = Values::Near;
+    let near = search::mc(&model(text), &settings, None);
+    assert_eq!(verdict(&near, "low"), Verdict::Fails, "{near:?}");
+    let shown: Vec<String> = near.findings.iter().map(|f| f.to_string()).collect();
+    assert!(shown[0].contains("when N::f(37) then 1"), "{shown:?}");
+}
+
+#[test]
+fn paths_run_depth_or_breadth_first_and_find_the_same() {
+    use mitra_lang::symbolic::Order;
+    let m = model(&format!("{DISK}{NOTES}"));
+    let mut settings = search::Settings::default();
+    let depth = search::mc(&m, &settings, None);
+    settings.symbolic.order = Order::Breadth;
+    let breadth = search::mc(&m, &settings, None);
+    let verdicts = |r: &search::Report| r.outcomes.iter().map(|o| (o.claim.clone(), o.verdict.clone())).collect::<Vec<_>>();
+    assert_eq!(verdicts(&depth), verdicts(&breadth));
+}

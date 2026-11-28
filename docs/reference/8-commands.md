@@ -160,6 +160,8 @@ shown = 3              # the most conditions a finding lists
 depth = 3              # the events of mc --step (`--depth` overrides it)
 spread = 0             # paths this many cases off the first run first; 0, depth first
 reach = 64             # search tries ±4, ±8… up to ±2^reach for a value a claim holds at
+order = "depth"        # which path runs next: "depth" or "breadth"
+values = "near"        # a number at a split: "near" (the samples, and each number it is compared with, ±1) or "samples"
 [test]                 # what explain and blame run when no --report is given
 command = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]
 ```

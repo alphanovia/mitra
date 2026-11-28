@@ -450,6 +450,10 @@ pub enum Value {
     /// Read only through the operations, which refine it, or split the
     /// run (dry run, choice S5).
     Unknown(u32),
+    /// `_` in an example row: any value of the type, not stated (the
+    /// user's S8, the same `_` as a partial body's). A row with one is
+    /// read as a claim over every value there, by bounds.
+    Any(Type),
 }
 
 impl Value {
@@ -495,6 +499,12 @@ pub fn matches(got: &Value, said: &Value) -> Result<bool, String> {
 
 fn alike(a: &Value, b: &Value, rest_free: bool) -> Result<bool, String> {
     let same = |x: &Value, y: &Value| alike(x, y, rest_free);
+    // `_` in what a row says: any value does (the user's S8).
+    match (a, b) {
+        (_, Value::Any(_)) if rest_free => return Ok(true),
+        (Value::Any(_), _) | (_, Value::Any(_)) => return Err("_".to_string()),
+        _ => {}
+    }
     let fields = |v: &Value| -> Option<(Record, Vec<Option<Value>>)> {
         match v {
             Value::Record(r, vs) => Some((r.clone(), vs.iter().cloned().map(Some).collect())),
@@ -628,7 +638,7 @@ fn held_in(f: &str, gives: Exactly) -> Exactly {
 /// Whether `v` is known all through: no record known only in part.
 pub fn known(v: &Value) -> bool {
     match v {
-        Value::Partial(..) | Value::Unknown(_) => false,
+        Value::Partial(..) | Value::Unknown(_) | Value::Any(_) => false,
         Value::Record(_, vs) | Value::Variant(_, _, vs) | Value::Seq(_, vs) => vs.iter().all(known),
         _ => true,
     }
@@ -1951,6 +1961,7 @@ impl Reading for Exact {
             (Value::Record(r, values), Type::Record(t)) => {
                 r == t && fits_fields(values, t, |v, f| self.has_type(v, f))
             }
+            (Value::Any(t), of) => t == of,
             // Known in part: each field it knows of its type, one not.
             (Value::Partial(r, values), Type::Record(t)) => {
                 r == t
@@ -2135,13 +2146,28 @@ impl Exact {
             _ => {}
         }
         let args = strict(args)?;
+        let args_in = args.clone();
         let args = match op {
             // Made of its values as they are: nothing of them is read.
-            Op::Make(_) | Op::Variant(..) | Op::Seq(_) | Op::Let => args,
+            Op::Make(_) | Op::Variant(..) | Op::Seq(_) | Op::Let => Ok(args),
             // Compared whole: known all through first.
-            Op::Equal | Op::StartsWith => args.iter().map(crate::symbolic::deep).collect::<Result<_, _>>()?,
-            _ => args.iter().map(crate::symbolic::resolve).collect::<Result<_, _>>()?,
+            Op::Equal | Op::StartsWith => args.iter().map(crate::symbolic::deep).collect::<Result<Vec<Value>, _>>(),
+            _ => args.iter().map(crate::symbolic::resolve).collect::<Result<Vec<Value>, _>>(),
         };
+        // A split: what wanted the value goes with it, for the values
+        // tried (the user's S11, `symbolic::Domain`).
+        let args: Vec<Value> = match args {
+            Err(Fault::Op(Undefined::Split(id))) => {
+                crate::symbolic::wanted(id, op, &args_in);
+                return Err(Fault::Op(Undefined::Split(id)));
+            }
+            args => args?,
+        };
+        // `_` of a row read: no one value (by bounds, any).
+        let built = matches!(op, Op::Make(_) | Op::Variant(..) | Op::Seq(_) | Op::Let | Op::Equal);
+        if !built && args.iter().any(|a| matches!(a, Value::Any(_))) {
+            return Err(Fault::Op(Undefined::Unknown("_".to_string())));
+        }
         use Value::{Int, Real, Truth};
         let how = self.calls.arithmetic;
         if let Some(fixed) = fixed_op(op, &args, how) {
@@ -2758,6 +2784,7 @@ impl Bounds {
                 Value::Byte(b) => Span::Byte(Some(*b)),
                 Value::Seq(t, holds) => held(t, holds.iter().map(span).collect())
                     .unwrap_or_else(|| Bounds::any(&Type::Seq(Box::new(t.clone()))).span),
+                Value::Any(t) => Bounds::any(t).span,
                 // A field not known: any value of its type.
                 Value::Partial(r, values) => Span::Record(
                     r.clone(),

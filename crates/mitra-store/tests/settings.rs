@@ -182,3 +182,13 @@ fn the_model_section_sets_its_arithmetic() {
     let e = fails("[model]\ndivision = 2\n");
     assert!(e.contains("`model.division` takes `\"toward_zero\"` or `\"floor\"`, not `2`"), "{e}");
 }
+
+#[test]
+fn symbolic_order_and_values_are_words() {
+    use mitra_lang::symbolic::{Order, Values};
+    let s = read("[symbolic]\norder = \"breadth\"\nvalues = \"samples\"\n").unwrap();
+    assert_eq!(s.search.symbolic.order, Order::Breadth);
+    assert_eq!(s.search.symbolic.values, Values::Samples);
+    let e = fails("[symbolic]\norder = \"random\"\n");
+    assert!(e.contains("`symbolic.order` takes `\"depth\"` or `\"breadth\"`, not `\"random\"`"), "{e}");
+}
