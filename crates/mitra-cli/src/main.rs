@@ -259,7 +259,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     if given.command == "trace" {
         let mut search = settings.search.clone();
         search.budget = settings.agree.budget;
-        let site = |f: &str| site_of(&model, &project, &source, &shown, f);
+        let site = |f: &str, at: Option<mitra_lang::simulation::Site>| site_of(&model, &project, &source, &shown, f, at);
         if let Some(f) = &given.only {
             let known = model.parts.iter().any(|p| p.functions.iter().any(|g| format!("{}::{}", p.name, g.name) == *f));
             if !known {
@@ -413,8 +413,9 @@ fn findings_out(findings: &[Finding]) {
 /// `mitra mc` and `mitra search`: each claim's verdict over the paths
 /// read, then the findings.
 /// Where the function at `path` is written: its file, from the root,
-/// and the line and column of its `fn`.
-fn site_of(model: &Model, project: &mitra_lang::parse::Project, source: &str, shown: &str, path: &str) -> Option<String> {
+/// and the line and column of its `fn`; with `at`, that place in its
+/// file instead (a call its body makes).
+fn site_of(model: &Model, project: &mitra_lang::parse::Project, source: &str, shown: &str, path: &str, at: Option<mitra_lang::simulation::Site>) -> Option<String> {
     let (part, name) = path.rsplit_once("::")?;
     let p = model.parts.iter().find(|p| p.name == part)?;
     let (file, text) = match &p.file {
@@ -424,6 +425,9 @@ fn site_of(model: &Model, project: &mitra_lang::parse::Project, source: &str, sh
         }
         _ => (shown.to_string(), source),
     };
+    if let Some(at) = at {
+        return Some(format!("{file}:{}:{}", at.line, at.column));
+    }
     let last = part.rsplit("::").next().unwrap_or(part);
     let from = ["subject", "environment"]
         .iter()

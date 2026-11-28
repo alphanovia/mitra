@@ -122,7 +122,7 @@ proptest! {
         let text = format!("subject s {{\n    fn f(a: {}) -> q: {gives} {{ {body} }}\n}}\n", shown(ra));
         let Ok(model) = parse(&text) else { return Ok(()) };
         let library = Arc::new(calls(&model).unwrap());
-        let e = Expression::Apply(Op::Call("s::f".to_string()), vec![Arg { binds: vec![], body: Expression::Name("x".to_string()) }]);
+        let e = Expression::Apply(Op::Call("s::f".to_string(), mitra_lang::simulation::Site::default()), vec![Arg { binds: vec![], body: Expression::Name("x".to_string()) }]);
         let end = |n: i64| Some(Rational::integer(n));
         let (lo, hi) = match open { 1 => (None, end(xl + xw)), 2 => (end(xl), None), _ => (end(xl), end(xl + xw)) };
         let span = mitra_lang::simulation::Span::Number(Numbers::Int, lo, hi);

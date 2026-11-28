@@ -1383,7 +1383,7 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
             }
         }
         // `t.call(x)`: a method.
-        (Op::Call(f), n, true) if n > 0 && cx.calling.methods.contains(f) => {
+        (Op::Call(f, _), n, true) if n > 0 && cx.calling.methods.contains(f) => {
             let name = raw(f.rsplit_once("::").map_or(f.as_str(), |(_, n)| n));
             let rest: Vec<String> = args[1..].iter().map(|a| sim_in(cx, &a.body)).collect();
             (
@@ -1396,7 +1396,7 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
             )
         }
         // `light(h)`, `sun::light(h)`.
-        (Op::Call(f), _, _) => {
+        (Op::Call(f, _), _, _) => {
             let args: Vec<String> = args.iter().map(|a| sim_in(cx, &a.body)).collect();
             (format!("{}({})", cx.call(f), args.join(", ")), POSTFIX)
         }

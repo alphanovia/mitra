@@ -1533,7 +1533,7 @@ fn fitted(
         Expression::Name(n) => Expression::Name(n.clone()),
         Expression::Apply(op, args) => {
             let op = match op {
-                Op::Call(f) => Op::Call(to.get(f).cloned().unwrap_or_else(|| f.clone())),
+                Op::Call(f, site) => Op::Call(to.get(f).cloned().unwrap_or_else(|| f.clone()), *site),
                 Op::Make(r) => match Type::Record(r.clone()).given(given) {
                     Type::Record(r) => Op::Make(r),
                     _ => op.clone(),

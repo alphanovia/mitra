@@ -471,7 +471,7 @@ impl Value {
 pub fn call_at(f: &str, args: &[Value]) -> (Expression<Op>, BTreeMap<String, Value>) {
     let names: Vec<String> = (0..args.len()).map(|i| format!("#{i}")).collect();
     let call = Expression::Apply(
-        Op::Call(f.to_string()),
+        Op::Call(f.to_string(), crate::simulation::Site::default()),
         names
             .iter()
             .map(|n| crate::expression::Arg {
@@ -854,6 +854,31 @@ impl Drop for Active<'_> {
     }
 }
 
+/// Where a call is written: its line and column in the file of the body
+/// it is in, from 1; 0 when it is not written (a call Mitra makes). Never
+/// compared: one call written twice is the same call.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Site {
+    pub line: u32,
+    pub column: u32,
+}
+impl PartialEq for Site {
+    fn eq(&self, _: &Site) -> bool {
+        true
+    }
+}
+impl Eq for Site {}
+impl PartialOrd for Site {
+    fn partial_cmp(&self, other: &Site) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Site {
+    fn cmp(&self, _: &Site) -> std::cmp::Ordering {
+        std::cmp::Ordering::Equal
+    }
+}
+
 /// The operations, in Rust's form.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Op {
@@ -900,8 +925,9 @@ pub enum Op {
     /// `lo` up to `hi`, `hi` left out. The third argument binds `x`, an
     /// `Int`, and is read for each number in turn, as `&&` reads.
     All,
-    /// `sun::light(a, b)`: the function at this path, at these arguments.
-    Call(String),
+    /// `sun::light(a, b)`: the function at this path, at these arguments,
+    /// and where the call is written (the user's T1).
+    Call(String, Site),
     /// `Some(a)`: the variant at this place of the enum, holding what its
     /// arguments give.
     Variant(Enum, usize),
@@ -1189,7 +1215,7 @@ pub fn decreasing(takes: &[(String, Type)], body: &Expression<Op>, path: &str) -
         let Expression::Apply(op, args) = e else {
             return;
         };
-        if matches!(op, Op::Call(g) if g == path) {
+        if matches!(op, Op::Call(g, _) if g == path) {
             left.retain(|&k| {
                 args.get(k)
                     .is_some_and(|a| a.binds.is_empty() && is(scope, &a.body) == Is::Part(k))
@@ -1454,7 +1480,7 @@ fn called(body: &Expression<Op>) -> BTreeSet<String> {
     let (mut found, mut todo) = (BTreeSet::new(), vec![body]);
     while let Some(e) = todo.pop() {
         if let Expression::Apply(op, args) = e {
-            if let Op::Call(f) = op {
+            if let Op::Call(f, _) = op {
                 found.insert(f.clone());
             }
             todo.extend(args.iter().map(|a| &a.body));
@@ -1594,7 +1620,7 @@ impl Standard for Simulation {
                 }
                 Truth
             }
-            (Op::Call(f), takes) => {
+            (Op::Call(f, _), takes) => {
                 let callee = self.calls.get(f)?;
                 let fits = takes.len() == callee.takes.len()
                     && takes.iter().zip(&callee.takes).all(|(t, (_, u))| t == u);
@@ -1644,6 +1670,8 @@ pub struct Logged {
     pub gave: Option<Value>,
     pub ended: Option<usize>,
     pub fault: Option<String>,
+    /// Where the call is written, in the body of the call that made it.
+    pub site: Site,
 }
 
 /// A call made: the path of the function, and its arguments.
@@ -1700,7 +1728,7 @@ impl Log {
         }
     }
     #[inline(never)]
-    fn push(&self, f: &str, args: &[Value], body: bool) -> Option<usize> {
+    fn push(&self, f: &str, args: &[Value], body: bool, site: Site) -> Option<usize> {
         let l = self.0.as_ref()?;
         let mut t = l.lock().unwrap_or_else(|e| e.into_inner());
         t.calls.push(Logged {
@@ -1709,6 +1737,7 @@ impl Log {
             gave: None,
             ended: None,
             fault: None,
+            site,
         });
         Some(t.calls.len() - 1)
     }
@@ -1741,6 +1770,10 @@ impl Exact {
     /// A call of `f` at these values: its body run on them; or else what
     /// the reading was given there, else its row at them.
     fn call(&self, f: &str, args: &[Value]) -> Exactly {
+        self.call_at(f, args, Site::default())
+    }
+    /// `call`, written at `site`: the trace keeps where.
+    fn call_at(&self, f: &str, args: &[Value], site: Site) -> Exactly {
         let callee = self.calls.get(f).ok_or(Fault::Stuck)?;
         if args.len() != callee.takes.len() {
             return Err(Fault::Stuck);
@@ -1757,7 +1790,7 @@ impl Exact {
             }
         }
         if let Some(body) = &callee.body {
-            let at = self.log.push(f, args, true);
+            let at = self.log.push(f, args, true, site);
             let gives = self.body(f, callee, body, args);
             self.log.gave(at, &gives);
             return match (&gives, &callee.ranges.gives) {
@@ -1770,7 +1803,7 @@ impl Exact {
                 _ => gives,
             };
         }
-        let at = self.log.push(f, args, false);
+        let at = self.log.push(f, args, false, site);
         let gives = self.opaque(f, callee, args);
         self.log.gave(at, &gives);
         gives
@@ -1996,7 +2029,7 @@ impl Reading for Exact {
         // Two small frames, so that the large one is not held while a
         // callee's body runs.
         match op {
-            Op::Call(f) => self.call_strict(f, args),
+            Op::Call(f, site) => self.call_strict(f, *site, args),
             Op::Calls(_) | Op::Route(_) | Op::Traced => self.traced(op, args),
             _ => self.plain(op, args),
         }
@@ -2087,8 +2120,8 @@ impl Exact {
         }
     }
     #[inline(never)]
-    fn call_strict(&self, f: &str, args: &[Exactly]) -> Exactly {
-        self.call(f, &strict(args)?)
+    fn call_strict(&self, f: &str, site: Site, args: &[Exactly]) -> Exactly {
+        self.call_at(f, &strict(args)?, site)
     }
     /// Every operation but a call.
     #[inline(never)]
@@ -3708,7 +3741,7 @@ impl Reading for Ranges {
         // Two small frames, so that the large one is not held while a
         // callee's body runs.
         match op {
-            Op::Call(f) => self.call_strict(f, args),
+            Op::Call(f, _) => self.call_strict(f, args),
             Op::Calls(_) | Op::Route(_) | Op::Traced => self.traced(op, args),
             _ => self.plain(op, args),
         }

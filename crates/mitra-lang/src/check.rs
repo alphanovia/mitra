@@ -1189,7 +1189,7 @@ fn reads(index: &Index, part: &Part, at: &Path, e: &Expression<simulation::Op>) 
             continue;
         };
         match op {
-            simulation::Op::Call(f) => match index.functions.get(f) {
+            simulation::Op::Call(f, _) => match index.functions.get(f) {
                 None => errors.push(error(M017, at, no_function(index, part, f))),
                 Some(function) => {
                     let (of, name) = f.rsplit_once("::").unwrap_or_default();
@@ -1411,7 +1411,7 @@ fn calls_itself(model: &Model) -> Vec<Error> {
         let mut todo: Vec<&Expression<simulation::Op>> = body.iter().copied().collect();
         while let Some(e) = todo.pop() {
             if let Expression::Apply(op, args) = e {
-                if let simulation::Op::Call(f) = op {
+                if let simulation::Op::Call(f, _) = op {
                     out[i].extend(number.get(f));
                 }
                 todo.extend(args.iter().map(|a| &a.body));
@@ -1462,7 +1462,7 @@ fn contract_errors(index: &Index, c: &Contract) -> Vec<Error> {
         let mut todo = vec![&law.holds];
         while let Some(e) = todo.pop() {
             if let Expression::Apply(op, args) = e {
-                if let simulation::Op::Call(f) = op {
+                if let simulation::Op::Call(f, _) = op {
                     if standard.calls.get(f).is_none() {
                         let message = format!("`{f}` is no function of `{}`", c.name);
                         errors.push(error(M017, &at, message));
@@ -1870,7 +1870,7 @@ fn sets_of(p: &Prop) -> Vec<&judgement::Set> {
 fn bodiless(index: &Index, e: &Expression<simulation::Op>) -> Option<(String, String)> {
     fn calls(e: &Expression<simulation::Op>, out: &mut Vec<String>) {
         if let Expression::Apply(op, args) = e {
-            if let simulation::Op::Call(f) = op {
+            if let simulation::Op::Call(f, _) = op {
                 out.push(f.clone());
             }
             for a in args {
@@ -2116,7 +2116,7 @@ impl Mistyped<'_> {
                     .map(|(k, t)| (k.to_string(), t.clone()))
                     .collect()
             }),
-            simulation::Op::Call(f) => self.standard.calls.get(f).map(|c| c.takes.clone()),
+            simulation::Op::Call(f, _) => self.standard.calls.get(f).map(|c| c.takes.clone()),
             _ => None,
         }
     }
@@ -2175,7 +2175,7 @@ impl Mistyped<'_> {
                     .collect();
                 format!("`{}` takes {{ {} }}", r.name, fields.join(", "))
             }
-            Op::Call(f) => match self.standard.calls.get(f) {
+            Op::Call(f, _) => match self.standard.calls.get(f) {
                 Some(callee) => {
                     let takes: Vec<String> = callee
                         .takes

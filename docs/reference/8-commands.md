@@ -93,16 +93,17 @@ itself is read so too: what it needs to have a value.
 
 Runs each example of the model, with its `given`s, and prints its calls
 (dry run). One line a call, in the order the calls began, indented under
-the call that made it; first, where the function is written. `(given)`
+the call that made it; first, where the call is written (for the
+example's own call, where its function is). `(given)`
 marks a function with no body, its result taken from the row; a call
 with no value says why. `--fn` runs only that function's examples.
 
 ```text
 Shop::total::example 0
-shop.mitra:2:5  #0 Shop::total(n: 7) -> t: 23
-shop.mitra:5:5     #1 Shop::price(n: 7) -> p: 21
-shop.mitra:5:5     #2 Shop::price(n: 7) -> p: 21
-shop.mitra:6:5     #3 Shop::tax(p: 21) -> x: 2
+shop.mitra:2:5   #0 Shop::total(n: 7) -> t: 23
+shop.mitra:2:42     #1 Shop::price(n: 7) -> p: 21
+shop.mitra:2:57     #2 Shop::price(n: 7) -> p: 21
+shop.mitra:2:53     #3 Shop::tax(p: 21) -> x: 2
 gave 23
 ```
 
@@ -117,7 +118,8 @@ claim priced: calls(Shop::price).all { c -> c.gives == c.takes.n * 3 };
 ```
 
 Where a call is written stays out of the value: a claim reading line
-numbers would break on every edit.
+numbers would break on every edit. `#2` began before `#3`: `tax`'s
+argument, `price(n)`, is computed first.
 
 ## mitra.toml
 

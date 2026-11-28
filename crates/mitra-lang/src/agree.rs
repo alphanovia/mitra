@@ -1074,7 +1074,7 @@ impl<'m> Reading<'m> {
             let Expression::Apply(op, args) = e else {
                 continue;
             };
-            if let Op::Call(f) = op {
+            if let Op::Call(f, _) = op {
                 if found.insert(f.clone()) {
                     if let Some(function) = self.functions.get(f) {
                         todo.extend(function.body.iter());
@@ -1526,7 +1526,7 @@ impl<'m> Reading<'m> {
             })
             .collect();
         let callee = match op {
-            Op::Call(f) if depth < 4 && args.iter().all(|a| a.binds.is_empty()) => {
+            Op::Call(f, _) if depth < 4 && args.iter().all(|a| a.binds.is_empty()) => {
                 self.functions.get(f.as_str()).and_then(|g| {
                     let body = g.body.as_ref()?;
                     (g.takes.len() == args.len()).then_some((g, body))
@@ -2019,7 +2019,7 @@ fn loop_claims(
         at.names[0],
         crate::model::carrier(&f.name, &c.name)
     );
-    let carried = apply(Op::Call(path), args);
+    let carried = apply(Op::Call(path, crate::simulation::Site::default()), args);
     // The block's values, under the labels of what it carries.
     let next_given = match (gives, labels.as_slice()) {
         (_, [_]) => next.body.clone(),
@@ -2731,7 +2731,7 @@ fn routes_unreached(model: &Model) -> Vec<Finding> {
 fn calls_in(e: &Expression<Op>) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     walk(e, &mut |e| {
-        if let Expression::Apply(Op::Call(f), _) = e {
+        if let Expression::Apply(Op::Call(f, _), _) = e {
             found.insert(f.clone());
         }
     });
@@ -2761,7 +2761,7 @@ fn failures_dropped(
     match op {
         Op::Match(en) if en.name == "Result" => {
             let called = match args.first().map(|a| &a.body) {
-                Some(Expression::Apply(Op::Call(g), _)) => Some(g.clone()),
+                Some(Expression::Apply(Op::Call(g, _), _)) => Some(g.clone()),
                 Some(Expression::Name(n)) => lets.get(n).cloned(),
                 _ => None,
             };
@@ -2778,7 +2778,7 @@ fn failures_dropped(
             if let [value, body] = args.as_slice() {
                 failures_dropped(&value.body, lets, out);
                 let mut inner = lets.clone();
-                if let (Expression::Apply(Op::Call(g), _), [x]) = (&value.body, body.binds.as_slice()) {
+                if let (Expression::Apply(Op::Call(g, _), _), [x]) = (&value.body, body.binds.as_slice()) {
                     inner.insert(x.clone(), g.clone());
                 } else {
                     for x in &body.binds {

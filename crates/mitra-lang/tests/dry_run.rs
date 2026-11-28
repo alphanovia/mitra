@@ -495,15 +495,20 @@ fn a_trace_reads_as_a_tree_with_where_each_function_is() {
     let m = model(SHOP);
     let traces = search::traces(&m, &search::Settings::default(), Some("Shop::total"));
     assert_eq!(traces.len(), 1);
-    let site = |f: &str| Some(format!("{}.mitra", f.rsplit("::").next().unwrap()));
+    // Each call where it is written, in its caller's body (the user's
+    // T1); the example's own call where its function is.
+    let site = |f: &str, at: Option<mitra_lang::simulation::Site>| match at {
+        Some(at) => Some(format!("in {f} {}:{}", at.line, at.column)),
+        None => Some(format!("fn {f}")),
+    };
     let text = search::trace_text(&m, &traces[0], &site);
     assert_eq!(
         text,
         "Shop::total::example 0
-total.mitra  #0 Shop::total(n: 7) -> t: 23
-price.mitra     #1 Shop::price(n: 7) -> p: 21
-price.mitra     #2 Shop::price(n: 7) -> p: 21
-tax.mitra       #3 Shop::tax(p: 21) -> x: 2
+fn Shop::total       #0 Shop::total(n: 7) -> t: 23
+in Shop::total 2:42     #1 Shop::price(n: 7) -> p: 21
+in Shop::total 2:57     #2 Shop::price(n: 7) -> p: 21
+in Shop::total 2:53     #3 Shop::tax(p: 21) -> x: 2
 gave 23
 "
     );
@@ -514,7 +519,7 @@ fn a_trace_says_why_a_call_gave_no_value() {
     let text = "subject N {\n    fn twice(b: u8) -> c: u8 { u8::narrow(integer::from(b) * 2) } where {\n        examples { (200) -> 144 }\n    }\n}";
     let m = model(text);
     let traces = search::traces(&m, &search::Settings::default(), None);
-    let text = search::trace_text(&m, &traces[0], &|_| None);
+    let text = search::trace_text(&m, &traces[0], &|_, _| None);
     assert!(text.contains("#0 N::twice(b: 200) -> no value: 400 is past `u8`, which holds 0 to 255"), "{text}");
 }
 

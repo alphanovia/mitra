@@ -1383,7 +1383,7 @@ fn props_are_given_once_of_what_is_there() {
 }
 
 fn call(f: &str, args: Vec<E>) -> E {
-    apply(Op::Call(f.to_string()), args)
+    apply(Op::Call(f.to_string(), mitra_lang::simulation::Site::default()), args)
 }
 fn uses(part: &str, names: &[&str]) -> Use {
     Use::Names {
