@@ -1,14 +1,20 @@
-// Where a round happens: the code the harness may write, and the model it
-// may only read. CHOICE TO CONFIRM (F3): the model is the request's, never
-// the harness's: a round that changes it stops the run.
+// Whether a round may change the model (F3, user 17:31): a setting, yes
+// by default, since a model rarely is perfect and needs adjusting while
+// coding. When it may not, a round that changes it is thrown away and
+// the harness is told. Either way the final model is in the report.
 
 subject Workspace {
     use Model from "vocabulary";
-    use Tree from "vocabulary";
+    use Freedom from "vocabulary";
 
-    // Whether the model in the tree is still the one the factory was given.
+    // Whether the round's model may be taken.
+    fn takes(f: Freedom, given: Model, changed: Model) -> t: bool {
+        f.model || same(given, changed)
+    } where {
+        claim read_only_when_set: f.model || !t || same(given, changed);
+    }
     // Opaque: in code, a comparison of the .mitra files' bytes.
-    fn kept(m: Model, t: Tree) -> k: bool;
+    fn same(a: Model, b: Model) -> s: bool;
 
-    ensure model_read_only: "the coding harness cannot change the model it is coding from";
+    ensure as_set: "the harness changes the model only when the settings allow it, and every change is shown for review";
 }

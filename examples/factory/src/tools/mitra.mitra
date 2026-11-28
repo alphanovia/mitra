@@ -4,12 +4,10 @@
 
 environment Mitra {
     use Result from "std";
-    use Option from "std";
     use Model from "vocabulary";
     use Tree from "vocabulary";
     use Tally from "vocabulary";
     use Diagnostics from "vocabulary";
-    use ModelDiff from "vocabulary";
 
     // `mitra check`: the model alone.
     fn check(m: Model) -> r: Result<Model, Diagnostics>;
@@ -17,12 +15,6 @@ environment Mitra {
     fn explain(m: Model, t: Tree) -> r: Tally;
     // `mitra blame`: the weakest links, for the next brief.
     fn blame(m: Model, t: Tree) -> r: Diagnostics;
-    // What changed from one model to the next. QUESTION: a new Mitra verb
-    // (`mitra diff`), or the factory's own code?
-    // None: the first shot, a diff from nothing.
-    fn diff(old: Option<Model>, new: Model) -> d: ModelDiff;
-    // Whether a diff changes nothing.
-    fn same(d: ModelDiff) -> s: bool;
 
     ensure checks: "Mitra refuses a model it cannot read, with its reasons";
     ensure explains: "Mitra gives one verdict for each promise of the model, from the code and its tests";

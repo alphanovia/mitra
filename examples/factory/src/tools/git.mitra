@@ -1,29 +1,34 @@
 // Git, an environment: the factory reads a revision and writes a branch.
 // The verbs below are all the factory uses, so that git can be swapped
-// later for another store with the same verbs (answer 5).
+// later for another store with the same verbs (answer 5). The factory
+// commits, through these verbs; the harness only edits files.
 
 environment Git {
     use Result from "std";
-    use Option from "std";
     use Revision from "vocabulary";
     use Root from "vocabulary";
+    use Location from "vocabulary";
+    use Folder from "vocabulary";
     use Branch from "vocabulary";
     use Model from "vocabulary";
+    use ModelDiff from "vocabulary";
     use Tree from "vocabulary";
     use Log from "vocabulary";
 
+    // Make the work folder a clone at the revision. Nothing to do when it
+    // already is one at that revision (user, 17:31).
+    fn prepare(f: Folder, at: Revision) -> r: Result<Folder, Log>;
     // Read: the model under a root, and the code under a root, at a revision.
-    fn model(at: Revision, root: Root) -> r: Result<Model, Log>;
-    fn code(at: Revision, root: Root) -> r: Result<Tree, Log>;
-    // The model the code at `at` was last made for, if any: None on a
-    // first shot. QUESTION: how git tells it (a trailer in the factory's
-    // commit messages, a note, a tag).
-    fn made_from(at: Revision, root: Root) -> r: Option<Model>;
-    // Write: a commit of the code on top of a revision, with a message.
-    fn commit(parent: Revision, t: Tree, message: Log) -> r: Result<Revision, Log>;
-    // A branch from the request's revision to the last commit.
-    fn branch(from: Revision, tip: Revision) -> r: Result<Branch, Log>;
+    fn model(f: Folder, at: Revision, root: Root) -> r: Result<Model, Log>;
+    fn code(f: Folder, at: Revision, root: Root) -> r: Result<Tree, Log>;
+    // The change from one model to another: git's diff of the .mitra files.
+    fn diff(old: Model, new: Model) -> d: ModelDiff;
+    // Write: a commit of the model and code on top of a revision.
+    fn commit(f: Folder, parent: Revision, m: Model, t: Tree, message: Log) -> r: Result<Revision, Log>;
+    // Point the output location at the last commit: a branch from the
+    // request's revision.
+    fn branch(f: Folder, from: Revision, tip: Revision, to: Location) -> r: Result<Branch, Log>;
 
-    ensure reads: "git gives the model and the code as they are at a revision";
-    ensure writes: "each commit is on top of the one before, and the branch starts at the request's revision";
+    ensure reads: "git gives the model and the code as they are at a revision, in a work folder it makes only if needed";
+    ensure writes: "each commit is on top of the one before, and the output branch starts at the request's revision";
 }

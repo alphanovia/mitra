@@ -6,17 +6,23 @@ environment Coder {
     use Result from "std";
     use CoderKind from "vocabulary";
     use Brief from "vocabulary";
+    use Model from "vocabulary";
     use Tree from "vocabulary";
     use Round from "vocabulary";
+    use Review from "vocabulary";
     use Log from "vocabulary";
 
     record { kind: CoderKind }
 
-    // One round: from a brief and the code as it is, the code as the
-    // harness leaves it, what it cost and its reasoning. An Err is a
-    // failure the harness cannot get past (it crashed, it cannot reach its
-    // model): the run stops.
-    fn code(self, b: Brief, t: Tree) -> r: Result<Round, Log>;
+    // A coding round: from a brief, the model and the code as they are,
+    // the model and code as the harness leaves them, what it cost and its
+    // reasoning. An Err is a failure the harness cannot get past (it
+    // crashed, it cannot reach its model): the run stops.
+    fn code(self, b: Brief, m: Model, t: Tree) -> r: Result<Round, Log>;
+    // A review turn, apart from the coding (user, 17:31): the harness, as
+    // reviewer, reads the model and code and accepts them or says why not.
+    fn review(self, b: Brief, m: Model, t: Tree) -> r: Result<Review, Log>;
 
-    ensure codes: "the configured harness takes a brief and the code, and gives back changed code, what it cost and why";
+    ensure codes: "the configured harness takes a brief, the model and the code, and gives back changed code, what it cost and why";
+    ensure reviews: "the configured harness, asked for a review, accepts the code or says what is wrong with it";
 }

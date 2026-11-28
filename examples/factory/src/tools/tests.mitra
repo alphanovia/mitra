@@ -1,5 +1,6 @@
-// The project's tests, as the factory runs them: only the capabilities
-// switched on, for the project's language. Unit tests in Rust first.
+// What the environment lets the harness test with (user, 17:31): the
+// dependencies to write and run each kind of test. The harness writes the
+// tests; the factory runs them all after each round. Rust unit tests first.
 
 environment TestKit {
     use Capability from "vocabulary";
@@ -9,9 +10,10 @@ environment TestKit {
 
     record { language: Language, capabilities: [Capability] }
 
-    // Builds the code and runs the capabilities: `cargo test` for Rust
-    // unit tests. A build that fails is a failure in the report.
+    // Builds the code and runs its tests: `cargo test` for Rust unit
+    // tests. A build that fails is a failure in the report.
     fn run(self, t: Tree) -> r: TestReport;
 
-    ensure runs_set: "every capability switched on is run on the code, and only those, and a build that fails counts as a failure";
+    ensure offers: "the harness can write and run every kind of test the settings offer";
+    ensure runs_all: "the factory runs every test the code has after each round, and a build that fails counts as a failure";
 }

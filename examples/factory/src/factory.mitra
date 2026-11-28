@@ -1,28 +1,31 @@
 // The software factory, fed by a Mitra model. Read this file first.
 //
-// In: a request, approved above the factory: a git revision, the model's
-// root and the build's root. Out: a branch of commits from that revision,
-// with a report to judge it on; merging it is decided above the factory.
+// In (user, 17:31): a model, a git revision, where the output goes, and
+// whether to build from scratch or from the diff. The request is approved
+// above the factory. Out: a branch of commits from that revision, with a
+// report to judge it on; merging it is decided above the factory.
 //
-// The two paths are one run; what differs is what the code at the
-// revision was last made for (Remarks::kind):
-//   first shot      no model made the code: the code starts as it is (often empty)
-//   change request  the model changed since the code was made
-//   repeat shot     the same model again
-// Each round: the harness codes from a brief, the tests switched on run,
-// Mitra explains; a failing test or build goes back to the harness in the
-// next brief. The run stops at the goal, at a budget, or at a failure the
-// harness cannot fix. Success is not guaranteed.
+// The factory works in a folder of its own (a setting), a clone of the
+// repository it makes only if needed. Each round: the harness codes from
+// a brief (and may adjust the model, if the settings allow), the factory
+// runs the tests and asks Mitra, then commits. When the goal is met, a
+// review turn follows; a review that does not accept the code goes back to
+// the harness, like a failing test. The run stops when the reviewer
+// accepts, at a budget, after too many rounds without progress, or at a
+// failure the harness cannot fix. Success is not guaranteed.
 //
-// DRAFT 2 (2026-11-28). CHOICE TO CONFIRM (Fn) and QUESTION mark what the
-// user has not decided.
+// DRAFT 3 (2026-11-28). CHOICE TO CONFIRM (Fn) marks what the user has
+// not decided.
 
 subject Factory {
     use Result from "std";
     use Option from "std";
     use Request from "vocabulary";
+    use Mode from "vocabulary";
     use Model from "vocabulary";
     use Tree from "vocabulary";
+    use Folder from "vocabulary";
+    use Revision from "vocabulary";
     use Tally from "vocabulary";
     use Diagnostics from "vocabulary";
     use Stop from "vocabulary";
@@ -31,11 +34,13 @@ subject Factory {
     use Report from "vocabulary";
     use Budget from "vocabulary";
     use Goal from "vocabulary";
+    use Freedom from "vocabulary";
     use Spent from "vocabulary";
     use Log from "vocabulary";
     use Reviews from "vocabulary";
+    use Round from "vocabulary";
+    use Run from "vocabulary";
     use TestReport from "vocabulary";
-    use Kind from "vocabulary";
     use Coder from "tools/coder";
     use TestKit from "tools/tests";
     use Mitra from "tools/mitra";
@@ -45,77 +50,72 @@ subject Factory {
     use Briefing from "briefing";
     use Remarks from "report";
 
-    // The settings (mitra.toml in code): the harness, the tests, the
-    // brief, when to stop with success, and the budgets.
-    record { coder: Coder, tests: TestKit, briefing: Briefing, goal: Goal, budget: Budget }
+    // The settings (mitra.toml in code): where to work, the harness, what
+    // it can test with, the briefs, the goal, whether the model may
+    // change, and the budgets.
+    record { folder: Folder, coder: Coder, tests: TestKit, briefing: Briefing, goal: Goal, freedom: Freedom, budget: Budget }
 
     require codes: Coder::codes;
-    require runs_set: TestKit::runs_set;
+    require reviews: Coder::reviews;
+    require offers: TestKit::offers;
+    require runs_all: TestKit::runs_all;
     require checks: Mitra::checks;
     require explains: Mitra::explains;
     require reads: Git::reads;
     require writes: Git::writes;
-    require read_only: Workspace::model_read_only;
+    require as_set: Workspace::as_set;
     require strict: Judge::strict;
+    require sees_progress: Judge::sees_progress;
     require told_why: Briefing::told_why;
     require pointed_out: Remarks::pointed_out;
 
-    // ---- A request. An Err is a run with no branch: git could not be read
-    // or written, or Mitra refused the model; its report says why.
+    // ---- A request. An Err is a run with no branch: git failed, or Mitra
+    // refused the model; its report says why.
     fn run(self, q: Request) -> r: Result<Delivery, Report> {
-        match Git::model(q.at, q.model) {
-            Err(l) => Err(stopped(Failure::Git, l)),
-            Ok(m) => match Mitra::check(m) {
-                Err(why) => Err(refused(why)),
-                Ok(_) => match Git::code(q.at, q.build) {
-                    Err(l) => Err(stopped(Failure::Git, l)),
-                    Ok(code) => self.rounds_on(q, m, code, Git::made_from(q.at, q.model))
+        match Mitra::check(q.model) {
+            Err(why) => Err(refused(q, why)),
+            Ok(_) => match Git::prepare(self.folder, q.at) {
+                Err(l) => Err(stopped(q, l)),
+                Ok(f) => match Git::model(f, q.at, q.model_root) {
+                    Err(l) => Err(stopped(q, l)),
+                    Ok(old) => match Git::code(f, q.at, q.build) {
+                        Err(l) => Err(stopped(q, l)),
+                        Ok(code) => self.rounds_on(f, q, old, code)
+                    }
                 }
             }
         }
     } where {
-        claim no_code_from_refused: match r { Ok(d) => d.report.stop != Stop::Failed(Failure::ModelRefused), Err(_) => true };
+        claim nothing_from_refused: match r { Ok(d) => d.report.stop != Stop::Failed(Failure::ModelRefused), Err(_) => true };
     }
 
-    // ---- The rounds, for every kind of request.
-    fn rounds_on(self, q: Request, m: Model, code: Tree, prior: Option<Model>) -> r: Result<Delivery, Report> {
-        let d = Mitra::diff(prior, m);
-        let k = Remarks::kind(prior, Mitra::same(d));
-        let tested = self.tests.run(code);
-        let last = until((tree: code, brief: self.briefing.first(m, k, d, Mitra::blame(m, code)), tip: q.at, n: 0,
-                          spent: nothing(), tests: tested, ok: false, failed: no_failure(), reasoning: empty_log(), log: empty_log()),
-                         ok || failed != no_failure() || over(self.budget, n, spent)) {
-            match self.coder.code(brief, tree) {
-                Err(l) => (tree, brief, tip, n, spent, tests, false, Option::Some(Failure::Coder), reasoning, noted(log, l)),
-                Ok(round) => if Workspace::kept(m, round.tree) {
-                    let now = self.tests.run(round.tree);
-                    match Git::commit(tip, round.tree, message(n + 1)) {
-                        Err(l) => (tree, brief, tip, n + 1, add(spent, round.spent), tests, false, Option::Some(Failure::Git), noted(reasoning, round.reasoning), noted(log, l)),
-                        Ok(next) => (round.tree, self.briefing.again(brief, Mitra::blame(m, round.tree), now), next, n + 1, add(spent, round.spent), now,
-                                     Judge::done(self.goal, Mitra::explain(m, round.tree), now), no_failure(), noted(reasoning, round.reasoning), log)
-                    }
-                } else {
-                    // The harness changed the model: the round's code is
-                    // thrown away, and the harness is told (F3).
-                    (tree, self.briefing.model_touched(brief), tip, n + 1, add(spent, round.spent), tests, false, no_failure(), noted(reasoning, round.reasoning), log)
-                }
-            }
+    // ---- The rounds. On Scratch the code starts empty and the diff is
+    // the whole model; on Diff, from the code and model at the revision.
+    fn rounds_on(self, f: Folder, q: Request, old: Model, code: Tree) -> r: Result<Delivery, Report> {
+        let start = if q.mode == Mode::Diff { code } else { no_code() };
+        let d = if q.mode == Mode::Diff { Git::diff(old, q.model) } else { Git::diff(no_model(), q.model) };
+        let tested = self.tests.run(start);
+        let last = until(w: Run { model: q.model, tree: start, brief: self.briefing.first(q.model, q.mode, d, Mitra::blame(q.model, start)), tip: q.at,
+                                  rounds: 0, stall: 0, spent: nothing(), tests: tested, tally: Mitra::explain(q.model, start), accepted: false, failed: no_failure(),
+                                  reasoning: empty_log(), log: empty_log(), reviews: no_reviews() },
+                         w.accepted || w.failed != no_failure() || over(self.budget, w)) {
+            self.turn(f, q, w)
         };
         let report = Report {
-            kind: k,
-            stop: if last.ok { Stop::Done } else { match last.failed { Option::Some(f) => Stop::Failed(f), Option::None => Stop::OutOfBudget } },
-            rounds: last.n,
+            mode: q.mode,
+            stop: ended(self.budget, last),
+            rounds: last.rounds,
             spent: last.spent,
-            tally: Mitra::explain(m, last.tree),
+            tally: last.tally,
             tests: last.tests,
-            model_change: d,
-            remarks: Remarks::of(k, old_after(prior, last.tree), Mitra::explain(m, code), tested, last.tests),
+            model_change: Git::diff(q.model, last.model),
+            remarks: Remarks::of(q.mode, Mitra::explain(old, last.tree), Mitra::explain(q.model, code), tested, last.tests),
             reasoning: last.reasoning,
             log: last.log,
-            reviews: reviews(m, last.tree)
+            reviews: last.reviews
         };
-        match Git::branch(q.at, last.tip) {
-            Err(l) => Err(report),
+        match Git::branch(f, q.at, last.tip, q.output) {
+            Err(_) => Err(report),
             Ok(b) => Ok(Delivery { branch: b, report: report })
         }
     } where {
@@ -123,54 +123,103 @@ subject Factory {
         claim done_is_judged: match r { Ok(d) => d.report.stop != Stop::Done || d.report.tally.contradicted == 0, Err(_) => true };
     }
 
+    // One coding round, and the review turn when the goal is met.
+    fn turn(self, f: Folder, q: Request, r: Run) -> next: Run {
+        match self.coder.code(r.brief, r.model, r.tree) {
+            Err(l) => failed(r, Failure::Coder, l),
+            Ok(round) => if Workspace::takes(self.freedom, q.model, round.model) {
+                let tests = self.tests.run(round.tree);
+                let tally = Mitra::explain(round.model, round.tree);
+                match Git::commit(f, r.tip, round.model, round.tree, message(r.rounds + 1, round.reasoning)) {
+                    Err(l) => failed(r, Failure::Git, l),
+                    Ok(tip) => if Judge::met(self.goal, tally, tests) {
+                        self.reviewed(q, r, round, tip, tests, tally)
+                    } else {
+                        Run { model: round.model, tree: round.tree, brief: self.briefing.again(r.brief, Mitra::blame(round.model, round.tree), tests), tip: tip,
+                              rounds: r.rounds + 1, stall: if Judge::progressed(r.tally, r.tests, tally, tests) { 0 } else { r.stall + 1 },
+                              spent: add(r.spent, round.spent), tests: tests, tally: tally, accepted: false, failed: no_failure(),
+                              reasoning: noted(r.reasoning, round.reasoning), log: r.log, reviews: r.reviews }
+                    }
+                }
+            } else {
+                // The model may not change (F3): the round is thrown away.
+                Run { model: r.model, tree: r.tree, brief: self.briefing.model_kept(r.brief), tip: r.tip,
+                      rounds: r.rounds + 1, stall: r.stall + 1, spent: add(r.spent, round.spent), tests: r.tests, tally: r.tally, accepted: false, failed: no_failure(),
+                      reasoning: noted(r.reasoning, round.reasoning), log: r.log, reviews: r.reviews }
+            }
+        }
+    }
+
+    // The review turn (user, 17:31): apart from the coding, by the harness
+    // as reviewer. CHOICE TO CONFIRM (F8): it runs only once the goal is
+    // met; a review that does not accept the code goes back as a brief.
+    fn reviewed(self, q: Request, r: Run, round: Round, tip: Revision, tests: TestReport, tally: Tally) -> next: Run {
+        match self.coder.review(self.briefing.to_review(round.model, Git::diff(q.model, round.model)), round.model, round.tree) {
+            Err(l) => failed(r, Failure::Coder, l),
+            Ok(v) => Run { model: round.model, tree: round.tree, brief: self.briefing.reviewed(r.brief, v.reviews), tip: tip,
+                           rounds: r.rounds + 1, stall: 0, spent: add(add(r.spent, round.spent), v.spent), tests: tests, tally: tally,
+                           accepted: v.accepted, failed: no_failure(),
+                           reasoning: noted(noted(r.reasoning, round.reasoning), v.reasoning), log: r.log, reviews: v.reviews }
+        }
+    }
+
+    fn failed(r: Run, f: Failure, l: Log) -> next: Run {
+        Run { model: r.model, tree: r.tree, brief: r.brief, tip: r.tip, rounds: r.rounds, stall: r.stall, spent: r.spent,
+              tests: r.tests, tally: r.tally, accepted: false, failed: Option::Some(f), reasoning: r.reasoning, log: noted(r.log, l), reviews: r.reviews }
+    }
+
+    fn ended(b: Budget, r: Run) -> s: Stop {
+        if r.accepted { Stop::Done } else {
+            match r.failed { Option::Some(f) => Stop::Failed(f), Option::None => if r.stall >= b.stall { Stop::NoProgress } else { Stop::OutOfBudget } }
+        }
+    } where {
+        claim done_only_accepted: s != Stop::Done || r.accepted;
+    }
+
     // ---- The budget (answer 4): each one, when reached, stops the run. A
     // round is not cut short: tokens and time may go past by one round.
-    fn over(b: Budget, n: integer, s: Spent) -> o: bool {
-        n >= b.rounds || s.tokens >= b.tokens || s.seconds >= b.seconds
+    fn over(b: Budget, r: Run) -> o: bool {
+        r.rounds >= b.rounds || r.spent.tokens >= b.tokens || r.spent.seconds >= b.seconds || r.stall >= b.stall
     } where {
-        claim rounds: n < b.rounds || o;
-        claim tokens: s.tokens < b.tokens || o;
-        claim time: s.seconds < b.seconds || o;
+        claim rounds: r.rounds < b.rounds || o;
+        claim tokens: r.spent.tokens < b.tokens || o;
+        claim time: r.spent.seconds < b.seconds || o;
+        claim progress: r.stall < b.stall || o;
     }
     fn add(a: Spent, b: Spent) -> s: Spent { Spent { tokens: a.tokens + b.tokens, seconds: a.seconds + b.seconds } }
-    fn nothing() -> s: Spent { Spent { tokens: 0, seconds: 0 } }
     fn no_failure() -> f: Option<Failure> { Option::None }
+    fn nothing() -> s: Spent { Spent { tokens: 0, seconds: 0 } }
 
-    // The old model on the new code, for the remarks; nothing on a first shot.
-    fn old_after(prior: Option<Model>, t: Tree) -> a: Tally {
-        match prior { Option::None => zero(), Option::Some(old) => Mitra::explain(old, t) }
-    }
-    fn zero() -> t: Tally { Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 0 } }
-
-    // The reports of a run with no branch.
-    fn stopped(f: Failure, l: Log) -> r: Report;
-    fn refused(why: Diagnostics) -> r: Report;
-    // Logs, and the commit message of round n. Opaque text.
-    fn noted(l: Log, more: Log) -> next: Log;
-    fn message(n: integer) -> l: Log;
+    // Opaque: empty values, the reports of a run with no branch, logs, and
+    // the commit message of a round (its number and the harness's reasoning).
+    fn no_code() -> t: Tree;
+    fn no_model() -> m: Model;
+    fn no_reviews() -> r: Reviews;
     fn empty_log() -> l: Log;
-    // QUESTION: who writes the reviews that come with the output (the
-    // harness, a second harness as reviewer, the factory from Mitra's
-    // verdicts), and are they Mitra `review` entries signed by an agent?
-    fn reviews(m: Model, t: Tree) -> r: Reviews;
+    fn stopped(q: Request, l: Log) -> r: Report;
+    fn refused(q: Request, why: Diagnostics) -> r: Report;
+    fn noted(l: Log, more: Log) -> next: Log;
+    fn message(n: integer, why: Log) -> l: Log;
 
     // ---- The promises.
     ensure model_first: "a model Mitra refuses is sent back with Mitra's reasons, and no code is written from it"
-        from (run::no_code_from_refused, checks);
-    ensure only_good_code: "the factory says it succeeded only when the code meets the goal set: no promise contradicted or without support, and every test passes"
-        from (rounds_on::done_is_judged, strict, explains, runs_set);
-    ensure keeps_trying: "a failing test or build goes back to the harness with Mitra's blame until the goal is met or a budget is spent"
+        from (run::nothing_from_refused, checks);
+    ensure only_good_code: "the factory says it succeeded only when every promise of the model is explained, every test passes, and the reviewer accepts the code"
+        from (rounds_on::done_is_judged, ended::done_only_accepted, strict, explains, runs_all, reviews);
+    ensure keeps_trying: "a failing test, a promise not yet explained, or a review that does not accept goes back to the harness until the goal is met or a budget is spent"
         from (told_why, codes);
-    ensure bounded: "the factory stops once the rounds, tokens or time set are spent, whatever the coding harness does"
-        from (rounds_on::deep_as_set, over::rounds, over::tokens, over::time);
+    ensure bounded: "the factory stops once the rounds, tokens or time set are spent, or when rounds stop making progress, whatever the harness does"
+        from (rounds_on::deep_as_set, over::rounds, over::tokens, over::time, over::progress, sees_progress);
     ensure stops_on_failure: "a failure the harness cannot fix stops the run, and the report says which"
         from (codes, writes);
-    ensure model_is_the_spec: "the code is made to fit the model, never the model to fit the code"
-        from (read_only);
-    ensure branch_out: "the output is a branch of commits starting from the request's revision, one commit per round kept"
+    ensure model_changes_shown: "the model changes during coding only if the settings allow it, and the change is in the report for review"
+        from (as_set);
+    ensure branch_out: "the output is a branch of commits starting from the request's revision, one commit per round kept, made by the factory"
         from (reads, writes);
     ensure judged_on_evidence: "the output comes with what is needed to judge it: verdicts, tests, the model's change, remarks, reasoning, logs and reviews"
-        from (explains, pointed_out);
-    ensure any_harness: "the verdict on the code is the same whichever coding harness wrote it: only Mitra and the tests judge"
+        from (explains, pointed_out, reviews);
+    ensure any_harness: "the verdict on the code is the same whichever harness wrote it: Mitra, the tests and the review judge"
         from (strict, codes);
+    ensure tests_offered: "the harness can write tests of every kind the settings offer, and they all run"
+        from (offers, runs_all);
 }
