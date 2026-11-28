@@ -587,6 +587,9 @@ pub enum Undefined {
     },
     /// A machine integer past its type's range: what, and the type.
     Overflow(String),
+    /// Two givens with `_` match a call and give two values: which is
+    /// meant is not said. The call, and the two values.
+    Ambiguous(String),
     /// A symbolic run read an unknown value whose cases differ: the run
     /// stops here, and is run again once for each case (`symbolic`).
     Split(u32),
@@ -1861,8 +1864,22 @@ impl Exact {
                     .zip(args)
                     .all(|(a, v)| a.as_ref().is_none_or(|a| a == v))
         };
-        let found = given.iter().find(|(at, _)| written(at));
-        if let Some((_, gives)) = found.or_else(|| given.iter().find(|(at, _)| any(at))) {
+        if let Some((_, gives)) = given.iter().find(|(at, _)| written(at)) {
+            return Ok(gives.clone());
+        }
+        // Givens with `_` that match here and give two values: which
+        // one is meant is not said, so no value (red team, 2026-11-28:
+        // the latest written was taken, silently).
+        let mut matching = given.iter().filter(|(at, _)| any(at));
+        if let Some((_, gives)) = matching.next() {
+            if let Some((_, other)) = matching.find(|(_, g)| g != gives) {
+                let call = format!("{f}({})", args.iter().map(crate::print::value).collect::<Vec<_>>().join(", "));
+                return Err(Fault::Op(Undefined::Ambiguous(format!(
+                    "two givens with `_` match `{call}`, giving {} and {}",
+                    crate::print::value(other),
+                    crate::print::value(gives)
+                ))));
+            }
             return Ok(gives.clone());
         }
         match callee.rows.iter().find(|(at, _)| at.as_slice() == args) {
@@ -2586,7 +2603,7 @@ impl Exact {
 /// Why a reading has no value, in words.
 pub fn fault_said(e: &Fault<Undefined>) -> String {
     match e {
-        Fault::Op(Undefined::Overflow(why)) => why.clone(),
+        Fault::Op(Undefined::Overflow(why) | Undefined::Ambiguous(why)) => why.clone(),
         Fault::Op(Undefined::DivisionByZero) => "a division by zero".to_string(),
         Fault::Op(Undefined::Unknown(g)) => format!("no value for {g}"),
         Fault::Op(Undefined::Budget(why)) => why.clone(),
@@ -4078,7 +4095,19 @@ impl Ranges {
                 return kept_in(of, divide(of, &numbers[0], &numbers[1], may_fault, how.division), how)
             }
             (Op::Rem, [_, _]) if numbers.len() == 2 && of.whole() => {
-                return kept_in(of, remainder(&numbers[0], &numbers[1], may_fault, how.division), how)
+                // `MIN % -1` has a quotient past the type: no value when
+                // overflow fails, as in Rust (red team, 2026-11-28).
+                let quotient_past = match of {
+                    Numbers::Fixed(m) if m.signed && how.overflow == Overflow::Fail => {
+                        let (lowest, minus_one) = (Rational::integer(m.lowest()), Rational::integer(-1));
+                        let (a, b) = (&numbers[0], &numbers[1]);
+                        a.0.as_ref().is_none_or(|l| *l <= lowest)
+                            && b.0.as_ref().is_none_or(|l| *l <= minus_one)
+                            && b.1.as_ref().is_none_or(|h| *h >= minus_one)
+                    }
+                    _ => false,
+                };
+                return kept_in(of, remainder(&numbers[0], &numbers[1], may_fault || quotient_past, how.division), how);
             }
             (Op::Less, [_, _]) if numbers.len() == 2 => less(&numbers[0], &numbers[1], false),
             (Op::AtMost, [_, _]) if numbers.len() == 2 => less(&numbers[0], &numbers[1], true),

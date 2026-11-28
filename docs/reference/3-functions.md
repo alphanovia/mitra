@@ -79,6 +79,9 @@ wins where it fits, whatever the order:
         }
 ```
 
+Two givens with `_` that both fit one call and give two values leave it
+with no value: which is meant is not said (A014).
+
 `_` is also any value elsewhere in a row: an input, a field, what a
 call gave (dry run). The row then holds for every value there, as a
 claim: `when (_, P { a: 2, b: _ }) then 2` says the result is 2 whatever
