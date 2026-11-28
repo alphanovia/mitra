@@ -751,10 +751,35 @@ fn holed(t: &Type) -> bool {
     }
 }
 
+/// Each parameter not told yet among `open`, as the type at its place in
+/// `told`.
+fn told_by(open: &[Type], told: &[Type]) -> BTreeMap<String, Type> {
+    open.iter()
+        .zip(told)
+        .filter_map(|(a, b)| match a {
+            Type::Param { name, .. } if name.starts_with('?') => Some((name.clone(), b.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A value of `v`'s variants and records, each parameter not told taken
 /// from `want`, the type it goes to.
 pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
     match (v, want) {
+        // Inside an enum that holds itself, the inner one is written with
+        // no variant (`enum_of`): its arguments tell the value's own
+        // parameters.
+        (Value::Variant(e, i, holds), Type::Enum(w))
+            if w.name == e.name
+                && w.variants.is_empty()
+                && !e.variants.is_empty()
+                && e.args.len() == w.args.len()
+                && !holed(want) =>
+        {
+            let whole = Type::Enum(e.clone()).given(&told_by(&e.args, &w.args));
+            settle_value(Value::Variant(e, i, holds), &whole)
+        }
         (Value::Variant(e, i, holds), Type::Enum(w))
             if w.name == e.name && w.variants.len() == e.variants.len() =>
         {
@@ -3604,6 +3629,21 @@ impl<'c> Parser<'c> {
                     {
                         w.clone()
                     }
+                    // The inner one of an enum that holds itself, written
+                    // with no variant (`enum_of`): its arguments tell this
+                    // one's parameters.
+                    Some(Type::Enum(w))
+                        if holed(&Type::Enum(en.clone()))
+                            && !holed(want.expect("some"))
+                            && w.name == en.name
+                            && w.variants.is_empty()
+                            && w.args.len() == en.args.len() =>
+                    {
+                        match Type::Enum(en.clone()).given(&told_by(&en.args, &w.args)) {
+                            Type::Enum(e) => e,
+                            _ => en,
+                        }
+                    }
                     _ => en,
                 };
                 let wants: Vec<Option<Type>> = en.variants[i].1.iter().cloned().map(Some).collect();
@@ -3663,8 +3703,10 @@ impl<'c> Parser<'c> {
                 // A record whose parameters its fields did not tell takes
                 // them from where it goes; else, from its fields settled.
                 let r = match want {
+                    // A tuple's holes are in its fields, a record's in its
+                    // parameters.
                     Some(Type::Record(w))
-                        if r.args.iter().any(holed)
+                        if holed(&Type::Record(r.clone()))
                             && !holed(want.expect("some"))
                             && w.name == r.name
                             && w.fields.len() == r.fields.len() =>

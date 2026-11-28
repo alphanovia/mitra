@@ -234,6 +234,7 @@ fn letting() {
 /// An argument binds the names its operation binds there, no more and
 /// no fewer, for its own body only. Where it does not, the expression
 /// does not check, and evaluating it is stuck.
+// mitra: supports expression::binding
 #[test]
 fn binding() {
     // let (x, y) = (n + 1, 0); if y == 0 { x } else { y }
@@ -388,6 +389,7 @@ impl Reading for Tally {
 }
 
 /// What a let binds is evaluated once, however often it is read.
+// mitra: supports expression::sharing
 #[test]
 fn a_let_is_evaluated_once() {
     let twice = succ(succ(n()));
@@ -447,6 +449,9 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(3000))]
 
     /// S2 and S4 on Counting.
+    // mitra: supports expression::preservation
+    // mitra: supports expression::progress
+    // mitra: supports expression::determinism
     #[test]
     fn preservation_progress_determinism(seed in any::<u64>(), v in any::<u64>(), depth in 0u32..8) {
         let e = random(&mut Rng::new(seed), depth, &mut vec![], &["n"]);
@@ -460,6 +465,7 @@ proptest! {
     /// gives what `e₂` gives with `x` standing for what `e₁` gives, and
     /// the same type. The names of `e₁` are those the binders of `e₂`
     /// bind, so a substitution that caught one would show.
+    // mitra: supports expression::substitution
     #[test]
     fn substitution(seed in any::<u64>(), values in proptest::array::uniform4(0u64..3), depth in 0u32..7) {
         let mut rng = Rng::new(seed);
@@ -477,6 +483,7 @@ proptest! {
 
     /// S6 on Counting: a let gives what the expression with every let
     /// written out gives, faults included, and that checks too.
+    // mitra: supports expression::sharing
     #[test]
     fn a_let_shares(seed in any::<u64>(), v in 0u64..4, depth in 0u32..8) {
         let e = random(&mut Rng::new(seed), depth, &mut vec![], &["n"]);
@@ -643,5 +650,56 @@ proptest! {
         let chooses = format!("{e:?}").contains("Choose") || format!("{e:?}").contains("Name(\"c\")");
         prop_assert!(chooses || shared == written);
         prop_assert_eq!(eval(&Sets, &values, &e), eval(&Sets, &BTreeMap::new(), &substitute(&e, "c", &coin)));
+    }
+}
+
+/// An expression as the model writes it (`src/expression.mitra`), when it
+/// has the model's shape: an operation of at most two arguments, the
+/// second of `let` binding one name. `Zero`, `Succ`, `Pred` and `Let` are
+/// the operations 0 to 3; `IfZero` and `Pair` have no such shape.
+fn modelled(e: &E) -> Option<String> {
+    let code = |op: &Op| match op {
+        Op::Zero => Some(0),
+        Op::Succ => Some(1),
+        Op::Pred => Some(2),
+        Op::Let => Some(3),
+        Op::IfZero | Op::Pair => None,
+    };
+    match e {
+        Expression::Name(n) => Some(format!("Expression::Name({n:?})")),
+        Expression::Apply(op, args) => {
+            let o = code(op)?;
+            let shown: Vec<String> = args.iter().map(|a| modelled(&a.body)).collect::<Option<_>>()?;
+            match (args.iter().map(|a| a.binds.as_slice()).collect::<Vec<_>>().as_slice(), shown.as_slice()) {
+                ([], []) => Some(format!("Expression::Leaf({o})")),
+                ([[]], [a]) => Some(format!("Expression::One({o}, {a})")),
+                ([[], [x]], [a, b]) => Some(format!("Expression::Bind({o}, {a}, {x:?}, {b})")),
+                _ => None,
+            }
+        }
+    }
+}
+
+/// Rows `mitra explain` compares with the model's `is_free` and
+/// `substitute`: random expressions of the model's shape, each name and
+/// what is written in its place among those `substitute` renames. The
+/// model's `is_free(e, x)` is `free(e).contains(x)`: the row of `free`
+/// says so.
+#[test]
+fn rows_of_free_and_substitute() {
+    let mut rng = Rng::new(17);
+    let mut shown = 0;
+    while shown < 60 {
+        let (e, w) = (
+            random(&mut rng, 4, &mut vec![], &NAMES),
+            random(&mut rng, 2, &mut vec![], &NAMES),
+        );
+        let (Some(me), Some(mw)) = (modelled(&e), modelled(&w)) else { continue };
+        let x = *rng.pick(&NAMES);
+        println!("mitra: row free ({me}, {x:?}) -> {}", mitra_lang::expression::free(&e).contains(x));
+        let s = substitute(&e, x, &w);
+        let ms = modelled(&s).expect("substitute keeps the shape");
+        println!("mitra: row substitute ({me}, {x:?}, {mw}) -> {ms}");
+        shown += 1;
     }
 }
