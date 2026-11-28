@@ -79,6 +79,13 @@ wins where it fits, whatever the order:
         }
 ```
 
+`_` is also any value elsewhere in a row: an input, a field, what a
+call gave (dry run). The row then holds for every value there, as a
+claim: `when (_, P { a: 2, b: _ }) then 2` says the result is 2 whatever
+the text and `b`. A run that reads a `_` has no one value there, and
+says so (`_` is not known). `mitra mc` writes the rows it finds this
+way, `_` where the path never read the value.
+
 A row of the whole model, end to end, names the function `when` calls:
 
 ```mitra

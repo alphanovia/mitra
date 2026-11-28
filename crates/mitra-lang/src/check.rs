@@ -781,6 +781,8 @@ pub(crate) fn value_made(index: &Index, v: &Value) -> bool {
         Value::Fixed(..) => true,
         // Never written: made by a symbolic run only.
         Value::Unknown(_) => false,
+        // `_`: any value of a type the model has.
+        Value::Any(t) => untold(t) || known(index, t),
     }
 }
 

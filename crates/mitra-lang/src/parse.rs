@@ -777,6 +777,8 @@ fn machine_of(t: &Type, w: &Type) -> bool {
 
 pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
     match (v, want) {
+        // `_`: any value of the type it goes to.
+        (Value::Any(t), want) if holed(&t) => Value::Any(want.clone()),
         // Inside an enum that holds itself, the inner one is written with
         // no variant (`enum_of`): its arguments tell the value's own
         // parameters.
@@ -914,6 +916,7 @@ pub(crate) fn type_of(v: &Value) -> Type {
             name: "?".to_string(),
             bound: simulation::Bound::Any,
         },
+        Value::Any(t) => t.clone(),
     }
 }
 
@@ -2731,6 +2734,12 @@ impl<'c> Parser<'c> {
                     }
                 }
                 Ok(Value::Record(r, values))
+            }
+            // `_`: any value, not stated (the user's S8): its type is the
+            // one it goes to.
+            Tok::Word(w) if w == "_" => {
+                self.bump();
+                Ok(Value::Any(Type::Param { name: "?_".to_string(), bound: simulation::Bound::Any }))
             }
             Tok::Word(_) | Tok::Raw(_) => {
                 let names = self.raw_path()?;
