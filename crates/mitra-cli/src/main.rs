@@ -52,6 +52,7 @@ const USAGE: &str = "usage:
   mitra blame MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
   mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
   mitra search MODEL [--keep-givens]
+  mitra trace MODEL [--fn PATH]
 
   MODEL      the model, a .mitra file of the project
   --code     a folder of Rust files, read for ties and measuring tests
@@ -59,7 +60,7 @@ const USAGE: &str = "usage:
   --no-test  run no `cargo test`, read no report
   --store    measurements and reviews written by hand
   --points  the most points agree tries per comparison (default 64)
-  --fn       mc: only this function, by its path
+  --fn       mc, trace: only this function, by its path
   --steps    mc: a function `step(s, e) -> s`, run over free events
   --init     mc: the function that gives the first state
   --keep-givens  search: read the examples' `given`s, free only the rest";
@@ -105,7 +106,7 @@ struct Given {
 fn arguments(args: &[String]) -> Result<Given, String> {
     let mut it = args.iter();
     let command = it.next().ok_or("no command")?.clone();
-    if !["check", "explain", "blame", "mc", "search"].contains(&command.as_str()) {
+    if !["check", "explain", "blame", "mc", "search", "trace"].contains(&command.as_str()) {
         return Err(format!("`{command}` is no command"));
     }
     let model = PathBuf::from(it.next().ok_or("no model")?);
@@ -129,6 +130,13 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             let n = v.parse::<usize>().ok().filter(|n| *n >= 1).ok_or(format!("`--depth` takes a number of steps, 1 or more, not `{v}`"))?;
             if given.depth.replace(n).is_some() {
                 return Err("`--depth` is given twice".to_string());
+            }
+            continue;
+        }
+        if flag == "--fn" && given.command == "trace" {
+            let v = it.next().ok_or("`--fn` needs a path")?.clone();
+            if given.only.replace(v).is_some() {
+                return Err("`--fn` is given twice".to_string());
             }
             continue;
         }
@@ -247,6 +255,28 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         errors_out(&errors);
         out!("{} errors: the model is not well formed", errors.len());
         return Ok(ExitCode::from(1));
+    }
+    if given.command == "trace" {
+        let mut search = settings.search.clone();
+        search.budget = settings.agree.budget;
+        let site = |f: &str| site_of(&model, &project, &source, &shown, f);
+        if let Some(f) = &given.only {
+            let known = model.parts.iter().any(|p| p.functions.iter().any(|g| format!("{}::{}", p.name, g.name) == *f));
+            if !known {
+                out!("error: `{f}` is no function of the model");
+                return Ok(ExitCode::from(1));
+            }
+        }
+        let traces = mitra_lang::search::traces(&model, &search, given.only.as_deref());
+        if traces.is_empty() {
+            out!("trace: no example runs{}", given.only.as_ref().map_or(String::new(), |f| format!(" `{f}`")));
+            return Ok(ExitCode::from(1));
+        }
+        for t in &traces {
+            out!("{}", mitra_lang::search::trace_text(&model, t, &site));
+        }
+        out!("trace: {} runs", traces.len());
+        return Ok(ExitCode::SUCCESS);
     }
     if given.command == "mc" || given.command == "search" {
         let mut search = settings.search.clone();
@@ -382,6 +412,31 @@ fn findings_out(findings: &[Finding]) {
 /// Question 1.
 /// `mitra mc` and `mitra search`: each claim's verdict over the paths
 /// read, then the findings.
+/// Where the function at `path` is written: its file, from the root,
+/// and the line and column of its `fn`.
+fn site_of(model: &Model, project: &mitra_lang::parse::Project, source: &str, shown: &str, path: &str) -> Option<String> {
+    let (part, name) = path.rsplit_once("::")?;
+    let p = model.parts.iter().find(|p| p.name == part)?;
+    let (file, text) = match &p.file {
+        Some(f) if project.model.as_deref() != Some(f.as_str()) => {
+            let text = project.files.iter().find(|(n, _)| n == f).map(|(_, t)| t.as_str())?;
+            (f.clone(), text)
+        }
+        _ => (shown.to_string(), source),
+    };
+    let last = part.rsplit("::").next().unwrap_or(part);
+    let from = ["subject", "environment"]
+        .iter()
+        .flat_map(|k| [format!("{k} {last} "), format!("{k} {last}\n"), format!("{k} record {last} "), format!("{k} enum {last} ")])
+        .filter_map(|d| text.find(&d))
+        .min()
+        .unwrap_or(0);
+    let at = from + text[from..].find(&format!("fn {name}("))?;
+    let line = text[..at].matches('\n').count() + 1;
+    let column = at - text[..at].rfind('\n').map_or(0, |n| n + 1) + 1;
+    Some(format!("{file}:{line}:{column}"))
+}
+
 fn search_out(model: &Model, settings: &mitra_lang::search::Settings, given: &Given) -> ExitCode {
     use mitra_lang::search::{mc, mc_steps, search, Verdict};
     let mut settings = settings.clone();

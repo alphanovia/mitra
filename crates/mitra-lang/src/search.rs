@@ -439,17 +439,13 @@ fn witness_text(v: &Value) -> String {
     print::value(v)
 }
 
-/// The invariant search over every example of the model, its `given`s
-/// dropped when `free` (else kept, only what they do not give unknown).
-pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
-    let Ok(library) = calls(model) else {
-        return Report::default();
-    };
-    let index = Index::of(model);
-    let library = Arc::new(library.budget(settings.budget));
-    let mut report = Report::default();
-    // Each example: where it is, the function `when` calls, its inputs,
-    // and its world.
+/// An example of the model: where it is, the function `when` calls,
+/// its inputs, and its world.
+type Row = (Path, String, Vec<Value>, crate::model::Given);
+
+/// Every example of the model with its inputs known: each function's,
+/// then the model's own, end to end.
+fn rows_of(model: &Model, index: &Index) -> Vec<Row> {
     let mut rows: Vec<(Path, String, Vec<Value>, crate::model::Given)> = Vec::new();
     for part in &model.parts {
         if part.file.as_deref().is_some_and(|f| f.starts_with("std/")) {
@@ -492,6 +488,126 @@ pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
         };
         rows.push((Path::to(&["examples", &i.to_string()]), f.to_string(), args.clone(), e.given.clone()));
     }
+    rows
+}
+
+/// One example run, its calls kept: what `mitra trace` shows.
+#[derive(Clone, Debug)]
+pub struct Traced {
+    /// Where the example is: `Shop::total::example 0`, `examples::2`.
+    pub row: String,
+    pub f: String,
+    pub args: Vec<Value>,
+    /// What the run gave, or why it gave no value.
+    pub gave: Result<Value, String>,
+    pub calls: Vec<crate::simulation::Logged>,
+}
+
+/// The examples of the model run with their `given`s, each call kept;
+/// only those of `only` (a function's path, its own examples, and the
+/// model's examples that call it) when given.
+pub fn traces(model: &Model, settings: &Settings, only: Option<&str>) -> Vec<Traced> {
+    let Ok(library) = calls(model) else {
+        return vec![];
+    };
+    let index = Index::of(model);
+    let library = library.budget(settings.budget);
+    let mut out = Vec::new();
+    for (at, f, args, given) in rows_of(model, &index) {
+        if only.is_some_and(|o| o != f) {
+            continue;
+        }
+        let mut world = library.clone();
+        for (g, a, v) in &given.0 {
+            world = world.given_any(g, a.clone(), v.clone()).unwrap_or_else(|same| same);
+        }
+        let exact = Exact { calls: Arc::new(world), log: crate::simulation::Log::kept() };
+        let call = Expression::Apply(
+            Op::Call(f.clone()),
+            (0..args.len()).map(|k| Arg { binds: vec![], body: Expression::Name(format!("#{k}")) }).collect(),
+        );
+        let inputs: BTreeMap<String, Value> =
+            args.iter().enumerate().map(|(k, v)| (format!("#{k}"), v.clone())).collect();
+        let gave = eval(&exact, &inputs, &call).map_err(|e| crate::simulation::fault_said(&e));
+        out.push(Traced { row: at.to_string(), f, args, gave, calls: exact.log.trace() });
+    }
+    out
+}
+
+/// A trace as a person reads it: a line a call, in the order the calls
+/// began, each indented under the call that made it, with what it was
+/// given and what it gave by the names the model writes, and where the
+/// function is (`site`, by its path), when known.
+pub fn trace_text(model: &Model, t: &Traced, site: &dyn Fn(&str) -> Option<String>) -> String {
+    let index = Index::of(model);
+    let names = |f: &str| -> (Vec<String>, String, bool) {
+        match index.functions.get(f) {
+            Some(function) => (
+                function.takes.iter().map(|(n, _)| n.clone()).collect(),
+                function.gives.0.clone(),
+                function.body.is_none(),
+            ),
+            None => (vec![], String::new(), false),
+        }
+    };
+    let mut lines: Vec<(String, Option<String>)> = Vec::new();
+    let mut open: Vec<usize> = Vec::new();
+    for (at, c) in t.calls.iter().enumerate() {
+        while let Some(&top) = open.last() {
+            match t.calls[top].ended {
+                Some(e) if e <= at => {
+                    open.pop();
+                }
+                _ => break,
+            }
+        }
+        let (takes, gives, bodiless) = names(&c.made.0);
+        let args: Vec<String> = c
+            .made
+            .1
+            .iter()
+            .enumerate()
+            .map(|(k, v)| match takes.get(k) {
+                Some(n) => format!("{n}: {}", crate::print::value(v)),
+                None => crate::print::value(v),
+            })
+            .collect();
+        let gave = match (&c.gave, &c.fault) {
+            (Some(v), _) if gives.is_empty() => crate::print::value(v),
+            (Some(v), _) => format!("{gives}: {}", crate::print::value(v)),
+            (None, Some(why)) => format!("no value: {why}"),
+            (None, None) => "still under way".to_string(),
+        };
+        let given = if bodiless { "  (given)" } else { "" };
+        let indent = "   ".repeat(open.len());
+        lines.push((format!("{indent}#{at} {}({}) -> {gave}{given}", c.made.0, args.join(", ")), site(&c.made.0)));
+        open.push(at);
+    }
+    // Where each function is, first, in a column: the calls stay a tree
+    // however long their values.
+    let wide = lines.iter().map(|(_, s)| s.as_ref().map_or(0, |s| s.chars().count())).max().unwrap_or(0);
+    let mut text = format!("{}\n", t.row);
+    for (l, s) in lines {
+        let s = s.unwrap_or_default();
+        text.push_str(&format!("{s:<wide$}  {l}\n"));
+    }
+    match &t.gave {
+        Ok(v) => text.push_str(&format!("gave {}\n", crate::print::value(v))),
+        Err(why) => text.push_str(&format!("no value: {why}\n")),
+    }
+    text
+}
+
+/// The invariant search over every example of the model, its `given`s
+/// dropped when `free` (else kept, only what they do not give unknown).
+pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
+    let Ok(library) = calls(model) else {
+        return Report::default();
+    };
+    let index = Index::of(model);
+    let library = Arc::new(library.budget(settings.budget));
+    let mut report = Report::default();
+    let rows = rows_of(model, &index);
     // Claims of each function with a body, by path: a route claim with
     // the body run again, traced; any other read of what the call gave.
     let claims: Claims = index

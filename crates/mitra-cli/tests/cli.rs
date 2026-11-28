@@ -576,3 +576,16 @@ fn a_tied_test_is_said_on_its_line() {
     assert!(out.contains("1 contradicted"), "{out}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// `mitra trace`: each example run, a call a line, as a tree, with where
+/// each function is written (the user's S5, 2026-11-28).
+#[test]
+fn trace_prints_each_example_run_as_a_tree() {
+    let (code, out) = mitra(&["trace", "examples/semver/semver.mitra", "--fn", "Semver::Version::bump"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("examples/semver/semver.mitra:23:9  #0 Semver::Version::bump(self: Semver::Version { major: 1, minor: 4, patch: 2, pre: None }, l: Minor) -> w: Semver::Version { major: 1, minor: 5, patch: 0, pre: None }"), "{out}");
+    assert!(out.trim_end().ends_with("runs"), "{out}");
+    let (code, out) = mitra(&["trace", "examples/semver/semver.mitra", "--fn", "Nope::x"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("`Nope::x` is no function of the model"), "{out}");
+}

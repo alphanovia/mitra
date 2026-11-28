@@ -6,6 +6,7 @@ mitra explain MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
 mitra blame MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
 mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
+mitra trace MODEL [--fn PATH]
 ```
 
 - `MODEL`: a `.mitra` file of the project. Paths in ties
@@ -87,6 +88,36 @@ some results no promise rules out is [A025](codes/A025.md): the promise
 it needs, said of what the claim read. When one number decides, the
 bound, checked by running the row again with it as a promise. The run
 itself is read so too: what it needs to have a value.
+
+## trace
+
+Runs each example of the model, with its `given`s, and prints its calls
+(dry run). One line a call, in the order the calls began, indented under
+the call that made it; first, where the function is written. `(given)`
+marks a function with no body, its result taken from the row; a call
+with no value says why. `--fn` runs only that function's examples.
+
+```text
+Shop::total::example 0
+shop.mitra:2:5  #0 Shop::total(n: 7) -> t: 23
+shop.mitra:5:5     #1 Shop::price(n: 7) -> p: 21
+shop.mitra:5:5     #2 Shop::price(n: 7) -> p: 21
+shop.mitra:6:5     #3 Shop::tax(p: 21) -> x: 2
+gave 23
+```
+
+A claim reads the same calls as a value: `calls(Shop::price)` is the
+list of its calls, each `(at, ended, takes, gives)`. `at` is its number
+in the run (`#1`), `ended` how many calls had begun when it returned, so
+the calls it made are those with an `at` between the two. `takes` holds
+its inputs by name, `gives` its result:
+
+```text
+claim priced: calls(Shop::price).all { c -> c.gives == c.takes.n * 3 };
+```
+
+Where a call is written stays out of the value: a claim reading line
+numbers would break on every edit.
 
 ## mitra.toml
 

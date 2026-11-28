@@ -1059,17 +1059,25 @@ impl Route {
     }
 }
 
-/// The type of what `calls(f)` gives: a sequence of labelled tuples,
-/// `(at: integer, …what it takes, what it gives)`. `None` when two of
-/// the labels would be one.
+/// The type of what `calls(f)` gives: a sequence of records
+/// `(at: integer, ended: integer, takes: (…its inputs by name), gives: T)`
+/// (the user's S5, S6, 2026-11-28). `at` is its place among the calls
+/// the run began, `ended` how many it had begun when this one ended: the
+/// calls it made are those whose `at` is past its own and below `ended`.
+/// `takes` and `gives` are words of the record, so no input's name can
+/// be one of them. `None` when two inputs share a name.
 pub fn calls_type(callee: &Callee) -> Option<Type> {
-    let mut fields = vec![("at".to_string(), Type::Int)];
-    fields.extend(callee.takes.iter().cloned());
-    fields.push((callee.gives_name().to_string(), callee.gives.clone()));
     let mut seen = BTreeSet::new();
-    if !fields.iter().all(|(n, _)| seen.insert(n.clone())) {
+    if !callee.takes.iter().all(|(n, _)| seen.insert(n.clone())) {
         return None;
     }
+    let takes = Type::Record(Record { name: String::new(), args: vec![], fields: callee.takes.clone() });
+    let fields = vec![
+        ("at".to_string(), Type::Int),
+        ("ended".to_string(), Type::Int),
+        ("takes".to_string(), takes),
+        ("gives".to_string(), callee.gives.clone()),
+    ];
     Some(Type::Seq(Box::new(Type::Record(Record {
         name: String::new(),
         args: vec![],
@@ -1616,13 +1624,16 @@ struct Trace {
     sealed: Option<usize>,
 }
 
-/// One call of a log: the call, whether the function has a body, and
-/// what it gave, once it ended with a value.
+/// One call of a log: the call, whether the function has a body, what
+/// it gave, once it ended with a value, and when it ended: how many
+/// calls the run had begun then; else why it gave no value.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Logged {
     pub made: Made,
     pub body: bool,
     pub gave: Option<Value>,
+    pub ended: Option<usize>,
+    pub fault: Option<String>,
 }
 
 /// A call made: the path of the function, and its arguments.
@@ -1686,15 +1697,22 @@ impl Log {
             made: (f.to_string(), args.to_vec()),
             body,
             gave: None,
+            ended: None,
+            fault: None,
         });
         Some(t.calls.len() - 1)
     }
     #[inline(never)]
     fn gave(&self, at: Option<usize>, gives: &Exactly) {
-        if let (Some(l), Some(at), Ok(v)) = (&self.0, at, gives) {
+        if let (Some(l), Some(at)) = (&self.0, at) {
             let mut t = l.lock().unwrap_or_else(|e| e.into_inner());
+            let ended = t.calls.len();
             if let Some(c) = t.calls.get_mut(at) {
-                c.gave = Some(v.clone());
+                c.ended = Some(ended);
+                match gives {
+                    Ok(v) => c.gave = Some(v.clone()),
+                    Err(e) => c.fault = Some(fault_said(e)),
+                }
             }
         }
     }
@@ -2304,8 +2322,8 @@ fn fixed_op(op: &Op, args: &[Value], how: Arithmetic) -> Option<Exactly> {
 }
 
 impl Exact {
-    /// `calls(f)`: the calls of the run read to `f`, each a labelled
-    /// tuple. No value where the run's calls are not kept.
+    /// `calls(f)`: the calls of the run read to `f`, each a record
+    /// `(at, ended, takes, gives)`. No value where the run's calls are not kept.
     #[inline(never)]
     fn calls_of(&self, f: &str) -> Exactly {
         if !self.log.keeps() {
@@ -2328,9 +2346,16 @@ impl Exact {
             let Some(gave) = c.gave else {
                 return Err(Fault::Op(Undefined::Unknown(format!("what `{f}` gave, still under way"))));
             };
-            let mut values = vec![Value::Int(BigInt::from(at))];
-            values.extend(c.made.1);
-            values.push(gave);
+            let Some((_, Type::Record(takes))) = r.fields.get(2) else {
+                return Err(Fault::Stuck);
+            };
+            let ended = c.ended.unwrap_or(at + 1);
+            let values = vec![
+                Value::Int(BigInt::from(at)),
+                Value::Int(BigInt::from(ended)),
+                Value::Record(takes.clone(), c.made.1),
+                gave,
+            ];
             holds.push(Value::Record(r.clone(), values));
         }
         Ok(Value::Seq((*t).clone(), holds))
@@ -2445,6 +2470,18 @@ impl Exact {
     pub fn row_route(&self, r: &Route, values: &[Value]) -> Exactly {
         let args: Vec<Exactly> = values.iter().cloned().map(Ok).collect();
         self.route(r, &args, None)
+    }
+}
+
+/// Why a reading has no value, in words.
+pub fn fault_said(e: &Fault<Undefined>) -> String {
+    match e {
+        Fault::Op(Undefined::Overflow(why)) => why.clone(),
+        Fault::Op(Undefined::DivisionByZero) => "a division by zero".to_string(),
+        Fault::Op(Undefined::Unknown(g)) => format!("no value for {g}"),
+        Fault::Op(Undefined::Budget(why)) => why.clone(),
+        Fault::Stuck => "it cannot be read here".to_string(),
+        Fault::Op(u) => format!("{u:?}"),
     }
 }
 
