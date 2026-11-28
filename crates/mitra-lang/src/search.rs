@@ -128,7 +128,7 @@ fn read_of(outcome: Result<Value, Fault<Undefined>>) -> Result<Read, u32> {
         Ok(Value::Truth(false)) => Ok(Read::False(None)),
         Err(Fault::Op(Undefined::Split(id))) => Err(id),
         Err(Fault::Op(Undefined::Unknown(g))) => Ok(Read::NoValue(format!("no value for `{g}`"))),
-        Err(Fault::Op(Undefined::Budget(why))) => Ok(Read::NoValue(why)),
+        Err(Fault::Op(Undefined::Budget(why) | Undefined::Ambiguous(why))) => Ok(Read::NoValue(why)),
         Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) => Ok(Read::NoValue(e.endless(None).unwrap_or_default())),
         // Not read: a name it has no value for, or of another type.
         Err(Fault::Stuck) => Ok(Read::NoValue("it cannot be read here".to_string())),

@@ -1495,6 +1495,11 @@ impl<'m> Reading<'m> {
             Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
                 why: format!("no value for {} here", unstated(&g)),
             },
+            // Two givens with `_` for one call (red team, 2026-11-28).
+            Err(Fault::Op(Undefined::Ambiguous(why))) => Agreement::Wrong {
+                code: A014,
+                why: format!("fails: {why}; give the call at its own arguments to say which"),
+            },
             Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) if one_run => Agreement::Wrong {
                 code: A013,
                 why: format!("fails, at {}, {}", point_of(row), e.endless(here).unwrap_or_default()),

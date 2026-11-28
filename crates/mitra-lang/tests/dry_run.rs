@@ -627,9 +627,36 @@ subject Count {
     fn two(x: integer) -> y: integer { x + 1 }
     fn pick() -> r: integer { if Dice::roll() > 5 { Count::one(2) } else { 0 } } where {
         claim seen: r == 0 || calls(Count::two).len() == 1;
+        claim inside: calls(Count::two).all { x -> calls(Count::one).any { o -> o.at < x.at && x.at < o.ended } };
     }
 }";
     let report = search::mc(&model(text), &search::Settings::default(), Some("Count::pick"));
     let shown: Vec<String> = report.outcomes.iter().map(|o| format!("{} {:?}", o.claim, o.verdict)).collect();
     assert!(matches!(verdict(&report, "seen"), Verdict::HoldsOnRead { .. }), "{shown:?} {:?}", report.findings);
+    // Taken again, a call's calls stay inside it.
+    assert!(matches!(verdict(&report, "inside"), Verdict::HoldsOnRead { .. }), "{shown:?} {:?}", report.findings);
+}
+
+/// Two givens with `_` that both match a call and give two values: the
+/// example says so, whichever was written last (it was taken, silently).
+#[test]
+fn two_givens_with_underscores_for_one_call_are_said() {
+    let text = "environment Store { fn price(item: integer, size: integer) -> p: integer; }
+subject Shop {
+    use Store::price;
+    fn total(a: integer) -> t: integer { Store::price(a, a) } where {
+        examples {
+            given Store::price(1, _) -> 3, Store::price(_, 1) -> 2 when (1) then 2,
+            given Store::price(_, 1) -> 2, Store::price(1, _) -> 3 when (2) then 5,
+            given Store::price(_, 1) -> 2, Store::price(1, _) -> 2 when (1) then 2,
+            given Store::price(_, 1) -> 2, Store::price(1, 1) -> 4 when (1) then 4
+        }
+    }
+}";
+    let found = findings(text);
+    assert_eq!(found.len(), 4, "{found:?}");
+    // In the order written.
+    assert!(found[0].contains("A014") && found[0].contains("example 0: fails: two givens with `_` match `Store::price(1, 1)`, giving 3 and 2"), "{found:?}");
+    // At (2, 2) neither matches: no value, said as before.
+    assert!(found[1].contains("example 1") && found[1].contains("Store::price(2, 2)"), "{found:?}");
 }
