@@ -1,4 +1,4 @@
-# Factory (draft 4)
+# Factory (draft 5)
 
 A software factory fed by a Mitra model: agents from a registry, one per
 kind of turn (implement, review, fix, ...), each on a harness (opencode,

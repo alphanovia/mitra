@@ -19,12 +19,23 @@ subject enum Turn {
 // for it. Whether that helps them is to be tested (F10).
 subject record Freedom { model: bool, code: bool, tests: bool, git: bool }
 
+// The tools an agent may use in its turn (user, 19:01): stated here in
+// the factory's words; the harness is given them each turn in its own
+// config (opencode's agent tools and permissions, for one). CHOICE TO
+// CONFIRM (F12): these four. Reading the files is always allowed.
+subject enum Tool {
+    Edit,    // write files (what it may change is its Freedom)
+    Shell,   // run commands: build, run tests, git when it may
+    Web,     // fetch pages, search
+    Mitra    // run mitra check, explain, blame
+}
+
 // The prompt an agent's briefs are made from. Opaque text.
 subject record Prompt { .. }
 
 subject Agent {
     use Coder from "tools/coder";
-    record { coder: Coder, prompt: Prompt, may: Freedom }
+    record { coder: Coder, prompt: Prompt, tools: [Tool], may: Freedom }
 }
 
 subject Registry {
@@ -39,6 +50,11 @@ subject Registry {
             Turn::Refactor => self.refactor,
             Turn::Test => self.test
         }
+    }
+
+    // Every tool some agent may use: what the run's setup installs.
+    fn tools(self) -> ts: [Tool] {
+        self.implement.tools ++ self.review.tools ++ self.fix.tools ++ self.refactor.tools ++ self.test.tools
     }
 
     ensure one_per_turn: "every kind of turn has exactly one agent, configured in the settings";

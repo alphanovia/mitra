@@ -6,7 +6,8 @@
 // report to judge it on; merging it is decided above the factory.
 //
 // The factory works in a folder of its own (a setting), a clone it makes
-// only if needed. The work is in steps; a step is a list of turns, such as
+// only if needed, where it installs once per run what the test
+// capabilities and the agents' tools need. The work is in steps; a step is a list of turns, such as
 // implement, review, fix, review, fix (user, 18:55). Each turn is done by
 // the registry's agent for that kind of turn, then the tests run and Mitra
 // explains. After a step, a new step runs only if the goal is not met.
@@ -14,7 +15,7 @@
 // change nothing, or at a failure no agent can fix. Success is not
 // guaranteed.
 //
-// DRAFT 4 (2026-11-28). CHOICE TO CONFIRM (Fn) marks what the user has
+// DRAFT 5 (2026-11-28). CHOICE TO CONFIRM (Fn) marks what the user has
 // not decided.
 
 subject Factory {
@@ -44,6 +45,7 @@ subject Factory {
     use TestKit from "tools/tests";
     use Mitra from "tools/mitra";
     use Git from "tools/git";
+    use Machine from "tools/machine";
     use Coder from "tools/coder";
     use Registry from "registry";
     use Schedule from "registry";
@@ -66,6 +68,8 @@ subject Factory {
     require runs_all: TestKit::runs_all;
     require checks: Mitra::checks;
     require explains: Mitra::explains;
+    require set_up: Machine::set_up;
+    require tools_given: Coder::tools_given;
     require reads: Git::reads;
     require writes: Git::writes;
     require as_set: Workspace::as_set;
@@ -81,11 +85,14 @@ subject Factory {
             Err(why) => Err(refused(q, why)),
             Ok(_) => match Git::prepare(self.folder, q.at) {
                 Err(l) => Err(stopped(q, l)),
-                Ok(f) => match Git::model(f, q.at, q.model_root) {
+                Ok(g) => match Machine::setup(g, self.tests.capabilities, self.registry.tools()) {
                     Err(l) => Err(stopped(q, l)),
-                    Ok(old) => match Git::code(f, q.at, q.build) {
+                    Ok(f) => match Git::model(f, q.at, q.model_root) {
                         Err(l) => Err(stopped(q, l)),
-                        Ok(code) => self.steps_on(f, q, old, code)
+                        Ok(old) => match Git::code(f, q.at, q.build) {
+                            Err(l) => Err(stopped(q, l)),
+                            Ok(code) => self.steps_on(f, q, old, code)
+                        }
                     }
                 }
             }
@@ -146,7 +153,7 @@ subject Factory {
     // committed, tested and explained.
     fn turn(self, f: Folder, q: Request, d: ModelDiff, k: Turn, r: Run) -> next: Run {
         let a = self.registry.agent(k);
-        match a.coder.work(Briefing::make(a.prompt, k, q.mode, r.model, d, Mitra::blame(r.model, r.tree), r.tests, r.reviews), r.model, r.tree) {
+        match a.coder.work(Briefing::make(a.prompt, k, q.mode, r.model, d, Mitra::blame(r.model, r.tree), r.tests, r.reviews), a.tools, r.model, r.tree) {
             Err(l) => failed(r, Failure::Coder, l),
             Ok(x) => if Workspace::takes(a.may, r.model, r.tree, x.model, x.tree) {
                 match committed(f, a.may, r.tip, x, r.turns + 1) {
@@ -242,5 +249,7 @@ subject Factory {
     ensure any_harness: "the verdict on the code is the same whichever harness wrote it: Mitra and the tests judge"
         from (strict, works);
     ensure tests_offered: "the agents can write tests of every kind the settings offer, and they all run"
-        from (offers, runs_all);
+        from (offers, runs_all, set_up);
+    ensure tools_as_set: "each agent works with the tools the registry gives it, and they are installed before the first turn"
+        from (tools_given, set_up, one_per_turn);
 }

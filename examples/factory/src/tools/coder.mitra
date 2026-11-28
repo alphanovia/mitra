@@ -10,14 +10,20 @@ environment Coder {
     use Tree from "vocabulary";
     use Round from "vocabulary";
     use Log from "vocabulary";
+    use Tool from "registry";
 
     record { kind: CoderKind }
 
-    // One turn: from a brief, the model and the code as they are, the
+    // One turn: from a brief, the tools the agent may use, the model and
+    // the code as they are, the
     // model and code as the agent leaves them, its reviews, what it cost
     // and its reasoning. An Err is a failure the harness cannot get past
     // (it crashed, it cannot reach its model): the run stops.
-    fn work(self, b: Brief, m: Model, t: Tree) -> r: Result<Round, Log>;
+    fn work(self, b: Brief, tools: [Tool], m: Model, t: Tree) -> r: Result<Round, Log>;
 
+    // Taken on the harness's word: the factory sees what a turn changed
+    // (Workspace::takes), not which tools it used; a web fetch leaves no
+    // trace in the files.
+    ensure tools_given: "the agent can use the tools it is given in its turn, and no others";
     ensure works: "the configured harness takes a brief, the model and the code, and gives back what it changed, what it found, what it cost and why";
 }
