@@ -913,6 +913,7 @@ impl Given<'_, '_> {
         let exact = Exact {
             calls: Arc::new(self.library.clone()),
             log: Default::default(),
+            run: Default::default(),
         };
         let index = self.index;
         let sides = m
@@ -996,6 +997,7 @@ impl Given<'_, '_> {
         let exact = Exact {
             calls: Arc::new(library),
             log: Default::default(),
+            run: Default::default(),
         };
         let mut read: BTreeSet<&Path> = BTreeSet::new();
         for (o, y) in &m.outputs {

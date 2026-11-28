@@ -130,7 +130,7 @@ proptest! {
         let by_bounds = eval(&Ranges { calls: library.clone() }, &bounds, &e);
         for x in xl..=xl + xw {
             let at = BTreeMap::from([("x".to_string(), int(x))]);
-            let exact = eval(&Exact { calls: library.clone(), log: Default::default() }, &at, &e);
+            let exact = eval(&Exact { calls: library.clone(), log: Default::default(), run: Default::default() }, &at, &e);
             prop_assert!(covers(&Type::Int, &by_bounds, &exact), "x = {}: {:?} not in {:?}\n{}", x, exact, by_bounds, text);
         }
     }

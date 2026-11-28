@@ -316,6 +316,7 @@ fn check_claims(
             let exact = Exact {
                 calls: library.clone(),
                 log: crate::simulation::Log::kept(),
+                run: exact.run.clone(),
             };
             match read_of(eval(&exact, inputs, e)) {
                 Ok(r) => here.push(r),
@@ -521,7 +522,7 @@ pub fn traces(model: &Model, settings: &Settings, only: Option<&str>) -> Vec<Tra
         for (g, a, v) in &given.0 {
             world = world.given_any(g, a.clone(), v.clone()).unwrap_or_else(|same| same);
         }
-        let exact = Exact { calls: Arc::new(world), log: crate::simulation::Log::kept() };
+        let exact = Exact { calls: Arc::new(world), log: crate::simulation::Log::kept(), run: Default::default() };
         let call = Expression::Apply(
             Op::Call(f.clone(), crate::simulation::Site::default()),
             (0..args.len()).map(|k| Arg { binds: vec![], body: Expression::Name(format!("#{k}")) }).collect(),
@@ -552,6 +553,20 @@ pub fn trace_text(model: &Model, t: &Traced, site: &dyn Fn(&str, Option<crate::s
             None => (vec![], String::new(), false),
         }
     };
+    // A value shown before is named by where (the user's T2): `= #0.m`,
+    // when that is shorter than the value.
+    let mut seen: BTreeMap<String, String> = BTreeMap::new();
+    fn once(v: &Value, here: String, seen: &mut BTreeMap<String, String>) -> String {
+        let shown = crate::print::value(v);
+        match seen.get(&shown) {
+            Some(first) if first.len() + 2 < shown.len() => format!("= {first}"),
+            Some(_) => shown,
+            None => {
+                seen.insert(shown.clone(), here);
+                shown
+            }
+        }
+    }
     let mut lines: Vec<(String, Option<String>)> = Vec::new();
     let mut open: Vec<usize> = Vec::new();
     for (at, c) in t.calls.iter().enumerate() {
@@ -570,13 +585,13 @@ pub fn trace_text(model: &Model, t: &Traced, site: &dyn Fn(&str, Option<crate::s
             .iter()
             .enumerate()
             .map(|(k, v)| match takes.get(k) {
-                Some(n) => format!("{n}: {}", crate::print::value(v)),
-                None => crate::print::value(v),
+                Some(n) => format!("{n}: {}", once(v, format!("#{at}.{n}"), &mut seen)),
+                None => once(v, format!("#{at}.{k}"), &mut seen),
             })
             .collect();
         let gave = match (&c.gave, &c.fault) {
-            (Some(v), _) if gives.is_empty() => crate::print::value(v),
-            (Some(v), _) => format!("{gives}: {}", crate::print::value(v)),
+            (Some(v), _) if gives.is_empty() => once(v, format!("#{at}"), &mut seen),
+            (Some(v), _) => format!("{gives}: {}", once(v, format!("#{at}.{gives}"), &mut seen)),
             (None, Some(why)) => format!("no value: {why}"),
             (None, None) => "still under way".to_string(),
         };
@@ -598,7 +613,7 @@ pub fn trace_text(model: &Model, t: &Traced, site: &dyn Fn(&str, Option<crate::s
         text.push_str(&format!("{s:<wide$}  {l}\n"));
     }
     match &t.gave {
-        Ok(v) => text.push_str(&format!("gave {}\n", crate::print::value(v))),
+        Ok(v) => text.push_str(&format!("gave {}\n", once(v, String::new(), &mut seen))),
         Err(why) => text.push_str(&format!("no value: {why}\n")),
     }
     text
@@ -956,6 +971,7 @@ fn run_row(
     settings: &Settings,
 ) -> Explored<RowReads> {
     explore(world, &vec![], &settings.symbolic, &|exact, _| {
+        let outer = &exact.run;
         let ran = eval(exact, &inputs, &call);
         if let Err(Fault::Op(Undefined::Split(id))) = ran {
             return Err(Fault::Op(Undefined::Split(id)));
@@ -993,10 +1009,11 @@ fn run_row(
                         true => crate::simulation::Log::kept(),
                         false => Default::default(),
                     },
+                    run: outer.clone(),
                 };
-                crate::symbolic::reads_kept();
+                outer.reads_kept();
                 let read = read_of(eval(&exact, &values, e));
-                let ids = crate::symbolic::reads_taken();
+                let ids = outer.reads_taken();
                 match read {
                     Ok(r) => here.push((c.made.0.clone(), name.clone(), r, ids)),
                     Err(id) => return Err(Fault::Op(Undefined::Split(id))),

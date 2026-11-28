@@ -1591,6 +1591,7 @@ fn no_function_calls_itself() {
     let exact = Exact {
         calls: library,
         log: Default::default(),
+        run: Default::default(),
     };
     let speed = call("stone::speed", vec![real(5)]);
     let gives = eval(&exact, &BTreeMap::new(), &speed);
@@ -1638,6 +1639,7 @@ fn contracts_are_checked_once_and_fitted() {
     let exact = Exact {
         calls: Arc::new(calls(&model).unwrap()),
         log: Default::default(),
+        run: Default::default(),
     };
     let points = BTreeMap::from([("a".to_string(), number(1)), ("b".to_string(), number(2))]);
     assert_eq!(

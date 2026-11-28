@@ -125,6 +125,7 @@ fn a_value_known_in_part_never_repeats() {
     let exact = Exact {
         calls: Arc::new(calls(&model).unwrap().budget(budget)),
         log: Default::default(),
+        run: Default::default(),
     };
     let body = model.parts[0].functions[0].body.clone().unwrap();
     let Type::Record(r) = &model.parts[0].functions[0].takes[0].1 else {
@@ -150,6 +151,7 @@ fn a_value_known_in_part_never_repeats() {
     let exact = Exact {
         calls: Arc::new(calls(&model).unwrap().budget(budget)),
         log: Default::default(),
+        run: Default::default(),
     };
     let body = model.parts[0].functions[0].body.clone().unwrap();
     assert!(matches!(

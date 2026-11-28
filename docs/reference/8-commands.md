@@ -96,7 +96,9 @@ Runs each example of the model, with its `given`s, and prints its calls
 the call that made it; first, where the call is written (for the
 example's own call, where its function is). `(given)`
 marks a function with no body, its result taken from the row; a call
-with no value says why. `--fn` runs only that function's examples.
+with no value says why. A value shown before is named by where it was
+shown, `m: = #0.m`, when that is shorter. `--fn` runs only that
+function's examples.
 
 ```text
 Shop::total::example 0

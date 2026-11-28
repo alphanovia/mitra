@@ -17,7 +17,6 @@
 use crate::expression::{eval, Fault, Outcome};
 use crate::simulation::{Calls, Enum, Exact, Log, Logged, Machine, Op, Record, Type, Undefined, Value};
 use num_bigint::BigInt;
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -64,6 +63,12 @@ struct Table {
     /// The enums by name, whole, for the parts of a tree.
     enums: BTreeMap<String, Enum>,
     samples: Samples,
+    /// What a call of a body gave at known arguments, touching no
+    /// unknown, and the calls it made: the same on every run of the
+    /// exploration, so a re-run takes it from here (the user's S12).
+    remembered: BTreeMap<(String, Vec<Value>), (Value, Vec<Logged>)>,
+    /// How many calls were taken from `remembered`.
+    pub(crate) hits: usize,
 }
 
 impl Table {
@@ -107,7 +112,7 @@ impl Table {
 /// The run under way: the exploration's unknowns, and the cases this
 /// run takes, in the order taken.
 #[derive(Debug)]
-struct Run {
+pub struct Run {
     table: Arc<std::sync::Mutex<Table>>,
     fixed: BTreeMap<u32, Value>,
     order: Vec<u32>,
@@ -118,68 +123,206 @@ struct Run {
     reads: Option<BTreeSet<u32>>,
     /// The reading that split on each unknown, when an operation did.
     wanted: BTreeMap<u32, Wanted>,
+    /// How many times the run read an unknown or made one: a call that
+    /// leaves it as it was touched none.
+    touched: u64,
 }
 
-thread_local! {
-    static RUN: RefCell<Option<Run>> = const { RefCell::new(None) };
-}
+/// The symbolic run under way, passed in the reading that runs it
+/// (`Exact::run`), as its log is: none outside a run (the user's S13,
+/// 2026-11-28; it was a thread-local before).
+#[derive(Clone, Default)]
+pub struct Handle(Option<Arc<std::sync::Mutex<Run>>>);
 
-/// The operation `op`, on `args`, split on the unknown `id`: kept for
-/// the domain that gives its cases.
-pub fn wanted(id: u32, op: &Op, args: &[Value]) {
-    RUN.with(|r| {
-        if let Some(run) = r.borrow_mut().as_mut() {
+impl std::fmt::Debug for Handle {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "Handle({})", if self.0.is_some() { "a run" } else { "none" })
+    }
+}
+/// Like the log, a run never changes what a reading is.
+impl PartialEq for Handle {
+    fn eq(&self, _: &Handle) -> bool {
+        true
+    }
+}
+impl Eq for Handle {}
+
+impl Handle {
+    fn of(run: Run) -> Handle {
+        Handle(Some(Arc::new(std::sync::Mutex::new(run))))
+    }
+    fn with<R>(&self, f: impl FnOnce(&mut Run) -> R) -> Option<R> {
+        let run = self.0.as_ref()?;
+        let mut run = run.lock().unwrap_or_else(|e| e.into_inner());
+        Some(f(&mut run))
+    }
+    /// The run, once it ended.
+    fn taken(self) -> Option<Run> {
+        let run = self.0?;
+        Some(match Arc::try_unwrap(run) {
+            Ok(m) => m.into_inner().unwrap_or_else(|e| e.into_inner()),
+            Err(shared) => {
+                let r = shared.lock().unwrap_or_else(|e| e.into_inner());
+                Run {
+                    table: r.table.clone(),
+                    fixed: r.fixed.clone(),
+                    order: r.order.clone(),
+                    called: r.called.clone(),
+                    sampled: r.sampled,
+                    reads: r.reads.clone(),
+                    wanted: r.wanted.clone(),
+                    touched: r.touched,
+                }
+            }
+        })
+    }
+
+    /// The operation `op`, on `args`, split on the unknown `id`: kept for
+    /// the domain that gives its cases.
+    #[inline(never)]
+    pub fn wanted(&self, id: u32, op: &Op, args: &[Value]) {
+        self.with(|run| {
             let with = args.iter().filter(|a| !matches!(a, Value::Unknown(_))).cloned().collect();
             run.wanted.entry(id).or_insert(Wanted { op: op.clone(), with });
+        });
+    }
+
+    /// How many times the run touched an unknown so far.
+    #[inline(never)]
+    pub fn touched(&self) -> Option<u64> {
+        self.with(|run| run.touched)
+    }
+
+    /// What a call of `f` at `args` gave on an earlier run, and the
+    /// calls it made.
+    #[inline(never)]
+    pub fn remembered(&self, f: &str, args: &[Value]) -> Option<(Value, Vec<Logged>)> {
+        self.with(|run| {
+            let mut t = run.table.lock().unwrap_or_else(|e| e.into_inner());
+            let found = t.remembered.get(&(f.to_string(), args.to_vec())).cloned();
+            if found.is_some() {
+                t.hits += 1;
+            }
+            found
+        })
+        .flatten()
+    }
+
+    /// Keep what a call of `f` at `args` gave, and the calls it made.
+    #[inline(never)]
+    pub fn remember(&self, f: &str, args: &[Value], gave: Value, made: Vec<Logged>) {
+        self.with(|run| {
+            let mut t = run.table.lock().unwrap_or_else(|e| e.into_inner());
+            t.remembered.insert((f.to_string(), args.to_vec()), (gave, made));
+        });
+    }
+
+    /// Whether this reading runs symbolically.
+    #[inline(never)]
+    pub fn active(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// In a symbolic run, the unknown a call of `f` at `args` gives, `of`
+    /// its type; `None` outside one.
+    #[inline(never)]
+    pub fn unknown_for(&self, f: &str, args: &[Value], of: &Type) -> Option<u32> {
+        self.with(|run| {
+            run.touched += 1;
+            let id = run
+                .table
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .intern(Origin::Call(f.to_string(), args.to_vec()), of.clone());
+            if !run.called.contains(&id) {
+                run.called.push(id);
+            }
+            id
+        })
+    }
+
+    /// The type of an unknown.
+    #[inline(never)]
+    pub fn type_of(&self, id: u32) -> Option<Type> {
+        self.with(|run| {
+            let table = run.table.lock().unwrap_or_else(|e| e.into_inner());
+            table.made.get(id as usize).map(|(_, t)| t.clone())
+        })
+        .flatten()
+    }
+
+    /// From now, the unknowns read are kept, until `reads_taken`.
+    pub fn reads_kept(&self) {
+        self.with(|run| run.reads = Some(BTreeSet::new()));
+    }
+
+    /// The unknowns read since `reads_kept`, and no longer kept.
+    pub fn reads_taken(&self) -> BTreeSet<u32> {
+        self.with(|run| run.reads.take()).flatten().unwrap_or_default()
+    }
+
+    /// `v`, its top known: an unknown refined, or a split. Any other
+    /// value as it is.
+    #[inline(never)]
+    pub fn resolve(&self, v: &Value) -> Exactly {
+        let Value::Unknown(id) = v else {
+            return Ok(v.clone());
+        };
+        self.with(|run| {
+            run.touched += 1;
+            if let Some(reads) = &mut run.reads {
+                reads.insert(*id);
+            }
+            if let Some(known) = run.fixed.get(id) {
+                return Ok(known.clone());
+            }
+            let mut table = run.table.lock().unwrap_or_else(|e| e.into_inner());
+            let Some((_, of)) = table.made.get(*id as usize).cloned() else {
+                return Err(Fault::Stuck);
+            };
+            // A record has one case: its fields, each unknown.
+            if let Type::Record(rec) = &of {
+                let fields = rec
+                    .fields
+                    .iter()
+                    .enumerate()
+                    .map(|(k, (_, t))| Value::Unknown(table.intern(Origin::Part(*id, 0, k), t.clone())))
+                    .collect();
+                let known = Value::Record(rec.clone(), fields);
+                drop(table);
+                run.fixed.insert(*id, known.clone());
+                run.order.push(*id);
+                return Ok(known);
+            }
+            Err(Fault::Op(Undefined::Split(*id)))
+        })
+        .unwrap_or(Err(Fault::Stuck))
+    }
+
+    /// An outcome, its value's top known.
+    #[inline(never)]
+    pub fn resolved(&self, v: &Exactly) -> Exactly {
+        match v {
+            Ok(v) => self.resolve(v),
+            Err(f) => Err(f.clone()),
         }
-    })
-}
+    }
 
-/// Whether a symbolic run is under way on this thread.
-pub fn active() -> bool {
-    RUN.with(|r| r.borrow().is_some())
-}
-
-/// In a symbolic run, the unknown a call of `f` at `args` gives, `of`
-/// its type; `None` outside one.
-pub fn unknown_for(f: &str, args: &[Value], of: &Type) -> Option<u32> {
-    RUN.with(|r| {
-        let mut r = r.borrow_mut();
-        let run = r.as_mut()?;
-        let id = run
-            .table
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .intern(Origin::Call(f.to_string(), args.to_vec()), of.clone());
-        if !run.called.contains(&id) {
-            run.called.push(id);
-        }
-        Some(id)
-    })
-}
-
-/// The type of an unknown.
-pub fn type_of(id: u32) -> Option<Type> {
-    RUN.with(|r| {
-        let r = r.borrow();
-        let run = r.as_ref()?;
-        let table = run.table.lock().unwrap_or_else(|e| e.into_inner());
-        table.made.get(id as usize).map(|(_, t)| t.clone())
-    })
-}
-
-/// From now, the unknowns read are kept, until `reads_taken`.
-pub fn reads_kept() {
-    RUN.with(|r| {
-        if let Some(run) = r.borrow_mut().as_mut() {
-            run.reads = Some(BTreeSet::new());
-        }
-    })
-}
-
-/// The unknowns read since `reads_kept`, and no longer kept.
-pub fn reads_taken() -> BTreeSet<u32> {
-    RUN.with(|r| r.borrow_mut().as_mut().and_then(|run| run.reads.take()).unwrap_or_default())
+    /// `v` known all through, every unknown in it refined.
+    #[inline(never)]
+    pub fn deep(&self, v: &Value) -> Exactly {
+        let v = self.resolve(v)?;
+        Ok(match v {
+            Value::Record(r, vs) => Value::Record(r, vs.iter().map(|v| self.deep(v)).collect::<Result<_, _>>()?),
+            Value::Variant(e, i, vs) => Value::Variant(e, i, vs.iter().map(|v| self.deep(v)).collect::<Result<_, _>>()?),
+            Value::Seq(t, vs) => Value::Seq(t, vs.iter().map(|v| self.deep(v)).collect::<Result<_, _>>()?),
+            Value::Partial(r, vs) => Value::Partial(
+                r,
+                vs.iter().map(|v| v.as_ref().map(|v| self.deep(v)).transpose()).collect::<Result<_, _>>()?,
+            ),
+            v => v,
+        })
+    }
 }
 
 /// Whether `v` holds an unknown anywhere.
@@ -190,68 +333,6 @@ pub fn holds_unknown(v: &Value) -> bool {
         Value::Partial(_, vs) => vs.iter().flatten().any(holds_unknown),
         _ => false,
     }
-}
-
-/// `v`, its top known: an unknown refined, or a split. Any other value
-/// as it is.
-pub fn resolve(v: &Value) -> Exactly {
-    let Value::Unknown(id) = v else {
-        return Ok(v.clone());
-    };
-    RUN.with(|r| {
-        let mut r = r.borrow_mut();
-        let Some(run) = r.as_mut() else {
-            return Err(Fault::Stuck);
-        };
-        if let Some(reads) = &mut run.reads {
-            reads.insert(*id);
-        }
-        if let Some(known) = run.fixed.get(id) {
-            return Ok(known.clone());
-        }
-        let mut table = run.table.lock().unwrap_or_else(|e| e.into_inner());
-        let Some((_, of)) = table.made.get(*id as usize).cloned() else {
-            return Err(Fault::Stuck);
-        };
-        // A record has one case: its fields, each unknown.
-        if let Type::Record(rec) = &of {
-            let fields = rec
-                .fields
-                .iter()
-                .enumerate()
-                .map(|(k, (_, t))| Value::Unknown(table.intern(Origin::Part(*id, 0, k), t.clone())))
-                .collect();
-            let known = Value::Record(rec.clone(), fields);
-            drop(table);
-            run.fixed.insert(*id, known.clone());
-            run.order.push(*id);
-            return Ok(known);
-        }
-        Err(Fault::Op(Undefined::Split(*id)))
-    })
-}
-
-/// An outcome, its value's top known.
-pub fn resolved(v: &Exactly) -> Exactly {
-    match v {
-        Ok(v) => resolve(v),
-        Err(f) => Err(f.clone()),
-    }
-}
-
-/// `v` known all through, every unknown in it refined.
-pub fn deep(v: &Value) -> Exactly {
-    let v = resolve(v)?;
-    Ok(match v {
-        Value::Record(r, vs) => Value::Record(r, vs.iter().map(deep).collect::<Result<_, _>>()?),
-        Value::Variant(e, i, vs) => Value::Variant(e, i, vs.iter().map(deep).collect::<Result<_, _>>()?),
-        Value::Seq(t, vs) => Value::Seq(t, vs.iter().map(deep).collect::<Result<_, _>>()?),
-        Value::Partial(r, vs) => Value::Partial(
-            r,
-            vs.iter().map(|v| v.as_ref().map(deep).transpose()).collect::<Result<_, _>>()?,
-        ),
-        v => v,
-    })
 }
 
 /// The cases of an unknown of type `of`, its parts unknowns of their
@@ -554,20 +635,20 @@ pub fn explore<T: Clone>(
             break;
         }
         runs += 1;
-        RUN.with(|r| {
-            *r.borrow_mut() = Some(Run {
-                table: table.clone(),
-                fixed: fixed.clone(),
-                order: order.clone(),
-                called: vec![],
-                sampled,
-                reads: None,
-                wanted: BTreeMap::new(),
-            })
+        let handle = Handle::of(Run {
+            table: table.clone(),
+            fixed: fixed.clone(),
+            order: order.clone(),
+            called: vec![],
+            sampled,
+            reads: None,
+            wanted: BTreeMap::new(),
+            touched: 0,
         });
         let exact = Exact {
             calls: calls.clone(),
             log: Log::kept(),
+            run: handle.clone(),
         };
         let outcome = run(&exact, &inputs);
         let trace = exact.log.trace();
@@ -576,14 +657,14 @@ pub fn explore<T: Clone>(
         let outcome = match outcome {
             // A promise already false rules the path out here: its cases
             // are not tried (choice S9, pruning).
-            Err(Fault::Op(Undefined::Split(id))) => match broken_now(calls) {
+            Err(Fault::Op(Undefined::Split(id))) => match broken_now(calls, &handle) {
                 Some(broken) => {
                     excluded = Some(broken);
                     Err(Fault::Op(Undefined::Unknown("ruled out by a promise".to_string())))
                 }
                 None => Err(Fault::Op(Undefined::Split(id))),
             },
-            outcome => match promises(calls) {
+            outcome => match promises(calls, &handle) {
                 Err(Err(split)) => Err(split),
                 Err(Ok(_)) => Err(Fault::Stuck),
                 Ok(broken) => {
@@ -592,7 +673,8 @@ pub fn explore<T: Clone>(
                 }
             },
         };
-        let state = RUN.with(|r| r.borrow_mut().take()).expect("a run");
+        drop(exact);
+        let state = handle.taken().expect("a run");
         match outcome {
             Err(Fault::Op(Undefined::Split(id))) => {
                 let mut t = table.lock().unwrap_or_else(|e| e.into_inner());
@@ -647,16 +729,21 @@ pub fn explore<T: Clone>(
     }
 }
 
+/// The unknowns the run's opaque calls gave, each with its origin.
+fn called_in(handle: &Handle) -> Vec<(u32, Origin)> {
+    handle
+        .with(|run| {
+            let t = run.table.lock().unwrap_or_else(|e| e.into_inner());
+            run.called.iter().map(|id| (*id, t.made[*id as usize].0.clone())).collect()
+        })
+        .unwrap_or_default()
+}
+
 /// A claim of a function with no body that the run's opaque calls
 /// already break, whatever the unknowns not yet refined: those that need
 /// a split are passed over.
-fn broken_now(calls: &Arc<Calls>) -> Option<String> {
-    let called: Vec<(u32, Origin)> = RUN.with(|r| {
-        let r = r.borrow();
-        let run = r.as_ref().expect("a run");
-        let t = run.table.lock().unwrap_or_else(|e| e.into_inner());
-        run.called.iter().map(|id| (*id, t.made[*id as usize].0.clone())).collect()
-    });
+fn broken_now(calls: &Arc<Calls>, handle: &Handle) -> Option<String> {
+    let called = called_in(handle);
     for (id, origin) in called {
         let Origin::Call(f, args) = origin else { continue };
         let Some(callee) = calls.get(&f) else { continue };
@@ -667,17 +754,18 @@ fn broken_now(calls: &Arc<Calls>) -> Option<String> {
         let exact = Exact {
             calls: calls.clone(),
             log: Default::default(),
+            run: handle.clone(),
         };
         for (path, claim) in &promises.claims {
-            let fixed = RUN.with(|r| r.borrow().as_ref().map(|run| (run.fixed.clone(), run.order.clone())));
+            let fixed = handle.with(|run| (run.fixed.clone(), run.order.clone()));
             let read = eval(&exact, &values, claim);
             // Reading may refine records: put the run back as it was.
-            RUN.with(|r| {
-                if let (Some(run), Some((f, o))) = (r.borrow_mut().as_mut(), fixed) {
+            if let Some((f, o)) = fixed {
+                handle.with(|run| {
                     run.fixed = f;
                     run.order = o;
-                }
-            });
+                });
+            }
             if let Ok(Value::Truth(false)) = read {
                 return Some(format!("`{path}` is false"));
             }
@@ -689,13 +777,8 @@ fn broken_now(calls: &Arc<Calls>) -> Option<String> {
 /// The first claim of a function with no body that the run's opaque
 /// calls break, by its path; `Err` with the outcome when reading them
 /// needs a split.
-fn promises(calls: &Arc<Calls>) -> Result<Option<String>, Exactly> {
-    let called: Vec<(u32, Origin)> = RUN.with(|r| {
-        let r = r.borrow();
-        let run = r.as_ref().expect("a run");
-        let t = run.table.lock().unwrap_or_else(|e| e.into_inner());
-        run.called.iter().map(|id| (*id, t.made[*id as usize].0.clone())).collect()
-    });
+fn promises(calls: &Arc<Calls>, handle: &Handle) -> Result<Option<String>, Exactly> {
+    let called = called_in(handle);
     for (id, origin) in called {
         let Origin::Call(f, args) = origin else { continue };
         let Some(callee) = calls.get(&f) else { continue };
@@ -706,6 +789,7 @@ fn promises(calls: &Arc<Calls>) -> Result<Option<String>, Exactly> {
         let exact = Exact {
             calls: calls.clone(),
             log: Default::default(),
+            run: handle.clone(),
         };
         for (path, claim) in &promises.claims {
             match eval(&exact, &values, claim) {
@@ -714,7 +798,7 @@ fn promises(calls: &Arc<Calls>) -> Result<Option<String>, Exactly> {
                 // False: this path is not one the claim allows.
                 Ok(Value::Truth(false)) => {
                     if std::env::var_os("MITRA_SEARCH_TRACE").is_some() {
-                        let shown: Vec<String> = values.iter().map(|(n, v)| format!("{n} = {}", deep(v).map(|v| crate::print::value(&v)).unwrap_or_else(|_| "?".into()))).collect();
+                        let shown: Vec<String> = values.iter().map(|(n, v)| format!("{n} = {}", handle.deep(v).map(|v| crate::print::value(&v)).unwrap_or_else(|_| "?".into()))).collect();
                         eprintln!("promise {path} false: {}", shown.join(", "));
                     }
                     return Ok(Some(format!("`{path}` is false")));

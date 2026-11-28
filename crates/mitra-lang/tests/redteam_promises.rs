@@ -133,6 +133,7 @@ fn sound(text: &str) -> Result<bool, TestCaseError> {
             let exact = Exact {
                 calls: Arc::new(world),
                 log: Default::default(),
+                run: Default::default(),
             };
             let x_only = BTreeMap::from([("x".to_string(), int(x))]);
             let y = eval(&exact, &x_only, f.body.as_ref().unwrap());

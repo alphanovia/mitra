@@ -171,6 +171,7 @@ fn held_given_to_a_body_is_refused_so_ranges_cover_exact() {
         &Exact {
             calls: calls.clone(),
             log: Default::default(),
+            run: Default::default(),
         },
         &BTreeMap::new(),
         &e,
@@ -211,6 +212,7 @@ fn held_given_is_type_checked() {
         &Exact {
             calls,
             log: Default::default(),
+            run: Default::default(),
         },
         &BTreeMap::new(),
         &e,
