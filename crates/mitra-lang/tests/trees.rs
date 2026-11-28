@@ -266,6 +266,7 @@ fn bounds_cover_the_parts_a_function_gives() {
     let exact = Exact {
         calls: library,
         log: Default::default(),
+        run: Default::default(),
     };
     let any = BTreeMap::from([("t".to_string(), Bounds::any(&tree))]);
     let bounds = eval(&ranges, &any, body);

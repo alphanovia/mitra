@@ -194,7 +194,9 @@ fn nearest<'s, X>(scope: &'s Scope<'_, X>, name: &str) -> Option<&'s X> {
     scope.get(name).and_then(|xs| xs.last())
 }
 
-/// Each of `names` now stands for the next of `xs`.
+/// Each of `names` now stands for the next of `xs`. In a frame of its
+/// own, as `leave`: they are on the path of every level of a `let`.
+#[inline(never)]
 fn enter<'e, X>(scope: &mut Scope<'e, X>, names: &'e [String], xs: impl IntoIterator<Item = X>) {
     for (name, x) in names.iter().zip(xs) {
         scope.entry(name.as_str()).or_default().push(x);
@@ -202,6 +204,7 @@ fn enter<'e, X>(scope: &mut Scope<'e, X>, names: &'e [String], xs: impl IntoIter
 }
 
 /// Takes back one binding of each of `names`.
+#[inline(never)]
 fn leave<X>(scope: &mut Scope<'_, X>, names: &[String]) {
     for name in names {
         if let Some(xs) = scope.get_mut(name.as_str()) {

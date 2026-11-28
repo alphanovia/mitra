@@ -296,6 +296,7 @@ impl<'m> Reading<'m> {
             exact: Exact {
                 calls: library.clone(),
                 log: Default::default(),
+                run: Default::default(),
             },
             ranges: std::cell::RefCell::new(Ranges {
                 calls: library.clone(),
@@ -328,6 +329,7 @@ impl<'m> Reading<'m> {
         Exact {
             calls: std::sync::Arc::new(calls),
             log: Default::default(),
+            run: Default::default(),
         }
     }
 
@@ -668,6 +670,7 @@ impl<'m> Reading<'m> {
                 true => Exact {
                     calls: self.exact.calls.clone(),
                     log: crate::simulation::Log::kept(),
+                    run: Default::default(),
                 },
                 false => self.exact.clone(),
             };
@@ -1718,6 +1721,7 @@ impl<'m> Reading<'m> {
         let exact = Exact {
             calls: Arc::new(library),
             log: crate::simulation::Log::kept(),
+            run: Default::default(),
         };
         // The calls the run of `when` makes, as `then` lists them.
         if let Some((f, args, _)) = example
@@ -1745,6 +1749,7 @@ impl<'m> Reading<'m> {
             let routed = Exact {
                 calls: exact.calls.clone(),
                 log: crate::simulation::Log::kept(),
+                run: Default::default(),
             };
             let (call, bound) = call_at(&f.to_string(), args);
             let _ = eval(&routed, &bound, &call);

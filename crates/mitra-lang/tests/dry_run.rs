@@ -523,6 +523,19 @@ fn a_trace_says_why_a_call_gave_no_value() {
     assert!(text.contains("#0 N::twice(b: 200) -> no value: 400 is past `u8`, which holds 0 to 255"), "{text}");
 }
 
+#[test]
+fn a_trace_names_a_value_it_showed_before() {
+    // The user's T2: a long value is shown once, then named by where.
+    let text = "subject Mail {\n    record { to: [~char], body: [~char] }\n    fn send(m: Mail) -> n: integer { Mail::size(m) } where {\n        examples { (Mail { to: \"ann@home\", body: \"see you\" }) -> 7 }\n    }\n    fn size(m: Mail) -> n: integer { m.body.len() }\n}";
+    let m = model(text);
+    let traces = search::traces(&m, &search::Settings::default(), Some("Mail::send"));
+    let text = search::trace_text(&m, &traces[0], &|_, _| None);
+    assert!(text.contains("#0 Mail::send(m: Mail { to: \"ann@home\", body: \"see you\" }) -> n: 7"), "{text}");
+    assert!(text.contains("#1 Mail::size(m: = #0.m) -> n: 7"), "{text}");
+    // A short value is shown again, never named.
+    assert!(text.contains("gave 7"), "{text}");
+}
+
 // `_` in rows (the user's S8): any value, not stated.
 
 const SAVE: &str = "environment Disk {
@@ -599,4 +612,24 @@ fn paths_run_depth_or_breadth_first_and_find_the_same() {
     let breadth = search::mc(&m, &settings, None);
     let verdicts = |r: &search::Report| r.outcomes.iter().map(|o| (o.claim.clone(), o.verdict.clone())).collect::<Vec<_>>();
     assert_eq!(verdicts(&depth), verdicts(&breadth));
+}
+
+// Red team of simulation.rs, 2026-11-28 evening.
+
+/// A call first made while reading a promise (no calls kept there) and
+/// remembered must not stand later for a call whose calls are read.
+#[test]
+fn a_call_remembered_in_a_promise_keeps_its_calls_later() {
+    let text = "environment Dice {\n    use Count::one;\n    fn roll() -> n: integer where { claim fair: Count::one(2) == 3; }\n}
+subject Count {
+    use Dice::roll;
+    fn one(x: integer) -> y: integer { Count::two(x) }
+    fn two(x: integer) -> y: integer { x + 1 }
+    fn pick() -> r: integer { if Dice::roll() > 5 { Count::one(2) } else { 0 } } where {
+        claim seen: r == 0 || calls(Count::two).len() == 1;
+    }
+}";
+    let report = search::mc(&model(text), &search::Settings::default(), Some("Count::pick"));
+    let shown: Vec<String> = report.outcomes.iter().map(|o| format!("{} {:?}", o.claim, o.verdict)).collect();
+    assert!(matches!(verdict(&report, "seen"), Verdict::HoldsOnRead { .. }), "{shown:?} {:?}", report.findings);
 }

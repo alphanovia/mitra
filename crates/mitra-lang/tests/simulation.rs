@@ -188,6 +188,7 @@ impl Gen {
         Exact {
             calls: self.calls.clone(),
             log: Default::default(),
+            run: Default::default(),
         }
     }
     fn ranges(&self) -> Ranges {
@@ -1561,6 +1562,7 @@ fn a_thousand_levels_of_calls() {
                         &Exact {
                             calls: calls.clone(),
                             log: Default::default(),
+                            run: Default::default(),
                         },
                         &BTreeMap::new(),
                         &e,
@@ -1626,6 +1628,7 @@ fn rows_are_read_only_without_a_body() {
     let exact = Exact {
         calls,
         log: Default::default(),
+        run: Default::default(),
     };
     let at_one = |f: &str| eval(&exact, &BTreeMap::new(), &call(f, vec![int(1)]));
     assert_eq!(at_one("f"), Ok(n(2)));
@@ -1654,6 +1657,7 @@ fn rows_are_read_only_without_a_body() {
     let exact = Exact {
         calls: Arc::new(lib.given("g", vec![n(1)], n(7)).unwrap()),
         log: Default::default(),
+        run: Default::default(),
     };
     assert_eq!(
         eval(&exact, &BTreeMap::new(), &call("g", vec![int(1)])),
@@ -1747,6 +1751,7 @@ fn calls_walked_through() {
         Exact {
             calls: calls.clone(),
             log: Default::default(),
+            run: Default::default(),
         },
         Ranges {
             calls: calls.clone(),
@@ -2028,7 +2033,8 @@ fn type_parameters() {
         eval(
             &Exact {
                 calls,
-                log: Default::default()
+                log: Default::default(),
+                run: Default::default(),
             },
             &BTreeMap::new(),
             &e
@@ -2201,7 +2207,7 @@ proptest! {
         let (exact, ranges) = (g.exact(), g.ranges());
         for _ in 0..6 {
             let values = g.values();
-            let fresh = Exact { calls: Arc::new((*g.calls).clone()), log: Default::default() };
+            let fresh = Exact { calls: Arc::new((*g.calls).clone()), log: Default::default(), run: Default::default() };
             prop_assert_eq!(eval(&exact, &values, &e), eval(&fresh, &values, &e));
             let (bounds, _) = g.bounded();
             let fresh = Ranges { calls: Arc::new((*g.calls).clone()) };

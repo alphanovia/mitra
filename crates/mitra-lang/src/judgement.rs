@@ -298,6 +298,7 @@ impl Set {
         let exact = Exact {
             calls: self.defs.0.clone().unwrap_or_default(),
             log: Default::default(),
+            run: Default::default(),
         };
         match eval(&exact, &values, such) {
             Ok(simulation::Value::Truth(true)) => Member::In,

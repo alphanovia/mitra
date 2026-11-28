@@ -1644,6 +1644,8 @@ pub struct Exact {
     /// When kept, each call to a function with no body, in the order
     /// the run made it (BDD step 2): what the run did to the world.
     pub log: Log,
+    /// The symbolic run this reading is part of, when one is.
+    pub run: crate::symbolic::Handle,
 }
 
 /// The calls a run made, in order: to functions with no body, and to
@@ -1702,6 +1704,35 @@ impl Log {
     /// way the model's run went (finding 14).
     pub fn bodies(&self) -> Vec<(String, Vec<Value>)> {
         self.made(true)
+    }
+    /// How many calls it kept.
+    fn len(&self) -> usize {
+        match &self.0 {
+            Some(l) => l.lock().unwrap_or_else(|e| e.into_inner()).calls.len(),
+            None => 0,
+        }
+    }
+    /// The calls kept from place `from` on, their `ended` counted from
+    /// `from`.
+    fn since(&self, from: usize) -> Vec<Logged> {
+        match &self.0 {
+            Some(l) => {
+                let t = l.lock().unwrap_or_else(|e| e.into_inner());
+                t.calls[from.min(t.calls.len())..]
+                    .iter()
+                    .map(|c| Logged { ended: c.ended.map(|e| e - from), ..c.clone() })
+                    .collect()
+            }
+            None => vec![],
+        }
+    }
+    /// Calls `since` gave, kept again from here.
+    fn replay(&self, made: Vec<Logged>) {
+        if let Some(l) = &self.0 {
+            let mut t = l.lock().unwrap_or_else(|e| e.into_inner());
+            let base = t.calls.len();
+            t.calls.extend(made.into_iter().map(|c| Logged { ended: c.ended.map(|e| e + base), ..c }));
+        }
     }
     /// Every call kept, up to the seal if there is one: the run's trace.
     pub fn trace(&self) -> Vec<Logged> {
@@ -1769,10 +1800,7 @@ impl Log {
 impl Exact {
     /// A call of `f` at these values: its body run on them; or else what
     /// the reading was given there, else its row at them.
-    fn call(&self, f: &str, args: &[Value]) -> Exactly {
-        self.call_at(f, args, Site::default())
-    }
-    /// `call`, written at `site`: the trace keeps where.
+    /// Written at `site`: the trace keeps where.
     fn call_at(&self, f: &str, args: &[Value], site: Site) -> Exactly {
         let callee = self.calls.get(f).ok_or(Fault::Stuck)?;
         if args.len() != callee.takes.len() {
@@ -1818,7 +1846,7 @@ impl Exact {
         let resolved;
         let args = match written_rows && args.iter().any(crate::symbolic::holds_unknown) {
             true => {
-                resolved = args.iter().map(crate::symbolic::deep).collect::<Result<Vec<_>, _>>()?;
+                resolved = args.iter().map(|v| self.run.deep(v)).collect::<Result<Vec<_>, _>>()?;
                 &resolved[..]
             }
             false => args,
@@ -1849,7 +1877,7 @@ impl Exact {
                 },
                 vec![],
             )),
-            None => match crate::symbolic::unknown_for(f, args, &callee.gives) {
+            None => match self.run.unknown_for(f, args, &callee.gives) {
                 Some(id) => Ok(Value::Unknown(id)),
                 None => Err(Fault::Op(Undefined::Unknown(f.to_string()))),
             },
@@ -1862,16 +1890,37 @@ impl Exact {
             let memo = &self.calls.memo.exact;
             // A run whose calls are kept runs each body: one remembered
             // would make its calls unseen.
-            let kept = self.log.0.is_some() || crate::symbolic::active();
+            let kept = self.log.0.is_some() || self.run.active();
             if let Some(known) = memo.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
                 if !kept {
                     return known.clone();
                 }
             }
+            // In a symbolic run, a call at known arguments that touched
+            // no unknown on an earlier run gives the same: taken from
+            // there, its calls kept again (the user's S12).
+            let pure = self.run.active() && !args.iter().any(|a| crate::symbolic::holds_unknown(a) || !known(a));
+            if pure {
+                if let Some((gave, made)) = self.run.remembered(f, args) {
+                    self.log.replay(made);
+                    return Ok(gave);
+                }
+            }
+            let (touched, from) = (self.run.touched(), self.log.len());
             let active = self.calls.enter(f)?;
             let names = callee.takes.iter().map(|(n, _)| n.clone());
             let gives = held_in(f, eval(self, &names.zip(args.iter().cloned()).collect(), body));
             drop(active);
+            // Only where its calls were kept: one first made unseen (in
+            // a promise) would stand later for a call whose calls are
+            // read, with none (red team, 2026-11-28).
+            if pure && self.log.0.is_some() && self.run.touched() == touched {
+                if let Ok(v) = &gives {
+                    if !crate::symbolic::holds_unknown(v) {
+                        self.run.remember(f, args, v.clone(), self.log.since(from));
+                    }
+                }
+            }
             // A budget reached depends on the way here: not remembered.
             if !kept && !matches!(gives, Err(Fault::Op(Undefined::Budget(_)))) {
                 memo.lock()
@@ -1886,10 +1935,10 @@ impl Exact {
 type Exactly = Outcome<Value, Undefined>;
 
 /// What a truth decides, or why it does not.
-fn decides(test: &Exactly) -> Result<bool, Fault<Undefined>> {
+fn decides(h: &crate::symbolic::Handle, test: &Exactly) -> Result<bool, Fault<Undefined>> {
     match test {
         Ok(Value::Truth(b)) => Ok(*b),
-        Ok(v @ Value::Unknown(_)) => decides(&crate::symbolic::resolve(v)),
+        Ok(v @ Value::Unknown(_)) => decides(h, &h.resolve(v)),
         Ok(_) => Err(Fault::Stuck),
         Err(fault) => Err(fault.clone()),
     }
@@ -1917,6 +1966,7 @@ fn fold_exactly(
 /// `until(start, done) { next }`, exactly, at most `steps` turns.
 #[inline(never)]
 fn until_exactly(
+    h: &crate::symbolic::Handle,
     start: &Exactly,
     steps: usize,
     run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly,
@@ -1929,7 +1979,7 @@ fn until_exactly(
     // the turns to its end.
     let (mut kept, mut power, mut since): (Option<Value>, usize, usize) = (None, 1, 0);
     loop {
-        if decides(&run(1, &unpack(&carried)))? {
+        if decides(h, &run(1, &unpack(&carried)))? {
             return Ok(carried);
         }
         if !known(&carried) {
@@ -1977,8 +2027,8 @@ fn repack(carried: &Value, next: Value) -> Value {
 }
 
 /// `then`, when it is a truth.
-fn truth(then: &Exactly) -> Exactly {
-    decides(then).map(Value::Truth)
+fn truth(h: &crate::symbolic::Handle, then: &Exactly) -> Exactly {
+    decides(h, then).map(Value::Truth)
 }
 
 impl Reading for Exact {
@@ -2018,7 +2068,7 @@ impl Reading for Exact {
             (Value::Text(_), Type::Encoded(t)) => **t == Type::Char,
             (Value::Byte(_), Type::Byte) => true,
             (Value::Fixed(m, n), Type::Machine(t)) => m == t && m.holds(n),
-            (Value::Unknown(id), t) => crate::symbolic::type_of(*id).is_some_and(|u| {
+            (Value::Unknown(id), t) => self.run.type_of(*id).is_some_and(|u| {
                 &u == t || matches!((&u, t), (Type::Enum(a), Type::Enum(b)) if a.name == b.name && (a.cut() || b.cut()))
             }),
             _ => false,
@@ -2049,8 +2099,9 @@ impl Reading for Exact {
 
     /// `if`, `&&` and `||` compute only the side they take: none when
     /// the test has no value, which is then what they give.
+    #[inline(never)]
     fn needed(&self, op: &Op, i: usize, before: &[Exactly]) -> bool {
-        let test = || match before.first().map(crate::symbolic::resolved) {
+        let test = || match before.first().map(|v| self.run.resolved(v)) {
             Some(Ok(Value::Truth(b))) => Some(b),
             _ => None,
         };
@@ -2059,7 +2110,7 @@ impl Reading for Exact {
             (Op::If, 2) | (Op::Or, 1) => test() == Some(false),
             // `match`: the arm of its variant only.
             (Op::Match(_), i) if i >= 1 => {
-                matches!(before.first().map(crate::symbolic::resolved), Some(Ok(Value::Variant(_, k, _))) if i == 1 + k)
+                matches!(before.first().map(|v| self.run.resolved(v)), Some(Ok(Value::Variant(_, k, _))) if i == 1 + k)
             }
             _ => true,
         }
@@ -2078,17 +2129,17 @@ impl Exact {
     ) -> Exactly {
         match (op, args) {
             (Op::All, [lo, hi, _]) => {
-                all_exactly(&crate::symbolic::resolved(lo), &crate::symbolic::resolved(hi), run)
+                all_exactly(&self.run, &self.run.resolved(lo), &self.run.resolved(hi), run)
             }
             // Loops in frames of their own: this one is on the path of
             // every level.
-            (Op::Fold, [xs, start, _]) => fold_exactly(&crate::symbolic::resolved(xs), start, run),
-            (Op::Until, [start, _, _]) => until_exactly(start, self.calls.budget.steps, run),
+            (Op::Fold, [xs, start, _]) => fold_exactly(&self.run.resolved(xs), start, run),
+            (Op::Until, [start, _, _]) => until_exactly(&self.run, start, self.calls.budget.steps, run),
             (Op::Route(r), args) => {
                 let mut cond = |given: &[Exactly]| run(r.arity() - 1, given);
                 self.route(r, args, Some(&mut cond))
             }
-            (Op::Match(_), [scrutinee, ..]) => match crate::symbolic::resolved(scrutinee) {
+            (Op::Match(_), [scrutinee, ..]) => match self.run.resolved(scrutinee) {
                 // An arm that binds nothing was computed with the others
                 // (`needed`): run again, its calls would be made twice.
                 Ok(Value::Variant(_, i, holds)) if holds.is_empty() && args.get(1 + i).is_some_and(|a| a != &Err(Fault::Stuck)) => {
@@ -2128,7 +2179,7 @@ impl Exact {
     fn plain(&self, op: &Op, args: &[Exactly]) -> Exactly {
         match (op, args) {
             (Op::If, [test, then, otherwise]) => {
-                return match decides(test)? {
+                return match decides(&self.run, test)? {
                     true => then.clone(),
                     false => otherwise.clone(),
                 }
@@ -2156,7 +2207,7 @@ impl Exact {
             }
             // Arms that bind nothing: the one of its variant was computed.
             (Op::Match(_), [scrutinee, arms @ ..]) => {
-                return match crate::symbolic::resolved(scrutinee) {
+                return match self.run.resolved(scrutinee) {
                     Ok(Value::Variant(_, i, _)) => {
                         arms.get(i).cloned().unwrap_or(Err(Fault::Stuck))
                     }
@@ -2165,15 +2216,15 @@ impl Exact {
                 }
             }
             (Op::And, [a, b]) => {
-                return match decides(a)? {
-                    true => truth(b),
+                return match decides(&self.run, a)? {
+                    true => truth(&self.run, b),
                     false => Ok(Value::Truth(false)),
                 }
             }
             (Op::Or, [a, b]) => {
-                return match decides(a)? {
+                return match decides(&self.run, a)? {
                     true => Ok(Value::Truth(true)),
-                    false => truth(b),
+                    false => truth(&self.run, b),
                 }
             }
             _ => {}
@@ -2184,14 +2235,14 @@ impl Exact {
             // Made of its values as they are: nothing of them is read.
             Op::Make(_) | Op::Variant(..) | Op::Seq(_) | Op::Let => Ok(args),
             // Compared whole: known all through first.
-            Op::Equal | Op::StartsWith => args.iter().map(crate::symbolic::deep).collect::<Result<Vec<Value>, _>>(),
-            _ => args.iter().map(crate::symbolic::resolve).collect::<Result<Vec<Value>, _>>(),
+            Op::Equal | Op::StartsWith => args.iter().map(|v| self.run.deep(v)).collect::<Result<Vec<Value>, _>>(),
+            _ => args.iter().map(|v| self.run.resolve(v)).collect::<Result<Vec<Value>, _>>(),
         };
         // A split: what wanted the value goes with it, for the values
         // tried (the user's S11, `symbolic::Domain`).
         let args: Vec<Value> = match args {
             Err(Fault::Op(Undefined::Split(id))) => {
-                crate::symbolic::wanted(id, op, &args_in);
+                self.run.wanted(id, op, &args_in);
                 return Err(Fault::Op(Undefined::Split(id)));
             }
             args => args?,
@@ -2447,9 +2498,9 @@ impl Exact {
             for (pat, v) in pats {
                 let ok = match pat {
                     Pat::Any => true,
-                    Pat::Is(k) => equal(v, &value(*k)?)?,
+                    Pat::Is(k) => equal(&self.run, v, &value(*k)?)?,
                     Pat::Bind(n) => match env.get(n) {
-                        Some(w) => equal(v, w)?,
+                        Some(w) => equal(&self.run, v, w)?,
                         None => {
                             env.insert(n.clone(), v.clone());
                             true
@@ -2464,7 +2515,7 @@ impl Exact {
         };
         match r.kind {
             RouteKind::Count(compare) => {
-                let n = match crate::symbolic::resolve(&value(0)?)? {
+                let n = match self.run.resolve(&value(0)?)? {
                     Value::Int(n) => n,
                     _ => return Err(Fault::Stuck),
                 };
@@ -2491,7 +2542,7 @@ impl Exact {
                         (Some(cond), false) => cond(&given),
                         _ => value(r.arity() - 1),
                     };
-                    if !decides(&holds)? {
+                    if !decides(&self.run, &holds)? {
                         return Ok(Value::Truth(false));
                     }
                 }
@@ -2554,8 +2605,8 @@ fn no_value_in(trace: &[Logged]) -> Result<(), Fault<Undefined>> {
 }
 
 /// Whether two values are one, each known all through first.
-fn equal(a: &Value, b: &Value) -> Result<bool, Fault<Undefined>> {
-    let (a, b) = (crate::symbolic::deep(a)?, crate::symbolic::deep(b)?);
+fn equal(h: &crate::symbolic::Handle, a: &Value, b: &Value) -> Result<bool, Fault<Undefined>> {
+    let (a, b) = (h.deep(a)?, h.deep(b)?);
     same(&a, &b).map_err(|g| Fault::Op(Undefined::Unknown(g)))
 }
 
@@ -2563,6 +2614,7 @@ fn equal(a: &Value, b: &Value) -> Result<bool, Fault<Undefined>> {
 /// true.
 #[inline(never)]
 fn all_exactly(
+    h: &crate::symbolic::Handle,
     lo: &Exactly,
     hi: &Exactly,
     run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly,
@@ -2571,7 +2623,7 @@ fn all_exactly(
         return Err(Fault::Stuck);
     };
     while x < hi {
-        if !decides(&run(2, &[Ok(Value::Int(x.clone()))]))? {
+        if !decides(h, &run(2, &[Ok(Value::Int(x.clone()))]))? {
             return Ok(Value::Truth(false));
         }
         x += 1;
