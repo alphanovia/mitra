@@ -131,7 +131,7 @@ const NOTES: &str = "subject Notes {
     } where {
         claim writes_once: at most 1 Disk::write(_, _);
         claim order: Disk::write(f, _) only after Disk::exists(f) -> false;
-        claim wrote: n == 0 || calls(Disk::write).any { c -> c.ok };
+        claim wrote: n == 0 || calls(Disk::write).any { c -> c.gives };
     }
 }";
 
@@ -457,4 +457,63 @@ fn try_from_in_std_gives_ok_or_the_integer_that_did_not_fit() {
 fn narrow_takes_an_integer_only() {
     let text = "subject N {\n    fn f(b: u16) -> c: u8 { u8::narrow(b) } where { claim t: true; }\n}";
     assert!(!code_of(text).is_empty());
+}
+
+// The trace (the user's S5, S6): each call `(at, ended, takes, gives)`,
+// and `mitra trace` as a person reads it.
+
+const SHOP: &str = "subject Shop {
+    fn total(n: integer) -> t: integer { price(n) + tax(price(n)) } where {
+        examples { (7) -> 23 }
+        claim named: calls(Shop::price).all { c -> c.gives == c.takes.n * 3 };
+    }
+    fn order(n: integer) -> o: integer { total(n) } where {
+        claim inside: calls(Shop::tax).all { x -> calls(Shop::total).any { t -> t.at < x.at && x.at < t.ended } };
+        claim after: calls(Shop::tax).all { x -> calls(Shop::total).any { t -> t.ended <= x.at } };
+    }
+    fn price(n: integer) -> p: integer { n * 3 }
+    fn tax(p: integer) -> x: integer { p / 10 }
+}";
+
+#[test]
+fn a_call_record_holds_at_ended_takes_and_gives() {
+    let order = search::mc(&model(SHOP), &search::Settings::default(), Some("Shop::order"));
+    assert!(matches!(verdict(&order, "inside"), Verdict::Holds | Verdict::HoldsOnRead { .. }), "{order:?}");
+    assert_eq!(verdict(&order, "after"), Verdict::Fails, "{order:?}");
+    let report = search::mc(&model(SHOP), &search::Settings::default(), Some("Shop::total"));
+    assert!(matches!(verdict(&report, "named"), Verdict::Holds | Verdict::HoldsOnRead { .. }), "{report:?}");
+}
+
+#[test]
+fn an_input_may_be_named_as_a_word_of_the_record() {
+    let text = "subject W {\n    fn d(at: integer, gives: integer) -> n: integer { at + gives } where {\n        claim q: calls(W::d).all { c -> c.takes.at + c.takes.gives == c.gives };\n    }\n}";
+    let _ = model(text);
+}
+
+#[test]
+fn a_trace_reads_as_a_tree_with_where_each_function_is() {
+    let m = model(SHOP);
+    let traces = search::traces(&m, &search::Settings::default(), Some("Shop::total"));
+    assert_eq!(traces.len(), 1);
+    let site = |f: &str| Some(format!("{}.mitra", f.rsplit("::").next().unwrap()));
+    let text = search::trace_text(&m, &traces[0], &site);
+    assert_eq!(
+        text,
+        "Shop::total::example 0
+total.mitra  #0 Shop::total(n: 7) -> t: 23
+price.mitra     #1 Shop::price(n: 7) -> p: 21
+price.mitra     #2 Shop::price(n: 7) -> p: 21
+tax.mitra       #3 Shop::tax(p: 21) -> x: 2
+gave 23
+"
+    );
+}
+
+#[test]
+fn a_trace_says_why_a_call_gave_no_value() {
+    let text = "subject N {\n    fn twice(b: u8) -> c: u8 { u8::narrow(integer::from(b) * 2) } where {\n        examples { (200) -> 144 }\n    }\n}";
+    let m = model(text);
+    let traces = search::traces(&m, &search::Settings::default(), None);
+    let text = search::trace_text(&m, &traces[0], &|_| None);
+    assert!(text.contains("#0 N::twice(b: 200) -> no value: 400 is past `u8`, which holds 0 to 255"), "{text}");
 }

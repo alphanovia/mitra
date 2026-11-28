@@ -17,13 +17,13 @@ subject Routes {
         // bounded: the loop asks a model at most the turns allowed.
         claim bounded: at most models.turns Llm::inference(_, _, _);
         // H13: a tool runs only once its call is written down.
-        claim written_first: calls(Tool::call).all { t -> calls(Ahead::mark).any { a -> a.at < t.at && a.c.input == t.input } };
+        claim written_first: calls(Tool::call).all { t -> calls(Ahead::mark).any { a -> a.at < t.at && a.takes.c.input == t.takes.input } };
         // noted: the gate's verdict, once given, is noted.
-        claim noted: calls(Gate::screen).all { s -> match s.v { Ok(_) => out.notes.any { n -> n.by == Step::Gate }, Err(_) => true } };
+        claim noted: calls(Gate::screen).all { s -> match s.gives { Ok(_) => out.notes.any { n -> n.by == Step::Gate }, Err(_) => true } };
         // told (N1 of the paper run): the sender always hears back.
         claim told: out.reply.text != "";
         // H9: a stranger's message runs no tool.
-        claim strangers_act_never: never Tool::call(_, _) || calls(Identity::who).all { w -> w.p.role != Role::Stranger };
+        claim strangers_act_never: never Tool::call(_, _) || calls(Identity::who).all { w -> w.gives.role != Role::Stranger };
     }
 
     use Harness::serve from "harness";
