@@ -1,5 +1,5 @@
-// What the coding harness is told each turn. How a brief is written is
-// the brief setting's (a prompt; answer 8): here it is opaque.
+// What an agent is told for one turn: its prompt from the registry, made
+// into a brief with what the run knows now. How is the prompt's: opaque.
 
 subject Briefing {
     use Model from "vocabulary";
@@ -9,22 +9,13 @@ subject Briefing {
     use Mode from "vocabulary";
     use TestReport from "vocabulary";
     use Reviews from "vocabulary";
+    use Turn from "registry";
+    use Prompt from "registry";
 
-    // The setting: the prompts the briefs are made from.
-    record { .. }
+    // The brief of a turn: the agent's prompt, the kind of turn, the model
+    // and its change (on Diff), Mitra's blame, the tests' failures, and
+    // what the last reviews found.
+    fn make(p: Prompt, k: Turn, mode: Mode, m: Model, d: ModelDiff, why: Diagnostics, tests: TestReport, rv: Reviews) -> b: Brief;
 
-    // The first brief: the model, the mode, what changed in the model
-    // (on Diff), and where the code falls short of it.
-    fn first(self, m: Model, mode: Mode, d: ModelDiff, why: Diagnostics) -> b: Brief;
-    // The next round's brief: the last one, Mitra's blame on the new code,
-    // and the failing tests and build (answer 4).
-    fn again(self, b: Brief, why: Diagnostics, tests: TestReport) -> next: Brief;
-    // The next round's brief when a round's model was thrown away (F3).
-    fn model_kept(self, b: Brief) -> next: Brief;
-    // The reviewer's brief, and the next coding brief after a review that
-    // did not accept the code.
-    fn to_review(self, m: Model, d: ModelDiff) -> b: Brief;
-    fn reviewed(self, b: Brief, r: Reviews) -> next: Brief;
-
-    ensure told_why: "each round after the first tells the harness which promises are still not explained, which tests fail, and what the reviewer found";
+    ensure told_why: "each turn tells its agent which promises are not yet explained, which tests fail, and what the reviewers found";
 }

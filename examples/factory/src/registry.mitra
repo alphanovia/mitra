@@ -1,0 +1,59 @@
+// The agents (user, 18:55): one per kind of turn, each configured in the
+// registry with its harness, its prompt, and what it may change.
+//
+// The kinds of turn are one enum, and the registry holds one agent per
+// case and nothing else: a plain record, not an open collection. A new
+// kind of turn is a new case and a new field. CHOICE TO CONFIRM (F9):
+// these five kinds.
+
+subject enum Turn {
+    Implement,   // write the code (and its tests) the model asks for
+    Review,      // read the model and code, and say what is wrong; change nothing
+    Fix,         // act on the reviews, the failing tests, and Mitra's blame
+    Refactor,    // make the code simpler without changing what it does
+    Test         // write the tests the model's promises lack
+}
+
+// What an agent may change (user, 18:55: per agent). `git`: the agent
+// commits itself, as harnesses are taught to; else the factory commits
+// for it. Whether that helps them is to be tested (F10).
+subject record Freedom { model: bool, code: bool, tests: bool, git: bool }
+
+// The prompt an agent's briefs are made from. Opaque text.
+subject record Prompt { .. }
+
+subject Agent {
+    use Coder from "tools/coder";
+    record { coder: Coder, prompt: Prompt, may: Freedom }
+}
+
+subject Registry {
+    use Agent from "registry";
+    record { implement: Agent, review: Agent, fix: Agent, refactor: Agent, test: Agent }
+
+    fn agent(self, t: Turn) -> a: Agent {
+        match t {
+            Turn::Implement => self.implement,
+            Turn::Review => self.review,
+            Turn::Fix => self.fix,
+            Turn::Refactor => self.refactor,
+            Turn::Test => self.test
+        }
+    }
+
+    ensure one_per_turn: "every kind of turn has exactly one agent, configured in the settings";
+}
+
+// The scheduler's settings (user, 18:55: to be decided; F11 is a first
+// guess). A step is a list of turns run in order. The first step builds;
+// each next step runs only if the tests or Mitra say the goal is not met.
+subject Schedule {
+    record { first: [Turn], next: [Turn] }
+
+    // The step after `done` steps.
+    fn step(self, done: integer) -> s: [Turn] {
+        if done == 0 { self.first } else { self.next }
+    }
+
+    ensure stepped: "the first step is the one set for building, every later step the one set for mending";
+}

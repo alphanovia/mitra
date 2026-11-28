@@ -1,7 +1,7 @@
 // The words the factory's parts pass to each other. One file, because an
 // enum can only name types declared in its own file (finding 29).
 //
-// DRAFT 3 (2026-11-28, from the user's remarks at 17:31). Nothing here is
+// DRAFT 4 (2026-11-28, from the user's remarks at 18:55). Nothing here is
 // built yet; CHOICE TO CONFIRM (Fn) marks what the user has not decided.
 
 // ---- Git: what goes in and comes out.
@@ -57,46 +57,40 @@ subject enum Capability { RustUnit }
 // a failure: it is fed back to the harness like a failing test.
 subject record TestReport { run: integer, failed: integer, said: Diagnostics }
 
-// ---- The coding harness.
+// ---- The coding harnesses.
 
 // The fake is scripted by tests, so the factory's tests never need
 // inference; opencode is the real one, open source (answer 1).
 subject enum CoderKind { Fake, OpenCode }
-// What the harness is told: made from the brief in the settings (answer
-// 8), the model, and what the last round got wrong. Opaque text.
+// What an agent is told for one turn: its prompt from the registry, with
+// the model, the code, and what the last turns found. Opaque text.
 subject record Brief { .. }
-// Text the factory keeps for whoever judges the output: the harness's
+// Text the factory keeps for whoever judges the output: the agents'
 // reasoning, the factory's own log.
 subject record Log { .. }
-// The settings that bound a run: how deep it goes and what it may spend
-// (answers 2 and 4). Each one stops the run when reached.
-// `stall`: how many rounds in a row may make no progress (F7).
-subject record Budget { rounds: integer, tokens: integer, seconds: integer, stall: integer }
+// The settings that bound a run: how many steps and turns, what it may
+// spend, and how many steps in a row may change nothing (F7).
+subject record Budget { steps: integer, turns: integer, tokens: integer, seconds: integer, stall: integer }
 // The settings that say when a run has succeeded (answer 2): the model
 // explained in full, or with assumed promises accepted (F5).
 subject record Goal { accept_assumed: bool }
-// Whether the harness may change the model while coding (F3, user 17:31:
-// yes by default). The changed model is in the report, for review.
-subject record Freedom { model: bool }
-// What one round cost.
+// What one turn cost.
 subject record Spent { tokens: integer, seconds: integer }
-// One round of the harness: the model and code it leaves, what it cost,
-// and why it did what it did.
-subject record Round { model: Model, tree: Tree, spent: Spent, reasoning: Log }
-// A review turn, apart from the coding rounds (user, 17:31): whether the
-// reviewer accepts the code, its reviews, and what it cost.
+// What reviewers found. Opaque text, read by the next turns.
 subject record Reviews { .. }
-subject record Review { accepted: bool, reviews: Reviews, spent: Spent, reasoning: Log }
+// One turn of an agent: the model and code it leaves, its reviews (a
+// review turn changes nothing else), what it cost, and why.
+subject record Round { model: Model, tree: Tree, reviews: Reviews, spent: Spent, reasoning: Log }
 
 // ---- A run, as it goes: what each round carries to the next.
 
 subject Run {
     use Option from "std";
     record {
-    model: Model, tree: Tree, brief: Brief, tip: Revision,
-    rounds: integer, stall: integer, spent: Spent,
-    tests: TestReport, tally: Tally, accepted: bool, failed: Option<Failure>,
-    reasoning: Log, log: Log, reviews: Reviews
+    model: Model, tree: Tree, tip: Revision,
+    steps: integer, turns: integer, stall: integer, spent: Spent,
+    tests: TestReport, tally: Tally, reviews: Reviews, failed: Option<Failure>,
+    reasoning: Log, log: Log
     }
 }
 
@@ -107,8 +101,8 @@ subject Run {
 subject enum Failure { Coder, Git, ModelRefused }
 subject enum Stop {
     Done,          // the Judge's condition is met
-    OutOfBudget,   // rounds, tokens or time used up
-    NoProgress,    // too many rounds in a row without progress (F7)
+    OutOfBudget,   // steps, turns, tokens or time used up
+    NoProgress,    // too many steps in a row that changed nothing (F7)
     Failed(Failure)
 }
 
@@ -125,13 +119,17 @@ subject enum Remark {
 subject record Report {
     mode: Mode,
     stop: Stop,
-    rounds: integer,
+    steps: integer,
+    turns: integer,
     spent: Spent,
     tally: Tally,          // the final model, on the delivered code
     tests: TestReport,
-    model_change: ModelDiff,   // the request's model to the final one: a change proposed for review
+    old_model: Model,          // at the revision
+    requested_model: Model,    // the request's
+    output_model: Model,       // as the agents left it: a change proposed for review
+    model_change: ModelDiff,   // requested to output
     remarks: [Remark],
-    reasoning: Log,        // the harness's, round by round
+    reasoning: Log,        // the agents', turn by turn
     log: Log,              // the factory's, for debugging it
     reviews: Reviews
 }

@@ -1,6 +1,6 @@
-// When a round's code meets the goal set, and whether it got any closer.
-// Plain code on counts. Success is not guaranteed (answer 2): the Judge
-// says when the loop may stop with success; the budget stops it otherwise.
+// Whether the run's code meets the goal set: then no new step is needed
+// (user, 18:55: the tests decide). Plain code on counts. Success is not
+// guaranteed (answer 2): the budgets stop the run otherwise.
 
 subject Judge {
     use Tally from "vocabulary";
@@ -9,8 +9,8 @@ subject Judge {
 
     // The goal: every promise of the model explained (assumed ones too, if
     // the settings accept them), and every test passes. It is also what
-    // tells a harness that thinks it has finished that it has not (user,
-    // 17:31): the next brief says what is still not explained.
+    // tells an agent that thinks it has finished that it has not: the
+    // next brief says what is still not explained.
     fn met(g: Goal, t: Tally, r: TestReport) -> d: bool {
         t.contradicted == 0 && t.unsupported == 0 && (g.accept_assumed || t.assumed == 0) && r.failed == 0
     } where {
@@ -20,14 +20,6 @@ subject Judge {
         claim tests_pass: !d || r.failed == 0;
     }
 
-    // Progress (F7, CHOICE TO CONFIRM): more promises explained, or fewer
-    // failing tests, than the round before. Counted on the model of each
-    // round, which may have changed.
-    fn progressed(before: Tally, bt: TestReport, after: Tally, at: TestReport) -> p: bool {
-        after.explained > before.explained || at.failed < bt.failed
-    }
-
     ensure strict: "code meets the goal only when every promise of the model is explained, assumed ones only if the settings accept them, and every test passes"
         from (met::no_contradiction, met::all_supported, met::assumed_as_set, met::tests_pass);
-    ensure sees_progress: "the factory can tell when a round got no closer to the goal";
 }

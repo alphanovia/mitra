@@ -1,20 +1,33 @@
-// Whether a round may change the model (F3, user 17:31): a setting, yes
-// by default, since a model rarely is perfect and needs adjusting while
-// coding. When it may not, a round that changes it is thrown away and
-// the harness is told. Either way the final model is in the report.
+// What a turn may change (user, 18:55: per agent, in the registry). A
+// turn that changes what its agent may not is thrown away, and the next
+// brief says why. Whatever is changed is in the report.
 
 subject Workspace {
     use Model from "vocabulary";
-    use Freedom from "vocabulary";
+    use Tree from "vocabulary";
+    use Freedom from "registry";
 
-    // Whether the round's model may be taken.
-    fn takes(f: Freedom, given: Model, changed: Model) -> t: bool {
-        f.model || same(given, changed)
+    // Whether a turn's result may be taken.
+    fn takes(may: Freedom, m: Model, t: Tree, m2: Model, t2: Tree) -> k: bool {
+        (may.model || same_model(m, m2)) && (may.code || same_code(t, t2)) && (may.tests || same_tests(t, t2))
     } where {
-        claim read_only_when_set: f.model || !t || same(given, changed);
+        claim model_as_set: !k || may.model || same_model(m, m2);
+        claim code_as_set: !k || may.code || same_code(t, t2);
+        claim tests_as_set: !k || may.tests || same_tests(t, t2);
     }
-    // Opaque: in code, a comparison of the .mitra files' bytes.
-    fn same(a: Model, b: Model) -> s: bool;
 
-    ensure as_set: "the harness changes the model only when the settings allow it, and every change is shown for review";
+    // Progress (F7, user 18:55): anything changed, the model, the code or
+    // the tests, a refactoring that only shrinks the code included.
+    fn changed(m: Model, t: Tree, m2: Model, t2: Tree) -> c: bool {
+        !same_model(m, m2) || !same_code(t, t2) || !same_tests(t, t2)
+    }
+
+    // Opaque: in code, comparisons of the files' bytes; tests are the files
+    // the language's build says are tests.
+    fn same_model(a: Model, b: Model) -> s: bool;
+    fn same_code(a: Tree, b: Tree) -> s: bool;
+    fn same_tests(a: Tree, b: Tree) -> s: bool;
+
+    ensure as_set: "an agent changes the model, the code or the tests only where its settings allow it";
+    ensure sees_change: "the factory can tell whether a step changed anything";
 }

@@ -1,7 +1,7 @@
 // Git, an environment: the factory reads a revision and writes a branch.
 // The verbs below are all the factory uses, so that git can be swapped
 // later for another store with the same verbs (answer 5). The factory
-// commits, through these verbs; the harness only edits files.
+// commits for an agent that may not (F10).
 
 environment Git {
     use Result from "std";
@@ -25,6 +25,9 @@ environment Git {
     fn diff(old: Model, new: Model) -> d: ModelDiff;
     // Write: a commit of the model and code on top of a revision.
     fn commit(f: Folder, parent: Revision, m: Model, t: Tree, message: Log) -> r: Result<Revision, Log>;
+    // The last commit in the work folder: what an agent that commits
+    // itself left (F10).
+    fn head(f: Folder) -> r: Result<Revision, Log>;
     // Point the output location at the last commit: a branch from the
     // request's revision.
     fn branch(f: Folder, from: Revision, tip: Revision, to: Location) -> r: Result<Branch, Log>;

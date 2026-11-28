@@ -1,8 +1,8 @@
-# Factory (draft 3)
+# Factory (draft 4)
 
-A software factory fed by a Mitra model: a coding harness (opencode, or a
-fake so tests need no inference) writes the code and its tests, reviews
-it in turns of its own, and Mitra and the tests judge it.
+A software factory fed by a Mitra model: agents from a registry, one per
+kind of turn (implement, review, fix, ...), each on a harness (opencode,
+or a fake so tests need no inference); Mitra and the tests judge.
 
 In: a model, a git revision, an output branch, and whether to build from
 scratch or from the diff. Out: a branch of commits from that revision,

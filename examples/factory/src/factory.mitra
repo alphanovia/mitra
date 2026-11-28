@@ -5,16 +5,16 @@
 // above the factory. Out: a branch of commits from that revision, with a
 // report to judge it on; merging it is decided above the factory.
 //
-// The factory works in a folder of its own (a setting), a clone of the
-// repository it makes only if needed. Each round: the harness codes from
-// a brief (and may adjust the model, if the settings allow), the factory
-// runs the tests and asks Mitra, then commits. When the goal is met, a
-// review turn follows; a review that does not accept the code goes back to
-// the harness, like a failing test. The run stops when the reviewer
-// accepts, at a budget, after too many rounds without progress, or at a
-// failure the harness cannot fix. Success is not guaranteed.
+// The factory works in a folder of its own (a setting), a clone it makes
+// only if needed. The work is in steps; a step is a list of turns, such as
+// implement, review, fix, review, fix (user, 18:55). Each turn is done by
+// the registry's agent for that kind of turn, then the tests run and Mitra
+// explains. After a step, a new step runs only if the goal is not met.
+// The run stops at the goal, at a budget, after too many steps that
+// change nothing, or at a failure no agent can fix. Success is not
+// guaranteed.
 //
-// DRAFT 3 (2026-11-28). CHOICE TO CONFIRM (Fn) marks what the user has
+// DRAFT 4 (2026-11-28). CHOICE TO CONFIRM (Fn) marks what the user has
 // not decided.
 
 subject Factory {
@@ -23,6 +23,7 @@ subject Factory {
     use Request from "vocabulary";
     use Mode from "vocabulary";
     use Model from "vocabulary";
+    use ModelDiff from "vocabulary";
     use Tree from "vocabulary";
     use Folder from "vocabulary";
     use Revision from "vocabulary";
@@ -34,29 +35,33 @@ subject Factory {
     use Report from "vocabulary";
     use Budget from "vocabulary";
     use Goal from "vocabulary";
-    use Freedom from "vocabulary";
     use Spent from "vocabulary";
     use Log from "vocabulary";
     use Reviews from "vocabulary";
     use Round from "vocabulary";
     use Run from "vocabulary";
     use TestReport from "vocabulary";
-    use Coder from "tools/coder";
     use TestKit from "tools/tests";
     use Mitra from "tools/mitra";
     use Git from "tools/git";
+    use Coder from "tools/coder";
+    use Registry from "registry";
+    use Schedule from "registry";
+    use Turn from "registry";
+    use Agent from "registry";
+    use Freedom from "registry";
     use Workspace from "workspace";
     use Judge from "judge";
     use Briefing from "briefing";
     use Remarks from "report";
 
-    // The settings (mitra.toml in code): where to work, the harness, what
-    // it can test with, the briefs, the goal, whether the model may
-    // change, and the budgets.
-    record { folder: Folder, coder: Coder, tests: TestKit, briefing: Briefing, goal: Goal, freedom: Freedom, budget: Budget }
+    // The settings (mitra.toml in code): where to work, the agents, the
+    // steps, what the agents can test with, the goal, and the budgets.
+    record { folder: Folder, registry: Registry, schedule: Schedule, tests: TestKit, goal: Goal, budget: Budget }
 
-    require codes: Coder::codes;
-    require reviews: Coder::reviews;
+    require works: Coder::works;
+    require one_per_turn: Registry::one_per_turn;
+    require scheduled: Schedule::stepped;
     require offers: TestKit::offers;
     require runs_all: TestKit::runs_all;
     require checks: Mitra::checks;
@@ -64,8 +69,8 @@ subject Factory {
     require reads: Git::reads;
     require writes: Git::writes;
     require as_set: Workspace::as_set;
+    require sees_change: Workspace::sees_change;
     require strict: Judge::strict;
-    require sees_progress: Judge::sees_progress;
     require told_why: Briefing::told_why;
     require pointed_out: Remarks::pointed_out;
 
@@ -80,7 +85,7 @@ subject Factory {
                     Err(l) => Err(stopped(q, l)),
                     Ok(old) => match Git::code(f, q.at, q.build) {
                         Err(l) => Err(stopped(q, l)),
-                        Ok(code) => self.rounds_on(f, q, old, code)
+                        Ok(code) => self.steps_on(f, q, old, code)
                     }
                 }
             }
@@ -89,25 +94,29 @@ subject Factory {
         claim nothing_from_refused: match r { Ok(d) => d.report.stop != Stop::Failed(Failure::ModelRefused), Err(_) => true };
     }
 
-    // ---- The rounds. On Scratch the code starts empty and the diff is
+    // ---- The steps. On Scratch the code starts empty and the change is
     // the whole model; on Diff, from the code and model at the revision.
-    fn rounds_on(self, f: Folder, q: Request, old: Model, code: Tree) -> r: Result<Delivery, Report> {
+    fn steps_on(self, f: Folder, q: Request, old: Model, code: Tree) -> out: Result<Delivery, Report> {
         let start = if q.mode == Mode::Diff { code } else { no_code() };
         let d = if q.mode == Mode::Diff { Git::diff(old, q.model) } else { Git::diff(no_model(), q.model) };
         let tested = self.tests.run(start);
-        let last = until(w: Run { model: q.model, tree: start, brief: self.briefing.first(q.model, q.mode, d, Mitra::blame(q.model, start)), tip: q.at,
-                                  rounds: 0, stall: 0, spent: nothing(), tests: tested, tally: Mitra::explain(q.model, start), accepted: false, failed: no_failure(),
-                                  reasoning: empty_log(), log: empty_log(), reviews: no_reviews() },
-                         w.accepted || w.failed != no_failure() || over(self.budget, w)) {
-            self.turn(f, q, w)
+        let last = until(w: Run { model: q.model, tree: start, tip: q.at, steps: 0, turns: 0, stall: 0, spent: nothing(),
+                                  tests: tested, tally: Mitra::explain(q.model, start), reviews: no_reviews(), failed: no_failure(),
+                                  reasoning: empty_log(), log: empty_log() },
+                         w.failed != no_failure() || Judge::met(self.goal, w.tally, w.tests) || over(self.budget, w)) {
+            self.step(f, q, d, w)
         };
         let report = Report {
             mode: q.mode,
-            stop: ended(self.budget, last),
-            rounds: last.rounds,
+            stop: ended(self.goal, self.budget, last),
+            steps: last.steps,
+            turns: last.turns,
             spent: last.spent,
             tally: last.tally,
             tests: last.tests,
+            old_model: old,
+            requested_model: q.model,
+            output_model: last.model,
             model_change: Git::diff(q.model, last.model),
             remarks: Remarks::of(q.mode, Mitra::explain(old, last.tree), Mitra::explain(q.model, code), tested, last.tests),
             reasoning: last.reasoning,
@@ -119,79 +128,90 @@ subject Factory {
             Ok(b) => Ok(Delivery { branch: b, report: report })
         }
     } where {
-        claim deep_as_set: match r { Ok(d) => d.report.rounds <= self.budget.rounds, Err(rep) => rep.rounds <= self.budget.rounds };
-        claim done_is_judged: match r { Ok(d) => d.report.stop != Stop::Done || d.report.tally.contradicted == 0, Err(_) => true };
+        claim deep_as_set: match out { Ok(d) => d.report.steps <= self.budget.steps, Err(rep) => rep.steps <= self.budget.steps };
+        claim done_is_met: match out { Ok(d) => d.report.stop != Stop::Done || d.report.tally.contradicted == 0, Err(_) => true };
     }
 
-    // One coding round, and the review turn when the goal is met.
-    fn turn(self, f: Folder, q: Request, r: Run) -> next: Run {
-        match self.coder.code(r.brief, r.model, r.tree) {
+    // One step: its turns in order, until one fails or the turns run out.
+    // A step that changed nothing counts towards the stall budget.
+    fn step(self, f: Folder, q: Request, d: ModelDiff, w: Run) -> next: Run {
+        let after = self.schedule.step(w.steps).fold(r: w) { k ->
+            if r.failed != no_failure() || r.turns >= self.budget.turns { r } else { self.turn(f, q, d, k, r) }
+        };
+        stepped(after, if Workspace::changed(w.model, w.tree, after.model, after.tree) { 0 } else { w.stall + 1 })
+    }
+
+    // One turn: the agent for its kind works from its brief; the result is
+    // taken only if the agent may change what it changed; then it is
+    // committed, tested and explained.
+    fn turn(self, f: Folder, q: Request, d: ModelDiff, k: Turn, r: Run) -> next: Run {
+        let a = self.registry.agent(k);
+        match a.coder.work(Briefing::make(a.prompt, k, q.mode, r.model, d, Mitra::blame(r.model, r.tree), r.tests, r.reviews), r.model, r.tree) {
             Err(l) => failed(r, Failure::Coder, l),
-            Ok(round) => if Workspace::takes(self.freedom, q.model, round.model) {
-                let tests = self.tests.run(round.tree);
-                let tally = Mitra::explain(round.model, round.tree);
-                match Git::commit(f, r.tip, round.model, round.tree, message(r.rounds + 1, round.reasoning)) {
+            Ok(x) => if Workspace::takes(a.may, r.model, r.tree, x.model, x.tree) {
+                match committed(f, a.may, r.tip, x, r.turns + 1) {
                     Err(l) => failed(r, Failure::Git, l),
-                    Ok(tip) => if Judge::met(self.goal, tally, tests) {
-                        self.reviewed(q, r, round, tip, tests, tally)
-                    } else {
-                        Run { model: round.model, tree: round.tree, brief: self.briefing.again(r.brief, Mitra::blame(round.model, round.tree), tests), tip: tip,
-                              rounds: r.rounds + 1, stall: if Judge::progressed(r.tally, r.tests, tally, tests) { 0 } else { r.stall + 1 },
-                              spent: add(r.spent, round.spent), tests: tests, tally: tally, accepted: false, failed: no_failure(),
-                              reasoning: noted(r.reasoning, round.reasoning), log: r.log, reviews: r.reviews }
-                    }
+                    Ok(tip) => took(r, x, tip, self.tests.run(x.tree), Mitra::explain(x.model, x.tree))
                 }
             } else {
-                // The model may not change (F3): the round is thrown away.
-                Run { model: r.model, tree: r.tree, brief: self.briefing.model_kept(r.brief), tip: r.tip,
-                      rounds: r.rounds + 1, stall: r.stall + 1, spent: add(r.spent, round.spent), tests: r.tests, tally: r.tally, accepted: false, failed: no_failure(),
-                      reasoning: noted(r.reasoning, round.reasoning), log: r.log, reviews: r.reviews }
+                thrown(r, x, k)
             }
         }
     }
 
-    // The review turn (user, 17:31): apart from the coding, by the harness
-    // as reviewer. CHOICE TO CONFIRM (F8): it runs only once the goal is
-    // met; a review that does not accept the code goes back as a brief.
-    fn reviewed(self, q: Request, r: Run, round: Round, tip: Revision, tests: TestReport, tally: Tally) -> next: Run {
-        match self.coder.review(self.briefing.to_review(round.model, Git::diff(q.model, round.model)), round.model, round.tree) {
-            Err(l) => failed(r, Failure::Coder, l),
-            Ok(v) => Run { model: round.model, tree: round.tree, brief: self.briefing.reviewed(r.brief, v.reviews), tip: tip,
-                           rounds: r.rounds + 1, stall: 0, spent: add(add(r.spent, round.spent), v.spent), tests: tests, tally: tally,
-                           accepted: v.accepted, failed: no_failure(),
-                           reasoning: noted(noted(r.reasoning, round.reasoning), v.reasoning), log: r.log, reviews: v.reviews }
-        }
+    // The factory commits for an agent that may not; else it reads what
+    // the agent committed (F10).
+    fn committed(f: Folder, may: Freedom, tip: Revision, x: Round, n: integer) -> c: Result<Revision, Log> {
+        if may.git { Git::head(f) } else { Git::commit(f, tip, x.model, x.tree, message(n, x.reasoning)) }
     }
 
+    fn took(r: Run, x: Round, tip: Revision, tests: TestReport, tally: Tally) -> next: Run {
+        Run { model: x.model, tree: x.tree, tip: tip, steps: r.steps, turns: r.turns + 1, stall: r.stall, spent: add(r.spent, x.spent),
+              tests: tests, tally: tally, reviews: x.reviews, failed: no_failure(), reasoning: noted(r.reasoning, x.reasoning), log: r.log }
+    }
+    // A turn that changed what its agent may not: thrown away, and the
+    // next brief says why.
+    fn thrown(r: Run, x: Round, k: Turn) -> next: Run {
+        Run { model: r.model, tree: r.tree, tip: r.tip, steps: r.steps, turns: r.turns + 1, stall: r.stall, spent: add(r.spent, x.spent),
+              tests: r.tests, tally: r.tally, reviews: not_allowed(r.reviews, k), failed: no_failure(), reasoning: noted(r.reasoning, x.reasoning), log: r.log }
+    }
     fn failed(r: Run, f: Failure, l: Log) -> next: Run {
-        Run { model: r.model, tree: r.tree, brief: r.brief, tip: r.tip, rounds: r.rounds, stall: r.stall, spent: r.spent,
-              tests: r.tests, tally: r.tally, accepted: false, failed: Option::Some(f), reasoning: r.reasoning, log: noted(r.log, l), reviews: r.reviews }
+        Run { model: r.model, tree: r.tree, tip: r.tip, steps: r.steps, turns: r.turns, stall: r.stall, spent: r.spent,
+              tests: r.tests, tally: r.tally, reviews: r.reviews, failed: Option::Some(f), reasoning: r.reasoning, log: noted(r.log, l) }
+    }
+    fn stepped(r: Run, stall: integer) -> next: Run {
+        Run { model: r.model, tree: r.tree, tip: r.tip, steps: r.steps + 1, turns: r.turns, stall: stall, spent: r.spent,
+              tests: r.tests, tally: r.tally, reviews: r.reviews, failed: r.failed, reasoning: r.reasoning, log: r.log }
     }
 
-    fn ended(b: Budget, r: Run) -> s: Stop {
-        if r.accepted { Stop::Done } else {
-            match r.failed { Option::Some(f) => Stop::Failed(f), Option::None => if r.stall >= b.stall { Stop::NoProgress } else { Stop::OutOfBudget } }
+    fn ended(g: Goal, b: Budget, r: Run) -> s: Stop {
+        match r.failed {
+            Option::Some(f) => Stop::Failed(f),
+            Option::None => if Judge::met(g, r.tally, r.tests) { Stop::Done } else { if r.stall >= b.stall { Stop::NoProgress } else { Stop::OutOfBudget } }
         }
     } where {
-        claim done_only_accepted: s != Stop::Done || r.accepted;
+        claim done_only_met: s != Stop::Done || Judge::met(g, r.tally, r.tests);
     }
 
-    // ---- The budget (answer 4): each one, when reached, stops the run. A
-    // round is not cut short: tokens and time may go past by one round.
+    // ---- The budget (answer 4): each one, when reached, stops the run.
+    // A turn is not cut short: tokens and time may go past by one turn;
+    // a step stops taking turns once the turns are spent.
     fn over(b: Budget, r: Run) -> o: bool {
-        r.rounds >= b.rounds || r.spent.tokens >= b.tokens || r.spent.seconds >= b.seconds || r.stall >= b.stall
+        r.steps >= b.steps || r.turns >= b.turns || r.spent.tokens >= b.tokens || r.spent.seconds >= b.seconds || r.stall >= b.stall
     } where {
-        claim rounds: r.rounds < b.rounds || o;
+        claim steps: r.steps < b.steps || o;
+        claim turns: r.turns < b.turns || o;
         claim tokens: r.spent.tokens < b.tokens || o;
         claim time: r.spent.seconds < b.seconds || o;
         claim progress: r.stall < b.stall || o;
     }
     fn add(a: Spent, b: Spent) -> s: Spent { Spent { tokens: a.tokens + b.tokens, seconds: a.seconds + b.seconds } }
-    fn no_failure() -> f: Option<Failure> { Option::None }
     fn nothing() -> s: Spent { Spent { tokens: 0, seconds: 0 } }
+    fn no_failure() -> f: Option<Failure> { Option::None }
 
-    // Opaque: empty values, the reports of a run with no branch, logs, and
-    // the commit message of a round (its number and the harness's reasoning).
+    // Opaque: empty values, the reports of a run with no branch, logs, the
+    // commit message of a turn (its number and the agent's reasoning), and
+    // the note that a turn changed what it may not.
     fn no_code() -> t: Tree;
     fn no_model() -> m: Model;
     fn no_reviews() -> r: Reviews;
@@ -200,26 +220,27 @@ subject Factory {
     fn refused(q: Request, why: Diagnostics) -> r: Report;
     fn noted(l: Log, more: Log) -> next: Log;
     fn message(n: integer, why: Log) -> l: Log;
+    fn not_allowed(rv: Reviews, k: Turn) -> next: Reviews;
 
     // ---- The promises.
     ensure model_first: "a model Mitra refuses is sent back with Mitra's reasons, and no code is written from it"
         from (run::nothing_from_refused, checks);
-    ensure only_good_code: "the factory says it succeeded only when every promise of the model is explained, every test passes, and the reviewer accepts the code"
-        from (rounds_on::done_is_judged, ended::done_only_accepted, strict, explains, runs_all, reviews);
-    ensure keeps_trying: "a failing test, a promise not yet explained, or a review that does not accept goes back to the harness until the goal is met or a budget is spent"
-        from (told_why, codes);
-    ensure bounded: "the factory stops once the rounds, tokens or time set are spent, or when rounds stop making progress, whatever the harness does"
-        from (rounds_on::deep_as_set, over::rounds, over::tokens, over::time, over::progress, sees_progress);
-    ensure stops_on_failure: "a failure the harness cannot fix stops the run, and the report says which"
-        from (codes, writes);
-    ensure model_changes_shown: "the model changes during coding only if the settings allow it, and the change is in the report for review"
-        from (as_set);
-    ensure branch_out: "the output is a branch of commits starting from the request's revision, one commit per round kept, made by the factory"
+    ensure only_good_code: "the factory says it succeeded only when every promise of the model is explained and every test passes"
+        from (steps_on::done_is_met, ended::done_only_met, strict, explains, runs_all);
+    ensure keeps_trying: "while the goal is not met and the budgets allow, a new step runs, and each turn is told what is still wrong"
+        from (scheduled, told_why, works);
+    ensure bounded: "the factory stops once the steps, turns, tokens or time set are spent, or when steps stop changing anything, whatever the agents do"
+        from (steps_on::deep_as_set, over::steps, over::turns, over::tokens, over::time, over::progress, sees_change);
+    ensure stops_on_failure: "a failure no agent can fix stops the run, and the report says which"
+        from (works, writes);
+    ensure each_as_set: "each agent changes only what the registry lets it change, and the report shows the old, requested and output models"
+        from (as_set, one_per_turn);
+    ensure branch_out: "the output is a branch of commits starting from the request's revision, one commit per turn kept"
         from (reads, writes);
-    ensure judged_on_evidence: "the output comes with what is needed to judge it: verdicts, tests, the model's change, remarks, reasoning, logs and reviews"
-        from (explains, pointed_out, reviews);
-    ensure any_harness: "the verdict on the code is the same whichever harness wrote it: Mitra, the tests and the review judge"
-        from (strict, codes);
-    ensure tests_offered: "the harness can write tests of every kind the settings offer, and they all run"
+    ensure judged_on_evidence: "the output comes with what is needed to judge it: verdicts, tests, the three models, remarks, reasoning, logs and reviews"
+        from (explains, pointed_out);
+    ensure any_harness: "the verdict on the code is the same whichever harness wrote it: Mitra and the tests judge"
+        from (strict, works);
+    ensure tests_offered: "the agents can write tests of every kind the settings offer, and they all run"
         from (offers, runs_all);
 }
