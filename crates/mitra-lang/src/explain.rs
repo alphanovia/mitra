@@ -762,7 +762,7 @@ impl Given<'_, '_> {
         let mut todo: Vec<&Expression<Op>> = from.into_iter().collect();
         while let Some(e) = todo.pop() {
             if let Expression::Apply(op, args) = e {
-                if let Op::Call(f) = op {
+                if let Op::Call(f, _) = op {
                     if found.insert(f.clone()) {
                         if let Some(body) =
                             self.index.functions.get(f).and_then(|g| g.body.as_ref())

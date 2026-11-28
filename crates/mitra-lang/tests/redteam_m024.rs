@@ -166,7 +166,7 @@ fn held_given_to_a_body_is_refused_so_ranges_cover_exact() {
             .given("f", vec![n(1)], n(7))
             .unwrap_or_else(|same| same),
     );
-    let e = apply(Op::Call("f".into()), vec![int(1)]);
+    let e = apply(Op::Call("f".into(), mitra_lang::simulation::Site::default()), vec![int(1)]);
     let exact = eval(
         &Exact {
             calls: calls.clone(),
@@ -206,7 +206,7 @@ fn held_given_is_type_checked() {
             .given("f", vec![n(1)], Value::Truth(true))
             .unwrap_or_else(|same| same),
     );
-    let e = apply(Op::Call("f".into()), vec![int(1)]);
+    let e = apply(Op::Call("f".into(), mitra_lang::simulation::Site::default()), vec![int(1)]);
     let got = eval(
         &Exact {
             calls,

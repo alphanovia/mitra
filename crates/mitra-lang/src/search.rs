@@ -171,7 +171,7 @@ pub fn mc(model: &Model, settings: &Settings, only: Option<&str>) -> Report {
                 continue;
             }
             let call = Expression::Apply(
-                Op::Call(at.to_string()),
+                Op::Call(at.to_string(), crate::simulation::Site::default()),
                 f.takes.iter().map(|(n, _)| Arg { binds: vec![], body: Expression::Name(n.clone()) }).collect(),
             );
             check_claims(&library, &at, &free, &claims, Some(&call), settings, &mut report, |inputs, path, ex| {
@@ -203,7 +203,7 @@ pub fn mc_steps(model: &Model, settings: &Settings, step: &str, init: Option<&st
             if !gf.takes.is_empty() || gf.gives.1 != *s_type {
                 return Err(format!("`{g}` takes nothing and gives the state"));
             }
-            Expression::Apply(Op::Call(g.to_string()), vec![])
+            Expression::Apply(Op::Call(g.to_string(), crate::simulation::Site::default()), vec![])
         }
         None => {
             free.insert(0, (format!("{s_name}0"), s_type.clone()));
@@ -217,7 +217,7 @@ pub fn mc_steps(model: &Model, settings: &Settings, step: &str, init: Option<&st
         let mut conj: Option<Expression<Op>> = None;
         for k in 1..=settings.steps {
             let call = Expression::Apply(
-                Op::Call(step.to_string()),
+                Op::Call(step.to_string(), crate::simulation::Site::default()),
                 vec![
                     Arg { binds: vec![], body: state.clone() },
                     Arg { binds: vec![], body: Expression::Name(format!("{e_name}{k}")) },
@@ -523,7 +523,7 @@ pub fn traces(model: &Model, settings: &Settings, only: Option<&str>) -> Vec<Tra
         }
         let exact = Exact { calls: Arc::new(world), log: crate::simulation::Log::kept() };
         let call = Expression::Apply(
-            Op::Call(f.clone()),
+            Op::Call(f.clone(), crate::simulation::Site::default()),
             (0..args.len()).map(|k| Arg { binds: vec![], body: Expression::Name(format!("#{k}")) }).collect(),
         );
         let inputs: BTreeMap<String, Value> =
@@ -536,9 +536,11 @@ pub fn traces(model: &Model, settings: &Settings, only: Option<&str>) -> Vec<Tra
 
 /// A trace as a person reads it: a line a call, in the order the calls
 /// began, each indented under the call that made it, with what it was
-/// given and what it gave by the names the model writes, and where the
-/// function is (`site`, by its path), when known.
-pub fn trace_text(model: &Model, t: &Traced, site: &dyn Fn(&str) -> Option<String>) -> String {
+/// given and what it gave by the names the model writes, and where it
+/// is written: `site(f, Some(at))`, the place `at` in the body of `f`,
+/// the call that made it; for a call no body made (the example's own),
+/// `site(f, None)`, where `f` itself is written.
+pub fn trace_text(model: &Model, t: &Traced, site: &dyn Fn(&str, Option<crate::simulation::Site>) -> Option<String>) -> String {
     let index = Index::of(model);
     let names = |f: &str| -> (Vec<String>, String, bool) {
         match index.functions.get(f) {
@@ -580,7 +582,11 @@ pub fn trace_text(model: &Model, t: &Traced, site: &dyn Fn(&str) -> Option<Strin
         };
         let given = if bodiless { "  (given)" } else { "" };
         let indent = "   ".repeat(open.len());
-        lines.push((format!("{indent}#{at} {}({}) -> {gave}{given}", c.made.0, args.join(", ")), site(&c.made.0)));
+        let place = match open.last() {
+            Some(&caller) if c.site.line > 0 => site(&t.calls[caller].made.0, Some(c.site)),
+            _ => site(&c.made.0, None),
+        };
+        lines.push((format!("{indent}#{at} {}({}) -> {gave}{given}", c.made.0, args.join(", ")), place));
         open.push(at);
     }
     // Where each function is, first, in a column: the calls stay a tree
@@ -649,7 +655,7 @@ pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
         // The run itself first, then the claims of each body it passed,
         // at what each was called with: all in the one run.
         let call = Expression::Apply(
-            Op::Call(f.clone()),
+            Op::Call(f.clone(), crate::simulation::Site::default()),
             (0..args.len())
                 .map(|k| Arg { binds: vec![], body: Expression::Name(format!("#{k}")) })
                 .collect(),
@@ -958,7 +964,7 @@ fn run_row(
         // Whether the row's run gives a value at all: read as a claim of
         // its own, `the run` (a fault on a path is a condition too).
         let run_of = match call {
-            Expression::Apply(Op::Call(f), _) => f.clone(),
+            Expression::Apply(Op::Call(f, _), _) => f.clone(),
             _ => String::new(),
         };
         here.push((

@@ -459,7 +459,7 @@ impl Gen {
                 if !giving.is_empty() {
                     let (f, callee) = self.rng.pick(&giving).clone();
                     let args = callee.takes.iter().map(|(_, u)| self.expr(u, d)).collect();
-                    return apply(Op::Call(f), args);
+                    return apply(Op::Call(f, mitra_lang::simulation::Site::default()), args);
                 }
             }
             _ => {}
@@ -858,7 +858,7 @@ impl Gen {
             Op::Field(name),
             Op::Let,
             Op::All,
-            Op::Call(format!("lib::f{}", self.rng.below(4))),
+            Op::Call(format!("lib::f{}", self.rng.below(4)), mitra_lang::simulation::Site::default()),
             Op::Seq(self.ty()),
             Op::Len,
             Op::Index,
@@ -1666,7 +1666,7 @@ fn rows_are_read_only_without_a_body() {
 }
 
 fn call(f: &str, args: Vec<E>) -> E {
-    apply(Op::Call(f.to_string()), args)
+    apply(Op::Call(f.to_string(), mitra_lang::simulation::Site::default()), args)
 }
 fn callee(takes: &[(&str, Type)], gives: Type, body: Option<E>) -> Callee {
     Callee {

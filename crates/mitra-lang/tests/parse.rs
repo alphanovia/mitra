@@ -520,13 +520,13 @@ fn uses_calls_and_contracts() {
     };
     assert_eq!(
         args[0].body,
-        apply(Op::Call("lab::clock".to_string()), vec![])
+        apply(Op::Call("lab::clock".to_string(), mitra_lang::simulation::Site::default()), vec![])
     );
     let rise = geo.functions.iter().find(|f| f.name == "rise").unwrap();
     let Some(Expression::Apply(Op::Mul, args)) = &rise.body else {
         panic!()
     };
-    let Expression::Apply(Op::Call(f), _) = &args[0].body else {
+    let Expression::Apply(Op::Call(f, _), _) = &args[0].body else {
         panic!()
     };
     assert_eq!(f, "geo::rise2");
@@ -538,7 +538,7 @@ fn uses_calls_and_contracts() {
     let Expression::Apply(Op::Equal, eq) = &both[0].body else {
         panic!()
     };
-    let Expression::Apply(Op::Call(g), _) = &eq[0].body else {
+    let Expression::Apply(Op::Call(g, _), _) = &eq[0].body else {
         panic!()
     };
     assert_eq!(g, "Same::g");

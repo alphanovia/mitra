@@ -35,6 +35,11 @@ pub struct Pos {
     pub column: usize,
 }
 
+/// Where a call is written, for the trace.
+fn site_of(at: Pos) -> crate::simulation::Site {
+    crate::simulation::Site { line: at.line as u32, column: at.column as u32 }
+}
+
 /// The text cannot be read as a model, at `at`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError {
@@ -3239,7 +3244,7 @@ impl<'c> Parser<'c> {
                 let mut args = vec![e];
                 args.extend(self.list(")", |p| p.inner(&mut env.clone()))?);
                 let Some(context) = self.context else {
-                    e = apply(Op::Call(format!("?::{name}")), args);
+                    e = apply(Op::Call(format!("?::{name}"), site_of(at)), args);
                     continue;
                 };
                 let of = self.type_in(env, &args[0].clone());
@@ -3264,7 +3269,7 @@ impl<'c> Parser<'c> {
                     );
                     return Err(error(P013, at, message));
                 };
-                e = apply(Op::Call(path.clone()), args);
+                e = apply(Op::Call(path.clone(), site_of(at)), args);
                 continue;
             }
             let field = match self.bump() {
@@ -3537,7 +3542,7 @@ impl<'c> Parser<'c> {
                 }
                 self.bump();
                 let args = self.list(")", |p| p.inner(&mut env.clone()))?;
-                Ok(apply(Op::Call(self.call_path(names)), args))
+                Ok(apply(Op::Call(self.call_path(names), site_of(at)), args))
             }
             Tok::Word(_) | Tok::Raw(_) => {
                 let name = self.name()?;
@@ -3991,7 +3996,7 @@ impl<'c> Parser<'c> {
                 };
                 Expression::Apply(Op::Make(r), args)
             }
-            Op::Call(f) => {
+            Op::Call(f, site) => {
                 let calls = match &self.contract {
                     Some(c) => context.contracts.get(c).map(|s| s.calls.clone()),
                     None => Some(context.simulation.calls.clone()),
@@ -4004,7 +4009,7 @@ impl<'c> Parser<'c> {
                     })
                     .unwrap_or_default();
                 let args = each(self, args, &wants, env);
-                Expression::Apply(Op::Call(f), args)
+                Expression::Apply(Op::Call(f, site), args)
             }
             Op::Let => {
                 let mut it = args.into_iter();
