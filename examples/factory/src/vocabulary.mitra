@@ -98,7 +98,8 @@ subject Run {
 
 // Failures inference cannot fix: they stop the run (answer 4). A failing
 // test or build is not one of them: it goes back to the harness.
-subject enum Failure { Coder, Git, ModelRefused }
+// Setup: the machine lacks what a capability or a tool needs.
+subject enum Failure { Coder, Git, Setup, ModelRefused }
 subject enum Stop {
     Done,          // the Judge's condition is met
     OutOfBudget,   // steps, turns, tokens or time used up

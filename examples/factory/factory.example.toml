@@ -1,0 +1,69 @@
+# The factory's settings: copy to factory.toml and set the paths.
+repository = "/path/to/your/repository"   # a path or a URL, to clone
+folder = "/tmp/factory-work"              # the work folder, cloned only if needed
+mitra = "mitra"
+opencode = "opencode"
+
+[goal]
+accept_assumed = true      # promises resting on unreviewed links count as met
+
+[budget]
+steps = 3
+turns = 12
+tokens = 500000
+seconds = 3600
+stall = 1                  # steps in a row that change nothing
+
+[tests]
+language = "rust"
+capabilities = ["rust-unit"]
+
+[schedule]
+first = ["implement", "review", "fix", "review", "fix"]
+next = ["fix", "review", "fix"]
+
+# One agent per kind of turn: its harness, prompt, tools, and what it may change.
+[agents.implement]
+harness = "opencode"
+prompt = "Write the Rust code and unit tests the Mitra model asks for. Tie each function to the model with `// mitra: implements Part::f`, and print each case a test checks as `mitra: row f (args) -> value`."
+tools = ["edit", "shell", "mitra"]
+model = true
+code = true
+tests = true
+git = false
+
+[agents.review]
+harness = "opencode"
+prompt = "Review the code against the Mitra model. Say what is wrong, briefly. Change nothing."
+tools = ["shell", "mitra"]
+model = false
+code = false
+tests = false
+git = false
+
+[agents.fix]
+harness = "opencode"
+prompt = "Fix what the brief says is wrong: failing tests, promises Mitra does not explain, the review's findings."
+tools = ["edit", "shell", "mitra"]
+model = true
+code = true
+tests = true
+git = false
+
+[agents.refactor]
+harness = "opencode"
+prompt = "Make the code simpler without changing what it does. Keep every test passing."
+tools = ["edit", "shell"]
+model = false
+code = true
+tests = false
+git = false
+
+[agents.test]
+harness = "opencode"
+prompt = "Write the unit tests the model's promises lack."
+tools = ["edit", "shell", "mitra"]
+model = false
+code = false
+tests = true
+git = false

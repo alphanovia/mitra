@@ -1,0 +1,21 @@
+[package]
+name = "factory"
+version = "0.0.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "factory"
+path = "src/bin/factory.rs"
+
+[dependencies]
+# The test crate: rows and givens are printed for `mitra explain`.
+mitra = { package = "mitra-rust-test", path = "../../rust/mitra-rust-test" }
+# The settings file.
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+
+# Not part of Mitra's own build: an example project of its own.
+[workspace]

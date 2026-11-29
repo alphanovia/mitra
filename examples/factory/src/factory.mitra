@@ -84,13 +84,13 @@ subject Factory {
         match Mitra::check(q.model) {
             Err(why) => Err(refused(q, why)),
             Ok(_) => match Git::prepare(self.folder, q.at) {
-                Err(l) => Err(stopped(q, l)),
+                Err(l) => Err(stopped(q, Failure::Git, l)),
                 Ok(g) => match Machine::setup(g, self.tests.capabilities, self.registry.tools()) {
-                    Err(l) => Err(stopped(q, l)),
+                    Err(l) => Err(stopped(q, Failure::Setup, l)),
                     Ok(f) => match Git::model(f, q.at, q.model_root) {
-                        Err(l) => Err(stopped(q, l)),
+                        Err(l) => Err(stopped(q, Failure::Git, l)),
                         Ok(old) => match Git::code(f, q.at, q.build) {
-                            Err(l) => Err(stopped(q, l)),
+                            Err(l) => Err(stopped(q, Failure::Git, l)),
                             Ok(code) => self.steps_on(f, q, old, code)
                         }
                     }
@@ -252,7 +252,7 @@ subject Factory {
     fn no_model() -> m: Model;
     fn no_reviews() -> r: Reviews;
     fn empty_log() -> l: Log;
-    fn stopped(q: Request, l: Log) -> r: Report;
+    fn stopped(q: Request, f: Failure, l: Log) -> r: Report;
     fn refused(q: Request, why: Diagnostics) -> r: Report;
     fn noted(l: Log, more: Log) -> next: Log;
     fn message(n: integer, why: Log) -> l: Log;

@@ -1,0 +1,217 @@
+//! Git (see git.mitra), through the `git` program. These verbs are all the
+//! factory uses of it.
+
+use crate::tools::run::{run, scratch, tail, Ran};
+use crate::vocabulary::{Branch, Files, Folder, Location, Log, Model, ModelDiff, Revision, Root, Tree};
+use std::path::Path;
+
+pub struct Git;
+
+/// Commits are the factory's: its own name, whatever the machine's git says.
+const WHO: [&str; 4] = ["-c", "user.name=factory", "-c", "user.email=factory@localhost"];
+
+fn git(f: &Path, args: &[&str]) -> Ran {
+    run(f, "git", args)
+}
+
+fn failed(what: &str, r: &Ran) -> Log {
+    Log::of(format!("git {what} failed: {}", tail(&r.err, 10)))
+}
+
+fn under(root: &Root, path: &str) -> bool {
+    root.0.is_empty() || path == root.0 || path.starts_with(&format!("{}/", root.0.trim_end_matches('/')))
+}
+
+/// A model's file: a .mitra file, or the mitra.toml.
+pub fn is_model_file(path: &str) -> bool {
+    path.ends_with(".mitra") || path == "mitra.toml" || path.ends_with("/mitra.toml")
+}
+
+/// The files of the work folder git tracks or would track, under a root.
+fn files(f: &Path, root: &Root, keep: impl Fn(&str) -> bool) -> Result<Files, Log> {
+    let r = git(f, &["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);
+    if !r.ok {
+        return Err(failed("ls-files", &r));
+    }
+    let mut out = Files::new();
+    for p in r.out.split('\0').filter(|p| !p.is_empty() && under(root, p) && keep(p)) {
+        // A file git still tracks but the turn deleted is not there.
+        if let Ok(bytes) = std::fs::read(f.join(p)) {
+            out.insert(p.to_string(), bytes);
+        }
+    }
+    Ok(out)
+}
+
+impl Git {
+    // mitra: implements Git::prepare
+    /// The work folder as a clone of `repository` at `at`. Nothing to do
+    /// when it already is one, at that revision, with nothing changed.
+    pub fn prepare(repository: &str, f: &Folder, at: &Revision) -> Result<Folder, Log> {
+        let p = &f.0;
+        if !p.join(".git").exists() {
+            std::fs::create_dir_all(p).map_err(|e| Log::of(format!("cannot make the work folder: {e}")))?;
+            let r = git(p, &["clone", "--quiet", repository, "."]);
+            if !r.ok {
+                return Err(failed("clone", &r));
+            }
+        }
+        let head = git(p, &["rev-parse", "HEAD"]);
+        let clean = git(p, &["status", "--porcelain"]);
+        if head.ok && head.out.trim() == at.0 && clean.ok && clean.out.trim().is_empty() {
+            return Ok(f.clone());
+        }
+        let _ = git(p, &["fetch", "--quiet", "origin"]);
+        let r = git(p, &["checkout", "--quiet", "--force", "--detach", &at.0]);
+        if !r.ok {
+            return Err(failed("checkout", &r));
+        }
+        let r = git(p, &["clean", "--quiet", "-fd"]);
+        if !r.ok {
+            return Err(failed("clean", &r));
+        }
+        Ok(f.clone())
+    }
+
+    // mitra: implements Git::model
+    /// The model under `root` in the work folder (which `prepare` put at
+    /// the revision), pointed at `entry`.
+    pub fn model(f: &Folder, root: &Root, entry: &str) -> Result<Model, Log> {
+        Ok(Model { files: files(&f.0, root, is_model_file)?, entry: entry.to_string() })
+    }
+
+    // mitra: implements Git::code
+    pub fn code(f: &Folder, root: &Root) -> Result<Tree, Log> {
+        Ok(Tree { files: files(&f.0, root, |p| !is_model_file(p))? })
+    }
+
+    // mitra: implements Git::diff
+    /// git's diff of two models' files. Each model is written to a folder
+    /// of its own first: `git diff --no-index` compares folders.
+    pub fn diff(old: &Model, new: &Model) -> ModelDiff {
+        let base = scratch("diff");
+        let (a, b) = (base.join("old"), base.join("new"));
+        if write(&a, &old.files).is_err() || write(&b, &new.files).is_err() {
+            return ModelDiff("the models could not be written to be compared".into());
+        }
+        let r = run(&base, "git", &["diff", "--no-index", "--no-color", "old", "new"]);
+        let _ = std::fs::remove_dir_all(&base);
+        ModelDiff(r.out)
+    }
+
+    // mitra: implements Git::commit
+    /// A commit of all the work folder holds, on top of its HEAD. Empty
+    /// commits are kept: every turn has its commit and its message.
+    pub fn commit(f: &Folder, message: &Log) -> Result<Revision, Log> {
+        let r = git(&f.0, &["add", "-A"]);
+        if !r.ok {
+            return Err(failed("add", &r));
+        }
+        let msg = message.0.join("\n");
+        let mut args: Vec<&str> = WHO.to_vec();
+        args.extend(["commit", "--quiet", "--allow-empty", "-m", &msg]);
+        let r = git(&f.0, &args);
+        if !r.ok {
+            return Err(failed("commit", &r));
+        }
+        Git::head(f)
+    }
+
+    // mitra: implements Git::head
+    pub fn head(f: &Folder) -> Result<Revision, Log> {
+        let r = git(&f.0, &["rev-parse", "HEAD"]);
+        if r.ok {
+            Ok(Revision(r.out.trim().to_string()))
+        } else {
+            Err(failed("rev-parse", &r))
+        }
+    }
+
+    /// Back to a commit: what a thrown-away turn left is gone.
+    pub fn reset(f: &Folder, to: &Revision) -> Result<(), Log> {
+        let r = git(&f.0, &["reset", "--quiet", "--hard", &to.0]);
+        if !r.ok {
+            return Err(failed("reset", &r));
+        }
+        let r = git(&f.0, &["clean", "--quiet", "-fd"]);
+        if r.ok {
+            Ok(())
+        } else {
+            Err(failed("clean", &r))
+        }
+    }
+
+    // mitra: implements Git::branch
+    /// The output branch, at the last commit, pushed to the repository.
+    /// The output location is the factory's: it is moved if it was there.
+    pub fn branch(f: &Folder, from: &Revision, tip: &Revision, to: &Location) -> Result<Branch, Log> {
+        let r = git(&f.0, &["branch", "--force", &to.0, &tip.0]);
+        if !r.ok {
+            return Err(failed("branch", &r));
+        }
+        let r = git(&f.0, &["push", "--quiet", "origin", &format!("+{0}:refs/heads/{0}", to.0)]);
+        if !r.ok {
+            return Err(failed("push", &r));
+        }
+        Ok(Branch { name: to.0.clone(), from: from.clone(), tip: tip.clone() })
+    }
+
+    /// Tells the work folder's git to leave these paths out (its own
+    /// `info/exclude`, never committed): the build's output is not code.
+    pub fn exclude(f: &Folder, patterns: &[&str]) -> Result<(), Log> {
+        let file = f.0.join(".git/info/exclude");
+        let had = std::fs::read_to_string(&file).unwrap_or_default();
+        let mut text = had.clone();
+        for p in patterns {
+            if !had.lines().any(|l| l == *p) {
+                text.push_str(&format!("{p}\n"));
+            }
+        }
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| Log::of(format!("cannot write git's exclude: {e}")))?;
+        }
+        std::fs::write(&file, text).map_err(|e| Log::of(format!("cannot write git's exclude: {e}")))
+    }
+
+    /// Writes a model's files into the work folder, in place of the model
+    /// there under `root`.
+    pub fn put_model(f: &Folder, root: &Root, m: &Model) -> Result<(), Log> {
+        for p in files(&f.0, root, is_model_file)?.keys() {
+            let _ = std::fs::remove_file(f.0.join(p));
+        }
+        write(&f.0, &m.files).map_err(|e| Log::of(format!("cannot write the model: {e}")))
+    }
+
+    /// Removes the code under `root`, the model kept: a build from scratch.
+    pub fn clear_code(f: &Folder, root: &Root) -> Result<(), Log> {
+        for p in files(&f.0, root, |p| !is_model_file(p))?.keys() {
+            let _ = std::fs::remove_file(f.0.join(p));
+        }
+        Ok(())
+    }
+}
+
+/// Writes files under a folder.
+pub fn write(dir: &Path, fs: &Files) -> std::io::Result<()> {
+    for (p, bytes) in fs {
+        let path = dir.join(p);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(path, bytes)?;
+    }
+    std::fs::create_dir_all(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn model_files_are_told_apart() {
+        assert!(is_model_file("src/factory.mitra"));
+        assert!(is_model_file("mitra.toml"));
+        assert!(!is_model_file("src/lib.rs"));
+        assert!(under(&Root("src".into()), "src/a.rs") && !under(&Root("src".into()), "srcx/a.rs") && under(&Root(String::new()), "a"));
+    }
+}
