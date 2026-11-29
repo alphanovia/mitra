@@ -83,7 +83,7 @@ Two givens with `_` that both fit one call and give two values leave it
 with no value: which is meant is not said (A014).
 
 `_` is also any value elsewhere in a row: an input, a field, what a
-call gave (dry run). The row then holds for every value there, as a
+call gave. The row then holds for every value there, as a
 claim: `when (_, P { a: 2, b: _ }) then 2` says the result is 2 whatever
 the text and `b`. A run that reads a `_` has no one value there, and
 says so (`_` is not known). `mitra mc` writes the rows it finds this
@@ -155,6 +155,44 @@ An input known only in part, a record with `..`, is not one run: such an
 example is read as a claim, and may be unknown (A007). An example of a
 function with no body is not run by `check`: a test that measures the
 code at its input decides it.
+
+## Claims about the calls a run makes
+
+A claim can say what a run of the function calls, and in what order:
+"it writes at most once", "it writes only after it looked". From
+[examples/language/routes.mitra](../../examples/language/routes.mitra):
+
+```mitra
+        claim once_at_most: at most 1 Disk::write(_, _);
+        claim looked_first: Disk::write(_, _) only after Disk::exists(_);
+        claim kept: never Disk::write(_, _) || n == 1;
+```
+
+| Form | Holds when the run |
+|---|---|
+| `never f(…)` | makes no such call |
+| `once f(…)` | makes exactly one |
+| `exactly n f(…)`, `at least n f(…)`, `at most n f(…)` | makes that many |
+| `f(…) only after g(…)` | makes each `f` call after some `g` call; `g(…) -> v` asks that `g` gave `v` |
+| `always f(x): c` | makes only calls where `c` holds of `x` |
+
+A pattern is the function's arguments, `_` for any. A name in a pattern
+(`Tool::call(t, _)`) must be read again, in the other pattern or the
+condition (P018). The function named must be one of the model (M036),
+and a route claim sits on a function with a body (M035).
+
+For anything else, `calls(f)` gives the run's calls to `f` as a
+sequence of records, `(at, ended, takes, gives)`: their order, their
+inputs by name, their result.
+
+```mitra
+        claim same_text: calls(Disk::write).all { c -> c.takes.text == text };
+```
+
+`check` rarely decides a route claim: it needs a value for every call
+to the environment, so most are unknown (A007). `mitra mc` runs the
+function with the environment's answers left open, one path for each
+way they can go, and says which claims hold ([chapter 8](8-commands.md#mc)).
 
 ## What `mitra check` does with them
 

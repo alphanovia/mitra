@@ -60,7 +60,7 @@ diagnosis 1 (doubt 0.33): drop measurements::3 (human:ana, saw calc::div::q = 4)
 
 ## mc
 
-The model checker (dry run, branch `claude/project-thread-p45kjs`). Each
+The model checker. Each
 function with a body and claims is run with its inputs free and each
 result of a function with no body unknown: a branch on an unknown splits
 the run, one path per case (every case of a truth, an enum or a short
@@ -92,7 +92,7 @@ itself is read so too: what it needs to have a value.
 ## trace
 
 Runs each example of the model, with its `given`s, and prints its calls
-(dry run). One line a call, in the order the calls began, indented under
+One line a call, in the order the calls began, indented under
 the call that made it; first, where the call is written (for the
 example's own call, where its function is). `(given)`
 marks a function with no body, its result taken from the row; a call

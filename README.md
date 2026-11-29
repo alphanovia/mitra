@@ -105,11 +105,14 @@ Mitra is early. What works today:
 
 - the language of [the reference](docs/reference/README.md): parts,
   functions, claims, examples, rules and proofs, records, enums,
-  sequences, text, loops, trees, contracts, and `use … from` across the
-  project's folders;
+  sequences, text, loops, trees, machine integers, claims about calls,
+  contracts, and `use … from` across the project's folders;
 - ties to Rust code, and evidence from `cargo test` and from a file of
   reviews and measurements written by hand;
-- the three commands, with error messages in the style of `rustc`.
+- the three commands, and three more to look inside a model: `mc`
+  (every path a run can take), `search` (the promises a claim needs)
+  and `trace` (the calls of a run), with error messages in the style of
+  `rustc`.
 
 Not yet: other languages than Rust, colours and JSON output. Each lands in the
 reference when it lands in the code.

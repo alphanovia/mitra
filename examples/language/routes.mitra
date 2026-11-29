@@ -1,0 +1,27 @@
+// Route claims: what a run of a function calls, and in what order.
+
+environment Disk {
+    fn exists(path: [~char]) -> b: bool;
+    fn write(path: [~char], text: [~char]) -> ok: bool;
+}
+
+subject Notes {
+    use Disk::{exists, write};
+
+    fn save(text: [~char]) -> n: integer {
+        if exists("notes.txt") { 0 } else { let _w = write("notes.txt", text); 1 }
+    } where {
+        // A save writes at most once, and only after it looked.
+        claim once_at_most: at most 1 Disk::write(_, _);
+        claim looked_first: Disk::write(_, _) only after Disk::exists(_);
+        // It writes nothing when the file is there.
+        claim kept: never Disk::write(_, _) || n == 1;
+        // The calls themselves, as values: what each write was given.
+        claim same_text: calls(Disk::write).all { c -> c.takes.text == text };
+        examples {
+            given Disk::exists("notes.txt") -> false, Disk::write("notes.txt", "hi") -> true
+                when ("hi") then 1, Disk::write("notes.txt", "hi"),
+            given Disk::exists("notes.txt") -> true when ("hi") then 0
+        }
+    }
+}
