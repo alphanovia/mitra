@@ -3851,8 +3851,20 @@ impl<'c> Parser<'c> {
                 .collect()
         };
         let truth = Some(Type::Truth);
-        // A whole number where a machine integer goes is one (choice P2).
-        let literal = |e: &Arg<Op>| matches!(&e.body, Expression::Apply(Op::Int(_), a) if a.is_empty());
+        // A whole number where a machine integer goes is one (choice P2);
+        // so is a sum, product, … of whole numbers alone, `1 + 1`: as it
+        // is in a result, so beside a machine integer in `<` (red team,
+        // 2026-11-28: `a < 1 + 1` was refused, `a < 2` taken).
+        fn whole_only(e: &E) -> bool {
+            match e {
+                Expression::Apply(Op::Int(_), a) => a.is_empty(),
+                Expression::Apply(Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem, a) => {
+                    a.len() == 2 && a.iter().all(|a| a.binds.is_empty() && whole_only(&a.body))
+                }
+                _ => false,
+            }
+        }
+        let literal = |e: &Arg<Op>| e.binds.is_empty() && whole_only(&e.body);
         match (&op, want) {
             (Op::Int(n), Some(Type::Machine(m))) if args.is_empty() => {
                 return Expression::Apply(Op::Fixed(*m, n.clone()), vec![]);

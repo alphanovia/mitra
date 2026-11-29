@@ -22,7 +22,9 @@ and `2 + 2.0` is an error.
 
 `i8` to `i64` and `u8` to `u64` are Rust's machine integers: `+ - * / %`
 and comparisons on two of one type. A whole number beside one is of its
-type; a literal past it (`300` as a `u8`) is refused.
+type, and so is a sum or product of whole numbers alone: in `a < 1 + 1`,
+`1 + 1` is a `u8` when `a` is. A literal past it (`300` as a `u8`) is
+refused.
 
 | Write | Gives |
 |---|---|
