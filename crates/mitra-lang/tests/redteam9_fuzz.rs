@@ -129,7 +129,7 @@ fn agree_on_finite_domains() {
         let claims_text: Vec<String> = claims
             .iter()
             .enumerate()
-            .map(|(i, c)| format!("claim c{i} = {c};"))
+            .map(|(i, c)| format!("claim c{i}: {c};"))
             .collect();
         let examples = match rows.is_empty() {
             true => String::new(),

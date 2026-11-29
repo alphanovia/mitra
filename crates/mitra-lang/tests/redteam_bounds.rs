@@ -90,7 +90,7 @@ proptest! {
         text = text.trim_end_matches(';').to_string();
         text.push_str(" where {\n");
         for (i, c) in claims.iter().enumerate() {
-            text.push_str(&format!("        claim c{i} = {c};\n"));
+            text.push_str(&format!("        claim c{i}: {c};\n"));
         }
         text.push_str("    }\n}\n");
         let Ok(model) = parse(&text) else { return Ok(()) };
