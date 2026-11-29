@@ -110,7 +110,7 @@ subject Factory {
         let last = until(w: Run { model: q.model, tree: start, tip: q.at, steps: 0, turns: 0, stall: 0, spent: nothing(),
                                   tests: tested, tally: Mitra::explain(q.model, start), reviews: no_reviews(), failed: no_failure(),
                                   reasoning: empty_log(), log: empty_log() },
-                         w.failed != no_failure() || Judge::met(self.goal, w.tally, w.tests) || over(self.budget, w)) {
+                         !self.goes_on(w)) {
             self.step(f, q, d, w)
         };
         let report = Report {
@@ -135,8 +135,19 @@ subject Factory {
             Ok(b) => Ok(Delivery { branch: b, report: report })
         }
     } where {
+        // The report carries the three models: as they were, as asked, as left.
+        claim three_models: match out { Ok(d) => d.report.old_model == old && d.report.requested_model == q.model, Err(rep) => rep.old_model == old && rep.requested_model == q.model };
         claim deep_as_set: match out { Ok(d) => d.report.steps <= self.budget.steps, Err(rep) => rep.steps <= self.budget.steps };
         claim done_is_met: match out { Ok(d) => d.report.stop != Stop::Done || d.report.tally.contradicted == 0, Err(_) => true };
+    }
+
+    // Whether a new step runs: no failure, the goal not met, budgets left.
+    fn goes_on(self, w: Run) -> g: bool {
+        w.failed == no_failure() && !Judge::met(self.goal, w.tally, w.tests) && !over(self.budget, w)
+    } where {
+        claim stops_failed: w.failed == no_failure() || !g;
+        claim stops_met: !Judge::met(self.goal, w.tally, w.tests) || !g;
+        claim tries_again: g || w.failed != no_failure() || Judge::met(self.goal, w.tally, w.tests) || over(self.budget, w);
     }
 
     // One step: its turns in order, until one fails or the turns run out.
@@ -175,16 +186,32 @@ subject Factory {
     fn took(r: Run, x: Round, tip: Revision, tests: TestReport, tally: Tally) -> next: Run {
         Run { model: x.model, tree: x.tree, tip: tip, steps: r.steps, turns: r.turns + 1, stall: r.stall, spent: add(r.spent, x.spent),
               tests: tests, tally: tally, reviews: x.reviews, failed: no_failure(), reasoning: noted(r.reasoning, x.reasoning), log: r.log }
+    } where {
+        // A turn kept is committed: the branch's tip moves to its commit,
+        // and its code and model are what the next turn starts from.
+        claim tip_moves: next.tip == tip;
+        claim carried: next.tree == x.tree && next.model == x.model;
+        // Its verdicts and tests are the ones the next step is decided on.
+        claim judged_on_it: next.tally == tally && next.tests == tests;
+        claim counted: next.turns == r.turns + 1;
     }
     // A turn that changed what its agent may not: thrown away, and the
     // next brief says why.
     fn thrown(r: Run, x: Round, k: Turn) -> next: Run {
         Run { model: r.model, tree: r.tree, tip: r.tip, steps: r.steps, turns: r.turns + 1, stall: r.stall, spent: add(r.spent, x.spent),
               tests: r.tests, tally: r.tally, reviews: not_allowed(r.reviews, k), failed: no_failure(), reasoning: noted(r.reasoning, x.reasoning), log: r.log }
+    } where {
+        // Nothing of a turn thrown away is kept, nor committed.
+        claim nothing_kept: next.tree == r.tree && next.model == r.model && next.tip == r.tip;
+        claim still_counted: next.turns == r.turns + 1;
     }
     fn failed(r: Run, f: Failure, l: Log) -> next: Run {
         Run { model: r.model, tree: r.tree, tip: r.tip, steps: r.steps, turns: r.turns, stall: r.stall, spent: r.spent,
               tests: r.tests, tally: r.tally, reviews: r.reviews, failed: Option::Some(f), reasoning: r.reasoning, log: noted(r.log, l) }
+    } where {
+        claim marked: next.failed == Option::Some(f);
+        // What failed is not kept: the branch ends at the last turn kept.
+        claim tip_kept: next.tip == r.tip && next.tree == r.tree;
     }
     fn stepped(r: Run, stall: integer) -> next: Run {
         Run { model: r.model, tree: r.tree, tip: r.tip, steps: r.steps + 1, turns: r.turns, stall: stall, spent: r.spent,
@@ -198,6 +225,8 @@ subject Factory {
         }
     } where {
         claim done_only_met: s != Stop::Done || Judge::met(g, r.tally, r.tests);
+        // A failure is told, and told as the one that happened.
+        claim failure_told: match r.failed { Option::Some(f) => s == Stop::Failed(f), Option::None => true };
     }
 
     // ---- The budget (answer 4): each one, when reached, stops the run.
@@ -235,21 +264,115 @@ subject Factory {
     ensure only_good_code: "the factory says it succeeded only when every promise of the model is explained and every test passes"
         from (steps_on::done_is_met, ended::done_only_met, strict, explains, runs_all);
     ensure keeps_trying: "while the goal is not met and the budgets allow, a new step runs, and each turn is told what is still wrong"
-        from (scheduled, told_why, works);
+        from (goes_on::tries_again, goes_on::stops_failed, goes_on::stops_met, scheduled, told_why, works);
     ensure bounded: "the factory stops once the steps, turns, tokens or time set are spent, or when steps stop changing anything, whatever the agents do"
         from (steps_on::deep_as_set, over::steps, over::turns, over::tokens, over::time, over::progress, sees_change);
     ensure stops_on_failure: "a failure no agent can fix stops the run, and the report says which"
-        from (works, writes);
+        from (ended::failure_told, failed::marked, failed::tip_kept, works, writes);
     ensure each_as_set: "each agent changes only what the registry lets it change, and the report shows the old, requested and output models"
         from (as_set, one_per_turn);
     ensure branch_out: "the output is a branch of commits starting from the request's revision, one commit per turn kept"
-        from (reads, writes);
+        from (took::tip_moves, took::carried, thrown::nothing_kept, reads, writes);
     ensure judged_on_evidence: "the output comes with what is needed to judge it: verdicts, tests, the three models, remarks, reasoning, logs and reviews"
-        from (explains, pointed_out);
+        from (steps_on::three_models, took::judged_on_it, explains, pointed_out);
+    // A rule of the shape: the Judge reads only Mitra's tally and the test
+    // report, so no harness can speak for its own code.
     ensure any_harness: "the verdict on the code is the same whichever harness wrote it: Mitra and the tests judge"
-        from (strict, works);
+        from (strict, took::judged_on_it, works);
     ensure tests_offered: "the agents can write tests of every kind the settings offer, and they all run"
         from (offers, runs_all, set_up);
     ensure tools_as_set: "each agent works with the tools the registry gives it, and they are installed before the first turn"
         from (tools_given, set_up, one_per_turn);
+
+    // ---- End to end, as BDD rows: `given` what git, the machine, Mitra,
+    // the tests and the harness answer, `when` a request, `then` the delivery.
+    // Every opaque value is the same in a row (`Tree { .. }` cannot tell
+    // one tree from another), so a row cannot show a step that improves
+    // the code: that is left to the code's tests.
+    examples {
+        // A model Mitra refuses: no work folder, no turn, the report says so.
+        given Mitra::check(_) -> Err(Diagnostics { .. }),
+              Factory::refused(_, _) -> Report { mode: Mode::Scratch, stop: Stop::Failed(Failure::ModelRefused), steps: 0, turns: 0, spent: Spent { tokens: 0, seconds: 0 }, tally: Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 0 }, tests: TestReport { run: 1, failed: 0, said: Diagnostics { .. } }, old_model: Model { .. }, requested_model: Model { .. }, output_model: Model { .. }, model_change: ModelDiff { .. }, remarks: [], reasoning: Log { .. }, log: Log { .. }, reviews: Reviews { .. } }
+            when Factory::run(Factory { folder: Folder { .. }, registry: Registry { implement: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, review: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Mitra], may: Freedom { model: false, code: false, tests: false, git: false } }, fix: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, refactor: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit], may: Freedom { model: false, code: true, tests: false, git: false } }, test: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: false, code: false, tests: true, git: false } } }, schedule: Schedule { first: [Turn::Implement, Turn::Review, Turn::Fix], next: [Turn::Fix, Turn::Review, Turn::Fix] }, tests: TestKit { language: Language::Rust, capabilities: [Capability::RustUnit] }, goal: Goal { accept_assumed: false }, budget: Budget { steps: 3, turns: 20, tokens: 100000, seconds: 3600, stall: 1 } }, Request { model: Model { .. }, at: Revision { .. }, build: Root { .. }, model_root: Root { .. }, output: Location { .. }, mode: Mode::Scratch })
+            then Err(Report { mode: Mode::Scratch, stop: Stop::Failed(Failure::ModelRefused), steps: 0, turns: 0, spent: Spent { tokens: 0, seconds: 0 }, tally: Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 0 }, tests: TestReport { run: 1, failed: 0, said: Diagnostics { .. } }, old_model: Model { .. }, requested_model: Model { .. }, output_model: Model { .. }, model_change: ModelDiff { .. }, remarks: [], reasoning: Log { .. }, log: Log { .. }, reviews: Reviews { .. } }),
+        // A diff whose code already holds the new model: no step is needed. The remarks say the old model holds, the new one held before, the tests did not grow.
+        given Mitra::check(_) -> Ok(Model { .. }),
+              Git::prepare(_, _) -> Ok(Folder { .. }),
+              Machine::setup(_, _, _) -> Ok(Folder { .. }),
+              Git::model(_, _, _) -> Ok(Model { .. }),
+              Git::code(_, _, _) -> Ok(Tree { .. }),
+              Git::diff(_, _) -> ModelDiff { .. },
+              TestKit::run(_, _) -> TestReport { run: 1, failed: 0, said: Diagnostics { .. } },
+              Mitra::explain(_, _) -> Tally { explained: 3, assumed: 0, contradicted: 0, unsupported: 0 },
+              Factory::no_reviews() -> Reviews { .. },
+              Factory::empty_log() -> Log { .. },
+              Git::branch(_, _, _, _) -> Ok(Branch { .. })
+            when Factory::run(Factory { folder: Folder { .. }, registry: Registry { implement: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, review: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Mitra], may: Freedom { model: false, code: false, tests: false, git: false } }, fix: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, refactor: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit], may: Freedom { model: false, code: true, tests: false, git: false } }, test: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: false, code: false, tests: true, git: false } } }, schedule: Schedule { first: [Turn::Implement, Turn::Review, Turn::Fix], next: [Turn::Fix, Turn::Review, Turn::Fix] }, tests: TestKit { language: Language::Rust, capabilities: [Capability::RustUnit] }, goal: Goal { accept_assumed: false }, budget: Budget { steps: 3, turns: 20, tokens: 100000, seconds: 3600, stall: 1 } }, Request { model: Model { .. }, at: Revision { .. }, build: Root { .. }, model_root: Root { .. }, output: Location { .. }, mode: Mode::Diff })
+            then Ok(Delivery { branch: Branch { .. }, report: Report { mode: Mode::Diff, stop: Stop::Done, steps: 0, turns: 0, spent: Spent { tokens: 0, seconds: 0 }, tally: Tally { explained: 3, assumed: 0, contradicted: 0, unsupported: 0 }, tests: TestReport { run: 1, failed: 0, said: Diagnostics { .. } }, old_model: Model { .. }, requested_model: Model { .. }, output_model: Model { .. }, model_change: ModelDiff { .. }, remarks: [Remark::OldModelHolds, Remark::NewModelHeldBefore, Remark::TestsNotGrown], reasoning: Log { .. }, log: Log { .. }, reviews: Reviews { .. } } }),
+        // The harness fails at the first turn: the run stops and says so, on a branch with no new commit.
+        given Mitra::check(_) -> Ok(Model { .. }),
+              Git::prepare(_, _) -> Ok(Folder { .. }),
+              Machine::setup(_, _, _) -> Ok(Folder { .. }),
+              Git::model(_, _, _) -> Ok(Model { .. }),
+              Git::code(_, _, _) -> Ok(Tree { .. }),
+              Git::diff(_, _) -> ModelDiff { .. },
+              TestKit::run(_, _) -> TestReport { run: 1, failed: 0, said: Diagnostics { .. } },
+              Mitra::explain(_, _) -> Tally { explained: 1, assumed: 0, contradicted: 2, unsupported: 0 },
+              Factory::no_reviews() -> Reviews { .. },
+              Factory::empty_log() -> Log { .. },
+              Git::branch(_, _, _, _) -> Ok(Branch { .. }),
+              Factory::no_code() -> Tree { .. },
+              Factory::no_model() -> Model { .. },
+              Mitra::blame(_, _) -> Diagnostics { .. },
+              Factory::noted(_, _) -> Log { .. },
+              Briefing::make(_, _, _, _, _, _, _, _) -> Brief { .. },
+              Workspace::same_model(_, _) -> true,
+              Workspace::same_code(_, _) -> true,
+              Workspace::same_tests(_, _) -> true,
+              Coder::work(_, _, _, _, _) -> Err(Log { .. })
+            when Factory::run(Factory { folder: Folder { .. }, registry: Registry { implement: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, review: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Mitra], may: Freedom { model: false, code: false, tests: false, git: false } }, fix: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, refactor: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit], may: Freedom { model: false, code: true, tests: false, git: false } }, test: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: false, code: false, tests: true, git: false } } }, schedule: Schedule { first: [Turn::Implement, Turn::Review, Turn::Fix], next: [Turn::Fix, Turn::Review, Turn::Fix] }, tests: TestKit { language: Language::Rust, capabilities: [Capability::RustUnit] }, goal: Goal { accept_assumed: false }, budget: Budget { steps: 3, turns: 20, tokens: 100000, seconds: 3600, stall: 1 } }, Request { model: Model { .. }, at: Revision { .. }, build: Root { .. }, model_root: Root { .. }, output: Location { .. }, mode: Mode::Scratch })
+            then Ok(Delivery { branch: Branch { .. }, report: Report { mode: Mode::Scratch, stop: Stop::Failed(Failure::Coder), steps: 1, turns: 0, spent: Spent { tokens: 0, seconds: 0 }, tally: Tally { explained: 1, assumed: 0, contradicted: 2, unsupported: 0 }, tests: TestReport { run: 1, failed: 0, said: Diagnostics { .. } }, old_model: Model { .. }, requested_model: Model { .. }, output_model: Model { .. }, model_change: ModelDiff { .. }, remarks: [], reasoning: Log { .. }, log: Log { .. }, reviews: Reviews { .. } } }),
+        // Every turn changes nothing and promises stay contradicted: after one step the run stops for lack of progress.
+        given Mitra::check(_) -> Ok(Model { .. }),
+              Git::prepare(_, _) -> Ok(Folder { .. }),
+              Machine::setup(_, _, _) -> Ok(Folder { .. }),
+              Git::model(_, _, _) -> Ok(Model { .. }),
+              Git::code(_, _, _) -> Ok(Tree { .. }),
+              Git::diff(_, _) -> ModelDiff { .. },
+              TestKit::run(_, _) -> TestReport { run: 1, failed: 0, said: Diagnostics { .. } },
+              Mitra::explain(_, _) -> Tally { explained: 1, assumed: 0, contradicted: 2, unsupported: 0 },
+              Factory::no_reviews() -> Reviews { .. },
+              Factory::empty_log() -> Log { .. },
+              Git::branch(_, _, _, _) -> Ok(Branch { .. }),
+              Factory::no_code() -> Tree { .. },
+              Factory::no_model() -> Model { .. },
+              Mitra::blame(_, _) -> Diagnostics { .. },
+              Factory::noted(_, _) -> Log { .. },
+              Briefing::make(_, _, _, _, _, _, _, _) -> Brief { .. },
+              Workspace::same_model(_, _) -> true,
+              Workspace::same_code(_, _) -> true,
+              Workspace::same_tests(_, _) -> true,
+              Coder::work(_, _, _, _, _) -> Ok(Round { model: Model { .. }, tree: Tree { .. }, reviews: Reviews { .. }, spent: Spent { tokens: 10, seconds: 2 }, reasoning: Log { .. } }),
+              Git::commit(_, _, _, _, _) -> Ok(Revision { .. }),
+              Factory::message(_, _) -> Log { .. }
+            when Factory::run(Factory { folder: Folder { .. }, registry: Registry { implement: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, review: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Mitra], may: Freedom { model: false, code: false, tests: false, git: false } }, fix: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, refactor: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit], may: Freedom { model: false, code: true, tests: false, git: false } }, test: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: false, code: false, tests: true, git: false } } }, schedule: Schedule { first: [Turn::Implement, Turn::Review, Turn::Fix], next: [Turn::Fix, Turn::Review, Turn::Fix] }, tests: TestKit { language: Language::Rust, capabilities: [Capability::RustUnit] }, goal: Goal { accept_assumed: false }, budget: Budget { steps: 3, turns: 20, tokens: 100000, seconds: 3600, stall: 1 } }, Request { model: Model { .. }, at: Revision { .. }, build: Root { .. }, model_root: Root { .. }, output: Location { .. }, mode: Mode::Scratch })
+            then Ok(Delivery { branch: Branch { .. }, report: Report { mode: Mode::Scratch, stop: Stop::NoProgress, steps: 1, turns: 3, spent: Spent { tokens: 30, seconds: 6 }, tally: Tally { explained: 1, assumed: 0, contradicted: 2, unsupported: 0 }, tests: TestReport { run: 1, failed: 0, said: Diagnostics { .. } }, old_model: Model { .. }, requested_model: Model { .. }, output_model: Model { .. }, model_change: ModelDiff { .. }, remarks: [], reasoning: Log { .. }, log: Log { .. }, reviews: Reviews { .. } } }),
+        // No step allowed: the run stops at once, out of budget.
+        given Mitra::check(_) -> Ok(Model { .. }),
+              Git::prepare(_, _) -> Ok(Folder { .. }),
+              Machine::setup(_, _, _) -> Ok(Folder { .. }),
+              Git::model(_, _, _) -> Ok(Model { .. }),
+              Git::code(_, _, _) -> Ok(Tree { .. }),
+              Git::diff(_, _) -> ModelDiff { .. },
+              TestKit::run(_, _) -> TestReport { run: 1, failed: 0, said: Diagnostics { .. } },
+              Mitra::explain(_, _) -> Tally { explained: 1, assumed: 0, contradicted: 2, unsupported: 0 },
+              Factory::no_reviews() -> Reviews { .. },
+              Factory::empty_log() -> Log { .. },
+              Git::branch(_, _, _, _) -> Ok(Branch { .. }),
+              Factory::no_code() -> Tree { .. },
+              Factory::no_model() -> Model { .. }
+            when Factory::run(Factory { folder: Folder { .. }, registry: Registry { implement: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, review: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Mitra], may: Freedom { model: false, code: false, tests: false, git: false } }, fix: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, refactor: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit], may: Freedom { model: false, code: true, tests: false, git: false } }, test: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: false, code: false, tests: true, git: false } } }, schedule: Schedule { first: [Turn::Implement, Turn::Review, Turn::Fix], next: [Turn::Fix, Turn::Review, Turn::Fix] }, tests: TestKit { language: Language::Rust, capabilities: [Capability::RustUnit] }, goal: Goal { accept_assumed: false }, budget: Budget { steps: 0, turns: 20, tokens: 100000, seconds: 3600, stall: 1 } }, Request { model: Model { .. }, at: Revision { .. }, build: Root { .. }, model_root: Root { .. }, output: Location { .. }, mode: Mode::Scratch })
+            then Ok(Delivery { branch: Branch { .. }, report: Report { mode: Mode::Scratch, stop: Stop::OutOfBudget, steps: 0, turns: 0, spent: Spent { tokens: 0, seconds: 0 }, tally: Tally { explained: 1, assumed: 0, contradicted: 2, unsupported: 0 }, tests: TestReport { run: 1, failed: 0, said: Diagnostics { .. } }, old_model: Model { .. }, requested_model: Model { .. }, output_model: Model { .. }, model_change: ModelDiff { .. }, remarks: [], reasoning: Log { .. }, log: Log { .. }, reviews: Reviews { .. } } })
+    }
+
 }
