@@ -660,3 +660,15 @@ subject Shop {
     // At (2, 2) neither matches: no value, said as before.
     assert!(found[1].contains("example 1") && found[1].contains("Store::price(2, 2)"), "{found:?}");
 }
+
+/// Whole numbers alone beside a machine integer in a comparison are of
+/// its type, as a whole number alone is (`a < 2`) and as they are in a
+/// result (`a + (1 + 1)`): `a < 1 + 1` was refused.
+#[test]
+fn whole_numbers_alone_in_a_comparison_take_the_machine_type() {
+    let text = "subject s {\n    fn f(a: u8, b: u8) -> r: u8 { if a < 1 + 1 { a } else { b } } where { examples { (1, 9) -> 1, (2, 9) -> 9 } }\n    fn g(a: u8) -> r: bool { 2 * 3 == a } where { examples { (6) -> true } }\n}";
+    assert_eq!(findings(text), Vec::<String>::new());
+    // Past the type, as `a < 300` is.
+    let past = parse(&text.replace("1 + 1", "300 - 299")).unwrap();
+    assert!(check(&past).iter().any(|e| e.message.contains("`300` is past `u8`")), "{:?}", check(&past));
+}
