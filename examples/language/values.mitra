@@ -8,6 +8,7 @@ subject record Point { x: rational, y: rational }
 subject enum Shape { Dot(Point), Square(rational) }
 
 subject Shapes {
+    use Option from "std";
     fn area(s: Shape) -> a: rational {
         match s { Dot(p) => 0.0, Square(side) => side * side }
     } where {
@@ -44,6 +45,16 @@ subject Shapes {
     // A loop over a sequence: `fold` carries one value, given back bare.
     fn total(xs: [integer]) -> t: integer { xs.fold(sum: 0) { x -> sum + x } } where {
         examples { ([1, 2, 3]) -> 6, ([]) -> 0 }
+    }
+
+    // A start that does not tell all its type, `Some([])`: what a turn
+    // gives tells it.
+    fn kept(xs: [integer]) -> r: Option<[integer]> {
+        xs.fold(ts: Some([])) { x ->
+            match ts { None => None, Some(before) => if x < 0 { None } else { Some(before ++ [x]) } }
+        }
+    } where {
+        examples { ([1, 2]) -> Some([1, 2]), ([1, -1]) -> None }
     }
 
     // Two values carried: a tuple with labels, read `.sum` or `.0`.

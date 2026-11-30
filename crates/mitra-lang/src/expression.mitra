@@ -31,78 +31,52 @@
 // result gives is what the expression gave with the name standing for
 // the value written in its place.
 //
-// This model keeps a smaller shape than the code: an operation takes at
-// most two arguments, and one that binds binds one name, in its second
-// (`Bind`, as `let`). `is_free`, `substitute` and their helpers take
-// any operation `Op`, as the code does, and are checked once at a
-// stand-in `Op`; `check` and `eval` read it through `Standard` and
-// `Reading`, whose operations are `integer`. A set of names is a test,
-// `is_free(e, x)`, and a scope a sequence of (name, what it stands for), the last one of a name
-// read first. A binding operation's reading is given what its body gave
-// at the value of its first argument, as `let` is; the code's may run
-// the body as often as it needs.
+// A standard and a reading are contracts, as the code's traits are:
+// `check` takes any standard, `eval` any reading, and each reads the
+// operations and types the one it is given names. In the model a set of
+// names is a test, `is_free(e, x)`, and a scope a sequence of (name,
+// what it stands for), the last one of a name read first. A reading is
+// given each argument that binds names run once, its names standing for
+// what the arguments before it gave, as `let` and a `let` of a pair are;
+// the code's reading may run it as often as it needs.
 
+// An expression: a name, or an operation on arguments.
 subject enum Expression<Op> at "crates/mitra-lang/src/expression.rs/Expression" {
     Name([~char]),
-    Leaf(Op),
-    One(Op, Expression<Op>),
-    Two(Op, Expression<Op>, Expression<Op>),
-    Bind(Op, Expression<Op>, [~char], Expression<Op>)
+    Apply(Op, [Arg<Op>])
 }
 
-// A standard's type, a reading's value, an operation's own fault: the
-// traits' `S::Type`, `R::Value` and `R::Fault`.
-environment record StandardType;
-environment record ReadingValue;
-environment record ReadingFailure;
+// An argument of an operation: an expression, and the names the
+// operation binds in it, in scope in `body` only. Most bind none.
+subject record Arg<Op> at "crates/mitra-lang/src/expression.rs/Arg" { binds: [[~char]], body: Expression<Op> }
 
 // Why an expression has no value: its operation's fault, or evaluation
 // gone wrong.
 subject enum Fault<F> at "crates/mitra-lang/src/expression.rs/Fault" { Op(F), Stuck }
 
-// A language: the type each operation gives, and the type of the name a
-// binding operation binds, from the type of its first argument.
-environment Standard {
-    use Option from "std";
-    fn gives(op: integer, takes: [StandardType]) -> t: Option<StandardType>;
-    fn binds(op: integer, first: StandardType) -> u: StandardType;
-}
-
-// A meaning of a standard: which values have which type, and what each
-// operation gives on what its arguments gave.
-environment Reading {
-    use Result from "std";
-    fn has_type(v: ReadingValue, t: StandardType) -> b: bool;
-    fn apply(op: integer, args: [Result<ReadingValue, Fault<ReadingFailure>>]) -> r: Result<ReadingValue, Fault<ReadingFailure>>;
-    fn bind(op: integer, first: Result<ReadingValue, Fault<ReadingFailure>>, body: Result<ReadingValue, Fault<ReadingFailure>>) -> r: Result<ReadingValue, Fault<ReadingFailure>>;
-    ensure agreement: "for every operation, arguments of the types the standard says, or operations' faults, give a value of the type it says, or an operation's fault, and neither apply nor bind panics";
-}
-
 subject expression {
     use Option from "std";
     use Result from "std";
-    use Standard::gives;
-    use Standard::binds;
-    use Reading::apply;
-    use Reading::bind;
 
     // Whether `x` is free in `e`: read where no argument around it binds it.
     fn is_free<Op>(e: Expression<Op>, x: [~char]) -> f: bool at "crates/mitra-lang/src/expression.rs/free" {
         match e {
             Name(n) => n == x,
-            Leaf(_o) => false,
-            One(_o, a) => is_free(a, x),
-            Two(_o, a, b) => is_free(a, x) || is_free(b, x),
-            Bind(_o, a, y, b) => is_free(a, x) || (y != x && is_free(b, x))
+            Apply(_o, args) => args.fold(f: false) { a ->
+                f || (!a.binds.any { y -> y == x } && is_free(a.body, x))
+            }
         }
     } where {
-        // A name a binding binds is not free in its body.
-        claim bound_not_free: match e { Bind(_o, a, y, _b) => y != x || f == is_free(a, x), _ => true };
+        // A name an argument binds is not free in it.
+        claim bound_not_free: match e {
+            Name(_n) => true,
+            Apply(_o, args) => args.len() != 1 || !args[0].binds.any { y -> y == x } || !f
+        };
         examples {
             (Expression::Name("x"), "x") -> true,
             (Expression::Name("y"), "x") -> false,
-            (Expression::Bind(0, Expression::Name("x"), "x", Expression::Name("x")), "x") -> true,
-            (Expression::Bind(0, Expression::Leaf(1), "x", Expression::Name("x")), "x") -> false
+            (Expression::Apply(0, [Arg { binds: [], body: Expression::Name("x") }, Arg { binds: ["x"], body: Expression::Name("x") }]), "x") -> true,
+            (Expression::Apply(0, [Arg { binds: [], body: Expression::Apply(1, []) }, Arg { binds: ["x"], body: Expression::Name("x") }]), "x") -> false
         }
     }
 
@@ -113,35 +87,48 @@ subject expression {
 
     // Whether a binding of `y` would catch a name some replacement reads.
     fn caught<Op>(s: [([~char], Expression<Op>)], y: [~char]) -> c: bool {
-        s.fold(c: false) { p -> c || is_free(p.1, y) }
+        s.any { p -> is_free(p.1, y) }
     }
 
-    // The entries of `s` the body `b` of a binding of `y` reads.
-    fn live<Op>(s: [([~char], Expression<Op>)], y: [~char], b: Expression<Op>) -> l: [([~char], Expression<Op>)] {
-        s.fold(l: []) { p -> if p.0 != y && is_free(b, p.0) { l ++ [p] } else { l } }
+    // The entries of `s` the body `b` of an argument binding `ys` reads.
+    fn live<Op>(s: [([~char], Expression<Op>)], ys: [[~char]], b: Expression<Op>) -> l: [([~char], Expression<Op>)] {
+        s.fold(l: []) { p -> if !ys.any { y -> y == p.0 } && is_free(b, p.0) { l ++ [p] } else { l } }
     }
 
-    // `y` with `'` added until no replacement and no name of `b` reads it.
-    fn fresh<Op>(y: [~char], s: [([~char], Expression<Op>)], b: Expression<Op>) -> z: [~char] {
-        until((z: y ++ "'"), !caught(s, z) && !is_free(b, z)) { z ++ "'" }
+    // `y` with `'` added until no replacement, no name of `b` and none of
+    // `taken` reads it.
+    fn fresh<Op>(y: [~char], s: [([~char], Expression<Op>)], b: Expression<Op>, taken: [[~char]]) -> z: [~char] {
+        until((z: y ++ "'"), !caught(s, z) && !is_free(b, z) && !taken.any { t -> t == z }) { z ++ "'" }
+    }
+
+    // The names the argument `a` binds as written under the entries `l`:
+    // each that a replacement reads renamed to a fresh one, from the last
+    // (the last of two equal names is the one read), none taken twice.
+    fn renames<Op>(l: [([~char], Expression<Op>)], a: Arg<Op>) -> zs: [[~char]] {
+        let n = a.binds.len();
+        // The names bound, then each new one, the last name's first.
+        let taken = a.binds.fold(taken: a.binds) { _y ->
+            let y = a.binds[2 * n - 1 - taken.len()];
+            taken ++ [if caught(l, y) { fresh(y, l, a.body, taken) } else { y }]
+        };
+        a.binds.fold(zs: []) { _y -> zs ++ [taken[2 * n - 1 - zs.len()]] }
     }
 
     // `e` with each free name `s` replaces written over.
     fn under<Op>(e: Expression<Op>, s: [([~char], Expression<Op>)]) -> r: Expression<Op> {
         match e {
             Name(n) => match replaced(s, n) { Some(w) => w, None => e },
-            Leaf(_o) => e,
-            One(o, a) => Expression::One(o, under(a, s)),
-            Two(o, a, b) => Expression::Two(o, under(a, s), under(b, s)),
-            Bind(o, a, y, b) => {
-                let l = live(s, y, b);
+            Apply(o, args) => Expression::Apply(o, args.fold(out: []) { a ->
+                let l = live(s, a.binds, a.body);
                 if l.len() == 0 {
-                    Expression::Bind(o, under(a, s), y, b)
+                    out ++ [a]
                 } else {
-                    let z = if caught(l, y) { fresh(y, l, b) } else { y };
-                    Expression::Bind(o, under(a, s), z, under(b, l ++ [(y, Expression::Name(z))]))
+                    // Each name it binds that a replacement reads is
+                    // renamed, and stands for its new name in the body.
+                    let zs = renames(l, a);
+                    out ++ [Arg { binds: zs, body: under(a.body, bound(l, a.binds, zs.fold(ns: []) { z -> ns ++ [Expression::Name(z)] })) }]
                 }
-            }
+            })
         }
     }
 
@@ -158,14 +145,14 @@ subject expression {
             _ => true
         };
         examples {
-            (Expression::Name("x"), "x", Expression::Leaf(7)) -> Expression::Leaf(7),
-            (Expression::Bind(0, Expression::Name("x"), "y", Expression::Two(1, Expression::Name("x"), Expression::Name("y"))), "x", Expression::Name("y"))
-                -> Expression::Bind(0, Expression::Name("y"), "y'", Expression::Two(1, Expression::Name("y"), Expression::Name("y'")))
+            (Expression::Name("x"), "x", Expression::Apply(7, [])) -> Expression::Apply(7, []),
+            (Expression::Apply(0, [Arg { binds: [], body: Expression::Name("x") }, Arg { binds: ["y"], body: Expression::Apply(1, [Arg { binds: [], body: Expression::Name("x") }, Arg { binds: [], body: Expression::Name("y") }]) }]), "x", Expression::Name("y"))
+                -> Expression::Apply(0, [Arg { binds: [], body: Expression::Name("y") }, Arg { binds: ["y'"], body: Expression::Apply(1, [Arg { binds: [], body: Expression::Name("y") }, Arg { binds: [], body: Expression::Name("y'") }]) }])
         }
     }
 
     // What the nearest binding of `x` in `g` stands for, the last first.
-    fn nearest(g: [([~char], StandardType)], x: [~char]) -> t: Option<StandardType> {
+    fn nearest<T>(g: [([~char], T)], x: [~char]) -> t: Option<T> {
         g.fold(t: Option::None) { p -> if p.0 == x { Option::Some(p.1) } else { t } }
     } where {
         // The last binding of a name is the one read.
@@ -173,23 +160,37 @@ subject expression {
         claim unbound: g.len() != 0 || t == Option::None;
     }
 
-    // The type of `e` where the names of `g` have their types.
-    fn check(e: Expression<integer>, g: [([~char], StandardType)]) -> t: Option<StandardType>
+    // `g` with each of `names` standing for the value at its place in `xs`.
+    fn bound<T>(g: [([~char], T)], names: [[~char]], xs: [T]) -> h: [([~char], T)] {
+        names.fold((h: g, k: 0)) { y -> (h ++ [(y, xs[k])], k + 1) }.h
+    }
+
+    // The type of `e` where the names of `g` have their types, in the
+    // standard `s`.
+    fn check<S: Standard>(s: S, e: Expression<S::Op>, g: [([~char], S::Type)]) -> t: Option<S::Type>
         at "crates/mitra-lang/src/expression.rs/check"
     {
         match e {
             Name(n) => nearest(g, n),
-            Leaf(o) => Standard::gives(o, []),
-            One(o, a) => match check(a, g) { Some(ta) => Standard::gives(o, [ta]), None => Option::None },
-            Two(o, a, b) => match check(a, g) {
-                Some(ta) => match check(b, g) { Some(tb) => Standard::gives(o, [ta, tb]), None => Option::None },
-                None => Option::None
-            },
-            Bind(o, a, y, b) => match check(a, g) {
-                Some(ta) => match check(b, g ++ [(y, Standard::binds(o, ta))]) {
-                    Some(tb) => Standard::gives(o, [ta, tb]),
-                    None => Option::None
-                },
+            // Each argument in turn, checked with the names it binds typed
+            // as the standard says from the types of those before it.
+            Apply(o, args) => match args.fold(ts: Option::Some([])) { a ->
+                match ts {
+                    None => Option::None,
+                    Some(before) => {
+                        let us = s.binds(o, before.len(), before);
+                        if us.len() != a.binds.len() {
+                            Option::None
+                        } else {
+                            match check(s, a.body, bound(g, a.binds, us)) {
+                                Some(t) => Option::Some(before ++ [t]),
+                                None => Option::None
+                            }
+                        }
+                    }
+                }
+            } {
+                Some(ts) => s.gives(o, ts),
                 None => Option::None
             }
         }
@@ -197,30 +198,45 @@ subject expression {
 
     // What the nearest binding of `x` in `vs` stands for: a name with
     // none is stuck.
-    fn read(vs: [([~char], Result<ReadingValue, Fault<ReadingFailure>>)], x: [~char]) -> r: Result<ReadingValue, Fault<ReadingFailure>> {
+    fn read<V, F>(vs: [([~char], Result<V, Fault<F>>)], x: [~char]) -> r: Result<V, Fault<F>> {
         vs.fold(r: Result::Err(Fault::Stuck)) { p -> if p.0 == x { p.1 } else { r } }
     } where {
         claim last_wins: vs.len() == 0 || vs[vs.len() - 1].0 != x || r == vs[vs.len() - 1].1;
         claim unbound: vs.len() != 0 || r == Result::Err(Fault::Stuck);
     }
 
-    // What `e` gives where the names of `vs` stand for their outcomes.
-    fn eval(e: Expression<integer>, vs: [([~char], Result<ReadingValue, Fault<ReadingFailure>>)]) -> r: Result<ReadingValue, Fault<ReadingFailure>>
+    // What `e` gives, in the reading `r`, where the names of `vs` stand
+    // for their outcomes.
+    fn eval<R: Reading>(r: R, e: Expression<R::Op>, vs: [([~char], Result<R::Value, Fault<R::Failure>>)]) -> o: Result<R::Value, Fault<R::Failure>>
         at "crates/mitra-lang/src/expression.rs/eval"
     {
         match e {
             Name(n) => read(vs, n),
-            Leaf(o) => Reading::apply(o, []),
-            One(o, a) => Reading::apply(o, [eval(a, vs)]),
-            Two(o, a, b) => Reading::apply(o, [eval(a, vs), eval(b, vs)]),
-            Bind(o, a, y, b) => {
-                let first = eval(a, vs);
-                Reading::bind(o, first, eval(b, vs ++ [(y, first)]))
+            // Each argument that binds no name, in order, stuck in the
+            // place of one that binds; and each that binds, run once with
+            // its names standing for what the arguments before it gave.
+            Apply(op, args) => if args.all { a -> a.binds.len() == 0 } {
+                r.apply(op, args.fold(out: []) { a -> out ++ [eval(r, a.body, vs)] })
+            } else {
+                r.bind(
+                    op,
+                    args.fold(out: []) { a -> if a.binds.len() == 0 { out ++ [eval(r, a.body, vs)] } else { out ++ [Result::Err(Fault::Stuck)] } },
+                    args.fold(out: []) { a ->
+                        if a.binds.len() == 0 {
+                            out ++ [Result::Err(Fault::Stuck)]
+                        } else {
+                            out ++ [eval(r, a.body, bound(vs, a.binds, args.fold(given: []) { b ->
+                                if b.binds.len() == 0 { given ++ [eval(r, b.body, vs)] } else { given ++ [Result::Err(Fault::Stuck)] }
+                            }))]
+                        }
+                    }
+                )
             }
         }
     }
 
-    require agreement: Reading::agreement;
+    // What every reading keeps of its standard.
+    require agreement: "for every operation, arguments of the types the standard says, or operations' faults, give a value of the type it says, or an operation's fault, and neither apply nor bind panics";
 
     // The language's own properties (Harper, Practical Foundations for
     // Programming Languages, ch. 1 to 5), each shown by a test of
@@ -236,4 +252,28 @@ subject expression {
         from (substitute::untouched, substitute::gone, substitute::never_caught);
     ensure sharing: "a let computes its value once, and every read of its name sees that one value";
     ensure termination: "check, free and substitute always end, each walking a finite tree; eval ends when its reading's apply and bind end";
+}
+
+// A language: its types and its operations, the types of the names
+// argument `i` of an operation binds, given the types of the arguments
+// before it, and the type an operation gives on the types it takes.
+contract Standard {
+    type Type;
+    type Op;
+    fn binds(self, op: Self::Op, i: integer, before: [Self::Type]) -> ts: [Self::Type];
+    fn gives(self, op: Self::Op, takes: [Self::Type]) -> t: Option<Self::Type>;
+}
+
+// A meaning of a standard: its values, which values have which type, and
+// what an operation gives on what its arguments gave: `apply` when none
+// binds a name, else `bind`, also given each argument that binds names
+// run once (stuck for one that binds none).
+contract Reading {
+    type Op;
+    type Type;
+    type Value;
+    type Failure;
+    fn has_type(self, v: Self::Value, t: Self::Type) -> b: bool;
+    fn apply(self, op: Self::Op, args: [Result<Self::Value, Fault<Self::Failure>>]) -> r: Result<Self::Value, Fault<Self::Failure>>;
+    fn bind(self, op: Self::Op, args: [Result<Self::Value, Fault<Self::Failure>>], runs: [Result<Self::Value, Fault<Self::Failure>>]) -> r: Result<Self::Value, Fault<Self::Failure>>;
 }

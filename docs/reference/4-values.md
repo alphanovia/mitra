@@ -205,6 +205,17 @@ and given back bare:
     }
 ```
 
+What the loop carries is the type of its start; a start that does not
+tell all of it, `Some([])`, is told by what a turn gives, as in Rust:
+
+```mitra
+    fn kept(xs: [integer]) -> r: Option<[integer]> {
+        xs.fold(ts: Some([])) { x ->
+            match ts { None => None, Some(before) => if x < 0 { None } else { Some(before ++ [x]) } }
+        }
+    } where {
+```
+
 Carrying more, they are a tuple with labels, and the block gives the
 next tuple in the same order:
 

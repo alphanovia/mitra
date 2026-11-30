@@ -1463,10 +1463,18 @@ pub(crate) fn signatures(model: &Model) -> Calls {
         let Some(c) = model.contracts.iter().find(|c| c.name == *name) else {
             continue;
         };
+        // `Self::Op` of the contract is `S::Op` of the parameter.
+        let at: BTreeMap<String, Type> = c
+            .types
+            .iter()
+            .map(|x| (format!("Self::{x}"), Type::Param { name: format!("{p}::{x}"), bound: simulation::Bound::Any }))
+            .collect();
         for f in c.functions.iter().filter(|f| f.takes.first().is_some_and(|(n, _)| n == "self")) {
+            let takes: Vec<(String, Type)> = f.takes.iter().map(|(n, t)| (n.clone(), t.given(&at))).collect();
+            let gives = (f.gives.0.clone(), f.gives.1.given(&at));
             callees
                 .entry(crate::generic::method_path(p, &c.name, &f.name))
-                .or_insert_with(|| bare(&f.takes, &f.gives));
+                .or_insert_with(|| bare(&takes, &gives));
         }
     }
     Calls::with(callees).unwrap_or_default()

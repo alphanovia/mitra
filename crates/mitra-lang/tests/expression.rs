@@ -653,35 +653,36 @@ proptest! {
     }
 }
 
-/// An expression as the model writes it (`src/expression.mitra`), when it
-/// has the model's shape: an operation of at most two arguments, the
-/// second of `let` binding one name. `Zero`, `Succ`, `Pred` and `Let` are
-/// the operations 0 to 3; `IfZero` and `Pair` have no such shape.
-fn modelled(e: &E) -> Option<String> {
+/// An expression as the model writes it (`src/expression.mitra`), in the
+/// code's own shape: an operation and its arguments, each with the names
+/// it binds. The operations `Zero`, `Succ`, `Pred`, `Let`, `IfZero` and
+/// `Pair` are 0 to 5.
+fn modelled(e: &E) -> String {
     let code = |op: &Op| match op {
-        Op::Zero => Some(0),
-        Op::Succ => Some(1),
-        Op::Pred => Some(2),
-        Op::Let => Some(3),
-        Op::IfZero | Op::Pair => None,
+        Op::Zero => 0,
+        Op::Succ => 1,
+        Op::Pred => 2,
+        Op::Let => 3,
+        Op::IfZero => 4,
+        Op::Pair => 5,
     };
     match e {
-        Expression::Name(n) => Some(format!("Expression::Name({n:?})")),
+        Expression::Name(n) => format!("Expression::Name({n:?})"),
         Expression::Apply(op, args) => {
-            let o = code(op)?;
-            let shown: Vec<String> = args.iter().map(|a| modelled(&a.body)).collect::<Option<_>>()?;
-            match (args.iter().map(|a| a.binds.as_slice()).collect::<Vec<_>>().as_slice(), shown.as_slice()) {
-                ([], []) => Some(format!("Expression::Leaf({o})")),
-                ([[]], [a]) => Some(format!("Expression::One({o}, {a})")),
-                ([[], [x]], [a, b]) => Some(format!("Expression::Bind({o}, {a}, {x:?}, {b})")),
-                _ => None,
-            }
+            let shown: Vec<String> = args
+                .iter()
+                .map(|a| {
+                    let binds: Vec<String> = a.binds.iter().map(|x| format!("{x:?}")).collect();
+                    format!("Arg {{ binds: [{}], body: {} }}", binds.join(", "), modelled(&a.body))
+                })
+                .collect();
+            format!("Expression::Apply({}, [{}])", code(op), shown.join(", "))
         }
     }
 }
 
 /// Rows `mitra explain` compares with the model's `is_free` and
-/// `substitute`: random expressions of the model's shape, each name and
+/// `substitute`: random expressions, each name and
 /// what is written in its place among those `substitute` renames. The
 /// model's `is_free(e, x)` is `free(e).contains(x)`: the row of `free`
 /// says so.
@@ -694,11 +695,11 @@ fn rows_of_free_and_substitute() {
             random(&mut rng, 4, &mut vec![], &NAMES),
             random(&mut rng, 2, &mut vec![], &NAMES),
         );
-        let (Some(me), Some(mw)) = (modelled(&e), modelled(&w)) else { continue };
+        let (me, mw) = (modelled(&e), modelled(&w));
         let x = *rng.pick(&NAMES);
         println!("mitra: row free ({me}, {x:?}) -> {}", mitra_lang::expression::free(&e).contains(x));
         let s = substitute(&e, x, &w);
-        let ms = modelled(&s).expect("substitute keeps the shape");
+        let ms = modelled(&s);
         println!("mitra: row substitute ({me}, {x:?}, {mw}) -> {ms}");
         shown += 1;
     }

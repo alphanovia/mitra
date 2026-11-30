@@ -785,6 +785,18 @@ fn hole(name: &str) -> Type {
 }
 
 /// `t` names a parameter not told yet.
+/// The type of `e` where its parameters may not be told yet: a variant
+/// or a sequence as written, `Some([])`, or what a fold starting from one
+/// carries.
+fn shape(e: &E) -> Option<Type> {
+    match e {
+        Expression::Apply(Op::Variant(e, _), _) => Some(Type::Enum(e.clone())),
+        Expression::Apply(Op::Seq(t), _) => Some(Type::Seq(Box::new(t.clone()))),
+        Expression::Apply(Op::Fold, args) if args.len() == 3 => shape(&args[1].body),
+        _ => None,
+    }
+}
+
 fn holed(t: &Type) -> bool {
     match t {
         Type::Param { name, .. } => name.starts_with('?'),
@@ -856,6 +868,17 @@ pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
                 true => Value::Variant(w.clone(), i, holds),
                 false => Value::Variant(e, i, holds),
             }
+        }
+        // A record cut where a tree holds it: its arguments tell it.
+        (Value::Record(r, vs), Type::Record(w))
+            if w.name == r.name
+                && w.fields.is_empty()
+                && !r.fields.is_empty()
+                && r.args.len() == w.args.len()
+                && !holed(want) =>
+        {
+            let whole = Type::Record(r.clone()).given(&told_by(&r.args, &w.args));
+            settle_value(Value::Record(r, vs), &whole)
         }
         (Value::Record(r, vs), Type::Record(w))
             if r.name == w.name && vs.len() == w.fields.len() =>
@@ -2586,6 +2609,101 @@ impl<'c> Parser<'c> {
 
     /// The enum `open`, each parameter learnt from `holds`, the types of
     /// what variant `i` holds where told; one not told is a hole (`?T`).
+    /// The enum the first arm of a `match` names, its parameters not told
+    /// yet: what is read is told later, when settled. None unless one
+    /// enum alone has a variant of that name.
+    fn enum_of_arms(&self) -> Option<Type> {
+        let context = self.context?;
+        if *self.peek() != Tok::Sym("{") {
+            return None;
+        }
+        let mut k = 1;
+        let mut last = None;
+        loop {
+            match self.peek_at(k) {
+                Tok::Word(w) => last = Some(w.clone()),
+                Tok::Sym("::") => {}
+                _ => break,
+            }
+            k += 1;
+        }
+        let [name] = context.variants.get(&last?)?.as_slice() else {
+            return None;
+        };
+        let open = context.enums.get(name)?;
+        let given: BTreeMap<String, Type> = open
+            .args
+            .iter()
+            .filter_map(|a| match a {
+                Type::Param { name, .. } => Some((name.clone(), hole(name))),
+                _ => None,
+            })
+            .collect();
+        Some(Type::Enum(open.clone()).given(&given))
+    }
+
+    /// The type of `e` as far as some branch of it tells it, holes in
+    /// what it reads aside: `Some(before ++ [x])` is `Option<[integer]>`
+    /// for an `x` of `integer`, whatever `before` is. For a loop whose
+    /// start does not tell its type, `Some([])`.
+    fn told_type(&self, env: &Env, e: &E) -> Option<Type> {
+        if let Some(t) = self.type_in(env, e).filter(|t| !holed(t)) {
+            return Some(t);
+        }
+        let Expression::Apply(op, args) = e else {
+            return None;
+        };
+        let within = |a: &Arg<Op>| {
+            let mut env = env.clone();
+            env.extend(a.binds.iter().map(|x| (x.clone(), None)));
+            self.told_type(&env, &a.body)
+        };
+        // `a` where the names it binds have the types `ts`.
+        let with = |a: &Arg<Op>, ts: &[Type]| {
+            let mut env = env.clone();
+            env.extend(a.binds.iter().cloned().zip(ts.iter().cloned().map(Some)));
+            self.told_type(&env, &a.body)
+        };
+        match op {
+            Op::Match(_) => {
+                let read = args.first().and_then(|a| self.told_type(env, &a.body));
+                args.iter().skip(1).enumerate().find_map(|(k, a)| match &read {
+                    Some(Type::Enum(e)) => {
+                        let ts = e.variants.get(k).map(|(_, ts)| ts.clone()).unwrap_or_default();
+                        with(a, &ts)
+                    }
+                    _ => within(a),
+                })
+            }
+            Op::If => args.iter().skip(1).find_map(within),
+            // A loop gives what it carries, as its start says.
+            Op::Fold => args.get(1).and_then(within),
+            Op::Until => args.first().and_then(within),
+            // A call gives what its function says, whatever its arguments.
+            Op::Call(f, _) => {
+                let gives = self.context?.simulation.calls.get(f)?.gives.clone();
+                Some(gives).filter(|t| !holed(t) && !self.context.is_some_and(|c| c.generics.contains_key(f)))
+            }
+            Op::Generic(f, given, _) => {
+                let gives = self.context?.simulation.calls.get(f)?.gives.clone();
+                let map: BTreeMap<String, Type> = given.iter().cloned().collect();
+                Some(gives.given(&map)).filter(|t| !holed(t))
+            }
+            Op::Let => {
+                let value = args.first().and_then(|a| self.told_type(env, &a.body));
+                args.get(1).and_then(|b| with(b, &value.into_iter().collect::<Vec<_>>()))
+            }
+            Op::Join => args.iter().find_map(within),
+            Op::Seq(_) => args.iter().find_map(within).map(|t| Type::Seq(Box::new(t))),
+            Op::Variant(e, i) => {
+                let open = self.context?.enums.get(&e.name)?;
+                let holds: Vec<Option<Type>> = args.iter().map(within).collect();
+                Some(Type::Enum(self.told(open, *i, &holds))).filter(|t| !holed(t))
+            }
+            _ => None,
+        }
+    }
+
     fn told(&self, open: &simulation::Enum, i: usize, holds: &[Option<Type>]) -> simulation::Enum {
         let mut learnt = BTreeMap::new();
         for (t, h) in open.variants[i].1.iter().zip(holds) {
@@ -3900,9 +4018,15 @@ impl<'c> Parser<'c> {
         let scrutinee = self.expr(env);
         self.no_record = was;
         let scrutinee = scrutinee?;
-        let en = match (self.context, self.type_in(env, &scrutinee)) {
+        let read = self
+            .type_in(env, &scrutinee)
+            .or_else(|| shape(&scrutinee))
+            .or_else(|| self.enum_of_arms());
+        let en = match (self.context, read) {
             (None, _) => None,
-            (Some(cx), Some(Type::Enum(e))) if !holed(&Type::Enum(e.clone())) => Some(cx.opened(e)),
+            // Its parameters may be told later, by where its values go:
+            // `Some([])` carried by a fold.
+            (Some(cx), Some(Type::Enum(e))) => Some(cx.opened(e)),
             (Some(_), Some(t)) => {
                 let message = format!(
                     "`match` reads an enum, and this is `{}`",
@@ -4391,9 +4515,16 @@ impl<'c> Parser<'c> {
                 let Some(scrutinee) = it.next() else {
                     return Expression::Apply(Op::Match(en), vec![]);
                 };
+                let whole = Type::Enum(en.clone());
                 let scrutinee = Arg {
                     binds: scrutinee.binds,
-                    body: self.settle(scrutinee.body, Some(&Type::Enum(en.clone())), env),
+                    body: self.settle(scrutinee.body, Some(&whole).filter(|t| !holed(t)), env),
+                };
+                // An enum read before its parameters were told, `Some([])`
+                // carried by a loop: told now by what is read.
+                let en = match (holed(&whole), self.told_type(env, &scrutinee.body), self.context) {
+                    (true, Some(Type::Enum(t)), Some(cx)) if t.name == en.name => cx.opened(t),
+                    _ => en,
                 };
                 let arm = |p: &Self,
                            k: usize,
@@ -4484,7 +4615,7 @@ impl<'c> Parser<'c> {
                 let args = each(self, args, &[None, want.cloned()], env);
                 let before: Vec<Type> = args
                     .iter()
-                    .map(|a| typed(self, env, &a.body).unwrap_or_else(|| hole("T")))
+                    .map(|a| typed(self, env, &a.body).or_else(|| shape(&a.body)).unwrap_or_else(|| hole("T")))
                     .collect();
                 let mut settled = args;
                 for (k, b) in blocks.into_iter().enumerate() {
@@ -4494,12 +4625,38 @@ impl<'c> Parser<'c> {
                     for (k, x) in b.binds.iter().enumerate() {
                         env.push((x.clone(), types.get(k).cloned()));
                     }
+                    // A turn gives what the loop carries: its `None`s and
+                    // `[]`s are told by it.
+                    let carried = |i: usize| before.get(i).filter(|t| !holed(t)).cloned();
                     let wanted = match (&op, k) {
                         (Op::Until, 0) => truth.clone(),
+                        (Op::Until, 1) => carried(0),
+                        (Op::Fold, 0) => carried(1),
                         _ => None,
                     };
                     let body = self.settle(b.body, wanted.as_ref(), env);
+                    // A start not told, `Some([])`, is told by what a turn
+                    // gives: then the loop is settled again from it.
+                    let turn = match (&op, k, wanted.is_none()) {
+                        (Op::Fold, 0, true) => self.told_type(env, &body),
+                        _ => None,
+                    };
                     env.truncate(depth);
+                    if let Some(t) = turn.filter(|t| before.get(1).is_some_and(|s| t.told_as(s))) {
+                        let start = settled.pop().map(|a| a.body);
+                        let xs = settled.pop().map(|a| a.body);
+                        if let (Some(xs), Some(start)) = (xs, start) {
+                            let again = Expression::Apply(
+                                Op::Fold,
+                                vec![
+                                    Arg { binds: vec![], body: xs },
+                                    Arg { binds: vec![], body: self.settle(start, Some(&t), env) },
+                                    Arg { binds: b.binds, body },
+                                ],
+                            );
+                            return self.settle(again, want, env);
+                        }
+                    }
                     settled.push(Arg {
                         binds: b.binds,
                         body,
@@ -5002,6 +5159,9 @@ impl<'c> Parser<'c> {
                     false => vec![Some(t)],
                 }
             }
+            // `Some([])`: its type not told yet, but its shape is, so the
+            // block can `match` it; settling tells the rest.
+            None if labels == 1 => vec![shape(start)],
             None => vec![None; labels],
         }
     }

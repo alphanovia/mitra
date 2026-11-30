@@ -39,6 +39,9 @@ environment num {
 
 subject record Rational at "crates/mitra-lang/src/simulation.rs/Rational";
 
+// A value of the model: opaque here.
+subject record Value at "crates/mitra-lang/src/simulation.rs/Value";
+
 // A library of functions (`Calls`): what a call reads, and in which
 // order.
 subject record Calls at "crates/mitra-lang/src/simulation.rs/Calls";
@@ -50,6 +53,14 @@ subject simulation {
     use expression from "expression";
     require exact_numbers: num::exact;
     require trees: expression::binding;
+
+    // The simulation's types, operations and faults, as the code has
+    // them: trees the model keeps opaque (a value, `Value`, is too).
+    subject record Type at "crates/mitra-lang/src/simulation.rs/Type";
+    subject record Op at "crates/mitra-lang/src/simulation.rs/Op";
+    subject record Undefined at "crates/mitra-lang/src/simulation.rs/Undefined";
+    // Bounds every exact value lies in: what `Ranges` computes with.
+    subject record Bounds at "crates/mitra-lang/src/simulation.rs/Bounds";
 
     use Option from "std";
     fn plus(x: rational, y: rational) -> z: rational at "crates/mitra-lang/src/simulation.rs/Rational/plus" { x + y }
@@ -93,4 +104,45 @@ subject simulation {
     // `until(k: n, k <= 1) { k }` at once; past the step budget,
     // `Undefined::Budget` (A007), the loop that also counts its turns.
     ensure untils: "an until gives the first carried values where its condition holds; one that can't end, or doesn't end within its budget, has no value and says which of the two";
+}
+
+// The simulation as a standard (`expression::Standard`): the names each
+// operation binds, and the type it gives. A library of functions types
+// the calls.
+subject Simulation {
+    use Option from "std";
+    record at "crates/mitra-lang/src/simulation.rs/Simulation" { calls: Calls }
+    impl Standard { type Type = simulation::Type; type Op = simulation::Op; }
+    fn binds(self, op: simulation::Op, i: integer, before: [simulation::Type]) -> ts: [simulation::Type]
+        at "crates/mitra-lang/src/simulation.rs/Simulation/binds";
+    fn gives(self, op: simulation::Op, takes: [simulation::Type]) -> t: Option<simulation::Type>
+        at "crates/mitra-lang/src/simulation.rs/Simulation/gives";
+}
+
+// The first reading (`expression::Reading`): an expression run on values
+// gives a value, or the fault that stopped it.
+subject Exact {
+    use Result from "std";
+    record at "crates/mitra-lang/src/simulation.rs/Exact" { calls: Calls, .. }
+    impl Reading { type Op = simulation::Op; type Type = simulation::Type; type Value = Value; type Failure = simulation::Undefined; }
+    fn has_type(self, v: Value, t: simulation::Type) -> b: bool
+        at "crates/mitra-lang/src/simulation.rs/Exact/has_type";
+    fn apply(self, op: simulation::Op, args: [Result<Value, Fault<simulation::Undefined>>]) -> r: Result<Value, Fault<simulation::Undefined>>
+        at "crates/mitra-lang/src/simulation.rs/Exact/apply";
+    fn bind(self, op: simulation::Op, args: [Result<Value, Fault<simulation::Undefined>>], runs: [Result<Value, Fault<simulation::Undefined>>]) -> r: Result<Value, Fault<simulation::Undefined>>
+        at "crates/mitra-lang/src/simulation.rs/Exact/bind";
+}
+
+// The second reading: an expression run on bounds gives bounds every
+// value `Exact` gives lies in.
+subject Ranges {
+    use Result from "std";
+    record at "crates/mitra-lang/src/simulation.rs/Ranges" { calls: Calls }
+    impl Reading { type Op = simulation::Op; type Type = simulation::Type; type Value = simulation::Bounds; type Failure = simulation::Undefined; }
+    fn has_type(self, v: simulation::Bounds, t: simulation::Type) -> b: bool
+        at "crates/mitra-lang/src/simulation.rs/Ranges/has_type";
+    fn apply(self, op: simulation::Op, args: [Result<simulation::Bounds, Fault<simulation::Undefined>>]) -> r: Result<simulation::Bounds, Fault<simulation::Undefined>>
+        at "crates/mitra-lang/src/simulation.rs/Ranges/apply";
+    fn bind(self, op: simulation::Op, args: [Result<simulation::Bounds, Fault<simulation::Undefined>>], runs: [Result<simulation::Bounds, Fault<simulation::Undefined>>]) -> r: Result<simulation::Bounds, Fault<simulation::Undefined>>
+        at "crates/mitra-lang/src/simulation.rs/Ranges/bind";
 }

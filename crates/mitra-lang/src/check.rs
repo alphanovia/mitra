@@ -676,6 +676,16 @@ fn known_in(index: &Index, t: &Type, params: &[(String, Bound)]) -> bool {
         Type::Enum(e) if holds_itself(t, &e.name, false) => true,
         // The fields a record with `..` does not state.
         Type::Record(r) if r.name == crate::model::REST => true,
+        // One cut where a tree holds it, `[Arg<Op>]` in `Apply`: its
+        // arguments tell the rest.
+        Type::Record(r)
+            if r.fields.is_empty()
+                && index.records.get(r.name.as_str()).is_some_and(|d| {
+                    d.fields.as_ref().is_some_and(|f| !f.is_empty()) && d.params.len() == r.args.len()
+                }) =>
+        {
+            r.args.iter().all(|t| known_in(index, t, params))
+        }
         Type::Record(r) => {
             let declared = index.records.get(r.name.as_str());
             declared.is_some_and(|d| instance_of(&d.type_(), &d.params, &r.args, t, params))
@@ -733,8 +743,24 @@ fn instance_of(
     declared_params
         .iter()
         .zip(args)
-        .all(|((_, b), a)| b.admits(a) && (!a.open() || matches!(a, Type::Param { name, bound } if params.iter().any(|(n, c)| n == name && c == bound))))
+        .all(|((_, b), a)| b.admits(a) && (!a.open() || declared_in(a, params)))
         && declared.given(&given) == *t
+}
+
+/// Each type parameter `t` names, in its arguments too, is one of
+/// `params`: `Fault<Self::Failure>` in a contract that declares it.
+fn declared_in(t: &Type, params: &[(String, Bound)]) -> bool {
+    match t {
+        Type::Param { name, bound } => params.iter().any(|(n, c)| n == name && c == bound),
+        Type::Record(r) => r.args.iter().chain(r.fields.iter().map(|(_, t)| t)).all(|t| declared_in(t, params)),
+        Type::Enum(e) => e
+            .args
+            .iter()
+            .chain(e.variants.iter().flat_map(|(_, ts)| ts))
+            .all(|t| declared_in(t, params)),
+        Type::Seq(t) | Type::Encoded(t) => declared_in(t, params),
+        _ => true,
+    }
 }
 
 /// Each record `e` makes is a tuple, or a record of the model with its
@@ -781,12 +807,13 @@ pub(crate) fn value_made(index: &Index, v: &Value) -> bool {
         // A type the parser could not tell (`None`, `[]` given where no
         // such value goes) is the types' error, M015, not this one.
         Value::Variant(e, _, holds) => {
-            index.enums.contains_key(e.name.as_str())
-                && (untold(&Type::Enum(e.clone())) || known(index, &Type::Enum(e.clone())))
-                && holds.iter().all(|v| value_made(index, v))
+            let ok = index.enums.contains_key(e.name.as_str())
+                && (untold(&Type::Enum(e.clone())) || known(index, &Type::Enum(e.clone())));
+            ok && holds.iter().all(|v| value_made(index, v))
         }
         Value::Seq(t, holds) => {
-            (untold(t) || known(index, t)) && holds.iter().all(|v| value_made(index, v))
+            let ok = untold(t) || known(index, t);
+            ok && holds.iter().all(|v| value_made(index, v))
         }
         Value::Truth(_) | Value::Int(_) | Value::Real(_) | Value::Text(_) | Value::Byte(_) => true,
         Value::Fixed(..) => true,

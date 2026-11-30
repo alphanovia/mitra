@@ -384,8 +384,36 @@ impl Type {
     /// a type of the same shape: `Option<T>` against `Option<Int>`
     /// learns `T` is `Int`. False when the two differ elsewhere, or a
     /// parameter would stand for two types.
+    /// `actual` is `self`, but where a hole not told yet stands in it.
+    pub fn told_as(&self, actual: &Type) -> bool {
+        match (self, actual) {
+            (_, Type::Param { name, .. }) if name.starts_with('?') => true,
+            // A record or an enum is told by its name and arguments,
+            // whatever depth a tree in it is written to; a tuple by its
+            // fields.
+            (Type::Record(a), Type::Record(b)) => {
+                a.name == b.name
+                    && a.args.len() == b.args.len()
+                    && a.args.iter().zip(&b.args).all(|(x, y)| x.told_as(y))
+                    && (!a.name.is_empty()
+                        || (a.fields.len() == b.fields.len()
+                            && a.fields.iter().zip(&b.fields).all(|((n, x), (m, y))| n == m && x.told_as(y))))
+            }
+            (Type::Enum(a), Type::Enum(b)) => {
+                a.name == b.name
+                    && a.args.len() == b.args.len()
+                    && a.args.iter().zip(&b.args).all(|(x, y)| x.told_as(y))
+            }
+            (Type::Seq(a), Type::Seq(b)) | (Type::Encoded(a), Type::Encoded(b)) => a.told_as(b),
+            (a, b) => a == b,
+        }
+    }
+
     pub fn learn(&self, actual: &Type, learnt: &mut BTreeMap<String, Type>) -> bool {
         match (self, actual) {
+            // A hole not told yet, `[]`'s, teaches nothing and fits:
+            // where the value goes settles it.
+            (_, Type::Param { name, .. }) if name.starts_with('?') => true,
             (Type::Param { name, .. }, t) => match learnt.get(name) {
                 Some(known) => known == t,
                 None => {
@@ -521,9 +549,13 @@ fn alike(a: &Value, b: &Value, rest_free: bool) -> Result<bool, String> {
     };
     let held = match (a, b) {
         (Value::Variant(e, i, xs), Value::Variant(f, j, ys)) => {
-            Some((e == f && i == j && xs.len() == ys.len(), xs, ys))
+            // Of one enum, written to any depth where it holds itself.
+            let one = e == f || (e.name == f.name && e.args == f.args);
+            Some((one && i == j && xs.len() == ys.len(), xs, ys))
         }
-        (Value::Seq(t, xs), Value::Seq(u, ys)) => Some((t == u && xs.len() == ys.len(), xs, ys)),
+        (Value::Seq(t, xs), Value::Seq(u, ys)) => {
+            Some((same_but_cut(t, u) && xs.len() == ys.len(), xs, ys))
+        }
         _ => None,
     };
     if let Some((alike, xs, ys)) = held {
@@ -546,9 +578,10 @@ fn alike(a: &Value, b: &Value, rest_free: bool) -> Result<bool, String> {
     let (Some((r, xs)), Some((t, ys))) = (fields(a), fields(b)) else {
         return Ok(a == b);
     };
-    if r != t || xs.len() != ys.len() {
+    if (r != t && (r.name != t.name || r.args != t.args)) || xs.len() != ys.len() {
         return Ok(false);
     }
+    let r = if r.fields.len() == xs.len() { r } else { t };
     let mut unknown = None;
     for (i, (x, y)) in xs.iter().zip(&ys).enumerate() {
         let field = || format!("{}::{}", r.name, r.fields[i].0);
@@ -1681,7 +1714,7 @@ impl Standard for Simulation {
                 let callee = self.calls.get(f)?;
                 let given: BTreeMap<String, Type> = given.iter().cloned().collect();
                 let fits = takes.len() == callee.takes.len()
-                    && takes.iter().zip(&callee.takes).all(|(t, (_, u))| *t == u.given(&given));
+                    && takes.iter().zip(&callee.takes).all(|(t, (_, u))| u.given(&given).told_as(t));
                 return fits.then(|| callee.gives.given(&given));
             }
             (Op::Call(f, _), takes) => {
@@ -2147,6 +2180,8 @@ impl Reading for Exact {
             | (Value::Int(_), Type::Int)
             | (Value::Real(_), Type::Real) => true,
             (Value::Record(r, values), Type::Record(t)) => {
+                // Where a tree holds it, cut: the value's own fields.
+                let t = if t.fields.is_empty() && t.name == r.name && t.args == r.args { r } else { t };
                 r == t && fits_fields(values, t, |v, f| self.has_type(v, f))
             }
             (Value::Any(t), of) => t == of,
@@ -2168,7 +2203,7 @@ impl Reading for Exact {
                     })
             }
             (Value::Seq(t, holds), Type::Seq(u)) => {
-                t == &**u && holds.iter().all(|v| self.has_type(v, t))
+                same_but_cut(t, u) && holds.iter().all(|v| self.has_type(v, t))
             }
             (Value::Text(_), Type::Encoded(t)) => **t == Type::Char,
             (Value::Byte(_), Type::Byte) => true,
@@ -4435,5 +4470,16 @@ fn all_once(low: &Ends, high: &Ends, run: &mut dyn FnMut(usize, &[Bounded]) -> B
             ..Bounds::exactly(&Value::Truth(true))
         }),
         Err(fault) => Err(fault),
+    }
+}
+
+/// `a` is `b`, each written to any depth where a tree holds itself: a
+/// record or an enum is told by its name and arguments.
+pub(crate) fn same_but_cut(a: &Type, b: &Type) -> bool {
+    match (a, b) {
+        (Type::Record(x), Type::Record(y)) if !x.name.is_empty() => x.name == y.name && x.args == y.args,
+        (Type::Enum(x), Type::Enum(y)) => x.name == y.name && x.args == y.args,
+        (Type::Seq(x), Type::Seq(y)) => same_but_cut(x, y),
+        _ => a == b,
     }
 }

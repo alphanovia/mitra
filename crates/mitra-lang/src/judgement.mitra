@@ -46,6 +46,15 @@ subject judgement {
     use simulation from "simulation";
     require holds: simulation::exact_right;
 
+    // Judgement's types (a proposition, a state, a point), its rules as
+    // operations, and its values, as the code has them: opaque.
+    subject record Type at "crates/mitra-lang/src/judgement.rs/Type";
+    subject record Op at "crates/mitra-lang/src/judgement.rs/Op";
+    subject record Value at "crates/mitra-lang/src/judgement.rs/Value";
+    // A judgement never faults: Rust's `Infallible`, of which no value is
+    // made (an enum of no variant is M027's, so an opaque record).
+    subject record Never;
+
     fn told(t: bool, f: bool) -> s: State at "crates/mitra-lang/src/judgement.rs/State/told" {
         if t { if f { Conflict } else { True } } else { if f { False } else { Unknown } }
     } where {
@@ -88,4 +97,26 @@ subject judgement {
         from (holds);
     ensure taken_only: "every rest is a set of takings, and nothing is true without one";
     ensure set_definitions: "a set's condition reads the model's functions with a body as their definition, within the budget; a point not read to its end is not listed, so no proof by cases, instance or witness rests on it";
+}
+
+// Judgement is a standard (`expression::Standard`), its rules the
+// operations, and a reading of it (`expression::Reading`): a judgement
+// expression, a proof, is checked and run as any other. It is given its
+// rules, each by its name.
+subject Judgement {
+    use Option from "std";
+    use Result from "std";
+    record at "crates/mitra-lang/src/judgement.rs/Judgement" { .. }
+    impl Standard { type Type = judgement::Type; type Op = judgement::Op; }
+    impl Reading { type Op = judgement::Op; type Type = judgement::Type; type Value = judgement::Value; type Failure = judgement::Never; }
+    fn binds(self, op: judgement::Op, i: integer, before: [judgement::Type]) -> ts: [judgement::Type]
+        at "crates/mitra-lang/src/judgement.rs/Judgement/binds";
+    fn gives(self, op: judgement::Op, takes: [judgement::Type]) -> t: Option<judgement::Type>
+        at "crates/mitra-lang/src/judgement.rs/Judgement/gives";
+    fn has_type(self, v: judgement::Value, t: judgement::Type) -> b: bool
+        at "crates/mitra-lang/src/judgement.rs/Judgement/has_type";
+    fn apply(self, op: judgement::Op, args: [Result<judgement::Value, Fault<judgement::Never>>]) -> r: Result<judgement::Value, Fault<judgement::Never>>
+        at "crates/mitra-lang/src/judgement.rs/Judgement/apply";
+    fn bind(self, op: judgement::Op, args: [Result<judgement::Value, Fault<judgement::Never>>], runs: [Result<judgement::Value, Fault<judgement::Never>>]) -> r: Result<judgement::Value, Fault<judgement::Never>>
+        at "crates/mitra-lang/src/judgement.rs/Judgement/bind";
 }

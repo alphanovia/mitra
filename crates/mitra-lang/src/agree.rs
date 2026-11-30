@@ -1351,8 +1351,11 @@ impl<'m> Reading<'m> {
     ) -> Vec<Value> {
         let small = [0i64, 1, -1, 2, -2];
         let mut out: Vec<Value> = Vec::new();
+        // No more than one comparison tries: a tree of sequences of trees
+        // has too many values to write each (46 E9).
+        let most = self.settings.points;
         let mut add = |v: Value| {
-            if !out.contains(&v) {
+            if out.len() < most && !out.contains(&v) {
                 out.push(v);
             }
         };
@@ -1420,6 +1423,15 @@ impl<'m> Reading<'m> {
                         }
                     })
                     .collect();
+                // A field that is a tree past the tallest tried: no value
+                // of the record either, so a sequence of it is only `[]`
+                // there (a rose tree's arguments).
+                let past = r.fields.iter().zip(&fields).any(|((_, t), f)| {
+                    matches!(t, Type::Enum(e) if e.cut()) && f.iter().all(Option::is_none)
+                });
+                if past {
+                    return out;
+                }
                 if self.size_of(t).is_some_and(|k| k <= self.settings.points) {
                     for values in product(&fields) {
                         add(Value::partial(r.clone(), values));

@@ -19,9 +19,6 @@ subject record Review at "crates/mitra-lang/src/evidence.rs/Review" {
 // A test tied to an ensure (finding 1).
 subject record Support at "crates/mitra-lang/src/evidence.rs/Support" { prop: Path, by: [~char], passed: bool }
 
-// A value of the model: opaque here.
-subject record Value at "crates/mitra-lang/src/simulation.rs/Value";
-
 subject evidence {
     use Path from "model";
     use check from "check";
