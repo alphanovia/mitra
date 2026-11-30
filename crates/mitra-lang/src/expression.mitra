@@ -33,9 +33,11 @@
 //
 // This model keeps a smaller shape than the code: an operation takes at
 // most two arguments, and one that binds binds one name, in its second
-// (`Bind`, as `let`). The operation is `integer` in each function, as
-// none looks into one. A set of names is a test, `is_free(e, x)`, and a
-// scope a sequence of (name, what it stands for), the last one of a name
+// (`Bind`, as `let`). `is_free`, `substitute` and their helpers take
+// any operation `Op`, as the code does, and are checked once at a
+// stand-in `Op`; `check` and `eval` read it through `Standard` and
+// `Reading`, whose operations are `integer`. A set of names is a test,
+// `is_free(e, x)`, and a scope a sequence of (name, what it stands for), the last one of a name
 // read first. A binding operation's reading is given what its body gave
 // at the value of its first argument, as `let` is; the code's may run
 // the body as often as it needs.
@@ -85,7 +87,7 @@ subject expression {
     use Reading::bind;
 
     // Whether `x` is free in `e`: read where no argument around it binds it.
-    fn is_free(e: Expression<integer>, x: [~char]) -> f: bool at "crates/mitra-lang/src/expression.rs/free" {
+    fn is_free<Op>(e: Expression<Op>, x: [~char]) -> f: bool at "crates/mitra-lang/src/expression.rs/free" {
         match e {
             Name(n) => n == x,
             Leaf(_o) => false,
@@ -105,27 +107,27 @@ subject expression {
     }
 
     // What a substitution writes for the name `n`, if anything.
-    fn replaced(s: [([~char], Expression<integer>)], n: [~char]) -> r: Option<Expression<integer>> {
+    fn replaced<Op>(s: [([~char], Expression<Op>)], n: [~char]) -> r: Option<Expression<Op>> {
         s.fold(r: Option::None) { p -> if p.0 == n { Option::Some(p.1) } else { r } }
     }
 
     // Whether a binding of `y` would catch a name some replacement reads.
-    fn caught(s: [([~char], Expression<integer>)], y: [~char]) -> c: bool {
+    fn caught<Op>(s: [([~char], Expression<Op>)], y: [~char]) -> c: bool {
         s.fold(c: false) { p -> c || is_free(p.1, y) }
     }
 
     // The entries of `s` the body `b` of a binding of `y` reads.
-    fn live(s: [([~char], Expression<integer>)], y: [~char], b: Expression<integer>) -> l: [([~char], Expression<integer>)] {
+    fn live<Op>(s: [([~char], Expression<Op>)], y: [~char], b: Expression<Op>) -> l: [([~char], Expression<Op>)] {
         s.fold(l: []) { p -> if p.0 != y && is_free(b, p.0) { l ++ [p] } else { l } }
     }
 
     // `y` with `'` added until no replacement and no name of `b` reads it.
-    fn fresh(y: [~char], s: [([~char], Expression<integer>)], b: Expression<integer>) -> z: [~char] {
+    fn fresh<Op>(y: [~char], s: [([~char], Expression<Op>)], b: Expression<Op>) -> z: [~char] {
         until((z: y ++ "'"), !caught(s, z) && !is_free(b, z)) { z ++ "'" }
     }
 
     // `e` with each free name `s` replaces written over.
-    fn under(e: Expression<integer>, s: [([~char], Expression<integer>)]) -> r: Expression<integer> {
+    fn under<Op>(e: Expression<Op>, s: [([~char], Expression<Op>)]) -> r: Expression<Op> {
         match e {
             Name(n) => match replaced(s, n) { Some(w) => w, None => e },
             Leaf(_o) => e,
@@ -143,7 +145,7 @@ subject expression {
         }
     }
 
-    fn substitute(e: Expression<integer>, x: [~char], w: Expression<integer>) -> s: Expression<integer>
+    fn substitute<Op>(e: Expression<Op>, x: [~char], w: Expression<Op>) -> s: Expression<Op>
         at "crates/mitra-lang/src/expression.rs/substitute"
     {
         under(e, [(x, w)])

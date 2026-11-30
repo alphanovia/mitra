@@ -8,9 +8,11 @@
 //!   must be a value of the model's type. One that is not is R012.
 //! - Variants of an enum match by name, and what each holds by order
 //!   and type.
-//! - A Rust form Mitra cannot write yet (a generic struct, a tuple
-//!   struct, a variant with named fields, `f32`/`f64`, a map or a set)
-//!   is R013.
+//! - Type parameters match by order: `enum Expression<Op>` against the
+//!   model's `enum Expression<Op>`, a parameter where the other has one,
+//!   by its place (the user's topic 1, E, 2026-11-30).
+//! - A Rust form Mitra cannot write yet (a tuple struct, a variant with
+//!   named fields, `f32`/`f64`, a map or a set) is R013.
 //!
 //! Each tie checked is reviewed by the reader's voice, `machine:mitra/
 //! reader`: it holds when the shapes agree, and fails when they do not,
@@ -29,8 +31,16 @@ pub const VOICE: &str = "machine:mitra/reader";
 
 /// What the model declares that a tie may point at.
 enum Declared<'m> {
-    Record(&'m [(String, Type)]),
-    Enum(&'m [(String, Vec<Type>)]),
+    Record(&'m [(String, Type)], &'m [(String, mitra_lang::simulation::Bound)]),
+    Enum(&'m [(String, Vec<Type>)], &'m [(String, mitra_lang::simulation::Bound)]),
+}
+
+impl Declared<'_> {
+    fn params(&self) -> Vec<String> {
+        match self {
+            Declared::Record(_, p) | Declared::Enum(_, p) => p.iter().map(|(n, _)| n.clone()).collect(),
+        }
+    }
 }
 
 /// A Rust struct or enum, as read.
@@ -85,10 +95,28 @@ pub fn shapes(
                 findings.push(finding(R011, &file, 0, message));
             }
             Err(Missing::Form(line, why)) => findings.push(finding(R013, &file, line, why)),
-            Ok((line, shape)) => {
+            Ok((line, params, shape)) => {
                 let mut said =
                     |code, message: String| findings.push(finding(code, &file, line, message));
-                compare(&item, name, &declared, &shape, &names, &mut said);
+                let model_params = declared.params();
+                if params.len() != model_params.len() {
+                    said(
+                        R012,
+                        format!(
+                            "the model's `{item}` has {} type parameter{}, and `{name}` {}",
+                            model_params.len(),
+                            if model_params.len() == 1 { "" } else { "s" },
+                            params.len()
+                        ),
+                    );
+                } else {
+                    // Each Rust parameter is the model's at its place.
+                    let mut names = names.clone();
+                    for (m, r) in model_params.iter().zip(&params) {
+                        names.entry(param_key(m)).or_default().insert(r.clone());
+                    }
+                    compare(&item, name, &declared, &shape, &names, &mut said);
+                }
             }
         }
         // A form Mitra cannot write says nothing of the tie either way.
@@ -129,12 +157,18 @@ fn declared<'m>(model: &'m Model, item: &Path) -> Option<Declared<'m>> {
     // tied at its own name: `agree::Settings::Settings`.
     let named = |n: &str| n == name.as_str() || own(n) == name.as_str();
     if let Some(r) = part.records.iter().find(|r| named(&r.name)) {
-        return r.fields.as_deref().map(Declared::Record);
+        return r.fields.as_deref().map(|f| Declared::Record(f, &r.params));
     }
     part.enums
         .iter()
         .find(|e| named(&e.name))
-        .map(|e| Declared::Enum(&e.variants))
+        .map(|e| Declared::Enum(&e.variants, &e.params))
+}
+
+/// The key under which `rust_names` keeps the Rust names of the model's
+/// type parameter `p`, while one tie is checked.
+fn param_key(p: &str) -> String {
+    format!("<{p}>")
 }
 
 /// For each record and enum of the model, the Rust names it is tied to
@@ -173,7 +207,7 @@ enum Missing {
 }
 
 /// The struct or enum `name` of `source`, its line (from 1) and shape.
-fn read_shape(source: &str, name: &str) -> Result<(usize, Shape), Missing> {
+fn read_shape(source: &str, name: &str) -> Result<(usize, Vec<String>, Shape), Missing> {
     let text = without_comments(source);
     let mut found = vec![];
     for (i, line) in text.lines().enumerate() {
@@ -207,26 +241,24 @@ fn read_shape(source: &str, name: &str) -> Result<(usize, Shape), Missing> {
     let start = rest.find(name).map(|k| k + name.len()).unwrap_or(0);
     let after = rest[start..].trim_start();
     let kind = if is_struct { "struct" } else { "enum" };
-    // Lifetimes only, `struct Text<'a>`: no type parameter.
+    // Its type parameters, `<Op: Clone, 'a>`: each name, by its place;
+    // a lifetime is none.
+    let mut type_params = vec![];
     let after = match after
         .strip_prefix('<')
         .and_then(|a| inside(a, '<', '>').map(|p| (a, p)))
     {
-        Some((a, params)) if split_top(&params).iter().all(|p| p.starts_with('\'')) => {
+        Some((a, params)) => {
+            for p in split_top(&params).iter().filter(|p| !p.starts_with('\'')) {
+                let p = p.split([':', '=']).next().unwrap_or("").trim();
+                type_params.push(p.trim_start_matches("const ").to_string());
+            }
             a[params.len() + 1..].trim_start()
         }
-        _ => after,
+        None => after,
     };
-    if after.starts_with('<') {
-        return Err(Missing::Form(
-            line,
-            format!(
-                "{kind} `{name}` has type parameters: Mitra has no form for a generic {kind} yet"
-            ),
-        ));
-    }
     if after.starts_with(';') {
-        return Ok((line, Shape::Struct(vec![])));
+        return Ok((line, type_params, Shape::Struct(vec![])));
     }
     if after.starts_with('(') {
         return Err(Missing::Form(
@@ -254,7 +286,7 @@ fn read_shape(source: &str, name: &str) -> Result<(usize, Shape), Missing> {
             };
             fields.push((n.trim().to_string(), t.trim().to_string()));
         }
-        return Ok((line, Shape::Struct(fields)));
+        return Ok((line, type_params, Shape::Struct(fields)));
     }
     let mut variants = vec![];
     for variant in split_top(&body) {
@@ -274,7 +306,7 @@ fn read_shape(source: &str, name: &str) -> Result<(usize, Shape), Missing> {
             None => variants.push((variant, vec![])),
         }
     }
-    Ok((line, Shape::Enum(variants)))
+    Ok((line, type_params, Shape::Enum(variants)))
 }
 
 /// Compare what the model declares with what the code has; `said`
@@ -288,7 +320,7 @@ fn compare(
     said: &mut impl FnMut(mitra_lang::catalogue::Code, String),
 ) {
     match (declared, shape) {
-        (Declared::Record(fields), Shape::Struct(code)) => {
+        (Declared::Record(fields, _), Shape::Struct(code)) => {
             let open = fields.last().is_some_and(|(n, _)| n == REST);
             for (n, t) in fields.iter().filter(|(n, _)| n != REST) {
                 match code.iter().find(|(c, _)| c == n) {
@@ -317,7 +349,7 @@ fn compare(
                 }
             }
         }
-        (Declared::Enum(variants), Shape::Enum(code)) => {
+        (Declared::Enum(variants, _), Shape::Enum(code)) => {
             for (v, holds) in variants.iter() {
                 match code.iter().find(|(c, _)| c == v) {
                     None => said(R011, format!("variant `{v}` of the model's `{item}` is not in enum `{rust}`")),
@@ -342,11 +374,11 @@ fn compare(
                 );
             }
         }
-        (Declared::Record(_), Shape::Enum(_)) => said(
+        (Declared::Record(..), Shape::Enum(_)) => said(
             R012,
             format!("the model's `{item}` is a record, and `{rust}` an enum"),
         ),
-        (Declared::Enum(_), Shape::Struct(_)) => said(
+        (Declared::Enum(..), Shape::Struct(_)) => said(
             R012,
             format!("the model's `{item}` is an enum, and `{rust}` a struct"),
         ),
@@ -458,10 +490,15 @@ fn fits(rust: &str, t: &Type, names: &BTreeMap<String, BTreeSet<String>>) -> Res
         },
         (h, Type::Record(r)) if names.get(&r.name).is_some_and(|n| n.contains(h)) => Ok(()),
         (h, Type::Enum(e)) if names.get(&e.name).is_some_and(|n| n.contains(h)) => Ok(()),
-        (_, Type::Param { .. }) => Err((
-            R013,
-            "Mitra has no form for a generic record's field yet".to_string(),
-        )),
+        // A type parameter: the Rust one at its place.
+        (h, Type::Param { name, .. }) => match names.get(&param_key(name)) {
+            Some(rust) if rust.contains(h) && args.is_empty() => Ok(()),
+            Some(_) => wrong(),
+            None => Err((
+                R013,
+                "Mitra has no form for a type parameter here".to_string(),
+            )),
+        },
         _ => wrong(),
     }
 }

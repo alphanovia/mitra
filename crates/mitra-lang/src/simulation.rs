@@ -401,6 +401,13 @@ impl Type {
                         .zip(&b.fields)
                         .all(|((n, x), (m, y))| n == m && x.learn(y, learnt))
             }
+            // By its arguments when both say them: an enum that holds
+            // itself is written inside with no variant (`Tree<Op>`).
+            (Type::Enum(a), Type::Enum(b))
+                if a.name == b.name && !a.args.is_empty() && a.args.len() == b.args.len() =>
+            {
+                a.args.iter().zip(&b.args).all(|(x, y)| x.learn(y, learnt))
+            }
             (Type::Enum(a), Type::Enum(b)) => {
                 a.name == b.name
                     && a.variants.len() == b.variants.len()
@@ -931,6 +938,11 @@ pub enum Op {
     /// `sun::light(a, b)`: the function at this path, at these arguments,
     /// and where the call is written (the user's T1).
     Call(String, Site),
+    /// `first::<integer>(xs)`, or `first(xs)` to a function with type
+    /// parameters: the function at this path, each of its parameters
+    /// given a type. Only while the model is read: once read, each is a
+    /// `Call` of the function made at those types (`generic::instances`).
+    Generic(String, Vec<(String, Type)>, Site),
     /// `Some(a)`: the variant at this place of the enum, holding what its
     /// arguments give.
     Variant(Enum, usize),
@@ -1211,6 +1223,19 @@ pub fn decreasing(takes: &[(String, Type)], body: &Expression<Op>, path: &str) -
                 .rev()
                 .find(|(m, _)| m == n)
                 .map_or(Is::Other, |(_, k)| *k),
+            // An element of a sequence that is a part of an input is a
+            // part of it too: `args[i]` of `Apply(o, args)` (a nested
+            // tree, as Lean and Coq take it; the user, 2026-11-30).
+            Expression::Apply(Op::Index, args) if args.len() == 2 => match is(scope, &args[0].body) {
+                Is::Part(k) => Is::Part(k),
+                _ => Is::Other,
+            },
+            // A field of a part is a part: `a.body` of an `Arg` the list
+            // of a node holds.
+            Expression::Apply(Op::Field(_), args) if args.len() == 1 => match is(scope, &args[0].body) {
+                Is::Part(k) => Is::Part(k),
+                _ => Is::Other,
+            },
             _ => Is::Other,
         }
     }
@@ -1231,15 +1256,28 @@ pub fn decreasing(takes: &[(String, Type)], body: &Expression<Op>, path: &str) -
                 Is::Input(k) | Is::Part(k) => Is::Part(k),
                 Is::Other => Is::Other,
             },
+            // Each value a fold goes through, of a sequence that is a
+            // part of an input, is a part of it.
+            (Op::Fold, Some(a)) => match is(scope, &a.body) {
+                Is::Part(k) => Is::Part(k),
+                _ => Is::Other,
+            },
             _ => Is::Other,
         };
         for (i, a) in args.iter().enumerate() {
             let depth = scope.len();
-            let bound = match (op, i) {
-                (Op::Match(_), i) if i >= 1 => taken,
-                _ => Is::Other,
-            };
-            scope.extend(a.binds.iter().map(|b| (b.clone(), bound)));
+            let mut binds: Vec<(String, Is)> = a.binds.iter().map(|b| (b.clone(), Is::Other)).collect();
+            match (op, i) {
+                (Op::Match(_), i) if i >= 1 => binds.iter_mut().for_each(|b| b.1 = taken),
+                // The value, first; what is carried is not a part.
+                (Op::Fold, 2) => {
+                    if let Some(b) = binds.first_mut() {
+                        b.1 = taken;
+                    }
+                }
+                _ => {}
+            }
+            scope.extend(binds);
             walk(&a.body, scope, path, left);
             scope.truncate(depth);
         }
@@ -1623,11 +1661,30 @@ impl Standard for Simulation {
                 }
                 Truth
             }
+            (Op::Generic(f, given, _), takes) => {
+                let callee = self.calls.get(f)?;
+                let given: BTreeMap<String, Type> = given.iter().cloned().collect();
+                let fits = takes.len() == callee.takes.len()
+                    && takes.iter().zip(&callee.takes).all(|(t, (_, u))| *t == u.given(&given));
+                return fits.then(|| callee.gives.given(&given));
+            }
             (Op::Call(f, _), takes) => {
                 let callee = self.calls.get(f)?;
-                let fits = takes.len() == callee.takes.len()
-                    && takes.iter().zip(&callee.takes).all(|(t, (_, u))| t == u);
-                return fits.then(|| callee.gives.clone());
+                if takes.len() != callee.takes.len() {
+                    return None;
+                }
+                if takes.iter().zip(&callee.takes).all(|(t, (_, u))| t == u) {
+                    return Some(callee.gives.clone());
+                }
+                // A function with type parameters: each told by what it
+                // is given, as Rust infers them.
+                let mut learnt = BTreeMap::new();
+                let fits = takes
+                    .iter()
+                    .zip(&callee.takes)
+                    .all(|(t, (_, u))| u.learn(t, &mut learnt));
+                let gives = callee.gives.given(&learnt);
+                return (fits && !learnt.is_empty() && !gives.open()).then_some(gives);
             }
             _ => return None,
         })

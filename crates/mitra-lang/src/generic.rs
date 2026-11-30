@@ -1,0 +1,389 @@
+//! Functions with type parameters, `fn first<T>(xs: [T]) -> o: Option<T>`,
+//! made into functions with none once the model is read (the user's
+//! topic 1, 2026-11-30): every other layer sees only those.
+//!
+//! - The function itself is checked once, at **stand-in** types: each
+//!   parameter a small enum of its own, `op₁`, `op₂`, `op₃` for `Op`.
+//!   Its body can only pass such a value on and compare it, so what holds
+//!   at the stand-in holds at every type (parametricity, as QuickCheck
+//!   tests `reverse` at one type). A parameter `T: Number` stands for
+//!   `integer`, and the claims are read at `rational` too.
+//! - Each call made at other types, `size(t)` with `t: Tree<integer>`,
+//!   calls a function of its own, `size<integer>`, the same body at
+//!   those types; so does each example row written at them, and such a
+//!   function keeps the claims, which each row is read against.
+
+use crate::expression::{Arg, Expression};
+use crate::model::{Claim, Example, Function, Model};
+use crate::simulation::{Bound, Enum, Op, Record, Type, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// How many values a stand-in type has.
+pub const STAND_INS: usize = 3;
+
+const SUBSCRIPTS: [char; 9] = ['₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
+
+/// The stand-in type of the parameter `name`: an enum of its own, of
+/// `STAND_INS` values that hold nothing, `op₁`, `op₂`, `op₃` for `Op`.
+pub fn stand_in(name: &str) -> Type {
+    let lower = name.to_lowercase();
+    Type::Enum(Enum {
+        name: name.to_string(),
+        args: vec![],
+        variants: SUBSCRIPTS[..STAND_INS]
+            .iter()
+            .map(|s| (format!("{lower}{s}"), vec![]))
+            .collect(),
+    })
+}
+
+/// `e` is the stand-in type of a parameter.
+pub fn is_stand_in(e: &Enum) -> bool {
+    Type::Enum(e.clone()) == stand_in(&e.name)
+}
+
+/// The types a function's parameters stand for when it is checked.
+fn stand_ins(params: &[(String, Bound)]) -> BTreeMap<String, Type> {
+    params
+        .iter()
+        .map(|(n, b)| {
+            let t = match b {
+                Bound::Number => Type::Int,
+                Bound::Any => stand_in(n),
+            };
+            (n.clone(), t)
+        })
+        .collect()
+}
+
+/// The name of the function `name` made at `types`: `size<integer>`. A
+/// path in a type is written with `.`, so the name stays one name.
+pub fn instance_name(name: &str, types: &[Type]) -> String {
+    let shown: Vec<String> = types
+        .iter()
+        .map(|t| crate::print::type_(t).replace("::", "."))
+        .collect();
+    format!("{name}<{}>", shown.join(", "))
+}
+
+struct Generic {
+    part: usize,
+    function: Function,
+    stand: BTreeMap<String, Type>,
+}
+
+impl Generic {
+    fn types(&self, given: &BTreeMap<String, Type>) -> Vec<Type> {
+        self.function
+            .params
+            .iter()
+            .map(|(n, _)| given.get(n).cloned().unwrap_or_else(|| self.stand[n].clone()))
+            .collect()
+    }
+    fn given(&self, types: &[Type]) -> BTreeMap<String, Type> {
+        self.function
+            .params
+            .iter()
+            .map(|(n, _)| n.clone())
+            .zip(types.iter().cloned())
+            .collect()
+    }
+    fn stand_types(&self) -> Vec<Type> {
+        self.types(&self.stand)
+    }
+}
+
+/// Every function with type parameters made into functions with none.
+pub fn instances(model: &mut Model) {
+    let mut generics: BTreeMap<String, Generic> = BTreeMap::new();
+    for (k, part) in model.parts.iter().enumerate() {
+        for f in &part.functions {
+            if !f.params.is_empty() {
+                generics.insert(
+                    format!("{}::{}", part.name, f.name),
+                    Generic {
+                        part: k,
+                        stand: stand_ins(&f.params),
+                        function: f.clone(),
+                    },
+                );
+            }
+        }
+    }
+    if generics.is_empty() {
+        return;
+    }
+    let mut asked: Vec<(String, Vec<Type>)> = vec![];
+    let mut fitter = Fitter {
+        generics: &generics,
+        asked: &mut asked,
+    };
+    // The functions with none: their calls made calls of instances.
+    for part in &mut model.parts {
+        for f in &mut part.functions {
+            if !f.params.is_empty() {
+                continue;
+            }
+            let none = BTreeMap::new();
+            f.body = f.body.as_ref().map(|b| fitter.fit(b, &none));
+            for c in &mut f.claims {
+                c.holds = fitter.fit(&c.holds, &none);
+            }
+        }
+    }
+    // Each row of a generic function, by the types it is written at.
+    let mut rows: BTreeMap<(String, Vec<Type>), Vec<Example>> = BTreeMap::new();
+    for (path, g) in &generics {
+        for e in &g.function.examples {
+            let mut learnt = BTreeMap::new();
+            for ((_, t), v) in g.function.takes.iter().zip(&e.takes) {
+                learn(t, &crate::parse::type_of(v), &mut learnt);
+            }
+            if let Some(v) = &e.gives {
+                learn(&g.function.gives.1, &crate::parse::type_of(v), &mut learnt);
+            }
+            let types = g.types(&learnt);
+            let given = g.given(&types);
+            let row = Example {
+                takes: e.takes.iter().map(|v| fit_value(v, &given)).collect(),
+                gives: e.gives.as_ref().map(|v| fit_value(v, &given)),
+                ..e.clone()
+            };
+            rows.entry((path.clone(), types)).or_default().push(row);
+        }
+    }
+    // The generic functions, each at its stand-in types, under its own
+    // name; at `rational` too when a parameter is a number.
+    let mut made: BTreeMap<(String, Vec<Type>), Function> = BTreeMap::new();
+    for (path, g) in &generics {
+        let stand = g.stand_types();
+        let mut f = fitter.function(g, &stand, g.function.name.clone(), true);
+        f.examples = rows.remove(&(path.clone(), stand.clone())).unwrap_or_default();
+        made.insert((path.clone(), stand.clone()), f);
+        if g.function.params.iter().any(|(_, b)| *b == Bound::Number) {
+            let real: Vec<Type> = g
+                .function
+                .params
+                .iter()
+                .zip(&stand)
+                .map(|((_, b), t)| match b {
+                    Bound::Number => Type::Real,
+                    Bound::Any => t.clone(),
+                })
+                .collect();
+            let name = instance_name(&g.function.name, &real);
+            let f = fitter.function(g, &real, name, true);
+            made.insert((path.clone(), real), f);
+        }
+    }
+    // Rows at other types ask for the function at those types.
+    for key in rows.keys() {
+        fitter.asked.push(key.clone());
+    }
+    while let Some((path, types)) = fitter.asked.pop() {
+        if made.contains_key(&(path.clone(), types.clone())) {
+            continue;
+        }
+        let g = &generics[&path];
+        let name = instance_name(&g.function.name, &types);
+        // Made for rows: each row is read against the claims too.
+        let rowed = rows.contains_key(&(path.clone(), types.clone()));
+        let f = fitter.function(g, &types, name, rowed);
+        made.insert((path, types), f);
+    }
+    for ((path, types), f) in made.iter_mut() {
+        if let Some(r) = rows.remove(&(path.clone(), types.clone())) {
+            f.examples.extend(r);
+        }
+    }
+    // In each part, the function in place of the generic one, the
+    // others it made after it.
+    let mut by_part: BTreeMap<usize, Vec<(String, Function)>> = BTreeMap::new();
+    for ((path, _), f) in made {
+        let g = &generics[&path];
+        by_part.entry(g.part).or_default().push((g.function.name.clone(), f));
+    }
+    for (k, fs) in by_part {
+        let part = &mut model.parts[k];
+        let mut functions = vec![];
+        for f in std::mem::take(&mut part.functions) {
+            if f.params.is_empty() {
+                functions.push(f);
+                continue;
+            }
+            let mine: Vec<&Function> = fs.iter().filter(|(n, _)| *n == f.name).map(|(_, f)| f).collect();
+            // The one under the generic's own name first.
+            functions.extend(mine.iter().filter(|g| g.name == f.name).map(|g| (*g).clone()));
+            functions.extend(mine.iter().filter(|g| g.name != f.name).map(|g| (*g).clone()));
+        }
+        part.functions = functions;
+    }
+}
+
+/// `learn`, keeping only what tells a type: a parameter or a type not
+/// told yet learns nothing.
+fn learn(open: &Type, actual: &Type, learnt: &mut BTreeMap<String, Type>) {
+    let mut more = BTreeMap::new();
+    if open.learn(actual, &mut more) {
+        for (n, t) in more {
+            if !t.open() && !matches!(t, Type::Param { .. }) && !holds_param(&t) {
+                learnt.entry(n).or_insert(t);
+            }
+        }
+    }
+}
+
+/// `t` names a type parameter, at any depth.
+fn holds_param(t: &Type) -> bool {
+    match t {
+        Type::Param { .. } => true,
+        Type::Record(r) => r.args.iter().any(holds_param) || r.fields.iter().any(|(_, t)| holds_param(t)),
+        Type::Enum(e) => e.args.iter().any(holds_param),
+        Type::Seq(t) | Type::Encoded(t) => holds_param(t),
+        _ => false,
+    }
+}
+
+struct Fitter<'g> {
+    generics: &'g BTreeMap<String, Generic>,
+    asked: &'g mut Vec<(String, Vec<Type>)>,
+}
+
+impl Fitter<'_> {
+    /// The generic function `g` at `types`, named `name`; its claims
+    /// kept when `claims`.
+    fn function(&mut self, g: &Generic, types: &[Type], name: String, claims: bool) -> Function {
+        let given = g.given(types);
+        let f = &g.function;
+        Function {
+            name,
+            params: vec![],
+            takes: f.takes.iter().map(|(n, t)| (n.clone(), t.given(&given))).collect(),
+            gives: (f.gives.0.clone(), f.gives.1.given(&given)),
+            body: f.body.as_ref().map(|b| self.fit(b, &given)),
+            examples: vec![],
+            claims: match claims {
+                true => f
+                    .claims
+                    .iter()
+                    .map(|c| Claim {
+                        holds: self.fit(&c.holds, &given),
+                        ..c.clone()
+                    })
+                    .collect(),
+                false => vec![],
+            },
+            rules: match claims {
+                true => f.rules.clone(),
+                false => vec![],
+            },
+            ranges: f.ranges.clone(),
+        }
+    }
+
+    /// `e`, each type parameter `given` names fixed, and each call to a
+    /// generic function a call of the one made at its types.
+    fn fit(&mut self, e: &Expression<Op>, given: &BTreeMap<String, Type>) -> Expression<Op> {
+        match e {
+            Expression::Name(n) => Expression::Name(n.clone()),
+            Expression::Apply(op, args) => {
+                let op = match op {
+                    Op::Make(r) => Op::Make(record(r, given)),
+                    Op::Variant(e, i) => Op::Variant(enum_(e, given), *i),
+                    Op::Match(e) => Op::Match(enum_(e, given)),
+                    Op::Seq(t) => Op::Seq(t.given(given)),
+                    Op::Generic(f, told, site) => {
+                        let told: BTreeMap<String, Type> =
+                            told.iter().map(|(n, t)| (n.clone(), t.given(given))).collect();
+                        match self.generics.get(f) {
+                            Some(g) => {
+                                let types = g.types(&told);
+                                let path = match types == g.stand_types() {
+                                    true => f.clone(),
+                                    false => {
+                                        let (part, name) = f.rsplit_once("::").unwrap_or(("", f));
+                                        format!("{part}::{}", instance_name(name, &types))
+                                    }
+                                };
+                                self.asked.push((f.clone(), types));
+                                Op::Call(path, *site)
+                            }
+                            None => Op::Call(f.clone(), *site),
+                        }
+                    }
+                    other => other.clone(),
+                };
+                let args = args.iter().map(|a| Arg {
+                    binds: a.binds.clone(),
+                    body: self.fit(&a.body, given),
+                });
+                Expression::Apply(op, args.collect())
+            }
+        }
+    }
+}
+
+fn record(r: &Record, given: &BTreeMap<String, Type>) -> Record {
+    match Type::Record(r.clone()).given(given) {
+        Type::Record(r) => r,
+        _ => r.clone(),
+    }
+}
+
+fn enum_(e: &Enum, given: &BTreeMap<String, Type>) -> Enum {
+    match Type::Enum(e.clone()).given(given) {
+        Type::Enum(e) => e,
+        _ => e.clone(),
+    }
+}
+
+/// `v`, each type parameter `given` names fixed in the types it carries.
+fn fit_value(v: &Value, given: &BTreeMap<String, Type>) -> Value {
+    let all = |vs: &[Value]| vs.iter().map(|v| fit_value(v, given)).collect::<Vec<_>>();
+    match v {
+        Value::Record(r, vs) => Value::Record(record(r, given), all(vs)),
+        Value::Partial(r, vs) => Value::Partial(
+            record(r, given),
+            vs.iter().map(|v| v.as_ref().map(|v| fit_value(v, given))).collect(),
+        ),
+        Value::Variant(e, i, vs) => Value::Variant(enum_(e, given), *i, all(vs)),
+        Value::Seq(t, vs) => Value::Seq(t.given(given), all(vs)),
+        Value::Any(t) => Value::Any(t.given(given)),
+        other => other.clone(),
+    }
+}
+
+/// `name` is of a function `instances` made at other types than the
+/// stand-ins: `size<integer>`.
+pub fn is_instance(name: &str) -> bool {
+    name.ends_with('>') && name.contains('<')
+}
+
+/// The generic function the one at `path` was made of, when it was:
+/// `S::size` of `S::size<integer>`.
+pub fn generic_of(path: &crate::model::Path) -> Option<crate::model::Path> {
+    let last = path.names.last()?;
+    if !is_instance(last) {
+        return None;
+    }
+    let own = &last[..last.find('<')?];
+    let mut names = path.names.clone();
+    *names.last_mut()? = own.to_string();
+    Some(crate::model::Path { names })
+}
+
+/// The paths of the functions `instances` made, of the generic at `path`.
+pub fn made_of(model: &Model, path: &str) -> BTreeSet<String> {
+    let Some((part, name)) = path.rsplit_once("::") else {
+        return BTreeSet::new();
+    };
+    let prefix = format!("{name}<");
+    model
+        .parts
+        .iter()
+        .filter(|p| p.name == part)
+        .flat_map(|p| p.functions.iter())
+        .filter(|f| f.name.starts_with(&prefix))
+        .map(|f| format!("{part}::{}", f.name))
+        .collect()
+}

@@ -49,6 +49,7 @@ fn claim(name: &str, holds: E) -> Claim {
 }
 fn function(name: &str, takes: &str, gives: (&str, Type)) -> Function {
     Function {
+        params: vec![],
         name: name.to_string(),
         takes: vec![(takes.to_string(), Type::Real)],
         gives: (gives.0.to_string(), gives.1),

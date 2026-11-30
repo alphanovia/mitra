@@ -157,28 +157,50 @@ pub fn measured(
     }
     // A variant whose parameters the row does not tell (`None`) takes
     // them from where it goes.
-    let takes: Vec<Value> = takes
-        .iter()
-        .zip(
-            f.takes
-                .iter()
-                .map(|(_, t)| Some(t))
-                .chain(std::iter::repeat(None)),
-        )
-        .map(|(v, t)| match t {
-            Some(t) => crate::parse::settle_value(v.clone(), t),
-            None => v.clone(),
-        })
-        .collect();
-    let gives = &crate::parse::settle_value(gives.clone(), &f.gives.1);
-    let takes = takes.as_slice();
-    let row = print::print_row(takes, gives);
-    let fits = takes.len() == f.takes.len()
-        && takes
+    let settled = |f: &Function| -> (Vec<Value>, Value, bool) {
+        let takes: Vec<Value> = takes
             .iter()
-            .zip(&f.takes)
-            .all(|(v, (_, t))| type_of(v) == *t)
-        && type_of(gives) == f.gives.1;
+            .zip(
+                f.takes
+                    .iter()
+                    .map(|(_, t)| Some(t))
+                    .chain(std::iter::repeat(None)),
+            )
+            .map(|(v, t)| match t {
+                Some(t) => crate::parse::settle_value(v.clone(), t),
+                None => v.clone(),
+            })
+            .collect();
+        let gives = crate::parse::settle_value(gives.clone(), &f.gives.1);
+        let fits = takes.len() == f.takes.len()
+            && takes
+                .iter()
+                .zip(&f.takes)
+                .all(|(v, (_, t))| type_of(v) == *t)
+            && type_of(&gives) == f.gives.1;
+        (takes, gives, fits)
+    };
+    let (mut takes, mut gives, mut fits) = settled(f);
+    let (mut at, mut f) = (at, f);
+    // A function with type parameters is checked at stand-in types: a
+    // row at other types is of the function made at them, when the model
+    // made one (`size<integer>`, `generic::instances`).
+    if !fits {
+        let made = crate::generic::made_of(model, &at.to_string());
+        for path in made {
+            let Some((there, g)) = function_at(model, &function_path(&path)) else {
+                continue;
+            };
+            let (t, v, ok) = settled(g);
+            if ok {
+                (takes, gives, fits, at, f) = (t, v, ok, there, g);
+                break;
+            }
+        }
+    }
+    let takes = takes.as_slice();
+    let gives = &gives;
+    let row = print::print_row(takes, gives);
     if !fits {
         let types: Vec<String> = f.takes.iter().map(|(_, t)| print::type_(t)).collect();
         let message = format!(

@@ -153,6 +153,27 @@ numbers at 0 or more, plus 1. A claim it cannot decide this way is
 unknown (A007), never held. It also tries small trees as points, up to
 `[agree] height` levels (3 by default; [chapter 8](8-commands.md#mitratoml)).
 
+A tree may also hold a list of trees, a **rose tree**. A call on an
+element of a list a `match` took apart ends too, each element being a
+smaller tree, as Lean and Coq accept it: through `fold`, or `args[i]`,
+and through a field of one, `a.body`.
+From [examples/language/generics.mitra](../../examples/language/generics.mitra):
+
+```mitra
+subject enum Rose<Op> { Name([~char]), Apply(Op, [Rose<Op>]) }
+```
+
+```mitra
+    fn size<Op>(e: Rose<Op>) -> n: integer {
+        match e {
+            Name(_x) => 1,
+            Apply(_o, args) => args.fold(n: 1) { a -> n + size(a) }
+        }
+    } where {
+        examples { (Rose::Apply(0, [Rose::Name("x"), Rose::Apply(1, [])])) -> 3 }
+    }
+```
+
 ## Sequences
 
 `[integer]` is a sequence of integers, written `[7, 8]`. `xs.len()` is

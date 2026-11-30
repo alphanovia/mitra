@@ -304,6 +304,10 @@ impl Record {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Function {
     pub name: String,
+    /// Its type parameters, `fn first<T>(xs: [T]) -> o: Option<T>`: each
+    /// stands for a type given at each call. Empty once the model is
+    /// read: `generic::instances` makes each a function of its own.
+    pub params: Vec<(String, Bound)>,
     pub takes: Vec<(String, Type)>,
     pub gives: (String, Type),
     pub body: Option<Expression<simulation::Op>>,
@@ -559,6 +563,11 @@ pub fn props(model: &Model) -> Vec<(Path, Prop)> {
     for (at, item) in &index.items {
         let named = Prop::Named(at.to_string());
         match item {
+            // A claim of a function made of a generic one is the generic
+            // one's claim, read at other types: one proposition, its own.
+            Item::Claim
+                if at.names.len() >= 2
+                    && crate::generic::is_instance(&at.names[at.names.len() - 2]) => {}
             Item::Claim => props.push((at.clone(), named)),
             Item::Rule(rule) => {
                 let written = rule.premises.iter().enumerate();
@@ -1394,6 +1403,7 @@ pub fn invariants(model: &Model) -> Vec<(String, Calls)> {
                 let mut takes = f.takes.clone();
                 takes.extend(invariant.turns.iter().map(|n| (n.clone(), Type::Int)));
                 let carrier = Function {
+                    params: vec![],
                     name: carrier(&f.name, &c.name),
                     takes,
                     gives: f.gives.clone(),

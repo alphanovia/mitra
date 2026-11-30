@@ -552,6 +552,12 @@ fn misnamed(at: &Path) -> Option<Error> {
         1 => own(name),
         _ => name,
     };
+    // A function made of one with type parameters, `size<integer>`
+    // (`generic::instances`): its own name is the word.
+    let name = match name.split_once('<') {
+        Some((own, rest)) if rest.ends_with('>') => own,
+        _ => name,
+    };
     let message = format!("`{name}` is not a word");
     // `..`, the fields a record does not state, is no name.
     (!word(name) && name != crate::model::REST).then(|| error(M001, at, message))
@@ -673,6 +679,9 @@ fn known_in(index: &Index, t: &Type, params: &[(String, Bound)]) -> bool {
             declared.is_some_and(|d| instance_of(&d.type_(), &d.params, &r.args, t, params))
                 && r.fields.iter().all(|(_, t)| known_in(index, t, params))
         }
+        // A type parameter's stand-in, which a function with type
+        // parameters is checked at.
+        Type::Enum(e) if crate::generic::is_stand_in(e) => true,
         Type::Enum(e) => {
             let declared = index.enums.get(e.name.as_str());
             declared.is_some_and(|d| instance_of(&d.type_(), &d.params, &e.args, t, params))
@@ -2175,7 +2184,7 @@ impl Mistyped<'_> {
                     .collect();
                 format!("`{}` takes {{ {} }}", r.name, fields.join(", "))
             }
-            Op::Call(f, _) => match self.standard.calls.get(f) {
+            Op::Call(f, _) | Op::Generic(f, _, _) => match self.standard.calls.get(f) {
                 Some(callee) => {
                     let takes: Vec<String> = callee
                         .takes

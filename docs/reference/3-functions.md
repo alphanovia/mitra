@@ -194,6 +194,70 @@ to the environment, so most are unknown (A007). `mitra mc` runs the
 function with the environment's answers left open, one path for each
 way they can go, and says which claims hold ([chapter 8](8-commands.md#mc)).
 
+## Type parameters
+
+A function may take **type parameters**, as in Rust: each stands for a
+type given at each call. From
+[examples/language/generics.mitra](../../examples/language/generics.mitra):
+
+```mitra
+    fn first<T>(xs: [T], d: T) -> o: T {
+        if xs.len() == 0 { d } else { xs[0] }
+    } where {
+        examples { ([7, 8], 0) -> 7, ([], true) -> true }
+    }
+```
+
+At a call, Mitra reads each parameter from what the call is given, then
+from where its result goes (a result, a field, an argument, the other
+side of `==`), as it reads a bare `None`. When nothing tells it, write
+it after `::`, Rust's turbofish; with neither, it is P009, and Mitra
+never guesses:
+
+```mitra
+    fn empty<T>() -> xs: [T] { [] }
+```
+
+```mitra
+    fn start(n: integer) -> m: integer {
+        first(empty::<integer>(), n) + double(n)
+    } where {
+        examples { (2) -> 6 }
+    }
+```
+
+The `::` keeps `empty<integer>()` from reading as two comparisons. A
+call that gives more or fewer types than the function has is P019.
+
+`T: Number` says `T` is a number type, so `+` and `<` work on it; a
+call giving it another type is P020. With no bound, a `T` can be
+passed on and compared with `==`, which every type has: unlike Rust,
+there is no `PartialEq` to write.
+
+```mitra
+    fn double<T: Number>(x: T) -> y: T { x + x }
+```
+
+**How it is checked.** Such a function is checked once, whoever calls
+it: at a **stand-in** type for each parameter, of three values that
+hold nothing, written `a₁`, `a₂`, `a₃` for `A`. With no bound, the body
+cannot look inside a `T`, only pass it on and compare it, so what holds
+at the stand-in holds at every type (parametricity: QuickCheck tests
+Haskell's `reverse` at one type for the same reason). `T: Number`
+stands for `integer`, and the claims are read at `rational` too.
+
+```mitra
+    fn pick<A>(a: A, b: A, left: bool) -> c: A {
+        if left { a } else { b }
+    } where {
+        claim from_inputs: c == a || c == b;
+    }
+```
+
+A call or a row at other types runs the same body at those types, as a
+function of its own named by them: `first<integer>`, `first<bool>` in
+`mitra trace`. A row is read against the claims there too.
+
 ## What `mitra check` does with them
 
 `check` compares everything the model says twice:

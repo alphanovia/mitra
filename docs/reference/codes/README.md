@@ -23,6 +23,8 @@ example, and the fix. The letter says which step found it.
 - [P016](P016.md): a value `;` drops that is not `()`
 - [P017](P017.md): a name alone names a part at two levels
 - [P018](P018.md): a route binding a name it reads nowhere
+- [P019](P019.md): a call giving a function more or fewer types than it has type parameters
+- [P020](P020.md): a type a type parameter's bound refuses
 
 ## M (model): names, types and structure (`check`, before agree)
 

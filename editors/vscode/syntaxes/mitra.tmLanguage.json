@@ -137,7 +137,7 @@
     },
     "call": {
       "name": "entity.name.function.call.mitra",
-      "match": "\\b[a-z_]\\w*(?=\\s*\\()"
+      "match": "\\b[a-z_]\\w*(?=\\s*\\(|::<)"
     },
     "number": {
       "patterns": [

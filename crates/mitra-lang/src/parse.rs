@@ -14,7 +14,7 @@
 
 use crate::catalogue::{
     Code, P001, P002, P003, P004, P005, P006, P007, P008, P009, P010, P011, P012, P013, P014, P016,
-    P017, P018,
+    P017, P018, P019, P020,
 };
 use crate::expression::{check as typed, Arg, Expression};
 use crate::judgement::{self, Prop, Set};
@@ -405,6 +405,8 @@ pub(crate) struct Context {
     contract_functions: BTreeMap<String, Vec<String>>,
     /// Every part, by its whole path: `agree::Settings` inside `agree`.
     pub(crate) parts: BTreeSet<String>,
+    /// The type parameters of each function that has some, by path.
+    generics: BTreeMap<String, Vec<(String, simulation::Bound)>>,
 }
 
 /// What a call written by a name alone, `light(h)`, names: the
@@ -581,7 +583,18 @@ impl Context {
             })
             .collect();
         let parts = model.parts.iter().map(|p| p.name.clone()).collect();
+        let generics = model
+            .parts
+            .iter()
+            .flat_map(|p| {
+                p.functions
+                    .iter()
+                    .filter(|f| !f.params.is_empty())
+                    .map(move |f| (format!("{}::{}", p.name, f.name), f.params.clone()))
+            })
+            .collect();
         Context {
+            generics,
             records,
             enums,
             params,
@@ -865,6 +878,40 @@ fn untold(v: &Value) -> Option<String> {
     }
 }
 
+/// The first call in `e` to a function with type parameters one of
+/// which is not told: its path, and the parameter.
+fn untold_generic(e: &E) -> Option<(String, String, simulation::Site)> {
+    let Expression::Apply(op, args) = e else {
+        return None;
+    };
+    if let Op::Generic(f, given, site) = op {
+        if let Some((p, _)) = given.iter().find(|(_, t)| holed(t)) {
+            return Some((f.clone(), p.clone(), *site));
+        }
+    }
+    args.iter().find_map(|a| untold_generic(&a.body))
+}
+
+/// The first call in `e` to a function with type parameters giving one
+/// a type its bound refuses: the path, the parameter and the type.
+fn misbound(
+    e: &E,
+    generics: &BTreeMap<String, Vec<(String, simulation::Bound)>>,
+) -> Option<(String, String, Type, simulation::Site)> {
+    let Expression::Apply(op, args) = e else {
+        return None;
+    };
+    if let Op::Generic(f, given, site) = op {
+        let bounds = generics.get(f).cloned().unwrap_or_default();
+        for ((p, t), (_, b)) in given.iter().zip(&bounds) {
+            if !holed(t) && !b.admits(t) {
+                return Some((f.clone(), p.clone(), t.clone(), *site));
+            }
+        }
+    }
+    args.iter().find_map(|a| misbound(&a.body, generics))
+}
+
 /// The first variant `e` makes whose type is not told, by its name.
 fn untold_in(e: &E) -> Option<String> {
     let Expression::Apply(op, args) = e else {
@@ -873,6 +920,11 @@ fn untold_in(e: &E) -> Option<String> {
     if let Op::Variant(en, i) = op {
         if holed(&Type::Enum(en.clone())) {
             return en.variants.get(*i).map(|(n, _)| n.clone());
+        }
+    }
+    if let Op::Generic(f, given, _) = op {
+        if given.iter().any(|(_, t)| holed(t)) {
+            return Some(f.rsplit("::").next().unwrap_or(f).to_string());
         }
     }
     // A record's own hole, not one only a field's variant has.
@@ -1175,7 +1227,9 @@ impl<'c> Parser<'c> {
             true => "crate".to_string(),
             false => self.name()?,
         }];
-        while self.eat("::") {
+        // `f::<integer>`: the types after `::<` are the call's.
+        while self.is("::") && *self.peek_at(1) != Tok::Sym("<") {
+            self.bump();
             names.push(self.name()?);
         }
         if names == ["crate"] {
@@ -1916,6 +1970,23 @@ impl<'c> Parser<'c> {
     fn function(&mut self, part: &Path) -> Result<Function> {
         self.expect_word("fn")?;
         let name = self.name()?;
+        // `fn first<T>(…)`: its parameters, read in its types beside the
+        // part's own.
+        let params = self.params_()?;
+        let mut scope = self.params.clone();
+        scope.retain(|(n, _)| !params.iter().any(|(m, _)| m == n));
+        scope.extend(params.iter().cloned());
+        let was = std::mem::replace(&mut self.params, scope);
+        let result = self.function_after(part, name, params);
+        self.params = was;
+        result
+    }
+    fn function_after(
+        &mut self,
+        part: &Path,
+        name: String,
+        params: Vec<(String, simulation::Bound)>,
+    ) -> Result<Function> {
         self.expect("(")?;
         let mut ranges = simulation::Ranged::default();
         let takes = self.list(")", |p| {
@@ -1951,6 +2022,7 @@ impl<'c> Parser<'c> {
         env.push((gives.0.clone(), Some(gives.1.clone())));
         let mut function = Function {
             name,
+            params,
             takes,
             gives,
             body,
@@ -3558,7 +3630,15 @@ impl<'c> Parser<'c> {
                         return self.variant_expr(&open, i, holds, env, at);
                     }
                 }
-                if !self.is("(") && self.context.is_none() {
+                // `empty::<integer>()`: the function's type parameters,
+                // written, as Rust's turbofish.
+                let mut types = None;
+                if self.is("::") && *self.peek_at(1) == Tok::Sym("<") {
+                    self.bump();
+                    self.bump();
+                    types = Some((self.pos(), self.list(">", |p| p.type_())?));
+                }
+                if !self.is("(") && self.context.is_none() && types.is_none() {
                     // `Light::Red`: the first reading knows no enum yet.
                     return Ok(Expression::Name(names.join("::")));
                 }
@@ -3567,7 +3647,29 @@ impl<'c> Parser<'c> {
                 }
                 self.bump();
                 let args = self.list(")", |p| p.inner(&mut env.clone()))?;
-                Ok(apply(Op::Call(self.call_path(names), site_of(at)), args))
+                let path = self.call_path(names);
+                let Some((types_at, types)) = types else {
+                    return Ok(apply(Op::Call(path, site_of(at)), args));
+                };
+                let Some(context) = self.context else {
+                    return Ok(apply(Op::Call(path, site_of(at)), args));
+                };
+                let params = context.generics.get(&path).cloned().unwrap_or_default();
+                if params.len() != types.len() {
+                    let name = path.rsplit("::").next().unwrap_or(&path).to_string();
+                    let message = match params.len() {
+                        0 => format!("`{name}` has no type parameter: write `{name}(…)`"),
+                        n => format!(
+                            "`{name}` has {n} type parameter{}, `<{}>`, and is given {}",
+                            if n == 1 { "" } else { "s" },
+                            params.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(", "),
+                            types.len()
+                        ),
+                    };
+                    return Err(error(P019, types_at, message));
+                }
+                let given = params.into_iter().map(|(p, _)| p).zip(types).collect();
+                Ok(apply(Op::Generic(path, given, site_of(at)), args))
             }
             Tok::Word(_) | Tok::Raw(_) => {
                 let name = self.name()?;
@@ -4050,6 +4152,14 @@ impl<'c> Parser<'c> {
                 };
                 Expression::Apply(Op::Make(r), args)
             }
+            // A call to a function with type parameters: each told by
+            // the arguments, else by where the call goes, else written,
+            // `f::<integer>(…)`; P009 when none tells it.
+            Op::Call(f, site) if self.contract.is_none() && context.generics.contains_key(&f) => {
+                let given = context.generics[&f].iter().map(|(p, _)| (p.clone(), hole(p))).collect();
+                self.settle_generic(f, given, site, args, want, env)
+            }
+            Op::Generic(f, given, site) => self.settle_generic(f, given, site, args, want, env),
             Op::Call(f, site) => {
                 let calls = match &self.contract {
                     Some(c) => context.contracts.get(c).map(|s| s.calls.clone()),
@@ -4250,8 +4360,94 @@ impl<'c> Parser<'c> {
 
     /// `e` settled for `want`, P009 at `at` when a variant's type is still
     /// not told.
+    /// `settle` of a call to the function at `f`, which has type
+    /// parameters: `given`, each told so far (by `::<…>`) or a hole.
+    fn settle_generic(
+        &self,
+        f: String,
+        given: Vec<(String, Type)>,
+        site: simulation::Site,
+        args: Vec<Arg<Op>>,
+        want: Option<&Type>,
+        env: &mut Env,
+    ) -> E {
+        let Some(callee) = self.context.and_then(|c| c.simulation.calls.get(&f)).cloned() else {
+            return Expression::Apply(Op::Generic(f, given, site), args);
+        };
+        let holes: BTreeMap<String, Type> = given.iter().cloned().collect();
+        let settle_args = |p: &Self, args: Vec<Arg<Op>>, map: &BTreeMap<String, Type>, env: &mut Env, only_untold: bool| -> Vec<Arg<Op>> {
+            args.into_iter()
+                .enumerate()
+                .map(|(k, a)| {
+                    if only_untold && untold_in(&a.body).is_none() {
+                        return a;
+                    }
+                    let want = callee.takes.get(k).map(|(_, t)| t.given(map));
+                    Arg { binds: a.binds, body: p.settle(a.body, want.as_ref(), env) }
+                })
+                .collect()
+        };
+        let args = settle_args(self, args, &holes, env, false);
+        // What the arguments tell, then where the call goes.
+        let mut learnt: BTreeMap<String, Type> =
+            given.iter().filter(|(_, t)| !holed(t)).cloned().collect();
+        for ((_, t), a) in callee.takes.iter().zip(&args) {
+            if let Some(u) = self.type_in(env, &a.body).filter(|u| !holed(u)) {
+                let mut more = learnt.clone();
+                if t.learn(&u, &mut more) {
+                    learnt = more;
+                }
+            }
+        }
+        if let Some(w) = want.filter(|w| !holed(w)) {
+            let mut more = learnt.clone();
+            if callee.gives.learn(w, &mut more) {
+                learnt = more;
+            }
+        }
+        let given: Vec<(String, Type)> = given
+            .into_iter()
+            .map(|(p, t)| {
+                let told = learnt.get(&p).cloned().unwrap_or(t);
+                (p, told)
+            })
+            .collect();
+        let map: BTreeMap<String, Type> = given.iter().cloned().collect();
+        let args = settle_args(self, args, &map, env, true);
+        Expression::Apply(Op::Generic(f, given, site), args)
+    }
+
     fn settled(&self, e: E, want: Option<&Type>, env: &Env, at: Pos) -> Result<E> {
         let e = self.settle(e, want, &mut env.clone());
+        if let Some(context) = self.context {
+            if let Some((f, p, t, site)) = misbound(&e, &context.generics) {
+                let name = f.rsplit("::").next().unwrap_or(&f).to_string();
+                let at = match site.line {
+                    0 => at,
+                    line => Pos { line: line as usize, column: site.column as usize },
+                };
+                return Err(error(
+                    P020,
+                    at,
+                    format!(
+                        "`{name}` takes `{p}: Number`, a number type, and `{p}` is `{}` here: Mitra converts nothing",
+                        crate::print::type_(&t)
+                    ),
+                ));
+            }
+        }
+        if let Some((f, p, site)) = untold_generic(&e).filter(|_| self.context.is_some()) {
+            let name = f.rsplit("::").next().unwrap_or(&f).to_string();
+            let at = match site.line {
+                0 => at,
+                line => Pos { line: line as usize, column: site.column as usize },
+            };
+            return Err(error(
+                P009,
+                at,
+                format!("what `{p}` of `{name}` is cannot be told here: nothing it is given, nor where it goes, says it; write it, `{name}::<integer>(…)`"),
+            ));
+        }
         match untold_in(&e).filter(|_| self.context.is_some()) {
             Some(v) => Err(error(
                 P009,
@@ -5232,6 +5428,7 @@ fn files(
         model.examples.extend(read.examples);
         model.ties.extend(read.ties);
     }
+    crate::generic::instances(&mut model);
     crate::model::settle_worlds(&mut model);
     crate::model::define_sets(&mut model, crate::simulation::Budget::default());
     Ok(model)

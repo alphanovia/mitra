@@ -22,6 +22,7 @@ pub mod check;
 pub mod evidence;
 pub mod explain;
 pub mod expression;
+pub mod generic;
 mod graph;
 pub mod judgement;
 pub mod linear;

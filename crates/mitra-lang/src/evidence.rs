@@ -254,7 +254,9 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
         }
         for f in &through {
             let part = Path::to(&[&f.names[0]]);
-            if !tied.contains(f) && !tied.contains(&part) {
+            // A function made of a generic one is tied through it.
+            let generic = crate::generic::generic_of(f);
+            if !tied.contains(f) && !tied.contains(&part) && !generic.is_some_and(|g| tied.contains(&g)) {
                 let message =
                     format!("`{f}` is tied to nothing: a measurement is always through a tie");
                 errors.push(error(V002, message));

@@ -159,12 +159,19 @@ fn a_form_mitra_cannot_write_is_r013_and_no_review() {
         findings[0].contains("variant `Heat` of enum `Mode` has named fields"),
         "{findings:?}"
     );
+}
+
+/// Type parameters match by place (the user's topic 1, E): a struct with
+/// one the model's record has not is R012, not a form Mitra lacks.
+#[test]
+fn type_parameters_match_by_place() {
     let code = GOOD.replace("pub struct Heater {", "pub struct Heater<T> {");
-    let (_, findings) = run(&code);
+    let (reviews, findings) = run(&code);
     assert!(
-        findings[0].contains("struct `Heater` has type parameters"),
+        findings[0].starts_with("finding[R012]: the model's `Heater` has 0 type parameters, and `Heater` 1"),
         "{findings:?}"
     );
+    assert!(reviews.contains(&("Heater".to_string(), false)), "{reviews:?}");
 }
 
 #[test]

@@ -1,0 +1,47 @@
+// Type parameters on functions (the user's topic 1, 2026-11-30).
+
+// A tree whose node holds a list of trees: a rose tree.
+subject enum Rose<Op> { Name([~char]), Apply(Op, [Rose<Op>]) }
+
+subject Lists {
+    // `T` is any type: `first` only passes a value on.
+    fn first<T>(xs: [T], d: T) -> o: T {
+        if xs.len() == 0 { d } else { xs[0] }
+    } where {
+        examples { ([7, 8], 0) -> 7, ([], true) -> true }
+    }
+
+    // Checked once, at a stand-in type of three values, `a₁`, `a₂`,
+    // `a₃`: what holds there holds at every type.
+    fn pick<A>(a: A, b: A, left: bool) -> c: A {
+        if left { a } else { b }
+    } where {
+        claim from_inputs: c == a || c == b;
+    }
+
+    fn empty<T>() -> xs: [T] { [] }
+
+    // `T: Number`: `+` and `<` work on `T`.
+    fn double<T: Number>(x: T) -> y: T { x + x }
+
+    // The types come from what a call is given, else from where it
+    // goes, else written: `empty::<integer>()`.
+    fn start(n: integer) -> m: integer {
+        first(empty::<integer>(), n) + double(n)
+    } where {
+        examples { (2) -> 6 }
+    }
+}
+
+subject Roses {
+    // A call on an element of a list a `match` took apart ends, as in
+    // Lean and Coq: each element is a smaller tree.
+    fn size<Op>(e: Rose<Op>) -> n: integer {
+        match e {
+            Name(_x) => 1,
+            Apply(_o, args) => args.fold(n: 1) { a -> n + size(a) }
+        }
+    } where {
+        examples { (Rose::Apply(0, [Rose::Name("x"), Rose::Apply(1, [])])) -> 3 }
+    }
+}

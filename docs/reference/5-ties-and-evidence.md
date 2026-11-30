@@ -63,9 +63,12 @@ pub struct Heater {
   tied to a record, that record.
 - Variants of an enum match by name, and what each holds by order and
   type.
+- Type parameters match by place: `enum Fault<F>` against the model's
+  `enum Fault<F>`, a parameter where the other has the one at its place
+  (R012 when they have not as many).
 - A form the model has none of yet is R013, and the tie is not checked:
-  a generic struct, a tuple struct, a variant with named fields, `f32`
-  or `f64`, a map or a set.
+  a tuple struct, a variant with named fields, `f32` or `f64`, a map or
+  a set.
 
 The reader reviews each tie it checks, by the voice
 `machine:mitra/reader`: holding when the shapes agree, failing when

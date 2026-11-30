@@ -171,7 +171,23 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
     for part in &model.parts {
         for f in &part.functions {
             let at = Path::to(&[&part.name, &f.name]);
+            let before = agreed.len();
             reading.function(&at, f, &mut agreed);
+            // A function made of a generic one for its rows at some types
+            // (`size<integer>`) keeps the claims for the rows: one it does
+            // not decide says no more than the generic one, read at its
+            // stand-in types, already says.
+            if crate::generic::is_instance(&f.name) {
+                let mut k = before;
+                while k < agreed.len() {
+                    match (&agreed[k].agreement, agreed[k].against.starts_with("claim ")) {
+                        (Agreement::Unknown { .. }, true) => {
+                            agreed.remove(k);
+                        }
+                        _ => k += 1,
+                    }
+                }
+            }
         }
     }
     // Each value written in a row, against the claims of each record
