@@ -1,6 +1,35 @@
-// The dogfood model of `src/judgement.rs`: core2 modelled in its own
-// language, beside the code it models (the parts it uses are read by
-// `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
+// Judgement: what is believed of propositions, and the rules that pass
+// it on.
+//
+// A proposition is a premise `p`, an implication `{p} s {q}` (itself a
+// premise, which can be blamed), or a conclusion `q`. A leaf is a
+// proposition nothing concludes: it is held only by being taken. A
+// taking is a voice saying a proposition is true, or false, a number of
+// times: a test that passed, a review, a measurement.
+//
+// What is believed of a proposition is one of four states (Belnap): told
+// nothing, told true, told false, or told both, a conflict. A state is
+// two answers, "told true?" and "told false?", and the operations on
+// states keep each answer on its own side: `and` is told false when
+// either is, and true only when both are; `join` forgets nothing either
+// tells; `not` swaps the two sides.
+//
+// Rules pass belief on from premises to a conclusion: modus ponens takes
+// an implication and its premises and gives its conclusion; modus
+// tollens goes back from a conclusion told false to a premise. Every
+// rule preserves truth, and no rule reads or makes a count: counts live
+// only on takings. So a proposition judged true always rests on a set of
+// takings, and nothing is true without one.
+//
+// A proposition may be about points: `correct(f, x)` under `all x in S`
+// or `any x in S`. A rule at a point writes the point in place of the
+// name. Judgement reads a set with the simulation: whether a point is in
+// it, and the points of a set of whole numbers, within the step budget;
+// a point not read to its end is not listed, so no proof rests on it.
+//
+// This model has the four states and their operations, with bodies.
+// Propositions and takings are trees and records it keeps opaque; what
+// the rules promise is in words.
 
 // A proposition is a tree: opaque.
 subject record Prop at "crates/mitra-lang/src/judgement.rs/Prop";

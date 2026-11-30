@@ -94,6 +94,8 @@ subject expression {
             Bind(_o, a, y, b) => is_free(a, x) || (y != x && is_free(b, x))
         }
     } where {
+        // A name a binding binds is not free in its body.
+        claim bound_not_free: match e { Bind(_o, a, y, _b) => y != x || f == is_free(a, x), _ => true };
         examples {
             (Expression::Name("x"), "x") -> true,
             (Expression::Name("y"), "x") -> false,
@@ -163,6 +165,10 @@ subject expression {
     // What the nearest binding of `x` in `g` stands for, the last first.
     fn nearest(g: [([~char], StandardType)], x: [~char]) -> t: Option<StandardType> {
         g.fold(t: Option::None) { p -> if p.0 == x { Option::Some(p.1) } else { t } }
+    } where {
+        // The last binding of a name is the one read.
+        claim last_wins: g.len() == 0 || g[g.len() - 1].0 != x || t == Option::Some(g[g.len() - 1].1);
+        claim unbound: g.len() != 0 || t == Option::None;
     }
 
     // The type of `e` where the names of `g` have their types.
@@ -191,6 +197,9 @@ subject expression {
     // none is stuck.
     fn read(vs: [([~char], Result<ReadingValue, Fault<ReadingFailure>>)], x: [~char]) -> r: Result<ReadingValue, Fault<ReadingFailure>> {
         vs.fold(r: Result::Err(Fault::Stuck)) { p -> if p.0 == x { p.1 } else { r } }
+    } where {
+        claim last_wins: vs.len() == 0 || vs[vs.len() - 1].0 != x || r == vs[vs.len() - 1].1;
+        claim unbound: vs.len() != 0 || r == Result::Err(Fault::Stuck);
     }
 
     // What `e` gives where the names of `vs` stand for their outcomes.
@@ -214,7 +223,10 @@ subject expression {
     // The language's own properties (Harper, Practical Foundations for
     // Programming Languages, ch. 1 to 5), each shown by a test of
     // tests/expression.rs.
-    ensure binding: "an expression is a binding tree: each name is bound once, an argument is read at most once, a fault is lazy";
+    ensure scoping: "a name stands for its nearest binding, and one no binding around it binds for its input; a name a binding binds is not free in its body"
+        from (is_free::bound_not_free, nearest::last_wins, nearest::unbound, read::last_wins, read::unbound);
+    ensure binding: "an expression is a binding tree: each name is bound once, an argument is read at most once, a fault is lazy"
+        from (scoping);
     ensure preservation: "a value an expression gives has the type its check gave it" from (agreement);
     ensure progress: "an expression that passes its check never gets stuck: it gives a value, or a fault of one of its operations, never one of the evaluator" from (agreement);
     ensure determinism: "an expression gives the same outcome every time, with the same values";

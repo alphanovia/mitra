@@ -1,6 +1,36 @@
-// The dogfood model of `src/simulation.rs`: core2 modelled in its own
-// language, beside the code it models (the parts it uses are read by
-// `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
+// The simulation: running a model.
+//
+// The simulation is the standard (in the sense of `expression`) of the
+// values a model computes with: truths, whole numbers, reals, texts,
+// sequences, records and enums. It reads every expression two ways.
+// `Exact` runs it on values and gives a value, or says why there is
+// none. `Ranges` runs it on bounds of the values and gives bounds every
+// exact value lies in (abstract interpretation, Cousot and Cousot,
+// 1977): that is how `check` decides a claim for every input at once.
+//
+// Numbers are exact and unbounded: a whole number is any integer, a real
+// any ratio of two. Nothing overflows; division by zero has no value.
+// Integer `/` and `%` give what Rust's i64 gives. A text is its UTF-8
+// bytes, as Rust's `str`. Reading a sequence past its end has no value.
+//
+// `let x = a; b` gives what `b` with `a` written in place of `x` gives,
+// so a fault of `a` counts only where `x` is read. A `match` computes
+// only the arm of its value's variant. A `fold` carries values through
+// each element of a sequence and always ends; an `until` carries them
+// until its condition holds, and stops with no value when the values it
+// carries come back.
+//
+// A call names a function of the model. With a body, the call runs it;
+// with none, the call reads what the run was given at that point
+// (`given` in an example), else the function's rows there, else it has
+// no value and names the call. By bounds, a call of a function with no
+// body lies where its claims put it. A function calls itself only on a
+// part of a tree it takes apart, so a run ends; and every run has a
+// budget of steps and depth: past it, there is no value, never an abort.
+//
+// This model has the arithmetic of exact numbers, with bodies, and the
+// budget's defaults. The two readings, and what `Ranges` promises of
+// `Exact`, are in words below.
 
 environment num {
     // num-rational's BigRational, which simulation's Rational wraps.
