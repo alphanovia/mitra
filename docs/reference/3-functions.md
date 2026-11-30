@@ -313,6 +313,61 @@ it: `twice<Prices.halve>` in `mitra trace`. A test tied to such a
 function is matched by position; the reader does not compare function
 types (finding 48).
 
+## Partial bodies
+
+A body may leave a value unstated with `_`: some value of its type,
+not said which. The body says the nominal case and leaves the rest to
+the world. From
+[examples/language/partial.mitra](../../examples/language/partial.mitra):
+
+```mitra
+    fn who(recognised: bool) -> p: Person {
+        if recognised { Person { role: _ } } else { Person { role: Role::Stranger } }
+    } where {
+        claim unvouched: recognised || p.role == Role::Stranger;
+        examples { (true) -> Person { role: Role::Owner }, (false) -> Person { role: Role::Stranger } }
+    }
+```
+
+"How a known voice maps to a role is not said, but an unknown voice is
+always a stranger." A `_` goes wherever its type is known: a field, a
+variant's value, a whole result, or a condition, `if _`, which is a
+`bool`. Where nothing tells its type it is P009, as for `None`.
+
+```mitra
+    fn pin(text: [~char]) -> a: Result<[~char], Role> {
+        if _ { Result::Ok(text) } else { Result::Err(_) }
+    } where {
+        claim kept: match a { Ok(t) => t == text, Err(_r) => true };
+    }
+```
+
+Rust's `todo!()` stops a run; Lean's `sorry` is accepted and marked
+unproven. Mitra's `_` is Dafny's `if *` and `x := *`: any value, and
+what is read must hold for each.
+
+**How it is checked.** Each `_` is a value of the function's inputs, as
+an opaque function of them, `who._1` in findings and in `mitra trace`:
+the same inputs give the same value. A claim holds when it holds
+whatever the `_` give; one that rests on them stays unknown, and says
+which `_` and what value breaks it. A row of the function holds when
+some values of the `_` give it, and fails (A002) when none does.
+
+A caller's row gives a partial body with `given`, as it gives a function
+with no body, and the run takes that value. What it gives must be what
+some values of the `_` give at those arguments: when none does, it is
+A027, and it counts against the model.
+
+```mitra
+    fn opens(recognised: bool) -> o: bool { who(recognised).role == Role::Owner } where {
+        claim stranger_shut: recognised || !o;
+        examples { given Identity::who(true) -> Person { role: Role::Owner } when (true) then true }
+    }
+```
+
+A test tied to a partial body is read on its results, as for any body: the
+code need not be written as the model is.
+
 ## What `mitra check` does with them
 
 `check` compares everything the model says twice:

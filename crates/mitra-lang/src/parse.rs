@@ -1043,6 +1043,11 @@ fn untold_in(e: &E) -> Option<String> {
             return en.variants.get(*i).map(|(n, _)| n.clone());
         }
     }
+    if let Op::Hole(t) = op {
+        if holed(t) {
+            return Some("_".to_string());
+        }
+    }
     if let Op::Generic(f, given, _) = op {
         if given.iter().any(|(_, t)| holed(t)) {
             return Some(f.rsplit("::").next().unwrap_or(f).to_string());
@@ -4065,6 +4070,12 @@ impl<'c> Parser<'c> {
                 let given = params.into_iter().map(|(p, _)| p).zip(types).collect();
                 Ok(apply(Op::Generic(path, given, site_of(at)), args))
             }
+            // `_`: a value not stated, of the type where it goes (a
+            // partial body, the user's topic 2).
+            Tok::Word(w) if w == "_" => {
+                self.bump();
+                Ok(apply(Op::Hole(hole("_")), vec![]))
+            }
             Tok::Word(_) | Tok::Raw(_) => {
                 let name = self.name()?;
                 if self.is("{") && !self.no_record {
@@ -4382,6 +4393,13 @@ impl<'c> Parser<'c> {
             _ => {}
         }
         match op {
+            Op::Hole(t) => {
+                let t = match want {
+                    Some(w) if holed(&t) && !holed(w) => w.clone(),
+                    _ => t,
+                };
+                Expression::Apply(Op::Hole(t), args)
+            }
             Op::Route(r) => {
                 let calls = context.simulation.calls.clone();
                 let mut wants: Vec<Option<Type>> = vec![None; r.arity()];
@@ -5960,6 +5978,7 @@ fn files(
         model.examples.extend(read.examples);
         model.ties.extend(read.ties);
     }
+    crate::holes::settle_holes(&mut model);
     if let Err(r) = crate::higher::instances(&mut model) {
         let at = Pos { line: r.site.line.max(1) as usize, column: r.site.column.max(1) as usize };
         let source = sources.get(&r.file).cloned().unwrap_or_default();

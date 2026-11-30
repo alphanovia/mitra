@@ -998,6 +998,10 @@ pub enum Op {
     /// A call of an input that is a function, `f(x)`: its name and type.
     /// Only until `higher::instances`.
     CallInput(String, Type),
+    /// `_` in a body, a partial body (the user's topic 2): some value of
+    /// its type, not said which. Only until `model::settle_holes` makes
+    /// it a call of an opaque function of the inputs.
+    Hole(Type),
     /// `Some(a)`: the variant at this place of the enum, holding what its
     /// arguments give.
     Variant(Enum, usize),
@@ -1522,7 +1526,7 @@ impl Calls {
     ) -> Result<Calls, Calls> {
         let exact = Exact::default();
         let fits = self.callees.get(path).is_some_and(|c| {
-            c.body.is_none()
+            c.body.as_ref().is_none_or(crate::holes::calls_hole)
                 && !c.gives.open()
                 && c.takes.iter().all(|(_, t)| !t.open())
                 && at.len() == c.takes.len()
@@ -1662,6 +1666,7 @@ impl Standard for Simulation {
             (Op::Truth(_), []) => Truth,
             (Op::Int(_), []) => Int,
             (Op::Real(_), []) => Real,
+            (Op::Hole(t), []) => t.clone(),
             (Op::Not, [Truth]) | (Op::And | Op::Or, [Truth, Truth]) => Truth,
             (Op::Add | Op::Sub | Op::Mul, [a, b]) if number(a) && a == b => a.clone(),
             (Op::Div, [Real, Real]) => Real,
@@ -1965,6 +1970,19 @@ impl Exact {
                     ))))
                 }
                 _ => {}
+            }
+        }
+        // A partial body a row gives at these arguments: what it gives
+        // (the user's topic 2, E; agree reads whether its `_` can).
+        if callee.body.as_ref().is_some_and(crate::holes::calls_hole) {
+            let given = self.calls.given.get(f).into_iter().flatten().find(|(at, _)| {
+                at.len() == args.len() && at.iter().zip(args).all(|(a, v)| a.as_ref().is_none_or(|a| a == v))
+            });
+            if let Some((_, gives)) = given {
+                let at = self.log.push(f, args, false, site);
+                let gives = Ok(gives.clone());
+                self.log.gave(at, &gives);
+                return gives;
             }
         }
         if let Some(body) = &callee.body {
@@ -2396,6 +2414,13 @@ impl Exact {
             _ => {}
         }
         let args = strict(args)?;
+        // One unknown beside itself: the same value, whatever it is,
+        // with no case taken.
+        if let (Op::Equal, [a, b]) = (op, args.as_slice()) {
+            if a == b && crate::symbolic::holds_unknown(a) {
+                return Ok(Value::Truth(true));
+            }
+        }
         let args_in = args.clone();
         let args = match op {
             // Made of its values as they are: nothing of them is read.

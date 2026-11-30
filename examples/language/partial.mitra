@@ -1,0 +1,39 @@
+// Partial bodies (the user's topic 2, 2026-11-30): `_` in a body is some
+// value of its type, not said which. The body says the nominal case and
+// leaves the rest unstated: "I don't say how a known voice maps to a
+// role, but an unknown voice is always a stranger."
+
+subject enum Role { Owner, Guest, Stranger }
+
+subject record Person { role: Role }
+
+subject Identity {
+    use Result from "std";
+
+    record { }
+
+    // Each `_` is a value of the inputs: the same inputs give the same.
+    // A claim holds when it holds whatever the `_` give.
+    fn who(recognised: bool) -> p: Person {
+        if recognised { Person { role: _ } } else { Person { role: Role::Stranger } }
+    } where {
+        claim unvouched: recognised || p.role == Role::Stranger;
+        // A row holds when some values of the `_` give it.
+        examples { (true) -> Person { role: Role::Owner }, (false) -> Person { role: Role::Stranger } }
+    }
+
+    // `if _`: a condition not stated, a `bool`. The ask may fail; when
+    // it does not, it is the message's own words.
+    fn pin(text: [~char]) -> a: Result<[~char], Role> {
+        if _ { Result::Ok(text) } else { Result::Err(_) }
+    } where {
+        claim kept: match a { Ok(t) => t == text, Err(_r) => true };
+    }
+
+    // A caller's row gives a partial body as it gives a function with
+    // no body; what it gives must be what the body can give (A027).
+    fn opens(recognised: bool) -> o: bool { who(recognised).role == Role::Owner } where {
+        claim stranger_shut: recognised || !o;
+        examples { given Identity::who(true) -> Person { role: Role::Owner } when (true) then true }
+    }
+}

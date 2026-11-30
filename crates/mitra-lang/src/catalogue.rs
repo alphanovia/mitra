@@ -146,6 +146,7 @@ pub const A023: Code = agree(23);
 pub const A024: Code = agree(24);
 pub const A025: Code = agree(25);
 pub const A026: Code = agree(26);
+pub const A027: Code = agree(27);
 
 const fn evidence(number: u16) -> Code {
     Code {
@@ -382,6 +383,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(A024, "a claim a symbolic run breaks"),
     entry(A025, "a condition on opaque results a claim needs, and no claim states"),
     entry(A026, "two givens with `_` match one call and give two values"),
+    entry(A027, "a `given` its function's partial body cannot give"),
     entry(V001, "a measurement that names no input or output"),
     entry(V002, "a measurement through no tie"),
     entry(

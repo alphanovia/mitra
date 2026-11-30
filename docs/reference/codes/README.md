@@ -97,6 +97,7 @@ example, and the fix. The letter says which step found it.
 - [A024](A024.md): a claim a symbolic run breaks
 - [A025](A025.md): a condition on opaque results a claim needs, and no claim states
 - [A026](A026.md): two givens with `_` match one call and give two values
+- [A027](A027.md): a `given` its function's partial body cannot give
 
 ## R (reader): `mitra:` comments in code and the test report
 

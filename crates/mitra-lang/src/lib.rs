@@ -24,6 +24,7 @@ pub mod explain;
 pub mod expression;
 pub mod generic;
 pub mod higher;
+pub mod holes;
 mod graph;
 pub mod judgement;
 pub mod linear;

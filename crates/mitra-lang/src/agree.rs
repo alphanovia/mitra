@@ -17,7 +17,7 @@
 //! It reads a model `check` accepts: on another, it compares nothing.
 
 use crate::catalogue::{
-    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026,
+    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027,
 };
 use crate::evidence::port;
 use crate::expression::{eval, Arg, Expression, Fault};
@@ -497,6 +497,20 @@ impl<'m> Reading<'m> {
                         (agreement, _) => linear(agreement, &with_body),
                     },
                 };
+                // A partial body: on symbolic runs, each `_` unknown (the
+                // user's topic 2, C).
+                let agreement = match agreement {
+                    Agreement::Unknown { why } if crate::holes::calls_hole(&self.inlined(&with_body, 0)) => {
+                        match crate::holes::read_claim(&self.library, &f.takes, &with_body, &Default::default()) {
+                            crate::holes::Read::Holds => Agreement::Holds,
+                            crate::holes::Read::Rests(on) => Agreement::Unknown {
+                                why: format!("it rests on what the body's `_` gives: false where {on}"),
+                            },
+                            crate::holes::Read::Unknown => Agreement::Unknown { why },
+                        }
+                    }
+                    agreement => agreement,
+                };
                 push(format!("claim `{}`", c.name), agreement);
             }
             // The claims of the record it gives, of the value it gives
@@ -606,6 +620,26 @@ impl<'m> Reading<'m> {
                 };
                 let one_run = e.takes.iter().all(crate::simulation::known);
                 let here = at.to_string();
+                // A partial body: the row holds when some values of its
+                // `_` give it (the user's topic 2, D).
+                if matches!(&ran, Err(Fault::Op(Undefined::Unknown(g))) if crate::holes::is_hole(g)) && one_run {
+                    let calls = self.in_world(&e.given).calls;
+                    let args: Vec<Value> = row.iter().map(|(_, v)| v.clone()).collect();
+                    let agreement = match crate::holes::fit(&calls, &here, &args, expected, &Default::default()) {
+                        crate::holes::Fit::Fits => Agreement::Holds,
+                        crate::holes::Fit::Never(gave) => Agreement::Wrong {
+                            code: A002,
+                            why: format!(
+                                "fails at {}: whatever its `_` give, the body gives {gave}, never {}",
+                                point_of(row),
+                                print::value(expected)
+                            ),
+                        },
+                        crate::holes::Fit::Unknown(why) => Agreement::Unknown { why },
+                    };
+                    push(format!("example {i}"), agreement);
+                    continue;
+                }
                 let agreement = self.run_against(ran, expected, row, &exact.log, one_run, Some(&here), || {
                     let bounds = row
                         .iter()
@@ -1616,6 +1650,23 @@ impl<'m> Reading<'m> {
                     why: format!("`{g}` is not known, and only it could tell"),
                 },
             },
+            // A partial body: whether some values of its `_` give it
+            // (the user's topic 2, D), in the model's own world.
+            Err(Fault::Op(Undefined::Unknown(g))) if one_run && crate::holes::is_hole(&g) && here.is_some() => {
+                let args: Vec<Value> = row.iter().map(|(_, v)| v.clone()).collect();
+                match crate::holes::fit(&self.library, here.unwrap_or_default(), &args, expected, &Default::default()) {
+                    crate::holes::Fit::Fits => Agreement::Holds,
+                    crate::holes::Fit::Never(gave) => Agreement::Wrong {
+                        code: A002,
+                        why: format!(
+                            "fails at {}: whatever its `_` give, the body gives {gave}, never {}",
+                            point_of(row),
+                            print::value(expected)
+                        ),
+                    },
+                    crate::holes::Fit::Unknown(why) => Agreement::Unknown { why },
+                }
+            }
             Err(Fault::Op(Undefined::Unknown(g))) if one_run && self.functions.contains_key(g.as_str()) => {
                 let call = log
                     .calls()
@@ -1785,6 +1836,30 @@ impl<'m> Reading<'m> {
                 .filter_map(|((n, _), a)| a.clone().map(|a| (n.clone(), a)))
                 .collect();
             values.insert(f.gives.0.clone(), v.clone());
+            // Of a partial body: what some values of its `_` give (the
+            // user's topic 2, E). Never silent.
+            if f.body.as_ref().is_some_and(crate::holes::calls_hole) {
+                let shown: Vec<String> = args
+                    .iter()
+                    .map(|a| a.as_ref().map_or("_".to_string(), print::value))
+                    .collect();
+                let row = format!("given {g}({}) -> {}", shown.join(", "), print::value(v));
+                match args.iter().cloned().collect::<Option<Vec<Value>>>() {
+                    Some(at) => match crate::holes::fit(&self.library, g, &at, v, &Default::default()) {
+                        crate::holes::Fit::Fits => {}
+                        crate::holes::Fit::Never(gave) => out.push(Agreement::Wrong {
+                            code: A027,
+                            why: format!("`{row}` is not what its partial body gives: whatever its `_` give, it gives {gave}"),
+                        }),
+                        crate::holes::Fit::Unknown(why) => out.push(Agreement::Unknown {
+                            why: format!("whether its partial body gives `{row}`: {why}"),
+                        }),
+                    },
+                    None => out.push(Agreement::Unknown {
+                        why: format!("whether its partial body gives `{row}`: a `_` argument is not read against a partial body yet"),
+                    }),
+                }
+            }
             for c in &f.claims {
                 if let Ok(Value::Truth(false)) = eval(&self.exact, &values, &c.holds) {
                     let shown: Vec<String> = args

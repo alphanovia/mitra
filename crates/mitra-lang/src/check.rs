@@ -558,6 +558,8 @@ fn misnamed(at: &Path) -> Option<Error> {
         Some((own, rest)) if rest.ends_with('>') => own,
         // A contract method at a stand-in, `S.Standard.gives`.
         _ if crate::generic::is_stub(name) => name.rsplit('.').next().unwrap_or(name),
+        // A hole of a partial body, `who._1`: its function's name is the word.
+        _ if crate::holes::is_hole(name) => crate::holes::hole_of(name).unwrap_or(name),
         _ => name,
     };
     let message = format!("`{name}` is not a word");
@@ -1989,7 +1991,8 @@ fn given_wrong(index: &Index, given: &crate::model::Given) -> Vec<String> {
             continue;
         }
         let fits = index.functions.get(g.as_str()).is_some_and(|g| {
-            g.body.is_none()
+            // Or a partial body, its `_` given (the user's topic 2, F).
+            g.body.as_ref().is_none_or(crate::holes::calls_hole)
                 && args.len() == g.takes.len()
                 && args
                     .iter()
@@ -2004,7 +2007,7 @@ fn given_wrong(index: &Index, given: &crate::model::Given) -> Vec<String> {
                 v.clone(),
             )]));
             wrong.push(format!(
-                "`{}` in `given` is not what a function with no body of the model gives, by its whole path, as it takes and gives",
+                "`{}` in `given` is not what a function with no body or a partial body of the model gives, by its whole path, as it takes and gives",
                 row.trim_start().trim_start_matches("given ")
             ));
         }
@@ -2204,6 +2207,7 @@ impl Mistyped<'_> {
         const SAME: &str = "of one type: integer, rational, a machine type (`i64`…), or one `T: Number`";
         let takes_what = match op {
             Op::FnRef(..) | Op::CallInput(..) => "a function is only called or passed on".to_string(),
+            Op::Hole(_) => "`_` takes nothing".to_string(),
             Op::Add => format!("`+` takes two numbers {SAME}"),
             Op::Sub => format!("`-` takes two numbers {SAME}"),
             Op::Mul => format!("`*` takes two numbers {SAME}"),
