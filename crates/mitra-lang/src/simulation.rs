@@ -2817,7 +2817,13 @@ pub enum Span {
 #[inline(never)]
 fn loop_bounds(xs: Option<&Bounded>, start: &Bounded) -> Bounded {
     if let Some(xs) = xs {
-        xs.clone()?;
+        let xs = xs.clone()?;
+        // Over a sequence surely empty, a fold gives what it starts from.
+        if let Span::Seq(_, length, _, _) | Span::Text(length, _) = &xs.span {
+            if one_length(length) == Some(0) {
+                return start.clone();
+            }
+        }
     }
     let start = start.clone()?;
     Ok(Bounds {

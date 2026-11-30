@@ -889,7 +889,7 @@ impl<'m> Reading<'m> {
     fn surely(&self, over: &[(String, Type)], e: &Expression<Op>) -> Option<bool> {
         let all: BTreeMap<String, Bounds> = over
             .iter()
-            .map(|(n, t)| (n.clone(), Bounds::any(t)))
+            .map(|(n, t)| (n.clone(), Bounds::any(&self.veiled(t))))
             .collect();
         let numbers: Vec<(&String, Numbers)> = over
             .iter()
@@ -912,6 +912,46 @@ impl<'m> Reading<'m> {
                     ]
                     .map(|span| {
                         let mut r = r.clone();
+                        r.insert(
+                            n.clone(),
+                            Bounds {
+                                span,
+                                may_fault: false,
+                            },
+                        );
+                        r
+                    })
+                })
+                .collect();
+        }
+        // A sequence, empty or not (finding 46 E6): what a body does at
+        // `xs.len() == 0` is read apart from the rest.
+        let left = self.settings.splits.saturating_sub(over.iter().filter(|(_, t)| matches!(t, Type::Int | Type::Real)).count());
+        let seqs: Vec<(&String, &Type)> = over
+            .iter()
+            .filter_map(|(n, t)| match t {
+                Type::Seq(each) => Some((n, &**each)),
+                _ => None,
+            })
+            .take(left)
+            .collect();
+        for (n, each) in seqs {
+            let each = self.veiled(each);
+            readings = readings
+                .into_iter()
+                .flat_map(|r| {
+                    [(Some(0), Some(0)), (Some(1), None)].map(|(low, high)| {
+                        let mut r = r.clone();
+                        let span = Span::Seq(
+                            each.clone(),
+                            Box::new(Span::Number(
+                                Numbers::Int,
+                                low.map(Rational::integer),
+                                high.map(Rational::integer),
+                            )),
+                            Box::new(Bounds::any(&each).span),
+                            vec![],
+                        );
                         r.insert(
                             n.clone(),
                             Bounds {
@@ -1057,18 +1097,45 @@ impl<'m> Reading<'m> {
 
     /// Whether bounds may be read of `e` over `over`: no value of an
     /// opaque record is read, there or through the calls `e` makes.
-    fn bounded(&self, over: &[(String, Type)], e: &Expression<Op>) -> bool {
+    fn bounded(&self, _over: &[(String, Type)], e: &Expression<Op>) -> bool {
         let signature = |f: &Function| -> bool {
             f.takes
                 .iter()
                 .chain([&f.gives])
                 .any(|(_, t)| self.opaque_in(t))
         };
-        !over.iter().any(|(_, t)| self.opaque_in(t))
-            && !self
+        !self
                 .called(e, true)
                 .iter()
                 .any(|f| self.functions.get(f).is_some_and(|f| signature(f)))
+    }
+
+    /// `t`, each opaque record in it read as the fields a record with
+    /// `..` does not state: any value, never equal or different surely
+    /// (finding 46 E6). What holds it, a variant or a sequence, is read
+    /// as ever: `None == None` holds, whatever `T` is.
+    fn veiled(&self, t: &Type) -> Type {
+        match t {
+            Type::Record(r) if r.name == crate::model::REST => t.clone(),
+            Type::Record(r) if self.opaque.contains(r.name.as_str()) => crate::model::rest_type(),
+            Type::Record(r) => Type::Record(crate::simulation::Record {
+                name: r.name.clone(),
+                args: r.args.iter().map(|t| self.veiled(t)).collect(),
+                fields: r.fields.iter().map(|(n, t)| (n.clone(), self.veiled(t))).collect(),
+            }),
+            Type::Enum(e) => Type::Enum(crate::simulation::Enum {
+                name: e.name.clone(),
+                args: e.args.iter().map(|t| self.veiled(t)).collect(),
+                variants: e
+                    .variants
+                    .iter()
+                    .map(|(n, ts)| (n.clone(), ts.iter().map(|t| self.veiled(t)).collect()))
+                    .collect(),
+            }),
+            Type::Seq(t) => Type::Seq(Box::new(self.veiled(t))),
+            Type::Encoded(t) => Type::Encoded(Box::new(self.veiled(t))),
+            _ => t.clone(),
+        }
     }
 
     /// Whether a value of `t` holds a value of an opaque record.

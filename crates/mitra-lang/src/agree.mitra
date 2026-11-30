@@ -44,5 +44,7 @@ subject agree {
     // Shown by tests/one_run.rs (finding 39 F): a value given that a
     // claim of its function refuses is said, naming both; a claim the
     // value can't decide is quiet.
+    // Finding 46 E6, shown by tests/opaque_values.rs.
+    ensure opaque_read: "a claim over values that hold an opaque record is decided where it needs nothing of that record: which case a value is, how long a sequence is; two values of an opaque record are never surely equal nor surely different";
     ensure givens_kept: "a value an example gives a function with no body keeps that function's claims, and agree says which claim a given breaks";
 }
