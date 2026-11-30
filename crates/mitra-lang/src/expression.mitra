@@ -139,10 +139,10 @@ subject expression {
     } where {
         claim untouched: is_free(e, x) || s == e;
         claim gone: is_free(s, x) == (is_free(e, x) && is_free(w, x));
-        // No capture: a name `w` reads is free after where `x` was.
-        claim never_caught: match w {
-            Name(n) => is_free(s, n) == ((n != x && is_free(e, n)) || is_free(e, x)),
-            _ => true
+        // No capture: a name free in `w` is free after where `x` was,
+        // for every name, not only when `w` is one.
+        claim free_names: all n: [~char] {
+            is_free(s, n) == ((n != x && is_free(e, n)) || (is_free(e, x) && is_free(w, n)))
         };
         examples {
             (Expression::Name("x"), "x", Expression::Apply(7, [])) -> Expression::Apply(7, []),
@@ -205,6 +205,14 @@ subject expression {
         claim unbound: vs.len() != 0 || r == Result::Err(Fault::Stuck);
     }
 
+    // `g` types the values `vs`: the same names in the same order, each
+    // value of the type beside its name; a fault stands for any type.
+    fn typed<R: Reading>(r: R, vs: [([~char], Result<R::Value, Fault<R::Failure>>)], g: [([~char], R::Type)]) -> b: bool {
+        vs.len() == g.len() && vs.fold((ok: true, k: 0)) { p ->
+            (ok && p.0 == g[k].0 && match p.1 { Ok(v) => r.has_type(v, g[k].1), Err(_f) => true }, k + 1)
+        }.ok
+    }
+
     // What `e` gives, in the reading `r`, where the names of `vs` stand
     // for their outcomes.
     fn eval<R: Reading>(r: R, e: Expression<R::Op>, vs: [([~char], Result<R::Value, Fault<R::Failure>>)]) -> o: Result<R::Value, Fault<R::Failure>>
@@ -233,9 +241,27 @@ subject expression {
                 )
             }
         }
+    } where {
+        // A value it gives has the type `check` gives `e`, for every
+        // typing of the names that types their values.
+        claim preserved: all g: [([~char], R::Type)] {
+            !typed(r, vs, g) || match check(r, e, g) {
+                None => true,
+                Some(t) => match o { Ok(v) => r.has_type(v, t), Err(_f) => true }
+            }
+        };
+        // Typed, it never gets stuck.
+        claim never_stuck: all g: [([~char], R::Type)] {
+            !typed(r, vs, g) || match check(r, e, g) { None => true, Some(_t) => o != Result::Err(Fault::Stuck) }
+        };
+        // `w` written in place of `x` gives what `e` gives with `x`
+        // standing for what `w` gives.
+        claim substituted: all x: [~char], w: Expression<R::Op> {
+            eval(r, substitute(e, x, w), vs) == eval(r, e, bound(vs, [x], [eval(r, w, vs)]))
+        };
     }
 
-    // What every reading keeps of its standard.
+    // What every reading keeps of its standard: Reading::agreement.
     require agreement: "for every operation, arguments of the types the standard says, or operations' faults, give a value of the type it says, or an operation's fault, and neither apply nor bind panics";
 
     // The language's own properties (Harper, Practical Foundations for
@@ -245,11 +271,11 @@ subject expression {
         from (is_free::bound_not_free, nearest::last_wins, nearest::unbound, read::last_wins, read::unbound);
     ensure binding: "an expression is a binding tree: each name is bound once, an argument is read at most once, a fault is lazy"
         from (scoping);
-    ensure preservation: "a value an expression gives has the type its check gave it" from (agreement);
-    ensure progress: "an expression that passes its check never gets stuck: it gives a value, or a fault of one of its operations, never one of the evaluator" from (agreement);
+    ensure preservation: "a value an expression gives has the type its check gave it" from (eval::preserved, agreement);
+    ensure progress: "an expression that passes its check never gets stuck: it gives a value, or a fault of one of its operations, never one of the evaluator" from (eval::never_stuck, agreement);
     ensure determinism: "an expression gives the same outcome every time, with the same values";
     ensure substitution: "writing one expression in place of a name gives what the other gives with that name standing for the first's value, keeps its type, and catches no name"
-        from (substitute::untouched, substitute::gone, substitute::never_caught);
+        from (substitute::untouched, substitute::gone, substitute::free_names, eval::substituted);
     ensure sharing: "a let computes its value once, and every read of its name sees that one value";
     ensure termination: "check, free and substitute always end, each walking a finite tree; eval ends when its reading's apply and bind end";
 }
@@ -267,13 +293,22 @@ contract Standard {
 // A meaning of a standard: its values, which values have which type, and
 // what an operation gives on what its arguments gave: `apply` when none
 // binds a name, else `bind`, also given each argument that binds names
-// run once (stuck for one that binds none).
-contract Reading {
-    type Op;
-    type Type;
+// run once (stuck for one that binds none). A reading is a standard too:
+// the model extends it, where the code's reading names its standard
+// (`type Standard`); a reading here gives what that standard gives.
+contract Reading: Standard {
     type Value;
     type Failure;
     fn has_type(self, v: Self::Value, t: Self::Type) -> b: bool;
     fn apply(self, op: Self::Op, args: [Result<Self::Value, Fault<Self::Failure>>]) -> r: Result<Self::Value, Fault<Self::Failure>>;
     fn bind(self, op: Self::Op, args: [Result<Self::Value, Fault<Self::Failure>>], runs: [Result<Self::Value, Fault<Self::Failure>>]) -> r: Result<Self::Value, Fault<Self::Failure>>;
+    // Arguments of the types `ts`, or faults, give a value of the type
+    // the standard says the operation gives on them, or a fault.
+    claim agreement(r: Self, op: Self::Op, ts: [Self::Type], args: [Result<Self::Value, Fault<Self::Failure>>]):
+        args.len() != ts.len()
+            || !args.fold((ok: true, k: 0)) { a -> (ok && match a { Result::Ok(v) => Reading::has_type(r, v, ts[k]), Result::Err(_f) => true }, k + 1) }.ok
+            || match Standard::gives(r, op, ts) {
+                Option::None => true,
+                Option::Some(t) => match Reading::apply(r, op, args) { Result::Ok(v) => Reading::has_type(r, v, t), Result::Err(_f) => true }
+            };
 }

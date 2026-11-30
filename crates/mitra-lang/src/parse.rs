@@ -587,7 +587,7 @@ impl Context {
             .contracts
             .iter()
             .map(|c| {
-                let calls = std::sync::Arc::new(followed(crate::model::contract_calls(c)));
+                let calls = std::sync::Arc::new(followed(crate::model::contract_calls_written(model, c)));
                 (c.name.clone(), Simulation { calls })
             })
             .collect();
@@ -4702,6 +4702,18 @@ impl<'c> Parser<'c> {
                         },
                     ],
                 )
+            }
+            // `all x: T { p }`: each name of its type in `p`.
+            Op::Every(ts) => {
+                let mut it = args.into_iter();
+                let Some(p) = it.next() else {
+                    return Expression::Apply(Op::Every(ts), vec![]);
+                };
+                let depth = env.len();
+                env.extend(p.binds.iter().cloned().zip(ts.iter().cloned().map(Some)));
+                let body = self.settle(p.body, truth.as_ref(), env);
+                env.truncate(depth);
+                Expression::Apply(Op::Every(ts), vec![Arg { binds: p.binds, body }])
             }
             Op::All => {
                 let mut it = args.into_iter();

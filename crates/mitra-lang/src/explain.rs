@@ -1149,7 +1149,11 @@ impl Given<'_, '_> {
                     .collect();
                 values.insert(function.gives.0.clone(), y.clone());
                 for c in &function.claims {
-                    match eval(&exact, &values, &c.holds) {
+                    // An `all` read at the values the row holds.
+                    let mut at_row = values.clone();
+                    let holds = crate::agree::drawn_at_row(&c.holds, &mut at_row, &exact, crate::agree::Settings::default().points)
+                        .unwrap_or_else(|| c.holds.clone());
+                    match eval(&exact, &at_row, &holds) {
                         Ok(Value::Truth(b)) => held.push((c, b)),
                         Err(Fault::Op(Undefined::Unknown(g)))
                             if !self.index.functions.contains_key(g.as_str()) =>

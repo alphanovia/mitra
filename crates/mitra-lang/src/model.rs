@@ -1577,6 +1577,26 @@ pub(crate) fn contract_calls(contract: &Contract) -> Calls {
     Calls::with(callees).unwrap_or_default()
 }
 
+/// The functions of `contract` and of each contract it extends, each by
+/// the contract that declares it: what a law, as written, may call.
+pub(crate) fn contract_calls_written(model: &Model, contract: &Contract) -> Calls {
+    let mut callees = BTreeMap::new();
+    let mut todo = vec![contract];
+    let mut seen = BTreeSet::new();
+    while let Some(c) = todo.pop() {
+        if !seen.insert(c.name.clone()) {
+            continue;
+        }
+        for f in &c.functions {
+            callees
+                .entry(format!("{}::{}", c.name, f.name))
+                .or_insert_with(|| bare(&f.takes, &f.gives));
+        }
+        todo.extend(model.contracts.iter().filter(|s| c.supers.contains(&s.name)));
+    }
+    Calls::with(callees).unwrap_or_default()
+}
+
 fn bare(takes: &[(String, Type)], gives: &(String, Type)) -> Callee {
     Callee {
         promises: None,

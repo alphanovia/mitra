@@ -1046,6 +1046,7 @@ proptest! {
 
     /// S5: every exact outcome lies in the bounded one, when each exact
     /// input lies in its bounds. Depth 1 is each operation alone.
+    // mitra: supports simulation::sound
     #[test]
     fn exact_lies_in_ranges(seed in any::<u64>(), depth in 1u32..6) {
         let mut g = Gen::new(seed);

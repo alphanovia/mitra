@@ -451,6 +451,8 @@ proptest! {
     /// S2 and S4 on Counting.
     // mitra: supports expression::preservation
     // mitra: supports expression::progress
+    // mitra: supports expression::eval::preserved
+    // mitra: supports expression::eval::never_stuck
     // mitra: supports expression::determinism
     #[test]
     fn preservation_progress_determinism(seed in any::<u64>(), v in any::<u64>(), depth in 0u32..8) {
@@ -466,6 +468,8 @@ proptest! {
     /// the same type. The names of `e₁` are those the binders of `e₂`
     /// bind, so a substitution that caught one would show.
     // mitra: supports expression::substitution
+    // mitra: supports expression::eval::substituted
+    // mitra: supports expression::substitute::free_names
     #[test]
     fn substitution(seed in any::<u64>(), values in proptest::array::uniform4(0u64..3), depth in 0u32..7) {
         let mut rng = Rng::new(seed);

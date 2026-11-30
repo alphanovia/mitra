@@ -139,3 +139,53 @@ subject P {
     assert!(shown.starts_with("all b: rational {"), "{shown}");
     assert!(shown.contains("P::both.f.Monotone(b)"), "{shown}");
 }
+
+/// Found rewriting the dogfood's promises (2026-11-30): a law may read
+/// what a function of the contract it extends gives, an `Option` here,
+/// by `match`.
+#[test]
+fn a_law_matches_on_what_a_super_contract_function_gives() {
+    let text = "contract Standard {
+    type Op;
+    fn gives(self, op: Self::Op) -> t: Option<integer>;
+}
+contract Reading: Standard {
+    fn cost(self, op: Self::Op) -> c: integer;
+    claim small(r: Self, o: Self::Op): match Standard::gives(r, o) { Option::None => true, Option::Some(t) => Reading::cost(r, o) <= t };
+}
+subject Small {
+    use Option from \"std\";
+    record { }
+    fn gives(self, op: integer) -> t: Option<integer> { Some(op + 1) }
+    fn cost(self, op: integer) -> c: integer { op }
+    impl Standard { type Op = integer; }
+    impl Reading { type Op = integer; }
+}";
+    assert!(errors(text).is_empty(), "{:?}", errors(text));
+}
+
+/// Found there too: the type an `all` names may be one of a parameter
+/// (`R::Op`), and the names it binds tell a generic call's parameter.
+#[test]
+fn an_all_names_a_type_of_a_parameter_and_tells_a_call() {
+    let text = "contract Reading {
+    type Op;
+    fn cost(self, op: Self::Op) -> c: integer;
+}
+subject Small {
+    record { }
+    fn cost(self, op: integer) -> c: integer { op }
+    impl Reading { type Op = integer; }
+}
+subject Core {
+    use Small;
+    fn cost_of<R: Reading>(r: R, o: R::Op) -> c: integer { r.cost(o) }
+    fn same<R: Reading>(r: R, o: R::Op) -> b: bool { true } where {
+        claim each: all p: R::Op { cost_of(r, p) == cost_of(r, p) };
+    }
+    claim told: all s: Small, o: integer { cost_of(s, o) == o };
+}";
+    assert!(errors(text).is_empty(), "{:?}", errors(text));
+    let found = findings(&text.replace("cost_of(s, o) == o", "cost_of(s, o) == o + 1"));
+    assert!(found.iter().any(|f| f.contains("A001") && f.contains("claim `told`")), "{found:?}");
+}

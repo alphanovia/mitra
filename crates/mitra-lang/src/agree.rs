@@ -1976,6 +1976,13 @@ impl<'m> Reading<'m> {
     }
 
     fn inlined(&self, e: &Expression<Op>, depth: usize) -> Expression<Op> {
+        self.inlined_in(e, depth, &[])
+    }
+
+    /// `inlined`, the functions in `on` being inlined around `e`: a call
+    /// of one of them is kept, as a recursive function's body only
+    /// writes the call again, each time larger.
+    fn inlined_in(&self, e: &Expression<Op>, depth: usize, on: &[&str]) -> Expression<Op> {
         let Expression::Apply(op, args) = e else {
             return e.clone();
         };
@@ -1983,11 +1990,11 @@ impl<'m> Reading<'m> {
             .iter()
             .map(|a| Arg {
                 binds: a.binds.clone(),
-                body: self.inlined(&a.body, depth),
+                body: self.inlined_in(&a.body, depth, on),
             })
             .collect();
         let callee = match op {
-            Op::Call(f, _) if depth < 4 && args.iter().all(|a| a.binds.is_empty()) => {
+            Op::Call(f, _) if depth < 4 && !on.contains(&f.as_str()) && args.iter().all(|a| a.binds.is_empty()) => {
                 self.functions.get(f.as_str()).and_then(|g| {
                     let body = g.body.as_ref()?;
                     (g.takes.len() == args.len()).then_some((g, body))
@@ -2008,7 +2015,10 @@ impl<'m> Reading<'m> {
         for (i, ((p, _), a)) in g.takes.iter().zip(&args).enumerate() {
             written = crate::expression::substitute(&written, &format!("{p}#in{depth}#{i}"), &a.body);
         }
-        self.inlined(&written, depth + 1)
+        let Op::Call(f, _) = op else { unreachable!("a callee is called") };
+        let mut on = on.to_vec();
+        on.push(f.as_str());
+        self.inlined_in(&written, depth + 1, &on)
     }
 
     /// Each claim of a function with no body a value given for it breaks
@@ -3440,4 +3450,61 @@ fn without_every(e: &Expression<Op>) -> Expression<Op> {
         }
     }
     apart(e, &mut 0)
+}
+
+/// `e` with each `all x: T { p }` read only at the values of `T` that
+/// `values` hold, at any depth, and a text none of them is: what one
+/// measured row can say of a claim over every value (the user's
+/// quantifier, read by a test's row). Each drawn value is put in `values`
+/// under a name of its own. True when none breaks `p`: the row agrees
+/// at what it drew, not for every value. `None` when it draws nothing.
+pub(crate) fn drawn_at_row(e: &Expression<Op>, values: &mut BTreeMap<String, Value>, exact: &Exact, most: usize) -> Option<Expression<Op>> {
+    let Expression::Apply(op, args) = e else { return Some(e.clone()) };
+    let mut inner = Vec::new();
+    for a in args {
+        inner.push(Arg { binds: a.binds.clone(), body: drawn_at_row(&a.body, values, exact, most)? });
+    }
+    let (Op::Every(types), [arg]) = (op, inner.as_slice()) else {
+        return Some(Expression::Apply(op.clone(), inner));
+    };
+    let held: Vec<Value> = values.values().cloned().collect();
+    let mut tuples: Vec<Vec<Value>> = vec![vec![]];
+    for t in types {
+        let mut list = vec![];
+        for v in &held {
+            parts_of(v, t, exact, &mut list);
+        }
+        if matches!(t, Type::Encoded(c) if **c == Type::Char) {
+            let mut fresh = "fresh".to_string();
+            while list.contains(&Value::Text(fresh.clone())) {
+                fresh.push('\'');
+            }
+            list.push(Value::Text(fresh));
+        }
+        let mut next = vec![];
+        for tuple in &tuples {
+            for v in &list {
+                if next.len() < most {
+                    let mut tuple = tuple.clone();
+                    tuple.push(v.clone());
+                    next.push(tuple);
+                }
+            }
+        }
+        tuples = next;
+    }
+    if tuples.is_empty() {
+        return None;
+    }
+    let mut whole = Expression::Apply(Op::Truth(true), vec![]);
+    for tuple in tuples.into_iter().rev() {
+        let mut body = arg.body.clone();
+        for (name, v) in arg.binds.iter().zip(tuple).rev() {
+            let at = format!("#all{}", values.len());
+            values.insert(at.clone(), v);
+            body = Expression::Apply(Op::Let, vec![plain(Expression::Name(at)), Arg { binds: vec![name.clone()], body }]);
+        }
+        whole = Expression::Apply(Op::And, vec![plain(body), plain(whole)]);
+    }
+    Some(whole)
 }

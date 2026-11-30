@@ -481,6 +481,8 @@ impl Fitter<'_> {
                     Op::Variant(e, i) => Op::Variant(enum_(e, given), *i),
                     Op::Match(e) => Op::Match(enum_(e, given)),
                     Op::Seq(t) => Op::Seq(t.given(given)),
+                    Op::Every(ts) => Op::Every(ts.iter().map(|t| t.given(given)).collect()),
+                    Op::Hole(t) => Op::Hole(t.given(given)),
                     Op::Generic(f, told, site) => {
                         let told: BTreeMap<String, Type> =
                             told.iter().map(|(n, t)| (n.clone(), t.given(given))).collect();

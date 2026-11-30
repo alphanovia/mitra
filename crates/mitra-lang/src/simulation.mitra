@@ -80,8 +80,17 @@ subject simulation {
 
     ensure exact_right: "Exact gives the value an expression means, or a fault"
         from (exact_numbers, trees);
+    // Whether a value lies in bounds, and values in bounds: read of the
+    // code's `Bounds::holds`, opaque here as `Value` and `Bounds` are.
+    fn lies(v: Result<Value, Fault<simulation::Undefined>>, b: Result<simulation::Bounds, Fault<simulation::Undefined>>) -> l: bool;
+    fn within(vs: [([~char], Result<Value, Fault<simulation::Undefined>>)], bs: [([~char], Result<simulation::Bounds, Fault<simulation::Undefined>>)]) -> w: bool;
+    // For every expression, values in the bounds given, Exact gives a
+    // value in the bounds Ranges gives.
+    claim sound: all x: Exact, b: Ranges, e: Expression<simulation::Op>, vs: [([~char], Result<Value, Fault<simulation::Undefined>>)], bs: [([~char], Result<simulation::Bounds, Fault<simulation::Undefined>>)] {
+        !within(vs, bs) || lies(expression::eval(x, e, vs), expression::eval(b, e, bs))
+    };
     ensure ranges_sound: "every value Exact gives lies in the bounds Ranges gives"
-        from (exact_numbers, trees);
+        from (sound, exact_numbers, trees);
     ensure one_value: "Calls::with refuses a function two of whose rows at one point give different values";
     ensure given_first: "a call reads the body; with none, what the reading was given at its point, else the row there; with neither, it has no value and names the call";
     fn budget_defaults() -> b: Budget at "crates/mitra-lang/src/simulation.rs/Budget/default" {
@@ -124,6 +133,16 @@ subject Simulation {
 subject Exact {
     use Result from "std";
     record at "crates/mitra-lang/src/simulation.rs/Exact" { calls: Calls, .. }
+    // A reading is a standard too: what Simulation gives at its calls,
+    // as the code's `type Standard = Simulation`.
+    use Option from "std";
+    impl Standard { type Type = simulation::Type; type Op = simulation::Op; }
+    fn binds(self, op: simulation::Op, i: integer, before: [simulation::Type]) -> ts: [simulation::Type] {
+        Simulation { calls: self.calls }.binds(op, i, before)
+    }
+    fn gives(self, op: simulation::Op, takes: [simulation::Type]) -> t: Option<simulation::Type> {
+        Simulation { calls: self.calls }.gives(op, takes)
+    }
     impl Reading { type Op = simulation::Op; type Type = simulation::Type; type Value = Value; type Failure = simulation::Undefined; }
     fn has_type(self, v: Value, t: simulation::Type) -> b: bool
         at "crates/mitra-lang/src/simulation.rs/Exact/has_type";
@@ -138,6 +157,16 @@ subject Exact {
 subject Ranges {
     use Result from "std";
     record at "crates/mitra-lang/src/simulation.rs/Ranges" { calls: Calls }
+    // A reading is a standard too: what Simulation gives at its calls,
+    // as the code's `type Standard = Simulation`.
+    use Option from "std";
+    impl Standard { type Type = simulation::Type; type Op = simulation::Op; }
+    fn binds(self, op: simulation::Op, i: integer, before: [simulation::Type]) -> ts: [simulation::Type] {
+        Simulation { calls: self.calls }.binds(op, i, before)
+    }
+    fn gives(self, op: simulation::Op, takes: [simulation::Type]) -> t: Option<simulation::Type> {
+        Simulation { calls: self.calls }.gives(op, takes)
+    }
     impl Reading { type Op = simulation::Op; type Type = simulation::Type; type Value = simulation::Bounds; type Failure = simulation::Undefined; }
     fn has_type(self, v: simulation::Bounds, t: simulation::Type) -> b: bool
         at "crates/mitra-lang/src/simulation.rs/Ranges/has_type";

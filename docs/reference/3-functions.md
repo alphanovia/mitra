@@ -396,6 +396,11 @@ where bounds show it whatever `n` is, or where linear facts show it for
 `n` free. Otherwise it is unknown, and says that `all` over its type is
 not read through every value: a test tied to it carries it.
 
+A row a test measures (`mitra explain`) reads an `all` at the values of
+its type the row holds, and a text none of them is: one that breaks the
+claim counts against it; none breaking it, the row agrees with the claim
+there, not for every value.
+
 ## What `mitra check` does with them
 
 `check` compares everything the model says twice:
