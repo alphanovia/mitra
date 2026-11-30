@@ -117,6 +117,40 @@ contract implemented by plain functions, `impl Monotone<rational> for
 with_tax`, bounds nothing: that needs functions as values, not in the
 language yet.
 
+## A contract that extends another
+
+`contract Reading: Standard { … }` extends `Standard`, as Rust's
+supertraits: whatever fulfils `Reading` fulfils `Standard`, and says
+`impl Standard` too (M037). A type bounded by `Reading` has the
+functions and types of both, and is taken where a `Standard` is. A law
+may relate their functions; it names each by either contract. From
+[examples/language/quantifier.mitra](../../examples/language/quantifier.mitra):
+
+```mitra
+contract Standard {
+    type Op;
+    fn width(self, op: Self::Op) -> w: integer;
+}
+```
+
+```mitra
+contract Reading: Standard {
+    fn cost(self, op: Self::Op) -> c: integer;
+    claim within(r: Self, o: Self::Op): Reading::cost(r, o) <= Standard::width(r, o);
+}
+```
+
+```mitra
+    fn cost_of<R: Reading>(r: R, o: R::Op) -> c: integer { r.cost(o) } where {
+        claim bounded: c <= width_of(r, o);
+    }
+```
+
+At the stand-in, `R`'s `width` is one function whichever bound reads
+it, `R.Standard.width`, so `bounded` holds by `within`. A law over two
+calls of one function, `rises`'s `f(a) <= f(b)`, is a promise of each
+call for every value of the other: `all b: T { !(x <= b) || y <= f(b) }`.
+
 ## Use
 
 A part reads another part's functions and records through `use`, as in

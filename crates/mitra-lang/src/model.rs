@@ -101,6 +101,9 @@ pub struct Part {
     pub implements: Vec<Implements>,
     pub requires: Vec<Require>,
     pub ensures: Vec<Ensure>,
+    /// Its own claims, `claim sound: all x: T { … };`, of no one function:
+    /// what relates several (the user's quantifier, G).
+    pub claims: Vec<Claim>,
     /// The parts nested in it, by name: a part holding parts holds only
     /// them, requires, ensures and examples of the model (M028).
     pub inner: Vec<String>,
@@ -165,6 +168,76 @@ pub struct Contract {
     /// What each function that fits takes and gives.
     pub functions: Vec<Signature>,
     pub claims: Vec<Law>,
+    /// The contracts it extends, `contract Reading: Standard`: Rust's
+    /// supertraits. Each part that fulfils it fulfils them too, and a
+    /// type it bounds has their functions and types (`settle_supers`).
+    pub supers: Vec<String>,
+}
+
+/// Each contract given the types and functions of the contracts it
+/// extends, at any depth, after its own: what a bound by it reads.
+pub fn settle_supers(model: &mut Model) {
+    for _ in 0..model.contracts.len() {
+        let all = model.contracts.clone();
+        for c in &mut model.contracts {
+            for s in c.supers.clone() {
+                let Some(sup) = all.iter().find(|x| x.name == s) else { continue };
+                for t in &sup.types {
+                    if !c.types.contains(t) {
+                        c.types.push(t.clone());
+                    }
+                }
+                for f in &sup.functions {
+                    if !c.functions.iter().any(|g| g.name == f.name) {
+                        c.functions.push(f.clone());
+                    }
+                }
+                for t in &sup.supers {
+                    if !c.supers.contains(t) && *t != c.name {
+                        c.supers.push(t.clone());
+                    }
+                }
+            }
+            // Its claims read a function it extends by its own name:
+            // `Standard::gives` in `Reading` is `Reading::gives`.
+            let supers = c.supers.clone();
+            let own = c.name.clone();
+            for law in &mut c.claims {
+                law.holds = renamed_calls(&law.holds, &supers, &own);
+            }
+        }
+    }
+}
+
+/// `e` with each call `S::m`, `S` one of `supers`, a call `own::m`.
+fn renamed_calls(e: &Expression<simulation::Op>, supers: &[String], own: &str) -> Expression<simulation::Op> {
+    let Expression::Apply(op, args) = e else { return e.clone() };
+    let op = match op {
+        simulation::Op::Call(f, site) => match f.rsplit_once("::") {
+            Some((c, m)) if supers.iter().any(|s| s == c) => simulation::Op::Call(format!("{own}::{m}"), *site),
+            _ => op.clone(),
+        },
+        _ => op.clone(),
+    };
+    Expression::Apply(
+        op,
+        args.iter()
+            .map(|a| crate::expression::Arg { binds: a.binds.clone(), body: renamed_calls(&a.body, supers, own) })
+            .collect(),
+    )
+}
+
+/// The contract that declares `m` among `c` and those it extends: the
+/// one furthest up that has it, so a function is one function whichever
+/// bound reads it.
+pub fn declaring(contracts: &[Contract], c: &str, m: &str) -> String {
+    let Some(here) = contracts.iter().find(|x| x.name == c) else { return c.to_string() };
+    here.supers
+        .iter()
+        .filter_map(|s| contracts.iter().find(|x| x.name == *s))
+        .filter(|s| s.functions.iter().any(|f| f.name == m))
+        .max_by_key(|s| s.supers.len())
+        .map_or(c.to_string(), |s| s.name.clone())
 }
 
 /// What a function takes and gives, by name.
@@ -789,6 +862,9 @@ impl<'m> Index<'m> {
             }
             for e in &part.ensures {
                 index.add(&at.then(&e.name), Item::Ensure(e));
+            }
+            for c in &part.claims {
+                index.add(&at.then(&c.name), Item::Claim);
             }
         }
         // Every rule as far as its terms name propositions, and the rules

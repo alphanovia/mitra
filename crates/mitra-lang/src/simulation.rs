@@ -1002,6 +1002,10 @@ pub enum Op {
     /// its type, not said which. Only until `model::settle_holes` makes
     /// it a call of an opaque function of the inputs.
     Hole(Type),
+    /// `all x: T, y: U { p }` in a claim (the user's quantifier, A to G):
+    /// `p` for every value of each type, its one argument binding a name
+    /// for each.
+    Every(Vec<Type>),
     /// `Some(a)`: the variant at this place of the enum, holding what its
     /// arguments give.
     Variant(Enum, usize),
@@ -1641,6 +1645,7 @@ impl Standard for Simulation {
         match (op, i, before) {
             (Op::Let, 1, [t]) => vec![t.clone()],
             (Op::All, 2, _) => vec![Type::Int],
+            (Op::Every(ts), 0, []) => ts.clone(),
             // Of a text too, so that its block types and check says
             // where the loop goes wrong: `gives` takes a sequence only.
             (Op::Fold, 2, [Type::Seq(t) | Type::Encoded(t), start]) => {
@@ -1681,6 +1686,7 @@ impl Standard for Simulation {
             (Op::Field(name), [Type::Record(r)]) => r.field(name)?.1.clone(),
             (Op::Let, [_, t]) => t.clone(),
             (Op::All, [Int, Int, Truth]) => Truth,
+            (Op::Every(_), [Truth]) => Truth,
             (Op::Variant(e, i), holds)
                 if e.variants
                     .get(*i)
@@ -2314,6 +2320,22 @@ impl Exact {
         match (op, args) {
             (Op::All, [lo, hi, _]) => {
                 all_exactly(&self.run, &self.run.resolved(lo), &self.run.resolved(hi), run)
+            }
+            // Every value of a finite type, each tried; over any other,
+            // no value: a run cannot go through them all (the user's
+            // quantifier, D; agree tries drawn values first).
+            (Op::Every(ts), [_]) => {
+                let Some(tuples) = every_value(ts, self.calls.budget.steps) else {
+                    let shown: Vec<String> = ts.iter().map(crate::print::type_).collect();
+                    return Err(Fault::Op(Undefined::Unknown(format!("all … : {}", shown.join(", ")))));
+                };
+                for t in tuples {
+                    let given: Vec<Exactly> = t.into_iter().map(Ok).collect();
+                    if !decides(&self.run, &run(0, &given))? {
+                        return Ok(Value::Truth(false));
+                    }
+                }
+                Ok(Value::Truth(true))
             }
             // Loops in frames of their own: this one is on the path of
             // every level.
@@ -4007,6 +4029,16 @@ impl Reading for Ranges {
         match (op, args) {
             (Op::Let, [value, _]) => run(1, std::slice::from_ref(value)),
             (Op::All, [lo, hi, _]) => all(lo, hi, run),
+            // By bounds: `p` with each name any value of its type, true
+            // when that is surely true, else either.
+            (Op::Every(ts), [_]) => {
+                let given: Vec<Bounded> = ts.iter().map(|t| Ok(Bounds::any(t))).collect();
+                let sure = run(0, &given).ok().and_then(|b| b.surely()) == Some(true);
+                Ok(Bounds {
+                    span: Span::Truth { yes: true, no: !sure },
+                    may_fault: false,
+                })
+            }
             (Op::Route(_), _) => self.traced(op, args),
             // A loop by bounds: any value of what it carries, perhaps no
             // value (a fault inside, or the budget).
@@ -4535,4 +4567,32 @@ pub(crate) fn same_but_cut(a: &Type, b: &Type) -> bool {
         (Type::Seq(x), Type::Seq(y)) => same_but_cut(x, y),
         _ => a == b,
     }
+}
+
+/// Every tuple of values of `types`, when each is finite and there are at
+/// most `most`: truths, and enums whose variants hold nothing.
+fn every_value(types: &[Type], most: usize) -> Option<Vec<Vec<Value>>> {
+    let mut tuples: Vec<Vec<Value>> = vec![vec![]];
+    for t in types {
+        let values: Vec<Value> = match t {
+            Type::Truth => vec![Value::Truth(false), Value::Truth(true)],
+            Type::Enum(e) if e.variants.iter().all(|(_, holds)| holds.is_empty()) => {
+                (0..e.variants.len()).map(|i| Value::Variant(e.clone(), i, vec![])).collect()
+            }
+            _ => return None,
+        };
+        let mut next = vec![];
+        for t in &tuples {
+            for v in &values {
+                let mut t = t.clone();
+                t.push(v.clone());
+                next.push(t);
+            }
+        }
+        if next.len() > most {
+            return None;
+        }
+        tuples = next;
+    }
+    Some(tuples)
 }

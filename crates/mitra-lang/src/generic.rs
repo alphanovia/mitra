@@ -74,6 +74,8 @@ struct Tables {
     types: BTreeMap<String, Vec<String>>,
     functions: BTreeMap<String, Vec<Signature>>,
     laws: BTreeMap<String, Vec<Law>>,
+    /// The contract declaring each function of each contract.
+    declaring: BTreeMap<(String, String), String>,
 }
 
 impl Tables {
@@ -87,6 +89,15 @@ impl Tables {
             types: model.contracts.iter().map(|c| (c.name.clone(), c.types.clone())).collect(),
             functions: model.contracts.iter().map(|c| (c.name.clone(), c.functions.clone())).collect(),
             laws: model.contracts.iter().map(|c| (c.name.clone(), c.claims.clone())).collect(),
+            declaring: model
+                .contracts
+                .iter()
+                .flat_map(|c| {
+                    c.functions.iter().map(move |f| {
+                        ((c.name.clone(), f.name.clone()), crate::model::declaring(&model.contracts, &c.name, &f.name))
+                    })
+                })
+                .collect(),
         }
     }
 }
@@ -521,13 +532,18 @@ impl Fitter<'_> {
     /// type is the stand-in of `q`, made once in the part being fitted:
     /// `S.Standard.gives`.
     fn stub(&mut self, p: &str, q: &str, c: &str, m: &str, given: &BTreeMap<String, Type>) -> String {
+        // Named by the contract that declares it: `R: Reading` and
+        // `S: Standard` at one stand-in call one `gives`.
+        let declared = self.tables.declaring.get(&(c.to_string(), m.to_string())).cloned();
+        let bound = Some(c).filter(|_| declared.as_deref().is_some_and(|d| d != c));
+        let c = declared.as_deref().unwrap_or(c);
         let name = format!("{q}.{c}.{m}");
         let path = format!("{}::{name}", self.part);
         let key = (self.part.clone(), name.clone());
         if self.stubs.contains_key(&key) {
             return path;
         }
-        let Some(sig) = self.tables.functions.get(c).and_then(|fs| fs.iter().find(|f| f.name == m)) else {
+        let Some(sig) = self.tables.functions.get(c).and_then(|fs| fs.iter().find(|f| f.name == m)).cloned() else {
             return path;
         };
         // `Self` is the stand-in of `p`, `Self::X` the one of `p::X`.
@@ -541,7 +557,7 @@ impl Fitter<'_> {
             }
         }
         self.stubs.insert(
-            key,
+            key.clone(),
             Function {
                 name,
                 params: vec![],
@@ -556,18 +572,42 @@ impl Fitter<'_> {
                 gives: (sig.gives.0.clone(), sig.gives.1.given(&at)),
                 body: None,
                 examples: vec![],
-                claims: self
-                    .tables
-                    .laws
-                    .get(c)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|law| promise(law, &format!("{c}::{m}"), sig))
-                    .collect(),
+                claims: vec![],
                 rules: vec![],
                 ranges: Default::default(),
             },
         );
+        // The contract's claims on one call of it, each other function
+        // of the contract it calls read as that function's stand-in.
+        let wanted = bound.unwrap_or(c).to_string();
+        let mut claims: Vec<Claim> = vec![];
+        for (law_of, laws) in [(wanted.clone(), self.tables.laws.get(&wanted).cloned()), (c.to_string(), self.tables.laws.get(c).cloned())] {
+            if law_of == c && law_of == wanted && !claims.is_empty() {
+                continue;
+            }
+            for law in laws.into_iter().flatten() {
+                if let Some(claim) = promise(&law, &format!("{law_of}::{m}"), &sig) {
+                    if !claims.iter().any(|k| k.name == claim.name) {
+                        claims.push(claim);
+                    }
+                }
+            }
+        }
+        let mut others = BTreeSet::new();
+        for k in &claims {
+            calls_of(&k.holds, &wanted, &mut others);
+        }
+        let mut paths = BTreeMap::new();
+        for m2 in others {
+            let at = self.stub(p, q, &wanted, &m2, given);
+            paths.insert(format!("{wanted}::{m2}"), at);
+        }
+        for k in &mut claims {
+            k.holds = calls_renamed(&k.holds, &paths);
+        }
+        if let Some(f) = self.stubs.get_mut(&key) {
+            f.claims = claims;
+        }
         path
     }
 }
@@ -589,6 +629,12 @@ pub(crate) fn promise(law: &Law, path: &str, sig: &Signature) -> Option<Claim> {
             }
             todo.extend(args.iter().map(|a| &a.body));
         }
+    }
+    // Over two calls or more, `f(a) <= f(b)`: a promise of the first,
+    // for every value of the law's other variables (the user's
+    // quantifier, F): `all b: T { !(x <= b) || y <= f(b) }`.
+    if calls.len() >= 2 {
+        return promise_over(law, path, sig, calls[calls.len() - 1]);
     }
     let [args] = calls.as_slice() else {
         return None;
@@ -622,6 +668,91 @@ pub(crate) fn promise(law: &Law, path: &str, sig: &Signature) -> Option<Claim> {
         induction: None,
         invariant: None,
     })
+}
+
+/// `law` as a promise of its call of `path` on `args`, its variables
+/// other than those for every value: `None` when that call's arguments
+/// are not each a variable of its own.
+fn promise_over(law: &Law, path: &str, sig: &Signature, args: &[Arg<Op>]) -> Option<Claim> {
+    let names: Vec<&str> = args
+        .iter()
+        .map(|a| match (&a.body, a.binds.is_empty()) {
+            (Expression::Name(n), true) => Some(n.as_str()),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    let distinct: BTreeSet<&str> = names.iter().copied().collect();
+    if distinct.len() != names.len() || names.len() != sig.takes.len() || !distinct.iter().all(|n| law.over.iter().any(|(m, _)| m == n)) {
+        return None;
+    }
+    let this = Expression::Apply(Op::Call(path.to_string(), Default::default()), args.to_vec());
+    let result = Expression::Name(sig.gives.0.clone());
+    let mut holds = replace_exact(&law.holds, &this, &result);
+    // Each input of the call named as the stand-in takes it, through
+    // new names first, so that no argument is caught by another.
+    let temp = |i: usize| format!("__law{i}");
+    for (i, n) in names.iter().enumerate() {
+        holds = crate::expression::substitute(&holds, n, &Expression::Name(temp(i)));
+    }
+    // The other variables apart from what the stand-in takes and gives.
+    let taken: BTreeSet<String> = sig
+        .takes
+        .iter()
+        .map(|(n, _)| if n == "self" { "value".to_string() } else { n.clone() })
+        .chain(std::iter::once(sig.gives.0.clone()))
+        .collect();
+    // The law's types at the stand-in's: each parameter as the
+    // argument at its place takes it.
+    let mut at: BTreeMap<String, Type> = BTreeMap::new();
+    for (n, (_, here)) in names.iter().zip(&sig.takes) {
+        if let Some((_, Type::Param { name, .. })) = law.over.iter().find(|(m, _)| m == n) {
+            at.insert(name.clone(), here.clone());
+        }
+    }
+    let mut rest: Vec<(String, Type)> = vec![];
+    for (n, t) in law.over.iter().filter(|(n, _)| !distinct.contains(n.as_str())) {
+        let t = &t.given(&at);
+        let mut m = n.clone();
+        while taken.contains(&m) {
+            m.push('\'');
+        }
+        if m != *n {
+            holds = crate::expression::substitute(&holds, n, &Expression::Name(m.clone()));
+        }
+        rest.push((m, t.clone()));
+    }
+    for (i, (n, _)) in sig.takes.iter().enumerate() {
+        let n = if n == "self" { "value" } else { n.as_str() };
+        holds = crate::expression::substitute(&holds, &temp(i), &Expression::Name(n.to_string()));
+    }
+    if !rest.is_empty() {
+        holds = Expression::Apply(
+            Op::Every(rest.iter().map(|(_, t)| t.clone()).collect()),
+            vec![Arg { binds: rest.iter().map(|(n, _)| n.clone()).collect(), body: holds }],
+        );
+    }
+    Some(Claim {
+        name: law.name.clone(),
+        holds,
+        induction: None,
+        invariant: None,
+    })
+}
+
+/// `e` with each `this` written `with`.
+fn replace_exact(e: &Expression<Op>, this: &Expression<Op>, with: &Expression<Op>) -> Expression<Op> {
+    if e == this {
+        return with.clone();
+    }
+    match e {
+        Expression::Apply(op, args) => Expression::Apply(
+            op.clone(),
+            args.iter()
+                .map(|a| Arg { binds: a.binds.clone(), body: replace_exact(&a.body, this, with) })
+                .collect(),
+        ),
+        other => other.clone(),
+    }
 }
 
 /// `e` with each call of `path` written `with`.
@@ -725,4 +856,38 @@ pub fn made_of(model: &Model, path: &str) -> BTreeSet<String> {
         .filter(|f| f.name.starts_with(&prefix))
         .map(|f| format!("{part}::{}", f.name))
         .collect()
+}
+
+/// The functions of contract `c` that `e` calls, by name.
+fn calls_of(e: &Expression<Op>, c: &str, out: &mut BTreeSet<String>) {
+    if let Expression::Apply(op, args) = e {
+        if let Op::Call(f, _) = op {
+            if let Some((d, m)) = f.rsplit_once("::") {
+                if d == c {
+                    out.insert(m.to_string());
+                }
+            }
+        }
+        for a in args {
+            calls_of(&a.body, c, out);
+        }
+    }
+}
+
+/// `e` with each call of a path in `paths` a call of what it maps to.
+fn calls_renamed(e: &Expression<Op>, paths: &BTreeMap<String, String>) -> Expression<Op> {
+    let Expression::Apply(op, args) = e else { return e.clone() };
+    let op = match op {
+        Op::Call(f, site) => match paths.get(f) {
+            Some(p) => Op::Call(p.clone(), *site),
+            None => op.clone(),
+        },
+        _ => op.clone(),
+    };
+    Expression::Apply(
+        op,
+        args.iter()
+            .map(|a| Arg { binds: a.binds.clone(), body: calls_renamed(&a.body, paths) })
+            .collect(),
+    )
 }

@@ -6,7 +6,7 @@
 use crate::catalogue::{
     Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M010, M011, M012, M013,
     M014, M015, M016, M017, M018, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
-    M030, M031, M032, M033, M034, M035, M036,
+    M030, M031, M032, M033, M034, M035, M036, M037,
 };
 use crate::expression::Reading;
 use crate::expression::{check as typed, Expression};
@@ -200,6 +200,17 @@ pub fn check(model: &Model) -> Vec<Error> {
         for i in &part.implements {
             if let Some(message) = misfit(&index, part, i) {
                 errors.push(error(M020, &impl_at(part, i), message));
+            }
+            // What it extends, fulfilled too, as Rust asks (M037).
+            let supers = model.contracts.iter().find(|c| c.name == i.contract).map(|c| c.supers.clone()).unwrap_or_default();
+            for s in supers {
+                if !part.implements.iter().any(|j| j.contract == s && j.types == i.types) {
+                    errors.push(error(
+                        M037,
+                        &impl_at(part, i),
+                        format!("`{}` says `impl {}`, and `{}` extends `{s}`: it says `impl {s}` too", part.name, i.contract, i.contract),
+                    ));
+                }
             }
             for t in &i.types {
                 errors.extend(unused_records(&index, part, &impl_at(part, i), t));
@@ -2206,6 +2217,7 @@ impl Mistyped<'_> {
         use simulation::Op;
         const SAME: &str = "of one type: integer, rational, a machine type (`i64`…), or one `T: Number`";
         let takes_what = match op {
+            Op::Every(_) => "`all x: T { … }` takes a bool".to_string(),
             Op::FnRef(..) | Op::CallInput(..) => "a function is only called or passed on".to_string(),
             Op::Hole(_) => "`_` takes nothing".to_string(),
             Op::Add => format!("`+` takes two numbers {SAME}"),

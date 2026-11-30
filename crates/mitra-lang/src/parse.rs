@@ -14,7 +14,7 @@
 
 use crate::catalogue::{
     Code, P001, P002, P003, P004, P005, P006, P007, P008, P009, P010, P011, P012, P013, P014, P016,
-    P017, P018, P019, P020, P021, P022, P023, P024,
+    P017, P018, P019, P020, P021, P022, P023, P024, P025,
 };
 use crate::expression::{check as typed, Arg, Expression};
 use crate::judgement::{self, Prop, Set};
@@ -416,6 +416,15 @@ pub(crate) struct Context {
     assoc: BTreeMap<(String, String), Vec<(String, Type)>>,
     /// Each contract that plain functions fulfil: its one function's type.
     fn_contracts: BTreeMap<String, crate::higher::FnContract>,
+    /// The contracts each contract extends, at any depth.
+    supers: BTreeMap<String, Vec<String>>,
+}
+
+impl Context {
+    /// Whether contract `d` extends `c`: a type bounded by `d` is one `c` takes.
+    pub(crate) fn extends(&self, d: &str, c: &str) -> bool {
+        self.supers.get(d).is_some_and(|s| s.iter().any(|x| x == c))
+    }
 }
 
 /// What a call written by a name alone, `light(h)`, names: the
@@ -541,6 +550,7 @@ impl Context {
             names.extend(part.functions.iter().map(|f| f.name.clone()));
             names.extend(part.requires.iter().map(|q| q.name.clone()));
             names.extend(part.ensures.iter().map(|e| e.name.clone()));
+            names.extend(part.claims.iter().map(|c| c.name.clone()));
         }
         shapes.fields = fields;
         shapes.params = params.clone();
@@ -620,6 +630,7 @@ impl Context {
             .collect();
         Context {
             fn_contracts: crate::higher::fn_contracts(model),
+            supers: model.contracts.iter().map(|c| (c.name.clone(), c.supers.clone())).collect(),
             generics,
             generic_contracts,
             contract_types,
@@ -966,7 +977,7 @@ fn unbound(
                     context.assoc.contains_key(&(name.clone(), c.clone()))
                 }
                 Type::Param { name, .. } if name.starts_with('?') => true,
-                Type::Param { name, .. } => own.iter().any(|(q, d)| q == name && d == c),
+                Type::Param { name, .. } => own.iter().any(|(q, d)| q == name && (d == c || context.extends(d, c))),
                 _ => false,
             };
             if !fulfils {
@@ -1150,6 +1161,8 @@ pub(crate) struct Parser<'c> {
     /// Reading what the code printed (`mitra: row`): a record with `..`
     /// is printed whole, and read known in part.
     pub(crate) printed: bool,
+    /// Reading a claim: `all x: T { p }` is written only there.
+    quantified: bool,
     /// The built-ins this text names a function of its own after
     /// (`fn within`, `use location::within`): there, the model's wins.
     shadowed: BTreeSet<String>,
@@ -1204,6 +1217,7 @@ impl<'c> Parser<'c> {
             budget: Settings::default().depth,
             examples: vec![],
             printed: false,
+            quantified: false,
         }
     }
 
@@ -1538,9 +1552,19 @@ impl<'c> Parser<'c> {
         self.expect_word("contract")?;
         let name = self.name()?;
         let params = self.params_()?;
+        // `: Standard + Other`: the contracts it extends.
+        let mut supers = vec![];
+        if self.eat(":") {
+            loop {
+                supers.push(self.name()?);
+                if !self.eat("+") {
+                    break;
+                }
+            }
+        }
         self.params = params.clone();
         self.contract = Some(name.clone());
-        let result = self.contract_body(name, params);
+        let result = self.contract_body(name, params).map(|c| Contract { supers, ..c });
         self.params = vec![];
         self.contract = None;
         result
@@ -1630,8 +1654,10 @@ impl<'c> Parser<'c> {
                     .map(|(n, t)| (n.clone(), Some(t.clone())))
                     .collect();
                 let at = self.pos();
-                let holds = self.expr(&mut env)?;
-                let holds = self.settled(holds, Some(&Type::Truth), &env, at)?;
+                self.quantified = true;
+                let holds = self.expr(&mut env);
+                self.quantified = false;
+                let holds = self.settled(holds?, Some(&Type::Truth), &env, at)?;
                 self.expect(";")?;
                 claims.push(Law {
                     name: c,
@@ -1657,6 +1683,7 @@ impl<'c> Parser<'c> {
             types,
             functions,
             claims,
+            supers: vec![],
         })
     }
     /// `(x: Real, y: Int)`.
@@ -1918,6 +1945,7 @@ impl<'c> Parser<'c> {
             implements: vec![],
             requires: vec![],
             ensures: vec![],
+            claims: vec![],
             inner: vec![],
             file: None,
         };
@@ -1974,6 +2002,21 @@ impl<'c> Parser<'c> {
             match self.peek() {
                 Tok::Word(w) if w == "require" => part.requires.push(self.require()?),
                 Tok::Word(w) if w == "ensure" => part.ensures.push(self.ensure()?),
+                // `claim c: all x: T { … };`: a claim of the part, of no one
+                // function (the user's quantifier, G).
+                Tok::Word(w) if w == "claim" => {
+                    self.bump();
+                    let name = self.name()?;
+                    self.expect(":")?;
+                    let at = self.pos();
+                    let env: Env = vec![];
+                    self.quantified = true;
+                    let holds = self.expr(&mut env.clone());
+                    self.quantified = false;
+                    let holds = self.settled(holds?, Some(&Type::Truth), &env, at)?;
+                    self.expect(";")?;
+                    part.claims.push(Claim { name, holds, induction: None, invariant: None });
+                }
                 // The part's own record: its name is the part's.
                 Tok::Word(w) if w == "record" => {
                     let at = self.pos();
@@ -2006,7 +2049,7 @@ impl<'c> Parser<'c> {
                     self.examples.extend(rows);
                 }
                 _ => return self.expected(
-                    "`use`, `require`, `ensure`, `record`, `fn`, `impl`, a part, `examples` or `}`",
+                    "`use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `examples` or `}`",
                 ),
             }
         }
@@ -2324,8 +2367,10 @@ impl<'c> Parser<'c> {
                 if let Some(n) = self.turns_ahead() {
                     env.push((n, Some(Type::Int)));
                 }
-                let holds = self.expr(&mut env.clone())?;
-                let holds = self.settled(holds, Some(&Type::Truth), &env, at)?;
+                self.quantified = true;
+                let holds = self.expr(&mut env.clone());
+                self.quantified = false;
+                let holds = self.settled(holds?, Some(&Type::Truth), &env, at)?;
                 // `by induction t`: shown on each variant of the tree `t`.
                 // `by invariant`: kept by each turn of the loop.
                 let (mut induction, mut invariant) = (None, None);
@@ -4069,6 +4114,34 @@ impl<'c> Parser<'c> {
                 }
                 let given = params.into_iter().map(|(p, _)| p).zip(types).collect();
                 Ok(apply(Op::Generic(path, given, site_of(at)), args))
+            }
+            // `all x: T, y: U { p }`: for every value (the user's
+            // quantifier, A to G), in a claim only (P025).
+            Tok::Word(w) if w == "all" && matches!(self.peek_at(1), Tok::Word(_)) && *self.peek_at(2) == Tok::Sym(":") => {
+                if !self.quantified {
+                    return Err(error(
+                        P025,
+                        at,
+                        "`all x: T { … }` is written only in a claim: a run cannot go through every value of a type",
+                    ));
+                }
+                self.bump();
+                let mut names = vec![];
+                let mut types = vec![];
+                loop {
+                    names.push(self.name()?);
+                    self.expect(":")?;
+                    types.push(self.type_()?);
+                    if !self.eat(",") {
+                        break;
+                    }
+                }
+                self.expect("{")?;
+                let mut inner = env.clone();
+                inner.extend(names.iter().cloned().zip(types.iter().cloned().map(Some)));
+                let p = self.inner(&mut inner)?;
+                self.expect("}")?;
+                Ok(apply_bound(Op::Every(types), names, p))
             }
             // `_`: a value not stated, of the type where it goes (a
             // partial body, the user's topic 2).
@@ -5953,6 +6026,7 @@ fn files(
         all.ties.extend(f.first.ties.iter().cloned());
     }
     let mut all = all;
+    crate::model::settle_supers(&mut all);
     crate::higher::settle_fn_inputs(&mut all);
     let context = Context::of(&all);
     let mut model = all;
@@ -5978,6 +6052,7 @@ fn files(
         model.examples.extend(read.examples);
         model.ties.extend(read.ties);
     }
+    crate::model::settle_supers(&mut model);
     crate::holes::settle_holes(&mut model);
     if let Err(r) = crate::higher::instances(&mut model) {
         let at = Pos { line: r.site.line.max(1) as usize, column: r.site.column.max(1) as usize };
@@ -6033,4 +6108,9 @@ fn misused(e: &E, inputs: &BTreeSet<String>, context: &Context, passed: bool) ->
         }
     }
     None
+}
+
+/// `op` on one argument binding `names` in `body`.
+fn apply_bound(op: Op, names: Vec<String>, body: E) -> E {
+    Expression::Apply(op, vec![Arg { binds: names, body }])
 }

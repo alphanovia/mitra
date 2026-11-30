@@ -29,6 +29,7 @@ example, and the fix. The letter says which step found it.
 - [P022](P022.md): functions compared with `==`
 - [P023](P023.md): a function used other than called or passed on
 - [P024](P024.md): a call of an input that is no function
+- [P025](P025.md): `all` outside a claim
 
 ## M (model): names, types and structure (`check`, before agree)
 
@@ -68,6 +69,7 @@ example, and the fix. The letter says which step found it.
 - [M034](M034.md): a set of a rule whose range holds no point
 - [M035](M035.md): a route claim of a function with no body
 - [M036](M036.md): a route naming no function of the model
+- [M037](M037.md): an impl of a contract without one of the contracts it extends
 
 ## A (agree): the model compared with itself (`check`)
 

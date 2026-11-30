@@ -143,6 +143,7 @@ fn items(model: &Model) -> BTreeMap<String, BTreeSet<String>> {
         names.extend(part.functions.iter().map(|f| f.name.clone()));
         names.extend(part.requires.iter().map(|q| q.name.clone()));
         names.extend(part.ensures.iter().map(|e| e.name.clone()));
+        names.extend(part.claims.iter().map(|c| c.name.clone()));
     }
     items
 }
@@ -362,6 +363,7 @@ impl Writer<'_> {
             && part.implements.is_empty()
             && part.requires.is_empty()
             && part.ensures.is_empty()
+            && part.claims.is_empty()
             && part.inner.is_empty()
             && model.ties.iter().all(|t| t.item != here);
         match (&part.records[..], &part.enums[..]) {
@@ -423,6 +425,14 @@ impl Writer<'_> {
         let ensures: String = part.ensures.iter().map(|e| self.ensure(e)).collect();
         if !ensures.is_empty() {
             blocks.push(ensures);
+        }
+        let claims: String = part
+            .claims
+            .iter()
+            .map(|c| format!("    claim {}: {};\n", c.name, sim_in(&self.cx(), &c.holds)))
+            .collect();
+        if !claims.is_empty() {
+            blocks.push(claims);
         }
         // Its examples of the whole, then its parts, one level in.
         let rows: Vec<String> = model
@@ -1340,6 +1350,11 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
             }
             _ => bad,
         },
+        (Op::Every(ts), 1, _) if args[0].binds.len() == ts.len() => {
+            let over: Vec<String> = args[0].binds.iter().zip(ts).map(|(n, t)| format!("{n}: {}", type_(t))).collect();
+            (format!("all {} {{ {} }}", over.join(", "), sim_in(cx, body(0))), ATOM)
+        }
+        (Op::Hole(_), 0, _) => ("_".to_string(), ATOM),
         (Op::All, 3, _) => match (&args[0].binds[..], &args[1].binds[..], &args[2].binds[..]) {
             ([], [], [x]) => (
                 format!(

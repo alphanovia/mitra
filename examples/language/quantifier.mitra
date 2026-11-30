@@ -1,0 +1,52 @@
+// For every value: `all x: T { p }` (the user's quantifier, A to G,
+// 2026-11-30), written only in a claim. A claim already holds for every
+// input of its function; `all` names more values than the inputs.
+
+// A contract may extend another, as Rust's supertraits: what fulfils
+// `Reading` fulfils `Standard`, and a type bounded by `Reading` has both
+// contracts' functions. A law may relate two of them.
+contract Standard {
+    type Op;
+    fn width(self, op: Self::Op) -> w: integer;
+}
+
+contract Reading: Standard {
+    fn cost(self, op: Self::Op) -> c: integer;
+    claim within(r: Self, o: Self::Op): Reading::cost(r, o) <= Standard::width(r, o);
+}
+
+subject Small {
+    record { }
+    fn width(self, op: integer) -> w: integer { op + 1 }
+    fn cost(self, op: integer) -> c: integer { op }
+    impl Standard { type Op = integer; }
+    impl Reading { type Op = integer; }
+}
+
+subject Names {
+    use Small;
+
+    fn has(xs: [[~char]], n: [~char]) -> b: bool { xs.any { x -> x == n } }
+
+    // Every name `xs` holds, `ys` holds: `n` is any text, not an input.
+    // A broken one is shown at a value drawn from the inputs.
+    fn add(xs: [[~char]], y: [~char]) -> ys: [[~char]] { xs ++ [y] } where {
+        claim kept: all n: [~char] { !has(xs, n) || has(ys, n) };
+        examples { (["a"], "b") -> ["a", "b"] }
+    }
+
+    fn width_of<S: Standard>(s: S, o: S::Op) -> w: integer { s.width(o) }
+
+    // `R: Reading` is a `Standard` too: `width_of(r, o)` takes it, and
+    // the law `within` relates the two calls.
+    fn cost_of<R: Reading>(r: R, o: R::Op) -> c: integer { r.cost(o) } where {
+        claim bounded: c <= width_of(r, o);
+    }
+
+    fn double(n: integer) -> m: integer { n + n }
+    fn twice(n: integer) -> m: integer { 2 * n }
+
+    // A claim of the part, of no one function: it relates two.
+    claim same: all n: integer { double(n) == twice(n) };
+    ensure alike: "doubling a number and taking it twice give the same" from (same);
+}

@@ -87,6 +87,7 @@ fn sun() -> Part {
     light.takes.clear();
     Part {
         inner: vec![],
+        claims: vec![],
         file: None,
         enums: vec![],
         name: "sun".to_string(),
@@ -159,6 +160,7 @@ fn stone() -> Part {
     }];
     Part {
         inner: vec![],
+        claims: vec![],
         file: None,
         enums: vec![],
         name: "stone".to_string(),
@@ -924,6 +926,7 @@ fn in_a_model(holds: E) -> Model {
             functions: vec![f],
             requires: vec![],
             ensures: vec![],
+            claims: vec![],
         }],
         contracts: vec![],
         examples: vec![],

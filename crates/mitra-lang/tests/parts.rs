@@ -270,7 +270,7 @@ fn a_part_holds_no_named_type() {
         "{out}"
     );
     let out = refused("subject P {\n    enum E { A }\n}");
-    assert!(out.contains("error[P003]: expected `use`, `require`, `ensure`, `record`, `fn`, `impl`, a part, `examples` or `}`, found `enum`"), "{out}");
+    assert!(out.contains("error[P003]: expected `use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `examples` or `}`, found `enum`"), "{out}");
 }
 
 #[test]

@@ -47,6 +47,19 @@ Inside a part, a short path starts from the part: in `stone`,
 `drop::falls` is `stone::drop::falls`. Anything else is written whole:
 `sun::shines`.
 
+## A claim of a part
+
+A claim that relates several functions, and belongs to none, is a claim
+of the part, beside its ensures. Its names are its own, with `all`. An
+ensure names it in its `from`: the intention in the sentence, the
+formula in the claim. From
+[examples/language/quantifier.mitra](../../examples/language/quantifier.mitra):
+
+```mitra
+    claim same: all n: integer { double(n) == twice(n) };
+    ensure alike: "doubling a number and taking it twice give the same" from (same);
+```
+
 ## Parts inside parts
 
 A larger system is parts made of parts. From

@@ -368,6 +368,34 @@ A027, and it counts against the model.
 A test tied to a partial body is read on its results, as for any body: the
 code need not be written as the model is.
 
+## For every value: `all`
+
+A claim holds for every input of its function. `all x: T { p }` names
+more values: `p` for every value of `T`, as Lean's `∀ x : T, p`, Dafny's
+`forall x: T :: p` or SPARK's `(for all X in T => P)`. From
+[examples/language/quantifier.mitra](../../examples/language/quantifier.mitra):
+
+```mitra
+    fn add(xs: [[~char]], y: [~char]) -> ys: [[~char]] { xs ++ [y] } where {
+        claim kept: all n: [~char] { !has(xs, n) || has(ys, n) };
+        examples { (["a"], "b") -> ["a", "b"] }
+    }
+```
+
+`all a: bool, b: integer { … }` names several. It is written only in a
+claim (P025): a body is run, and no run goes through every text. For
+values of a sequence the body has, `xs.all { x -> … }` is the form.
+
+**How it is checked.** At each point a claim is read, the values tried
+for `n` are drawn from that point: the values of its type the inputs
+hold, at any depth, then the values worth trying of the type, and a
+text none of them is. One that breaks the claim is a finding, said with
+it: `claim off: false where n = 1`. Over a finite type (`bool`, an enum
+whose variants hold nothing) every value is read. A claim also holds
+where bounds show it whatever `n` is, or where linear facts show it for
+`n` free. Otherwise it is unknown, and says that `all` over its type is
+not read through every value: a test tied to it carries it.
+
 ## What `mitra check` does with them
 
 `check` compares everything the model says twice:

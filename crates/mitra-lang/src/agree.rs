@@ -223,6 +223,22 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
             reading.row_value(&at, &format!("`{what}`"), v, &mut agreed);
         }
     }
+    // Each claim of a part, of no one function (the user's quantifier, G).
+    for part in &model.parts {
+        for c in &part.claims {
+            let agreement = reading.claim(&[], &c.holds, &[]);
+            let agreement = match agreement {
+                Agreement::Unknown { .. } if reading.promised_calls(&c.holds) => Agreement::Holds,
+                agreement => agreement,
+            };
+            agreed.push(Agreed {
+                at: Path::to(&[&part.name]),
+                against: format!("claim `{}`", c.name),
+                agreement,
+                given: reading.given(),
+            });
+        }
+    }
     for c in contract_claims(model) {
         let agreement = match reading.claim(&c.over, &c.holds, &[]) {
             // Read through the function's body: as linear facts, and on
@@ -497,6 +513,12 @@ impl<'m> Reading<'m> {
                         (agreement, _) => linear(agreement, &with_body),
                     },
                 };
+                // Through what each opaque call it makes promises, as
+                // linear facts (as a turn does, finding 46 E17).
+                let agreement = match agreement {
+                    Agreement::Unknown { .. } if self.promised_calls(&with_body) => Agreement::Holds,
+                    agreement => agreement,
+                };
                 // A partial body: on symbolic runs, each `_` unknown (the
                 // user's topic 2, C).
                 let agreement = match agreement {
@@ -670,14 +692,14 @@ impl<'m> Reading<'m> {
                             ..self.in_world(&e.given)
                         };
                         let traced = Expression::Apply(Op::Traced, vec![plain(body.clone())]);
-                        eval(&exact, &row.iter().cloned().collect(), &let_in(&f.gives.0, &traced, &c.holds))
+                        self.eval_drawn(&exact, row.iter().cloned().collect(), &let_in(&f.gives.0, &traced, &c.holds))
                     }
-                    _ => eval(&self.in_world(&e.given), &values, &c.holds),
+                    _ => self.eval_drawn(&self.in_world(&e.given), values, &c.holds),
                 };
                 let agreement = match outcome {
                     Ok(Value::Truth(true)) => Agreement::Holds,
                     Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
-                        why: format!("no value for {} here", unstated(&g)),
+                        why: no_value(&g, None),
                     },
                     Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) => endless(row, &e),
                     Err(Fault::Op(Undefined::Budget(why))) => Agreement::Unknown { why },
@@ -693,7 +715,11 @@ impl<'m> Reading<'m> {
         }
         // Two examples at one point that differ: check refuses them (M024).
         // Some value keeps all its claims.
-        if f.claims.iter().any(|c| !crate::symbolic::reads_trace(&c.holds)) {
+        // Not of a stand-in's method: its claims are the contract's, read
+        // where each part fulfils it.
+        if f.claims.iter().any(|c| !crate::symbolic::reads_trace(&c.holds)) && !crate::generic::is_stub(&f.name)
+            && !f.body.as_ref().is_some_and(calls_stub)
+        {
             push("its claims together".to_string(), self.together(f, &rows));
         }
     }
@@ -759,12 +785,27 @@ impl<'m> Reading<'m> {
                 },
                 false => self.exact.clone(),
             };
-            match eval(&exact, &point.iter().cloned().collect(), holds) {
+            // `all x: T { p }` tried first at values drawn from this
+            // point and the claim (the user's quantifier, D).
+            let mut values: BTreeMap<String, Value> = point.iter().cloned().collect();
+            let drawn = self.drawn(holds, &mut values);
+            match eval(&exact, &values, &drawn) {
                 Ok(Value::Truth(true)) => {}
                 Err(Fault::Op(Undefined::Unknown(g))) => _ = unknown.insert(g),
                 Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) => return endless(&point, &e),
                 Err(Fault::Op(Undefined::Budget(why))) => return Agreement::Unknown { why },
                 Ok(v) => {
+                    // Broken by a value drawn for an `all`: said with it.
+                    if let Some(w) = self.witness(holds, &point.iter().cloned().collect()) {
+                        let at = match point.is_empty() {
+                            true => String::new(),
+                            false => format!("at {}, ", point_of(&point)),
+                        };
+                        return Agreement::Wrong {
+                            code: A001,
+                            why: format!("false {at}where {w}"),
+                        };
+                    }
                     return Agreement::Fails {
                         at: point,
                         gives: Some(v),
@@ -787,7 +828,7 @@ impl<'m> Reading<'m> {
         }
         let budget = self.bounds_budget.borrow_mut().take();
         let why = match (unknown.first(), budget) {
-            (Some(g), _) => format!("no value for {} at some of the {tried} points tried", unstated(&g)),
+            (Some(g), _) => no_value(&g, Some(tried)),
             // Bounds do not read calls: a route claim is read on runs.
             (None, _) if routed => format!(
                 "true at the {tried} points tried; bounds do not read the calls of a run: `mitra mc` reads every path"
@@ -801,6 +842,152 @@ impl<'m> Reading<'m> {
             (None, _) => format!("it reads an opaque record, which bounds cannot tell apart, and whose values are tried known in part, its opaque fields not known: not decided at {tried} points"),
         };
         Agreement::Unknown { why }
+    }
+
+    /// `e` shown as linear facts, each opaque call it makes named apart
+    /// with its claims (a contract's laws on a stand-in among them).
+    fn promised_calls(&self, e: &Expression<Op>) -> bool {
+        // Under an `all`, for any value of its names: they are names as
+        // any other to linear facts (the user's quantifier, D).
+        let e = &without_every(e);
+        if crate::linear::holds(&[], &self.inlined(e, 0)) || sides_hold(&[], &self.inlined(e, 0)) {
+            return true;
+        }
+        let mut named = BTreeMap::new();
+        let mut more = vec![];
+        let goal = self.calls_named(&self.inlined(e, 0), &mut named, &mut more);
+        let shown = !more.is_empty() && crate::linear::holds(&more, &goal);
+        if shown {
+            // What it rests on, said (A010): the claims of the calls read.
+            let mut rests = BTreeSet::new();
+            self.promises_read(&self.inlined(e, 0), &mut rests, 0);
+            *self.last_given.borrow_mut() = rests.into_iter().collect();
+        }
+        shown
+    }
+
+    /// The claims of each function with no body `e` calls, and of those
+    /// their claims call, by path: `Disk::big::below`.
+    fn promises_read(&self, e: &Expression<Op>, out: &mut BTreeSet<String>, depth: usize) {
+        let Expression::Apply(op, args) = e else { return };
+        if let Op::Call(f, _) = op {
+            if let Some(g) = self.functions.get(f.as_str()).filter(|g| g.body.is_none()) {
+                for c in &g.claims {
+                    if out.insert(format!("{f}::{}", c.name)) && depth < 4 {
+                        self.promises_read(&c.holds, out, depth + 1);
+                    }
+                }
+            }
+        }
+        for a in args {
+            self.promises_read(&a.body, out, depth);
+        }
+    }
+
+    /// `e` at `values`, each `all` in it first tried at drawn values.
+    fn eval_drawn(&self, exact: &Exact, mut values: BTreeMap<String, Value>, e: &Expression<Op>) -> crate::expression::Outcome<Value, Undefined> {
+        let drawn = self.drawn(e, &mut values);
+        eval(exact, &values, &drawn)
+    }
+
+    /// The values drawn for an `all` over `types` whose body is `body`, at
+    /// `values`: tuples, the first values of each first.
+    fn tuples(&self, types: &[Type], body: &Expression<Op>, values: &BTreeMap<String, Value>) -> Vec<Vec<Value>> {
+        let constants = self.constants(body);
+        let held: Vec<Value> = values.values().cloned().collect();
+        let lists: Vec<Vec<Value>> = types
+            .iter()
+            .map(|t| {
+                let mut list: Vec<Value> = vec![];
+                for v in &held {
+                    parts_of(v, t, &self.exact, &mut list);
+                }
+                for v in self.values_of(t, &constants) {
+                    if !list.contains(&v) {
+                        list.push(v);
+                    }
+                }
+                if matches!(t, Type::Encoded(c) if **c == Type::Char) {
+                    let mut fresh = "fresh".to_string();
+                    while list.contains(&Value::Text(fresh.clone())) {
+                        fresh.push('\'');
+                    }
+                    list.push(Value::Text(fresh));
+                }
+                list
+            })
+            .collect();
+        // Their tuples, the first values of each first, up to the points
+        // a comparison tries.
+        let mut tuples: Vec<Vec<Value>> = vec![vec![]];
+        for list in &lists {
+            let mut next = vec![];
+            for t in &tuples {
+                for v in list {
+                    if next.len() < self.settings.points {
+                        let mut t = t.clone();
+                        t.push(v.clone());
+                        next.push(t);
+                    }
+                }
+            }
+            tuples = next;
+        }
+        tuples
+    }
+
+    /// The first values drawn for an `all` of `e`, outside any binding,
+    /// at which its body is false at `values`: `n = 1`.
+    fn witness(&self, e: &Expression<Op>, values: &BTreeMap<String, Value>) -> Option<String> {
+        let Expression::Apply(op, args) = e else { return None };
+        if let (Op::Every(types), [arg]) = (op, args.as_slice()) {
+            for tuple in self.tuples(types, &arg.body, values) {
+                let mut at = values.clone();
+                at.extend(arg.binds.iter().cloned().zip(tuple.iter().cloned()));
+                if self.eval_drawn(&self.exact, at, &arg.body) == Ok(Value::Truth(false)) {
+                    let shown: Vec<String> = arg.binds.iter().zip(&tuple).map(|(n, v)| format!("{n} = {}", print::value(v))).collect();
+                    return Some(shown.join(", "));
+                }
+            }
+            return None;
+        }
+        args.iter().filter(|a| a.binds.is_empty()).find_map(|a| self.witness(&a.body, values))
+    }
+
+    /// `e` with each `all x: T { p }` read first at values drawn for
+    /// `x`: those of its type that `values` hold, at any depth, then the
+    /// values worth trying of it, and a text none of them is. Each drawn
+    /// value is put in `values` under a name of its own. A drawn value
+    /// that breaks `p` is false; when none does, the `all` itself is read,
+    /// which says true only over a finite type (the user's quantifier, D).
+    fn drawn(&self, e: &Expression<Op>, values: &mut BTreeMap<String, Value>) -> Expression<Op> {
+        let Expression::Apply(op, args) = e else { return e.clone() };
+        let args: Vec<Arg<Op>> = args
+            .iter()
+            .map(|a| Arg {
+                binds: a.binds.clone(),
+                body: self.drawn(&a.body, values),
+            })
+            .collect();
+        let Op::Every(types) = op else {
+            return Expression::Apply(op.clone(), args);
+        };
+        let [arg] = args.as_slice() else {
+            return Expression::Apply(op.clone(), args);
+        };
+        let tuples = self.tuples(types, &arg.body, values);
+        let mut tries = vec![];
+        for tuple in tuples {
+            let mut body = arg.body.clone();
+            for (name, v) in arg.binds.iter().zip(tuple).rev() {
+                let at = format!("#all{}", values.len());
+                values.insert(at.clone(), v);
+                body = Expression::Apply(Op::Let, vec![plain(Expression::Name(at)), Arg { binds: vec![name.clone()], body }]);
+            }
+            tries.push(body);
+        }
+        let whole = Expression::Apply(op.clone(), args);
+        tries.into_iter().rev().fold(whole, |rest, t| Expression::Apply(Op::And, vec![plain(t), plain(rest)]))
     }
 
     /// A claim `by induction` true by bounds where each call of its
@@ -896,7 +1083,7 @@ impl<'m> Reading<'m> {
             .filter_map(|(e, row)| e.gives.as_ref().map(|v| gives(row, v)))
             .collect();
         let keeps = |point: &[(String, Value)]| {
-            eval(&self.exact, &point.iter().cloned().collect(), &all) == Ok(Value::Truth(true))
+            self.eval_drawn(&self.exact, point.iter().cloned().collect(), &all) == Ok(Value::Truth(true))
         };
         if first.iter().any(|point| keeps(point)) {
             return Agreement::Holds;
@@ -917,7 +1104,7 @@ impl<'m> Reading<'m> {
         let (mut tried, mut unknown) = (0, BTreeSet::new());
         for point in self.candidates(&over, &all, &first) {
             tried += 1;
-            match eval(&self.exact, &point.iter().cloned().collect(), &all) {
+            match self.eval_drawn(&self.exact, point.iter().cloned().collect(), &all) {
                 Ok(Value::Truth(true)) => return Agreement::Holds,
                 Err(Fault::Op(Undefined::Unknown(g))) => _ = unknown.insert(g),
                 Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) => return endless(&point, &e),
@@ -935,7 +1122,7 @@ impl<'m> Reading<'m> {
         }
         let budget = self.bounds_budget.borrow_mut().take();
         let why = match (unknown.first(), budget) {
-            (Some(g), _) => format!("no value for {} at some of the {tried} points tried", unstated(&g)),
+            (Some(g), _) => no_value(&g, Some(tried)),
             (None, Some(why)) if bounded => format!(
                 "not false by bounds, which stopped at {why}, and none of {tried} points keeps them all"
             ),
@@ -1698,7 +1885,7 @@ impl<'m> Reading<'m> {
                 }
             }
             Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
-                why: format!("no value for {} here", unstated(&g)),
+                why: no_value(&g, None),
             },
             // Two givens with `_` for one call (red team, 2026-11-28; a
             // code of its own, N4, 2026-11-30).
@@ -1760,7 +1947,8 @@ impl<'m> Reading<'m> {
         let Some(g) = callee else {
             return call;
         };
-        let key = format!("{call:?}");
+        // By what it reads, not where it is written.
+        let key = crate::print::sim(&call);
         if let Some(n) = named.get(&key) {
             return Expression::Name(n.clone());
         }
@@ -1779,6 +1967,9 @@ impl<'m> Reading<'m> {
             for (i, ((p, _), a)) in g.takes.iter().zip(args).enumerate() {
                 holds = crate::expression::substitute(&holds, &format!("{p}#call#{i}"), &a.body);
             }
+            // The calls it reads named too: a law over two functions
+            // relates their two calls.
+            let holds = self.calls_named(&holds, named, facts);
             facts.push(holds);
         }
         Expression::Name(n)
@@ -1861,7 +2052,7 @@ impl<'m> Reading<'m> {
                 }
             }
             for c in &f.claims {
-                if let Ok(Value::Truth(false)) = eval(&self.exact, &values, &c.holds) {
+                if let Ok(Value::Truth(false)) = self.eval_drawn(&self.exact, values.clone(), &c.holds) {
                     let shown: Vec<String> = args
                         .iter()
                         .map(|a| a.as_ref().map_or("_".to_string(), print::value))
@@ -2489,7 +2680,7 @@ fn routes_kept(exact: &Exact, effects: &crate::model::Effects) -> Vec<(String, A
                 }
             }
             Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
-                why: format!("no value for {} here", unstated(&g)),
+                why: no_value(&g, None),
             },
             Err(_) => Agreement::Wrong {
                 code: A023,
@@ -2713,7 +2904,7 @@ pub(crate) fn record_claims(
             let agreement = match eval(exact, &values, &c.holds) {
                 Ok(Value::Truth(true)) => Agreement::Holds,
                 Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
-                    why: format!("no value for {} here", unstated(&g)),
+                    why: no_value(&g, None),
                 },
                 Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) => {
                     endless(&[("self".to_string(), v.clone())], &e)
@@ -2831,6 +3022,22 @@ fn world_values<'e>(
 
 /// What has no value, for messages: `` `a::b` ``, or for a record's
 /// `..`, the fields its model does not state.
+/// Why a comparison is unknown when a run had no value for `g`: at some
+/// of `tried` points, or here. An `all` over a type no run goes through
+/// is said as such (the user's quantifier, D).
+fn no_value(g: &str, tried: Option<usize>) -> String {
+    match (g.strip_prefix("all … : "), tried) {
+        (Some(types), Some(n)) => format!(
+            "no value drawn for its `all` breaks it at the {n} points tried, and `all` over {types} is not read through every value"
+        ),
+        (Some(types), None) => format!(
+            "no value drawn for its `all` breaks it here, and `all` over {types} is not read through every value"
+        ),
+        (None, Some(n)) => format!("no value for {} at some of the {n} points tried", unstated(&g)),
+        (None, None) => format!("no value for {} here", unstated(&g)),
+    }
+}
+
 fn unstated(g: &impl std::fmt::Display) -> String {
     let g = g.to_string();
     match g.strip_suffix(&format!("::{}", crate::model::REST)) {
@@ -3177,4 +3384,60 @@ fn taken(e: &Expression<Op>, test: &Expression<Op>, branch: usize) -> Expression
             })
             .collect(),
     )
+}
+
+/// Each value of type `t` in `v`, `v` itself first, at any depth.
+fn parts_of(v: &Value, t: &Type, exact: &Exact, out: &mut Vec<Value>) {
+    if crate::expression::Reading::has_type(exact, v, t) && !out.contains(v) {
+        out.push(v.clone());
+    }
+    match v {
+        Value::Seq(_, xs) | Value::Variant(_, _, xs) | Value::Record(_, xs) => {
+            for x in xs {
+                parts_of(x, t, exact, out);
+            }
+        }
+        Value::Partial(_, xs) => {
+            for x in xs.iter().flatten() {
+                parts_of(x, t, exact, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Whether `e` calls a stand-in's method, `S.Standard.gives`: a body read
+/// once for every type, whose instances at real types are read apart.
+fn calls_stub(e: &Expression<Op>) -> bool {
+    match e {
+        Expression::Name(_) => false,
+        Expression::Apply(Op::Call(f, _), _) if crate::generic::is_stub(f.rsplit("::").next().unwrap_or(f)) => true,
+        Expression::Apply(_, args) => args.iter().any(|a| calls_stub(&a.body)),
+    }
+}
+
+/// `e` with each `all` read as its body, its names renamed apart and
+/// free, as inputs are: where linear facts show it for every value of
+/// its free names, it holds for all.
+fn without_every(e: &Expression<Op>) -> Expression<Op> {
+    fn apart(e: &Expression<Op>, k: &mut usize) -> Expression<Op> {
+        match e {
+            Expression::Apply(Op::Every(_), args) if args.len() == 1 => {
+                let mut body = args[0].body.clone();
+                for n in &args[0].binds {
+                    *k += 1;
+                    body = crate::expression::substitute(&body, n, &Expression::Name(format!("{n}#all{k}")));
+                }
+                apart(&body, k)
+            }
+            Expression::Apply(op, args) => Expression::Apply(
+                op.clone(),
+                args.iter()
+                    .map(|a| Arg { binds: a.binds.clone(), body: apart(&a.body, k) })
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+    apart(e, &mut 0)
 }

@@ -112,6 +112,7 @@ pub const M033: Code = model(33);
 pub const M034: Code = model(34);
 pub const M035: Code = model(35);
 pub const M036: Code = model(36);
+pub const M037: Code = model(37);
 
 const fn agree(number: u16) -> Code {
     Code {
@@ -231,6 +232,7 @@ pub const P021: Code = parse(21);
 pub const P022: Code = parse(22);
 pub const P023: Code = parse(23);
 pub const P024: Code = parse(24);
+pub const P025: Code = parse(25);
 
 const fn reader(number: u16) -> Code {
     Code {
@@ -347,6 +349,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(M034, "a set of a rule whose range holds no point"),
     entry(M035, "a route claim of a function with no body"),
     entry(M036, "a route naming no function of the model"),
+    entry(M037, "an impl of a contract without one of the contracts it extends"),
     entry(A001, "a body that breaks a claim"),
     entry(A002, "a body that disagrees with an example"),
     entry(A003, "an example that breaks a claim"),
@@ -466,6 +469,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(P022, "functions compared with `==`"),
     entry(P023, "a function used other than called or passed on"),
     entry(P024, "a call of an input that is no function"),
+    entry(P025, "`all` outside a claim"),
     entry(R001, "a `mitra:` comment the reader cannot read"),
     entry(R002, "a tie comment on no item, or to nothing of the model"),
     entry(R003, "a `measures` comment on no test"),

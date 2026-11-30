@@ -162,8 +162,18 @@ pub fn instances(model: &mut Model) -> Result<(), Refused> {
         let mut sub = BTreeMap::new();
         for &i in &h.places {
             let (n, t) = &f.takes[i];
-            let stub = stub(maker.model, f, n, t);
-            sub.insert(n.clone(), format!("{}::{}", maker.model.parts[h.part].name, stub.name));
+            let mut stub = stub(maker.model, f, n, t);
+            let at = format!("{}::{}", maker.model.parts[h.part].name, stub.name);
+            // A law over two calls calls the stand-in again (F).
+            if let Some((_, c, _)) = f.fn_inputs.iter().find(|(i, _, _)| i == n) {
+                if let Some(sig) = maker.model.contracts.iter().find(|x| x.name == *c).and_then(|x| x.functions.first()) {
+                    let from = format!("{c}::{}", sig.name);
+                    for k in &mut stub.claims {
+                        k.holds = calls_to(&k.holds, &from, &at);
+                    }
+                }
+            }
+            sub.insert(n.clone(), at);
             stubs.push((h.part, stub));
         }
         let mut own = maker.function(h, &sub, f.name.clone(), &file);
@@ -436,4 +446,19 @@ impl Maker<'_> {
             _ => Expression::Apply(op.clone(), fitted),
         }
     }
+}
+
+/// `e` with each call of `from` a call of `to`.
+fn calls_to(e: &Expression<Op>, from: &str, to: &str) -> Expression<Op> {
+    let Expression::Apply(op, args) = e else { return e.clone() };
+    let op = match op {
+        Op::Call(f, site) if f == from => Op::Call(to.to_string(), *site),
+        _ => op.clone(),
+    };
+    Expression::Apply(
+        op,
+        args.iter()
+            .map(|a| Arg { binds: a.binds.clone(), body: calls_to(&a.body, from, to) })
+            .collect(),
+    )
 }
