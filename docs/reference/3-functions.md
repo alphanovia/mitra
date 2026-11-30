@@ -80,7 +80,7 @@ wins where it fits, whatever the order:
 ```
 
 Two givens with `_` that both fit one call and give two values leave it
-with no value: which is meant is not said (A014).
+with no value: which is meant is not said (A026).
 
 `_` is also any value elsewhere in a row: an input, a field, what a
 call gave. The row then holds for every value there, as a

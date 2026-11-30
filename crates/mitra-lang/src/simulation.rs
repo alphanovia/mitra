@@ -977,7 +977,7 @@ pub enum Op {
     Widen(Option<Machine>),
     /// `u8::narrow(x)`: an `integer` as this machine type, no value past
     /// its range, as a division by zero (dry run, the user's S3; a
-    /// primitive: `Convert::try_u8` in std gives a `Result` above it).
+    /// primitive: `u8::try_from` in std gives a `Result` above it).
     Narrow(Machine),
     /// `calls(Tool::call)`: the calls the run made to this function, in
     /// the order they began, each a labelled tuple `(at: integer, …what

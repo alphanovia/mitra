@@ -31,7 +31,7 @@ refused.
 | `integer::from(x)` | `x` as an `integer` |
 | `i64::from(x)` | `x` as a type that holds every value of it |
 | `u8::narrow(n)` | the `integer` `n` as a `u8`; no value past its range, as `1 / 0` |
-| `Convert::try_u8(n)` | `Ok` of it when it fits, else `Err(n)` (std) |
+| `u8::try_from(n)` | `Ok` of it when it fits, else `Err(OutOfRange { value: n, lowest: 0, highest: 255 })` (std, `use u8 from "std";`) |
 
 A result past the range does what `[model] overflow` in `mitra.toml`
 says: no value (`"fail"`, Rust's debug build), taken around (`"wrap"`,

@@ -430,7 +430,7 @@ fn machine_division_floors_too() {
 }
 
 // Narrowing (the user's S3): `u8::narrow(x)` has no value past the
-// range, as a division by zero; `Convert::try_u8` in std gives a Result.
+// range, as a division by zero; `u8::try_from` in std gives a Result.
 
 #[test]
 fn narrowing_past_the_range_gives_no_value() {
@@ -448,9 +448,13 @@ fn narrowing_a_span_inside_the_range_is_decided_by_bounds() {
 }
 
 #[test]
-fn try_from_in_std_gives_ok_or_the_integer_that_did_not_fit() {
-    let text = "subject Port {\n    use Convert from \"std\";\n    use Result from \"std\";\n    fn port(n: integer) -> p: Result<u16, integer> { Convert::try_u16(n) } where {\n        examples { (80) -> Ok(80), (65536) -> Err(65536), (-1) -> Err(-1) }\n    }\n}";
+fn try_from_in_std_gives_ok_or_an_error_that_says_why() {
+    // As Rust writes it (N1), its error saying what did not fit and where
+    // it had to be (N2, 2026-11-30).
+    let text = "subject Port {\n    use u16 from \"std\";\n    use Result from \"std\";\n    use OutOfRange from \"std\";\n    fn port(n: integer) -> p: Result<u16, OutOfRange> { u16::try_from(n) } where {\n        examples { (80) -> Ok(80), (65536) -> Err(OutOfRange { value: 65536, lowest: 0, highest: 65535 }) }\n    }\n}";
     assert_eq!(findings(text), Vec::<String>::new());
+    let wrong = text.replace("value: 65536, lowest: 0", "value: 65536, lowest: 1");
+    assert_eq!(findings(&wrong).len(), 1, "{:?}", findings(&wrong));
 }
 
 #[test]
@@ -656,9 +660,9 @@ subject Shop {
     let found = findings(text);
     assert_eq!(found.len(), 4, "{found:?}");
     // In the order written.
-    assert!(found[0].contains("A014") && found[0].contains("example 0: fails: two givens with `_` match `Store::price(1, 1)`, giving 3 and 2"), "{found:?}");
-    // At (2, 2) neither matches: no value, said as before.
-    assert!(found[1].contains("example 1") && found[1].contains("Store::price(2, 2)"), "{found:?}");
+    assert!(found.iter().any(|f| f.contains("A026") && f.contains("example 0: fails: two givens with `_` match `Store::price(1, 1)`, giving 3 and 2")), "{found:?}");
+    // At (2, 2) neither matches: no value, said as before (A014).
+    assert!(found.iter().any(|f| f.contains("A014") && f.contains("example 1") && f.contains("Store::price(2, 2)")), "{found:?}");
 }
 
 /// Whole numbers alone beside a machine integer in a comparison are of

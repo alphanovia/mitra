@@ -447,7 +447,7 @@ subject s {
     let messages: Vec<&str> = findings.iter().map(|f| f.message.as_str()).collect();
     assert_eq!(
         messages,
-        ["the body breaks claim `pos` at (), where it has no value"]
+        ["the body breaks claim `pos` at (), where it has no value: a division by zero"]
     );
 }
 
@@ -511,7 +511,7 @@ subject s {
     assert_eq!(
         shown,
         // Both impls break it: said once, at the contract (finding 10b).
-        ["A005 at Monotone::rises: every impl of `Monotone` breaks it: `s::g` false at a = 1.0, b = 7.5; `s::inv` no value at a = 0.0, b = 0.0; the claim, or every impl, is to look at"]
+        ["A005 at Monotone::rises: every impl of `Monotone` breaks it: `s::g` false at a = 1.0, b = 7.5; `s::inv` no value at a = 0.0, b = 0.0: a division by zero; the claim, or every impl, is to look at"]
     );
 }
 

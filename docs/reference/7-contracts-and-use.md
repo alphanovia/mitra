@@ -64,16 +64,20 @@ None found is P010; two folders and no `from`, P014.
 
 `std` is Mitra's own small model, shipped in the binary, one more folder
 of the project. Today it holds two data parts, as in Rust's core library,
-and `Convert`, an integer narrowed to a machine type as Rust's
-`u8::try_from(x)`:
+and a part for each machine type, `u8` to `i64`, with its `try_from`: an
+integer narrowed to that type, as Rust's `u8::try_from(x)`:
 
 ```text
 subject enum Option<T> { None, Some(T) }
 subject enum Result<T, E> { Ok(T), Err(E) }
-subject Convert { fn try_u8(x: integer) -> r: Result<u8, integer>; … try_i64 }
+subject record OutOfRange { value: integer, lowest: integer, highest: integer }
+subject u8 { fn try_from(x: integer) -> r: Result<u8, OutOfRange>; }   // … to i64
 ```
 
-`Convert::try_u8(300)` is `Err(300)`: the integer that did not fit.
+With `use u8 from "std";`, `u8::try_from(300)` is
+`Err(OutOfRange { value: 300, lowest: 0, highest: 255 })`: the error says
+what did not fit and where it had to be. Unlike Rust, the part is named in a `use`, as
+every part of `std` is.
 
 ```mitra
     use Option from "std";

@@ -17,7 +17,7 @@
 //! It reads a model `check` accepts: on another, it compares nothing.
 
 use crate::catalogue::{
-    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021,
+    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026,
 };
 use crate::evidence::port;
 use crate::expression::{eval, Arg, Expression, Fault};
@@ -86,6 +86,9 @@ pub enum Agreement {
     Fails {
         at: Vec<(String, Value)>,
         gives: Option<Value>,
+        /// Why there is no value, when there is none and it is known
+        /// (N3, 2026-11-30: the reason was dropped).
+        fault: Option<String>,
     },
     /// Not decided: why, and how far it looked.
     Unknown {
@@ -601,6 +604,7 @@ impl<'m> Reading<'m> {
                     _ => Agreement::Fails {
                         at: row.clone(),
                         gives: Some(expected.clone()),
+                        fault: None,
                     },
                 };
                 push(format!("example {i} against claim `{}`", c.name), agreement);
@@ -683,13 +687,15 @@ impl<'m> Reading<'m> {
                     return Agreement::Fails {
                         at: point,
                         gives: Some(v),
+                        fault: None,
                     }
                 }
                 // No value: a claim with none does not hold.
-                Err(_) => {
+                Err(e) => {
                     return Agreement::Fails {
                         at: point,
                         gives: None,
+                        fault: said(&e),
                     }
                 }
             }
@@ -793,6 +799,7 @@ impl<'m> Reading<'m> {
             return Agreement::Fails {
                 at: vec![],
                 gives: None,
+                fault: None,
             };
         }
         self.given();
@@ -842,6 +849,7 @@ impl<'m> Reading<'m> {
             return Agreement::Fails {
                 at: vec![],
                 gives: None,
+                fault: None,
             };
         }
         let budget = self.bounds_budget.borrow_mut().take();
@@ -1457,6 +1465,7 @@ impl<'m> Reading<'m> {
                 Ok(false) => Agreement::Fails {
                     at: row.to_vec(),
                     gives: Some(v),
+                    fault: None,
                 },
                 Err(g) => Agreement::Unknown {
                     why: format!("`{g}` is not known, and only it could tell"),
@@ -1495,9 +1504,10 @@ impl<'m> Reading<'m> {
             Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
                 why: format!("no value for {} here", unstated(&g)),
             },
-            // Two givens with `_` for one call (red team, 2026-11-28).
+            // Two givens with `_` for one call (red team, 2026-11-28; a
+            // code of its own, N4, 2026-11-30).
             Err(Fault::Op(Undefined::Ambiguous(why))) => Agreement::Wrong {
-                code: A014,
+                code: A026,
                 why: format!("fails: {why}; give the call at its own arguments to say which"),
             },
             Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) if one_run => Agreement::Wrong {
@@ -1510,9 +1520,10 @@ impl<'m> Reading<'m> {
                 why: format!("fails, at {}, {why} before the run gave a value", point_of(row)),
             },
             Err(Fault::Op(Undefined::Budget(why))) => Agreement::Unknown { why },
-            Err(_) => Agreement::Fails {
+            Err(e) => Agreement::Fails {
                 at: row.to_vec(),
                 gives: None,
+                fault: said(&e),
             },
         }
     }
@@ -1684,6 +1695,7 @@ impl<'m> Reading<'m> {
                     Ok(false) => Agreement::Fails {
                         at: named(&port.function.takes, &args),
                         gives: Some(expected.clone()),
+                        fault: None,
                     },
                     Err(g) => Agreement::Unknown {
                         why: format!("`{g}` is not known, and only it could tell"),
@@ -2249,6 +2261,15 @@ fn calls_made(
         .collect()
 }
 
+/// Why a reading has no value, in words, for a finding: none for a value
+/// not known (said by A007 and A014) or a name not read.
+fn said(e: &Fault<Undefined>) -> Option<String> {
+    match e {
+        Fault::Op(Undefined::Unknown(_)) | Fault::Stuck => None,
+        e => Some(crate::simulation::fault_said(e)),
+    }
+}
+
 fn finding(a: &Agreed) -> Option<Finding> {
     let point = |at: &[(String, Value)]| {
         let shown: Vec<String> = at
@@ -2260,9 +2281,14 @@ fn finding(a: &Agreed) -> Option<Finding> {
             false => shown.join(", "),
         }
     };
+    // No value, and why when it is known (N3).
     let gives = |g: &Option<Value>| match g {
         Some(v) => print::value(v),
         None => "no value".to_string(),
+    };
+    let because = match &a.agreement {
+        Agreement::Fails { gives: None, fault: Some(why), .. } => format!(": {why}"),
+        _ => String::new(),
     };
     let (code, message): (Code, String) = match &a.agreement {
         Agreement::Holds => return None,
@@ -2290,29 +2316,29 @@ fn finding(a: &Agreed) -> Option<Finding> {
             a.against
                 .replace(" against record claim ", " breaks record claim "),
         ),
-        Agreement::Fails { at, gives: g } => {
+        Agreement::Fails { at, gives: g, fault: _ } => {
             let against = &a.against;
             if a.at.names.first().map(String::as_str) == Some("examples") {
                 (
                     A006,
-                    format!("{against}: the model gives {} at {}", gives(g), point(at)),
+                    format!("{against}: the model gives {} at {}{because}", gives(g), point(at)),
                 )
             } else if a.at.names.len() == 4 {
                 match g {
                     Some(_) => (A005, format!("false at {}", point(at))),
-                    None => (A005, format!("no value at {}", point(at))),
+                    None => (A005, format!("no value at {}{because}", point(at))),
                 }
             } else if against == "its claims together" {
                 (A004, "no value keeps all its claims".to_string())
             } else if against.contains(" against claim") {
                 (
                     A003,
-                    format!("{against}: false at {}, giving {}", point(at), gives(g)),
+                    format!("{against}: false at {}, giving {}{because}", point(at), gives(g)),
                 )
             } else if against.starts_with("example") {
                 (
                     A002,
-                    format!("{against}: the body gives {} at {}", gives(g), point(at)),
+                    format!("{against}: the body gives {} at {}{because}", gives(g), point(at)),
                 )
             } else {
                 let none = if g.is_none() {
@@ -2322,7 +2348,7 @@ fn finding(a: &Agreed) -> Option<Finding> {
                 };
                 (
                     A001,
-                    format!("the body breaks {against} at {}{none}", point(at)),
+                    format!("the body breaks {against} at {}{none}{because}", point(at)),
                 )
             }
         }
@@ -2419,9 +2445,10 @@ pub(crate) fn record_claims(
                 }
                 Err(Fault::Op(Undefined::Budget(why))) => Agreement::Unknown { why },
                 // False, or no value: a claim with none does not hold.
-                _ => Agreement::Fails {
+                other => Agreement::Fails {
                     at: vec![("self".to_string(), v.clone())],
                     gives: None,
+                    fault: other.err().as_ref().and_then(said),
                 },
             };
             out.push((format!("{r}::{}", c.name), v.clone(), agreement));
