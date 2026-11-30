@@ -1,0 +1,20 @@
+[package]
+name = "assistant-control"
+version = "0.1.0"
+edition = "2021"
+description = "Control build of a household personal assistant: server, CLI and a fake world"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "control-server"
+path = "src/bin/control-server.rs"
+
+[[bin]]
+name = "control-cli"
+path = "src/bin/control-cli.rs"
+
+[dependencies]
+
+[workspace]
