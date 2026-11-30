@@ -1516,6 +1516,22 @@ impl Calls {
     }
 }
 
+/// The names of the type parameters `t` names.
+pub fn params_in(t: &Type, out: &mut BTreeSet<String>) {
+    match t {
+        Type::Param { name, .. } => {
+            out.insert(name.clone());
+        }
+        Type::Record(r) => {
+            r.args.iter().for_each(|a| params_in(a, out));
+            r.fields.iter().for_each(|(_, f)| params_in(f, out));
+        }
+        Type::Enum(e) => e.args.iter().for_each(|a| params_in(a, out)),
+        Type::Seq(t) | Type::Encoded(t) => params_in(t, out),
+        _ => {}
+    }
+}
+
 /// The paths a body calls, each once.
 fn called(body: &Expression<Op>) -> BTreeSet<String> {
     let (mut found, mut todo) = (BTreeSet::new(), vec![body]);
@@ -1683,8 +1699,23 @@ impl Standard for Simulation {
                     .iter()
                     .zip(&callee.takes)
                     .all(|(t, (_, u))| u.learn(t, &mut learnt));
+                // An associated type is its owner's: with `Self` a
+                // parameter `S`, `Self::Op` is `S::Op`, nothing else.
+                let owned = learnt.iter().all(|(k, t)| match k.rsplit_once("::") {
+                    Some((owner, x)) => match learnt.get(owner) {
+                        Some(Type::Param { name, .. }) => {
+                            matches!(t, Type::Param { name: n, .. } if *n == format!("{name}::{x}"))
+                        }
+                        _ => true,
+                    },
+                    None => true,
+                });
+                // Each parameter of the callee its result names is told.
+                let mut left = BTreeSet::new();
+                params_in(&callee.gives, &mut left);
+                let told = left.iter().all(|p| learnt.contains_key(p));
                 let gives = callee.gives.given(&learnt);
-                return (fits && !learnt.is_empty() && !gives.open()).then_some(gives);
+                return (fits && owned && !learnt.is_empty() && told && !gives.open()).then_some(gives);
             }
             _ => return None,
         })

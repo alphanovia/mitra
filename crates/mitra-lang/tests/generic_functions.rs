@@ -128,3 +128,63 @@ fn a_call_on_an_element_of_a_list_taken_apart_ends() {
     let errors: Vec<String> = check(&parse(bad).unwrap()).iter().map(|e| e.to_string()).collect();
     assert!(errors.iter().any(|e| e.contains("M019")), "{errors:?}");
 }
+
+const LANGUAGE: &str = "contract Language {
+    type Op;
+    fn arity(self, op: Self::Op) -> n: integer;
+}
+subject Small {
+    record { widest: integer }
+    fn arity(self, op: integer) -> n: integer { if op < self.widest { op } else { self.widest } }
+    impl Language { type Op = integer; }
+}
+subject Plain { record { w: integer } }
+";
+
+#[test]
+fn a_contract_bound_calls_the_parts_method_at_its_associated_type() {
+    let text = format!(
+        "{LANGUAGE} subject Calls {{
+            fn total<L: Language>(l: L, ops: [L::Op]) -> n: integer {{ ops.fold(n: 0) {{ o -> n + l.arity(o) }} }}
+            fn twice<K: Language>(k: K, ops: [K::Op]) -> n: integer {{ total(k, ops) + total(k, ops) }}
+            fn small(ops: [integer]) -> n: integer {{ total(Small {{ widest: 2 }}, ops) }} where {{
+                examples {{ ([1, 5]) -> 3 }}
+            }}
+        }}"
+    );
+    let fs = functions(&text);
+    for f in ["Calls::total", "Calls::total<Small>", "Calls::L.Language.arity", "Calls::K.Language.arity"] {
+        assert!(fs.contains(&f.to_string()), "{f} in {fs:?}");
+    }
+    assert!(findings(&text).is_empty(), "{:?}", findings(&text));
+}
+
+#[test]
+fn a_bound_by_a_contract_takes_only_a_part_that_fulfils_it() {
+    let e = refused(&format!(
+        "{LANGUAGE} subject Calls {{
+            fn total<L: Language>(l: L, o: L::Op) -> n: integer {{ l.arity(o) }}
+            fn plain(p: Plain) -> n: integer {{ total(p, 1) }}
+        }}"
+    ));
+    assert!(e.contains("P020") && e.contains("`Plain` has no `impl Language`"), "{e}");
+    // An associated type is not the type the impl names until `L` is known.
+    let model = parse(&format!(
+        "{LANGUAGE} subject Calls {{
+            fn wrong<L: Language>(l: L) -> n: integer {{ l.arity(1) }}
+        }}"
+    ))
+    .unwrap();
+    let errors: Vec<String> = check(&model).iter().map(|e| e.to_string()).collect();
+    assert!(errors.iter().any(|e| e.contains("`1` is integer where `op` is L::Op")), "{errors:?}");
+}
+
+#[test]
+fn an_impl_names_each_associated_type() {
+    let model = parse(&LANGUAGE.replace("impl Language { type Op = integer; }", "impl Language;")).unwrap();
+    let errors: Vec<String> = check(&model).iter().map(|e| e.to_string()).collect();
+    assert!(errors.iter().any(|e| e.contains("M020") && e.contains("names no `type Op = …;`")), "{errors:?}");
+    let model = parse(&LANGUAGE.replace("type Op = integer;", "type Op = bool;")).unwrap();
+    let errors: Vec<String> = check(&model).iter().map(|e| e.to_string()).collect();
+    assert!(errors.iter().any(|e| e.contains("M020")), "{errors:?}");
+}

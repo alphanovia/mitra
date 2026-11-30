@@ -556,6 +556,8 @@ fn misnamed(at: &Path) -> Option<Error> {
     // (`generic::instances`): its own name is the word.
     let name = match name.split_once('<') {
         Some((own, rest)) if rest.ends_with('>') => own,
+        // A contract method at a stand-in, `S.Standard.gives`.
+        _ if crate::generic::is_stub(name) => name.rsplit('.').next().unwrap_or(name),
         _ => name,
     };
     let message = format!("`{name}` is not a word");
@@ -1454,6 +1456,12 @@ fn calls_itself(model: &Model) -> Vec<Error> {
 /// functions (M003, M006, M004, M017).
 fn contract_errors(index: &Index, c: &Contract) -> Vec<Error> {
     let here = Path::to(&[&c.name]);
+    // Its associated types are parameters too, `Self::Op`.
+    let mut with_types = c.clone();
+    with_types
+        .params
+        .extend(c.types.iter().map(|t| (format!("Self::{t}"), Bound::Any)));
+    let c = &with_types;
     let mut errors = Vec::new();
     let mut known = true;
     for f in &c.functions {
@@ -1546,12 +1554,34 @@ pub(crate) fn misfit(index: &Index, part: &Part, i: &Implements) -> Option<Strin
         );
         return Some(message);
     }
-    let given: BTreeMap<String, Type> = c
+    let mut given: BTreeMap<String, Type> = c
         .params
         .iter()
         .map(|(n, _)| n.clone())
         .zip(i.types.iter().cloned())
         .collect();
+    // Each associated type named once, and only those of the contract.
+    for t in &c.types {
+        match i.assoc.iter().filter(|(n, _)| n == t).count() {
+            0 => {
+                return Some(format!(
+                    "the impl names no `type {t} = …;`: `{}` has the associated type `{t}`",
+                    c.name
+                ))
+            }
+            1 => {}
+            _ => return Some(format!("the impl names `type {t}` twice")),
+        }
+    }
+    for (n, t) in &i.assoc {
+        if !c.types.contains(n) {
+            return Some(format!("`{}` has no associated type `{n}`", c.name));
+        }
+        if !known(index, t) {
+            return Some(format!("`type {n}` is `{}`, no type of the model", crate::print::type_(t)));
+        }
+        given.insert(format!("Self::{n}"), t.clone());
+    }
     for (wanted, name) in c.functions.iter().zip(&i.functions) {
         let Some(f) = part.functions.iter().find(|f| &f.name == name) else {
             return Some(format!("`{name}` is no function of `{}`", part.name));

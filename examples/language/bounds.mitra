@@ -1,0 +1,31 @@
+// Contracts as bounds, and associated types (the user's topic 1c,
+// 2026-11-30): Rust's traits, with `type Op;`.
+
+// A language: its operations are its own type, named by each impl.
+contract Language {
+    type Op;
+    fn arity(self, op: Self::Op) -> n: integer;
+}
+
+// One language: its operations are integers, each taking as many
+// arguments as it says, up to its widest.
+subject Small {
+    record { widest: integer }
+    fn arity(self, op: integer) -> n: integer { if op < self.widest { op } else { self.widest } }
+    impl Language { type Op = integer; }
+}
+
+subject Calls {
+    // `L: Language`: `l.arity(o)` is the contract's method, and `L::Op`
+    // the type each language names.
+    // Checked once at stand-ins: `L` and `L::Op` each a small enum, and
+    // `arity` opaque there, known only by what the contract says.
+    fn total<L: Language>(l: L, ops: [L::Op]) -> n: integer {
+        ops.fold(n: 0) { o -> n + l.arity(o) }
+    }
+
+    // `total` read at `Small`: `L::Op` is `integer`.
+    fn small(ops: [integer]) -> n: integer { total(Small { widest: 2 }, ops) } where {
+        examples { ([1, 5]) -> 3 }
+    }
+}

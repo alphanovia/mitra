@@ -14,7 +14,7 @@
 //!   function keeps the claims, which each row is read against.
 
 use crate::expression::{Arg, Expression};
-use crate::model::{Claim, Example, Function, Model};
+use crate::model::{Claim, Example, Function, Model, Signature};
 use crate::simulation::{Bound, Enum, Op, Record, Type, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,7 +26,8 @@ const SUBSCRIPTS: [char; 9] = ['₁', '₂', '₃', '₄', '₅', '₆', '₇', 
 /// The stand-in type of the parameter `name`: an enum of its own, of
 /// `STAND_INS` values that hold nothing, `op₁`, `op₂`, `op₃` for `Op`.
 pub fn stand_in(name: &str) -> Type {
-    let lower = name.to_lowercase();
+    // `S::Op`'s are `op₁`, ….
+    let lower = name.rsplit("::").next().unwrap_or(name).to_lowercase();
     Type::Enum(Enum {
         name: name.to_string(),
         args: vec![],
@@ -42,9 +43,11 @@ pub fn is_stand_in(e: &Enum) -> bool {
     Type::Enum(e.clone()) == stand_in(&e.name)
 }
 
-/// The types a function's parameters stand for when it is checked.
-fn stand_ins(params: &[(String, Bound)]) -> BTreeMap<String, Type> {
-    params
+/// The types a function's parameters stand for when it is checked:
+/// with each associated type of a parameter a contract bounds.
+fn stand_ins(f: &Function, tables: &Tables) -> BTreeMap<String, Type> {
+    let mut stand: BTreeMap<String, Type> = f
+        .params
         .iter()
         .map(|(n, b)| {
             let t = match b {
@@ -53,7 +56,36 @@ fn stand_ins(params: &[(String, Bound)]) -> BTreeMap<String, Type> {
             };
             (n.clone(), t)
         })
-        .collect()
+        .collect();
+    for (p, c) in &f.contracts {
+        for x in tables.types.get(c).into_iter().flatten() {
+            let n = format!("{p}::{x}");
+            stand.insert(n.clone(), stand_in(&n));
+        }
+    }
+    stand
+}
+
+/// What the model says of its contracts: each part's associated types
+/// by part and contract, each contract's own, and its functions.
+struct Tables {
+    assoc: BTreeMap<(String, String), Vec<(String, Type)>>,
+    types: BTreeMap<String, Vec<String>>,
+    functions: BTreeMap<String, Vec<Signature>>,
+}
+
+impl Tables {
+    fn of(model: &Model) -> Tables {
+        Tables {
+            assoc: model
+                .parts
+                .iter()
+                .flat_map(|p| p.implements.iter().map(move |i| ((p.name.clone(), i.contract.clone()), i.assoc.clone())))
+                .collect(),
+            types: model.contracts.iter().map(|c| (c.name.clone(), c.types.clone())).collect(),
+            functions: model.contracts.iter().map(|c| (c.name.clone(), c.functions.clone())).collect(),
+        }
+    }
 }
 
 /// The name of the function `name` made at `types`: `size<integer>`. A
@@ -68,6 +100,7 @@ pub fn instance_name(name: &str, types: &[Type]) -> String {
 
 struct Generic {
     part: usize,
+    part_name: String,
     function: Function,
     stand: BTreeMap<String, Type>,
 }
@@ -80,13 +113,34 @@ impl Generic {
             .map(|(n, _)| given.get(n).cloned().unwrap_or_else(|| self.stand[n].clone()))
             .collect()
     }
-    fn given(&self, types: &[Type]) -> BTreeMap<String, Type> {
-        self.function
+    /// Its parameters at `types`, with the associated types each part
+    /// `impl` names, or the stand-in's own.
+    fn given(&self, types: &[Type], tables: &Tables) -> BTreeMap<String, Type> {
+        let mut given: BTreeMap<String, Type> = self
+            .function
             .params
             .iter()
             .map(|(n, _)| n.clone())
             .zip(types.iter().cloned())
-            .collect()
+            .collect();
+        for (p, c) in &self.function.contracts {
+            match given.get(p).cloned() {
+                // The stand-in of a parameter `q` of a caller: `q`'s own.
+                Some(Type::Enum(e)) if is_stand_in(&e) => {
+                    for x in tables.types.get(c).into_iter().flatten() {
+                        given.insert(format!("{p}::{x}"), stand_in(&format!("{}::{x}", e.name)));
+                    }
+                }
+                Some(Type::Record(crate::simulation::Record { name, .. }))
+                | Some(Type::Enum(Enum { name, .. })) => {
+                    for (x, t) in tables.assoc.get(&(name, c.clone())).into_iter().flatten() {
+                        given.insert(format!("{p}::{x}"), t.clone());
+                    }
+                }
+                _ => {}
+            }
+        }
+        given
     }
     fn stand_types(&self) -> Vec<Type> {
         self.types(&self.stand)
@@ -95,6 +149,7 @@ impl Generic {
 
 /// Every function with type parameters made into functions with none.
 pub fn instances(model: &mut Model) {
+    let tables = Tables::of(model);
     let mut generics: BTreeMap<String, Generic> = BTreeMap::new();
     for (k, part) in model.parts.iter().enumerate() {
         for f in &part.functions {
@@ -103,7 +158,8 @@ pub fn instances(model: &mut Model) {
                     format!("{}::{}", part.name, f.name),
                     Generic {
                         part: k,
-                        stand: stand_ins(&f.params),
+                        part_name: part.name.clone(),
+                        stand: stand_ins(f, &tables),
                         function: f.clone(),
                     },
                 );
@@ -117,6 +173,9 @@ pub fn instances(model: &mut Model) {
     let mut fitter = Fitter {
         generics: &generics,
         asked: &mut asked,
+        tables: &tables,
+        part: String::new(),
+        stubs: BTreeMap::new(),
     };
     // The functions with none: their calls made calls of instances.
     for part in &mut model.parts {
@@ -143,7 +202,7 @@ pub fn instances(model: &mut Model) {
                 learn(&g.function.gives.1, &crate::parse::type_of(v), &mut learnt);
             }
             let types = g.types(&learnt);
-            let given = g.given(&types);
+            let given = g.given(&types, &tables);
             let row = Example {
                 takes: e.takes.iter().map(|v| fit_value(v, &given)).collect(),
                 gives: e.gives.as_ref().map(|v| fit_value(v, &given)),
@@ -218,6 +277,11 @@ pub fn instances(model: &mut Model) {
         }
         part.functions = functions;
     }
+    for ((part, _), f) in std::mem::take(&mut fitter.stubs) {
+        if let Some(p) = model.parts.iter_mut().find(|p| p.name == part) {
+            p.functions.push(f);
+        }
+    }
 }
 
 /// `learn`, keeping only what tells a type: a parameter or a type not
@@ -247,17 +311,24 @@ fn holds_param(t: &Type) -> bool {
 struct Fitter<'g> {
     generics: &'g BTreeMap<String, Generic>,
     asked: &'g mut Vec<(String, Vec<Type>)>,
+    tables: &'g Tables,
+    /// The part of the function being fitted.
+    part: String,
+    /// The contract methods called at a stand-in, each opaque, by part.
+    stubs: BTreeMap<(String, String), Function>,
 }
 
 impl Fitter<'_> {
     /// The generic function `g` at `types`, named `name`; its claims
     /// kept when `claims`.
     fn function(&mut self, g: &Generic, types: &[Type], name: String, claims: bool) -> Function {
-        let given = g.given(types);
+        let given = g.given(types, self.tables);
+        self.part = g.part_name.clone();
         let f = &g.function;
         Function {
             name,
             params: vec![],
+            contracts: vec![],
             takes: f.takes.iter().map(|(n, t)| (n.clone(), t.given(&given))).collect(),
             gives: (f.gives.0.clone(), f.gives.1.given(&given)),
             body: f.body.as_ref().map(|b| self.fit(b, &given)),
@@ -311,7 +382,22 @@ impl Fitter<'_> {
                             None => Op::Call(f.clone(), *site),
                         }
                     }
-                    other => other.clone(),
+                // A contract's method on a parameter: the part's own
+                // method, or at a stand-in, an opaque one of its own.
+                Op::Call(path, site) => match crate::generic::method_of(path) {
+                    Some((p, c, m)) => match given.get(p) {
+                        Some(Type::Enum(e)) if is_stand_in(e) => {
+                            let q = e.name.clone();
+                            Op::Call(self.stub(p, &q, c, m, given), *site)
+                        }
+                        Some(Type::Record(Record { name, .. })) | Some(Type::Enum(Enum { name, .. })) => {
+                            Op::Call(format!("{name}::{m}"), *site)
+                        }
+                        _ => op.clone(),
+                    },
+                    None => op.clone(),
+                },
+                other => other.clone(),
                 };
                 let args = args.iter().map(|a| Arg {
                     binds: a.binds.clone(),
@@ -320,6 +406,54 @@ impl Fitter<'_> {
                 Expression::Apply(op, args.collect())
             }
         }
+    }
+}
+
+impl Fitter<'_> {
+    /// The path of the opaque method `m` of contract `c` on `p`, whose
+    /// type is the stand-in of `q`, made once in the part being fitted:
+    /// `S.Standard.gives`.
+    fn stub(&mut self, p: &str, q: &str, c: &str, m: &str, given: &BTreeMap<String, Type>) -> String {
+        let name = format!("{q}.{c}.{m}");
+        let path = format!("{}::{name}", self.part);
+        let key = (self.part.clone(), name.clone());
+        if self.stubs.contains_key(&key) {
+            return path;
+        }
+        let Some(sig) = self.tables.functions.get(c).and_then(|fs| fs.iter().find(|f| f.name == m)) else {
+            return path;
+        };
+        // `Self` is the stand-in of `p`, `Self::X` the one of `p::X`.
+        let mut at: BTreeMap<String, Type> = BTreeMap::new();
+        if let Some(t) = given.get(p) {
+            at.insert("Self".to_string(), t.clone());
+        }
+        for x in self.tables.types.get(c).into_iter().flatten() {
+            if let Some(t) = given.get(&format!("{p}::{x}")) {
+                at.insert(format!("Self::{x}"), t.clone());
+            }
+        }
+        self.stubs.insert(
+            key,
+            Function {
+                name,
+                params: vec![],
+                contracts: vec![],
+                // Not a method of the part: what it is called on, by name.
+                takes: sig
+                    .takes
+                    .iter()
+                    .map(|(n, t)| (if n == "self" { "value".to_string() } else { n.clone() }, t.given(&at)))
+                    .collect(),
+                gives: (sig.gives.0.clone(), sig.gives.1.given(&at)),
+                body: None,
+                examples: vec![],
+                claims: vec![],
+                rules: vec![],
+                ranges: Default::default(),
+            },
+        );
+        path
     }
 }
 
@@ -351,6 +485,27 @@ fn fit_value(v: &Value, given: &BTreeMap<String, Type>) -> Value {
         Value::Any(t) => Value::Any(t.given(given)),
         other => other.clone(),
     }
+}
+
+/// The path of the method `m` of the contract `c`, as a generic
+/// function calls it on a value of its parameter `p`, which `c` bounds:
+/// `<S: Standard>::gives`. Only while the model is read.
+pub fn method_path(p: &str, c: &str, m: &str) -> String {
+    format!("<{p}: {c}>::{m}")
+}
+
+/// The parameter, contract and method a `method_path` names.
+pub fn method_of(path: &str) -> Option<(&str, &str, &str)> {
+    let (pc, m) = path.strip_prefix('<')?.split_once(">::")?;
+    let (p, c) = pc.split_once(": ")?;
+    Some((p, c, m))
+}
+
+/// `name` is of an opaque contract method `instances` made for a
+/// stand-in: `S.Standard.gives`.
+pub fn is_stub(name: &str) -> bool {
+    let parts: Vec<&str> = name.split('.').collect();
+    parts.len() == 3 && parts.iter().all(|p| !p.is_empty())
 }
 
 /// `name` is of a function `instances` made at other types than the

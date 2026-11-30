@@ -50,6 +50,7 @@ fn claim(name: &str, holds: E) -> Claim {
 fn function(name: &str, takes: &str, gives: (&str, Type)) -> Function {
     Function {
         params: vec![],
+        contracts: vec![],
         name: name.to_string(),
         takes: vec![(takes.to_string(), Type::Real)],
         gives: (gives.0.to_string(), gives.1),
@@ -1402,6 +1403,7 @@ fn fits(contract: &str, t: Type, function: &str) -> Implements {
         contract: contract.to_string(),
         types: vec![t],
         functions: vec![function.to_string()],
+        assoc: vec![],
     }
 }
 fn number(n: i64) -> Value {
@@ -1451,6 +1453,7 @@ fn monotone() -> Contract {
     Contract {
         name: "Monotone".to_string(),
         params: vec![("T".to_string(), Bound::Number)],
+        types: vec![],
         functions: vec![Signature {
             name: "f".to_string(),
             takes: vec![("x".to_string(), t.clone())],

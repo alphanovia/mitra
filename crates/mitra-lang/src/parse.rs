@@ -164,6 +164,7 @@ pub const KEYWORDS: &[&str] = &[
     "contract",
     "enum",
     "match",
+    "type",
 ];
 
 /// The words that are never names, since an expression may begin with
@@ -407,6 +408,12 @@ pub(crate) struct Context {
     pub(crate) parts: BTreeSet<String>,
     /// The type parameters of each function that has some, by path.
     generics: BTreeMap<String, Vec<(String, simulation::Bound)>>,
+    /// The parameters of each such function a contract bounds.
+    generic_contracts: BTreeMap<String, Vec<(String, String)>>,
+    /// Each contract's associated types.
+    contract_types: BTreeMap<String, Vec<String>>,
+    /// The associated types each part names, by part and contract.
+    assoc: BTreeMap<(String, String), Vec<(String, Type)>>,
 }
 
 /// What a call written by a name alone, `light(h)`, names: the
@@ -564,7 +571,7 @@ impl Context {
         let simulation = Simulation {
             calls: std::sync::Arc::new(followed(crate::model::signatures(model))),
         };
-        let contracts = model
+        let contracts: BTreeMap<String, Simulation> = model
             .contracts
             .iter()
             .map(|c| {
@@ -593,8 +600,27 @@ impl Context {
                     .map(move |f| (format!("{}::{}", p.name, f.name), f.params.clone()))
             })
             .collect();
+        let generic_contracts = model
+            .parts
+            .iter()
+            .flat_map(|p| {
+                p.functions
+                    .iter()
+                    .filter(|f| !f.contracts.is_empty())
+                    .map(move |f| (format!("{}::{}", p.name, f.name), f.contracts.clone()))
+            })
+            .collect();
+        let contract_types = model.contracts.iter().map(|c| (c.name.clone(), c.types.clone())).collect();
+        let assoc = model
+            .parts
+            .iter()
+            .flat_map(|p| p.implements.iter().map(move |i| ((p.name.clone(), i.contract.clone()), i.assoc.clone())))
+            .collect();
         Context {
             generics,
+            generic_contracts,
+            contract_types,
+            assoc,
             records,
             enums,
             params,
@@ -892,6 +918,39 @@ fn untold_generic(e: &E) -> Option<(String, String, simulation::Site)> {
     args.iter().find_map(|a| untold_generic(&a.body))
 }
 
+/// The first call in `e` to a function with a parameter a contract
+/// bounds, given a type that does not fulfil it: the path, the
+/// parameter, the contract, the type. A parameter of the caller's own
+/// fulfils it when the caller bounds it by the same contract.
+fn unbound(
+    e: &E,
+    context: &Context,
+    own: &[(String, String)],
+) -> Option<(String, String, String, Type, simulation::Site)> {
+    let Expression::Apply(op, args) = e else {
+        return None;
+    };
+    if let Op::Generic(f, given, site) = op {
+        for (p, c) in context.generic_contracts.get(f).into_iter().flatten() {
+            let Some((_, t)) = given.iter().find(|(q, _)| q == p) else {
+                continue;
+            };
+            let fulfils = match t {
+                Type::Record(simulation::Record { name, .. }) | Type::Enum(simulation::Enum { name, .. }) => {
+                    context.assoc.contains_key(&(name.clone(), c.clone()))
+                }
+                Type::Param { name, .. } if name.starts_with('?') => true,
+                Type::Param { name, .. } => own.iter().any(|(q, d)| q == name && d == c),
+                _ => false,
+            };
+            if !fulfils {
+                return Some((f.clone(), p.clone(), c.clone(), t.clone(), *site));
+            }
+        }
+    }
+    args.iter().find_map(|a| unbound(&a.body, context, own))
+}
+
 /// The first call in `e` to a function with type parameters giving one
 /// a type its bound refuses: the path, the parameter and the type.
 fn misbound(
@@ -1010,6 +1069,8 @@ pub(crate) struct Parser<'c> {
     no_record: bool,
     /// The contract being read, and its type parameters.
     contract: Option<String>,
+    /// The type parameters of the function being read a contract bounds.
+    bounds: Vec<(String, String)>,
     params: Vec<(String, simulation::Bound)>,
     /// Each part a `use` reads, whether through `std::`, and where.
     reads: Vec<Read>,
@@ -1068,6 +1129,7 @@ impl<'c> Parser<'c> {
             ties: vec![],
             no_record: false,
             contract: None,
+            bounds: vec![],
             params: vec![],
             reads: vec![],
             depth: 0,
@@ -1466,8 +1528,17 @@ impl<'c> Parser<'c> {
         params: Vec<(String, simulation::Bound)>,
     ) -> Result<Contract> {
         self.expect("{")?;
-        let (mut functions, mut claims) = (vec![], vec![]);
+        let (mut functions, mut claims, mut types) = (vec![], vec![], vec![]);
         while !self.eat("}") {
+            // `type Op;`: an associated type, named by each impl.
+            if self.is_word("type") && matches!(self.peek_at(1), Tok::Word(_)) {
+                self.bump();
+                let t = self.name()?;
+                self.expect(";")?;
+                self.params.push((format!("Self::{t}"), simulation::Bound::Any));
+                types.push(t);
+                continue;
+            }
             if self.eat_word("fn") {
                 let f = self.name()?;
                 let takes = self.takes()?;
@@ -1514,6 +1585,7 @@ impl<'c> Parser<'c> {
         Ok(Contract {
             name,
             params,
+            types,
             functions,
             claims,
         })
@@ -1695,8 +1767,22 @@ impl<'c> Parser<'c> {
             types = self.list(">", |p| p.type_())?;
         }
         // `impl Callable;` in a part: the part fulfils it, its functions
-        // of the contract's names; the part is `Self`.
-        if self.eat(";") {
+        // of the contract's names; the part is `Self`. `impl Standard {
+        // type Op = integer; }` names its associated types.
+        let mut assoc = vec![];
+        let body = self.is("{");
+        if body {
+            self.bump();
+            while !self.eat("}") {
+                self.expect_word("type")?;
+                let n = self.name()?;
+                self.expect("=")?;
+                let t = self.type_()?;
+                self.expect(";")?;
+                assoc.push((n, t));
+            }
+        }
+        if body || self.eat(";") {
             if let Some(part) = self.part.clone() {
                 types.insert(0, Type::Record(self.record_type(&part)));
             }
@@ -1709,6 +1795,7 @@ impl<'c> Parser<'c> {
                 contract,
                 types,
                 functions,
+                assoc,
             });
         }
         self.expect_word("for")?;
@@ -1721,6 +1808,7 @@ impl<'c> Parser<'c> {
             contract,
             types,
             functions,
+            assoc,
         })
     }
 
@@ -1971,21 +2059,58 @@ impl<'c> Parser<'c> {
         self.expect_word("fn")?;
         let name = self.name()?;
         // `fn first<T>(…)`: its parameters, read in its types beside the
-        // part's own.
-        let params = self.params_()?;
+        // part's own; `S: Standard`, a contract's, with its associated
+        // types `S::Op`, ….
+        let (params, contracts) = self.fn_params()?;
         let mut scope = self.params.clone();
         scope.retain(|(n, _)| !params.iter().any(|(m, _)| m == n));
         scope.extend(params.iter().cloned());
+        for (p, c) in &contracts {
+            for t in self.context.and_then(|x| x.contract_types.get(c)).cloned().unwrap_or_default() {
+                scope.push((format!("{p}::{t}"), simulation::Bound::Any));
+            }
+        }
         let was = std::mem::replace(&mut self.params, scope);
-        let result = self.function_after(part, name, params);
+        let was_bounds = std::mem::replace(&mut self.bounds, contracts.clone());
+        let result = self.function_after(part, name, params, contracts);
         self.params = was;
+        self.bounds = was_bounds;
         result
+    }
+    /// `<T, U: Number, S: Standard>`: a function's type parameters, and
+    /// those a contract bounds.
+    #[allow(clippy::type_complexity)]
+    fn fn_params(&mut self) -> Result<(Vec<(String, simulation::Bound)>, Vec<(String, String)>)> {
+        let (mut params, mut contracts) = (vec![], vec![]);
+        if !self.eat("<") {
+            return Ok((params, contracts));
+        }
+        let all = self.list(">", |p| {
+            let n = p.name()?;
+            let bound = match p.eat(":") {
+                true => Some(p.name()?),
+                false => None,
+            };
+            Ok((n, bound))
+        })?;
+        for (n, bound) in all {
+            match bound.as_deref() {
+                None => params.push((n, simulation::Bound::Any)),
+                Some("Number") => params.push((n, simulation::Bound::Number)),
+                Some(c) => {
+                    params.push((n.clone(), simulation::Bound::Any));
+                    contracts.push((n, c.to_string()));
+                }
+            }
+        }
+        Ok((params, contracts))
     }
     fn function_after(
         &mut self,
         part: &Path,
         name: String,
         params: Vec<(String, simulation::Bound)>,
+        contracts: Vec<(String, String)>,
     ) -> Result<Function> {
         self.expect("(")?;
         let mut ranges = simulation::Ranged::default();
@@ -2023,6 +2148,7 @@ impl<'c> Parser<'c> {
         let mut function = Function {
             name,
             params,
+            contracts,
             takes,
             gives,
             body,
@@ -2324,6 +2450,21 @@ impl<'c> Parser<'c> {
             return self.instance(&name.join("::"), vec![], at);
         }
         let name = self.name()?;
+        // `S::Op`, `Self::Op`: an associated type of a parameter bound by
+        // a contract, or of the part that fulfils the contract.
+        if *self.peek() == Tok::Sym("::") {
+            if let Tok::Word(x) = self.peek_at(1).clone() {
+                let whole = format!("{name}::{x}");
+                let owner = self.params.iter().any(|(p, _)| *p == name)
+                    || (name == "Self" && self.contract.is_some());
+                if owner || self.params.iter().any(|(p, _)| *p == whole) {
+                    self.bump();
+                    self.bump();
+                    // One the contract does not declare is check's to refuse.
+                    return Ok(Type::Param { name: whole, bound: simulation::Bound::Any });
+                }
+            }
+        }
         if let Some((_, bound)) = self.params.iter().find(|(p, _)| *p == name) {
             return Ok(Type::Param {
                 name,
@@ -3347,6 +3488,13 @@ impl<'c> Parser<'c> {
                 let of = self.type_in(env, &args[0].clone());
                 let path = match &of {
                     Some(Type::Record(r)) => Some(format!("{}::{name}", r.name)),
+                    // A value of a parameter a contract bounds: the
+                    // contract's method (`s.gives(…)` with `S: Standard`).
+                    Some(Type::Param { name: p, .. }) => self
+                        .bounds
+                        .iter()
+                        .find(|(q, _)| q == p)
+                        .map(|(q, c)| crate::generic::method_path(q, c, &name)),
                     _ => None,
                 };
                 let method = path.as_ref().filter(|p| {
@@ -4156,7 +4304,15 @@ impl<'c> Parser<'c> {
             // the arguments, else by where the call goes, else written,
             // `f::<integer>(…)`; P009 when none tells it.
             Op::Call(f, site) if self.contract.is_none() && context.generics.contains_key(&f) => {
-                let given = context.generics[&f].iter().map(|(p, _)| (p.clone(), hole(p))).collect();
+                let mut given: Vec<(String, Type)> =
+                    context.generics[&f].iter().map(|(p, _)| (p.clone(), hole(p))).collect();
+                // The associated types of each parameter a contract bounds.
+                for (p, c) in context.generic_contracts.get(&f).into_iter().flatten() {
+                    for x in context.contract_types.get(c).into_iter().flatten() {
+                        let n = format!("{p}::{x}");
+                        given.push((n.clone(), hole(&n)));
+                    }
+                }
                 self.settle_generic(f, given, site, args, want, env)
             }
             Op::Generic(f, given, site) => self.settle_generic(f, given, site, args, want, env),
@@ -4405,6 +4561,32 @@ impl<'c> Parser<'c> {
                 learnt = more;
             }
         }
+        // A parameter a contract bounds tells its associated types: the
+        // part's `impl` names them, or the caller's own parameter has them.
+        if let Some(context) = self.context {
+            for (p, c) in context.generic_contracts.get(&f).into_iter().flatten() {
+                let xs = context.contract_types.get(c).cloned().unwrap_or_default();
+                match learnt.get(p).cloned() {
+                    Some(Type::Record(simulation::Record { name, .. }))
+                    | Some(Type::Enum(simulation::Enum { name, .. })) => {
+                        if let Some(named) = context.assoc.get(&(name.clone(), c.clone())) {
+                            for (x, t) in named {
+                                learnt.entry(format!("{p}::{x}")).or_insert_with(|| t.clone());
+                            }
+                        }
+                    }
+                    Some(Type::Param { name, .. }) => {
+                        for x in &xs {
+                            learnt.entry(format!("{p}::{x}")).or_insert_with(|| Type::Param {
+                                name: format!("{name}::{x}"),
+                                bound: simulation::Bound::Any,
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
         let given: Vec<(String, Type)> = given
             .into_iter()
             .map(|(p, t)| {
@@ -4420,6 +4602,21 @@ impl<'c> Parser<'c> {
     fn settled(&self, e: E, want: Option<&Type>, env: &Env, at: Pos) -> Result<E> {
         let e = self.settle(e, want, &mut env.clone());
         if let Some(context) = self.context {
+            if let Some((f, p, c, t, site)) = unbound(&e, context, &self.bounds) {
+                let name = f.rsplit("::").next().unwrap_or(&f).to_string();
+                let at = match site.line {
+                    0 => at,
+                    line => Pos { line: line as usize, column: site.column as usize },
+                };
+                let shown = crate::print::type_(&t);
+                let message = match t {
+                    Type::Record(_) | Type::Enum(_) => format!(
+                        "`{name}` takes `{p}: {c}`, and `{shown}` has no `impl {c}`"
+                    ),
+                    _ => format!("`{name}` takes `{p}: {c}`, a part that says `impl {c}`, and `{p}` is `{shown}` here"),
+                };
+                return Err(error(P020, at, message));
+            }
             if let Some((f, p, t, site)) = misbound(&e, &context.generics) {
                 let name = f.rsplit("::").next().unwrap_or(&f).to_string();
                 let at = match site.line {

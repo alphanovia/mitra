@@ -30,6 +30,54 @@ Number` means `T` is `integer` or `rational`.
 A part whose methods fulfil a contract says so with `impl Name;`
 inside it: see [examples/language/nesting.mitra](../../examples/language/nesting.mitra).
 
+## Associated types and bounds
+
+A contract may leave a type to each part that fulfils it, as Rust's
+associated types: `type Op;` in the contract, `Self::Op` in its
+functions, and `impl Language { type Op = integer; }` in the part. From
+[examples/language/bounds.mitra](../../examples/language/bounds.mitra):
+
+```mitra
+contract Language {
+    type Op;
+    fn arity(self, op: Self::Op) -> n: integer;
+}
+```
+
+```mitra
+subject Small {
+    record { widest: integer }
+    fn arity(self, op: integer) -> n: integer { if op < self.widest { op } else { self.widest } }
+    impl Language { type Op = integer; }
+}
+```
+
+An impl names each associated type once, and its functions must then
+take and give what the contract's do (M020). A contract with methods
+**bounds** a type parameter: `L: Language` says `L`'s part says `impl
+Language`. The body may call the contract's methods on an `L`,
+`l.arity(o)`, and nothing else; `L::Op` is the type that part names.
+
+```mitra
+    fn total<L: Language>(l: L, ops: [L::Op]) -> n: integer {
+        ops.fold(n: 0) { o -> n + l.arity(o) }
+    }
+```
+
+At a call, `L` is read as any parameter is, and `L::Op` from the
+part's impl: `total(Small { widest: 2 }, ops)` reads `L` as `Small` and
+`L::Op` as `integer`, and calls `Small::arity`. A part with no `impl
+Language`, or a parameter of the caller's not bound by it, is P020.
+Mitra converts nothing: `L::Op` and `integer` are two types until `L`
+is known.
+
+`total` is checked once, at stand-ins ([chapter 3](3-functions.md#type-parameters)):
+`L`, and `L::Op`, each a small enum of its own, and `arity` opaque there,
+`L.Language.arity` in `mitra trace`. The contract's claims are read of
+each part that fulfils it, as before; they are not yet promises of
+the opaque method at the stand-in. A contract implemented by plain
+functions, `impl Monotone<rational> for with_tax`, bounds nothing.
+
 ## Use
 
 A part reads another part's functions and records through `use`, as in

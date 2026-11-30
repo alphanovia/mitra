@@ -89,7 +89,7 @@
     "keyword-declaration": {
       "comment": "Contextual words (parse::KEYWORDS less parse::RESERVED) are names elsewhere: not coloured after `.`, `::` or `r#`, nor before `:`, `::`, `}`, `)`, `,` or `;`.",
       "name": "keyword.declaration.mitra",
-      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(subject|environment|record|enum|fn|contract|impl|use|tie)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
+      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(subject|environment|record|enum|fn|contract|impl|use|tie|type)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
     },
     "keyword-clause": {
       "name": "keyword.other.clause.mitra",

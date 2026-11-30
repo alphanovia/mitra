@@ -156,6 +156,9 @@ pub struct Contract {
     pub name: String,
     /// `T`, or `T: Number`.
     pub params: Vec<(String, Bound)>,
+    /// Its associated types, `type Op;`: each named by each `impl`,
+    /// written `Self::Op` in it.
+    pub types: Vec<String>,
     /// What each function that fits takes and gives.
     pub functions: Vec<Signature>,
     pub claims: Vec<Law>,
@@ -187,6 +190,9 @@ pub struct Implements {
     pub contract: String,
     pub types: Vec<Type>,
     pub functions: Vec<String>,
+    /// What it names each associated type of the contract, `type Op =
+    /// integer;`, in the contract's order.
+    pub assoc: Vec<(String, Type)>,
 }
 
 /// A row of the model as a whole: at these inputs, the model gives these
@@ -308,6 +314,9 @@ pub struct Function {
     /// stands for a type given at each call. Empty once the model is
     /// read: `generic::instances` makes each a function of its own.
     pub params: Vec<(String, Bound)>,
+    /// The parameters bound by a contract, `S: Standard`: the parameter
+    /// and the contract. Its associated types are `S::Op`, ….
+    pub contracts: Vec<(String, String)>,
     pub takes: Vec<(String, Type)>,
     pub gives: (String, Type),
     pub body: Option<Expression<simulation::Op>>,
@@ -1404,6 +1413,7 @@ pub fn invariants(model: &Model) -> Vec<(String, Calls)> {
                 takes.extend(invariant.turns.iter().map(|n| (n.clone(), Type::Int)));
                 let carrier = Function {
                     params: vec![],
+                    contracts: vec![],
                     name: carrier(&f.name, &c.name),
                     takes,
                     gives: f.gives.clone(),
@@ -1439,6 +1449,23 @@ pub(crate) fn signatures(model: &Model) -> Calls {
             let path = Path::to(&[&part.name, &f.name]).to_string();
             callees
                 .entry(path)
+                .or_insert_with(|| bare(&f.takes, &f.gives));
+        }
+    }
+    // Each contract's methods, `<Standard>::gives`: what a generic
+    // function calls on a value of a parameter the contract bounds.
+    let bounds: BTreeSet<(&String, &String)> = model
+        .parts
+        .iter()
+        .flat_map(|p| p.functions.iter().flat_map(|f| f.contracts.iter().map(|(p, c)| (p, c))))
+        .collect();
+    for (p, name) in bounds {
+        let Some(c) = model.contracts.iter().find(|c| c.name == *name) else {
+            continue;
+        };
+        for f in c.functions.iter().filter(|f| f.takes.first().is_some_and(|(n, _)| n == "self")) {
+            callees
+                .entry(crate::generic::method_path(p, &c.name, &f.name))
                 .or_insert_with(|| bare(&f.takes, &f.gives));
         }
     }
