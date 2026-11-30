@@ -285,7 +285,9 @@ at the end, so this claim says `c == xs.len()`:
 of a function whose body is no loop is M033.
 
 A turn is read through the functions the block calls, a few calls deep,
-and the length of a sequence written place by place is its count of
+and through what a function with no body it calls promises: with
+`g`'s claim `n >= 1`, `xs.fold(m: 0) { x -> m + g(x) }` keeps `m >= k
+by invariant k`. The length of a sequence written place by place is its count of
 places, whatever each holds: a claim on `r.len()` is decided the same for
 `[integer]`, `[bool]`, a sequence of an enum, or of what a call gives. What the start and a turn
 do not decide stays unknown (A007), and the finding says which one.

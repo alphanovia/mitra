@@ -195,6 +195,7 @@ fn fall() -> Model {
             at: Location::at(&["lab", "tower", "stone"]),
         }],
         arithmetic: Default::default(),
+        generics: Default::default(),
     }
 }
 
@@ -660,6 +661,7 @@ fn numbers_read_and_print_exactly() {
         examples: vec![],
         ties: vec![],
         arithmetic: Default::default(),
+        generics: Default::default(),
     };
     let (takes, gives) = parse_row("(1/3, -2, 0.25, true) -> (1, 2.5)", &m).unwrap();
     assert_eq!(
@@ -925,6 +927,7 @@ fn in_a_model(holds: E) -> Model {
         examples: vec![],
         ties: vec![],
         arithmetic: Default::default(),
+        generics: Default::default(),
     }
 }
 

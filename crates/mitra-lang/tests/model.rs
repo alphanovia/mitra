@@ -195,6 +195,7 @@ fn fall() -> Model {
             at: Location::at(&["lab", "tower", "stone"]),
         }],
         arithmetic: Default::default(),
+        generics: Default::default(),
     }
 }
 

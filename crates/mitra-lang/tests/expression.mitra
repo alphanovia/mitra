@@ -119,19 +119,3 @@ subject Counting at "crates/mitra-lang/tests/expression.rs/Counting" {
     impl Reading { type Op = Op; type Type = Ty; type Value = integer; type Failure = [~char]; }
 }
 
-// The tests' own calls, `check(&Counting, &nat(), &e)` and
-// `eval(&Counting, &at(v), &e)`: `check` and `eval` read at Counting, so
-// the tests' rows of them are compared with the model. (A workaround,
-// finding 46 E19: a row is read at an instance only the model calls.)
-subject counted {
-    use Option from "std";
-    use Result from "std";
-    use Expression from "src/expression";
-    use Fault from "src/expression";
-    use expression::{check, eval};
-
-    fn typed(e: Expression<Op>) -> t: Option<Ty> { check(Counting { }, e, [("n", Ty::Nat)]) }
-    fn valued(e: Expression<Op>, v: integer) -> o: Result<integer, Fault<[~char]>> {
-        eval(Counting { }, e, [("n", Result::Ok(v))])
-    }
-}

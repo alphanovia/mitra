@@ -72,6 +72,9 @@ pub struct Model {
     pub ties: Vec<Tie>,
     /// What whole-number arithmetic does: `[model]` in `mitra.toml`.
     pub arithmetic: simulation::Arithmetic,
+    /// Its functions with type parameters as written, once made into
+    /// instances (`generic::instances`).
+    pub generics: crate::generic::Generics,
 }
 
 /// In the system, or outside it. Only explain reads it: what a

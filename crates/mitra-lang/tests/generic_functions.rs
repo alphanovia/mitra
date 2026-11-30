@@ -228,3 +228,28 @@ fn a_bounds_methods_keep_the_contracts_claims_at_stand_ins() {
     let broken = text.replace("{ 1 } else", "{ 0 } else");
     assert!(findings(&broken).iter().any(|f| f.contains("A005") && f.contains("positive")), "{:?}", findings(&broken));
 }
+
+#[test]
+fn a_row_at_types_the_model_never_calls_makes_its_function() {
+    // Finding 46 E19: a measured row of `size` at `Tree<bool>`, which no
+    // body calls, asks for `size<bool>`.
+    use mitra_lang::simulation::Value;
+    let text = "subject enum Tree<Op> { Leaf(Op), Two(Op, Tree<Op>, Tree<Op>) }
+    subject S {
+        fn size<Op>(t: Tree<Op>) -> n: integer {
+            match t { Leaf(_o) => 1, Two(_o, a, b) => size(a) + size(b) + 1 }
+        } where { claim positive: n >= 1; }
+    }";
+    let mut model = parse(text).unwrap();
+    assert!(!functions(text).contains(&"S::size<bool>".to_string()));
+    let (row, _) = mitra_lang::parse::parse_row("(Tree::Leaf(true)) -> 1", &model).unwrap();
+    let types = mitra_lang::generic::types_of_row(&model, "S::size", &row, Some(&Value::Int(1.into()))).unwrap();
+    let made = mitra_lang::generic::make(&mut model, "S::size", &types).unwrap();
+    assert_eq!(made, "S::size<bool>");
+    let names: Vec<String> = model.parts[1].functions.iter().map(|f| f.name.clone()).collect();
+    assert_eq!(names.iter().filter(|n| *n == "size<bool>").count(), 1, "{names:?}");
+    // Made twice, it is there once.
+    mitra_lang::generic::make(&mut model, "S::size", &types);
+    assert_eq!(model.parts[1].functions.iter().filter(|f| f.name == "size<bool>").count(), 1);
+    assert!(check(&model).is_empty(), "{:?}", check(&model));
+}

@@ -198,6 +198,24 @@ pub fn measured(
             }
         }
     }
+    // At types the model never calls it at: the function made at the
+    // row's types (finding 46 E19), which `generic::make_measured` then
+    // adds to the model.
+    let asked;
+    if !fits {
+        if let Some(types) = crate::generic::types_of_row(model, &at.to_string(), &takes, Some(&gives)) {
+            let mut wider = model.clone();
+            if let Some(path) = crate::generic::make(&mut wider, &at.to_string(), &types) {
+                asked = wider;
+                if let Some((there, g)) = function_at(&asked, &function_path(&path)) {
+                    let (t, v, ok) = settled(g);
+                    if ok {
+                        (takes, gives, fits, at, f) = (t, v, ok, there, g);
+                    }
+                }
+            }
+        }
+    }
     let takes = takes.as_slice();
     let gives = &gives;
     let row = print::print_row(takes, gives);

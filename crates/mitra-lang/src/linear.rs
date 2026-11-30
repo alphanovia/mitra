@@ -361,37 +361,43 @@ fn shown(goal: &Fact, known: &[(Is, Sum)]) -> bool {
         Fact::Known(b) => *b,
         Fact::All(fs) => fs.iter().all(|f| shown(f, known)),
         Fact::Any(fs) => fs.iter().any(|f| shown(f, known)),
-        Fact::Compare(is, s) => {
-            // True of any values, or a known comparison plus a number.
-            let by = |k: &BigRational, strict: bool| match is {
-                Is::Zero => k.is_zero() && !strict,
-                Is::AtLeastZero => !k.is_negative(),
-                Is::AboveZero => k.is_positive() || (strict && k.is_zero()),
-            };
-            if let Some(k) = s.constant() {
-                return by(k, false);
-            }
-            known.iter().any(|(was, h)| {
-                // `s = λ·h + k`, `λ > 0`: as `h` is, so is `s`, past `k`.
-                let Some((first, c)) = h.names.iter().next() else {
-                    return false;
-                };
-                let Some(lambda) = s.names.get(first).map(|d| d / c) else {
-                    return false;
-                };
-                if !lambda.is_positive() && *was != Is::Zero {
-                    return false;
-                }
-                let Some(k) = s.clone().plus(h, &-lambda).constant().cloned() else {
-                    return false;
-                };
-                match was {
-                    // `h == 0`: `s` is `k`.
-                    Is::Zero => by(&k, false),
-                    Is::AtLeastZero => *is != Is::Zero && by(&k, false),
-                    Is::AboveZero => *is != Is::Zero && by(&k, true),
-                }
-            })
-        }
+        Fact::Compare(is, s) => compared(is, s, known, 2, false, true),
     }
+}
+
+/// `s` is as `is` says: true of any values, or a sum of up to `depth`
+/// known comparisons, each times a number past zero (an equality by any
+/// number), plus a number. `strict`: one of those is `> 0`; `equal`: all
+/// are `== 0`.
+fn compared(is: &Is, s: &Sum, known: &[(Is, Sum)], depth: usize, strict: bool, equal: bool) -> bool {
+    if let Some(k) = s.constant() {
+        return match is {
+            Is::Zero => equal && k.is_zero(),
+            Is::AtLeastZero => !k.is_negative(),
+            Is::AboveZero => k.is_positive() || (strict && k.is_zero()),
+        };
+    }
+    if depth == 0 {
+        return false;
+    }
+    known.iter().enumerate().any(|(j, (was, h))| {
+        // `s = λ·h + rest`, `λ > 0`: as `h` is, so is that part of `s`.
+        let Some((first, c)) = h.names.iter().next() else {
+            return false;
+        };
+        let Some(lambda) = s.names.get(first).map(|d| d / c) else {
+            return false;
+        };
+        if !lambda.is_positive() && *was != Is::Zero {
+            return false;
+        }
+        let rest = s.clone().plus(h, &-lambda);
+        let others: Vec<(Is, Sum)> = known
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != j)
+            .map(|(_, k)| k.clone())
+            .collect();
+        compared(is, &rest, &others, depth - 1, strict || *was == Is::AboveZero, equal && *was == Is::Zero)
+    })
 }

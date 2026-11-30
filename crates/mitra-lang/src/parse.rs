@@ -1519,6 +1519,7 @@ impl<'c> Parser<'c> {
             examples,
             ties: self.ties,
             arithmetic: Default::default(),
+            generics: Default::default(),
         };
         Ok((model, self.reads))
     }
@@ -5804,6 +5805,7 @@ fn files(
         examples: vec![],
         ties: vec![],
         arithmetic: Default::default(),
+        generics: Default::default(),
     };
     // Where a file declares a part: for P012 on a piece of it.
     let declared_at = |tokens: &[(Tok, Pos)], name: &str| {

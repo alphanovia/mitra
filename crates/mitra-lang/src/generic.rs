@@ -68,6 +68,7 @@ fn stand_ins(f: &Function, tables: &Tables) -> BTreeMap<String, Type> {
 
 /// What the model says of its contracts: each part's associated types
 /// by part and contract, each contract's own, and its functions.
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Tables {
     assoc: BTreeMap<(String, String), Vec<(String, Type)>>,
     types: BTreeMap<String, Vec<String>>,
@@ -100,6 +101,7 @@ pub fn instance_name(name: &str, types: &[Type]) -> String {
     format!("{name}<{}>", shown.join(", "))
 }
 
+#[derive(Clone, Debug, PartialEq)]
 struct Generic {
     part: usize,
     part_name: String,
@@ -171,6 +173,10 @@ pub fn instances(model: &mut Model) {
     if generics.is_empty() {
         return;
     }
+    model.generics = Generics {
+        list: generics.clone(),
+        tables: tables.clone(),
+    };
     let mut asked: Vec<(String, Vec<Type>)> = vec![];
     let mut fitter = Fitter {
         generics: &generics,
@@ -282,6 +288,104 @@ pub fn instances(model: &mut Model) {
     for ((part, _), f) in std::mem::take(&mut fitter.stubs) {
         if let Some(p) = model.parts.iter_mut().find(|p| p.name == part) {
             p.functions.push(f);
+        }
+    }
+}
+
+/// The generic functions as written, kept once their instances are made
+/// (`instances`), so a row measured at other types can ask for the
+/// function at those types (finding 46 E19).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Generics {
+    list: BTreeMap<String, Generic>,
+    tables: Tables,
+}
+
+/// The types of the generic `path` that a row `takes -> gives` is
+/// written at: none when `path` is no generic, or the row tells no
+/// type the stand-ins do not already have.
+pub fn types_of_row(model: &Model, path: &str, takes: &[Value], gives: Option<&Value>) -> Option<Vec<Type>> {
+    let g = model.generics.list.get(path)?;
+    let mut learnt = BTreeMap::new();
+    for ((_, t), v) in g.function.takes.iter().zip(takes) {
+        learn(t, &crate::parse::type_of(v), &mut learnt);
+    }
+    if let Some(v) = gives {
+        learn(&g.function.gives.1, &crate::parse::type_of(v), &mut learnt);
+    }
+    let types = g.types(&learnt);
+    (types != g.stand_types()).then_some(types)
+}
+
+/// The generic `path` made at `types` in `model`, with every instance and
+/// stand-in method its body asks for, each once: the path of the
+/// function made, which keeps the generic's claims. Nothing when `path`
+/// is no generic.
+pub fn make(model: &mut Model, path: &str, types: &[Type]) -> Option<String> {
+    let generics = model.generics.list.clone();
+    let tables = model.generics.tables.clone();
+    let g = generics.get(path)?;
+    let wanted = types.to_vec();
+    let mut asked: Vec<(String, Vec<Type>)> = vec![(path.to_string(), types.to_vec())];
+    let mut fitter = Fitter {
+        generics: &generics,
+        asked: &mut vec![],
+        tables: &tables,
+        part: String::new(),
+        stubs: BTreeMap::new(),
+    };
+    let have = |model: &Model, part: &str, name: &str| {
+        model.parts.iter().any(|p| p.name == part && p.functions.iter().any(|f| f.name == name))
+    };
+    while let Some((at, types)) = asked.pop() {
+        let Some(h) = generics.get(&at) else { continue };
+        let name = match types == h.stand_types() {
+            true => h.function.name.clone(),
+            false => instance_name(&h.function.name, &types),
+        };
+        if have(model, &h.part_name, &name) {
+            continue;
+        }
+        // Only the one the row is of keeps the claims, as in `instances`.
+        let rowed = at == path && types == wanted;
+        let f = fitter.function(h, &types, name, rowed);
+        asked.append(fitter.asked);
+        if let Some(p) = model.parts.iter_mut().find(|p| p.name == h.part_name) {
+            p.functions.push(f);
+        }
+    }
+    for ((part, name), f) in std::mem::take(&mut fitter.stubs) {
+        if !have(model, &part, &name) {
+            if let Some(p) = model.parts.iter_mut().find(|p| p.name == part) {
+                p.functions.push(f);
+            }
+        }
+    }
+    Some(format!("{}::{}", g.part_name, instance_name(&g.function.name, types)))
+}
+
+/// Each function a measurement is of that the model does not have yet,
+/// made: a row at types the model never calls a generic at
+/// (`store::measured` reads it at them).
+pub fn make_measured(model: &mut Model, measurements: &[crate::evidence::Measurement]) {
+    for m in measurements {
+        let Some((out, _)) = m.outputs.first() else { continue };
+        let names = &out.names;
+        if names.len() < 2 {
+            continue;
+        }
+        let function = &names[names.len() - 2];
+        let part = names[..names.len() - 2].join("::");
+        let Some((base, _)) = function.split_once('<') else { continue };
+        let known = model.parts.iter().any(|p| p.name == part && p.functions.iter().any(|f| f.name == *function));
+        if known {
+            continue;
+        }
+        let path = format!("{part}::{base}");
+        let takes: Vec<Value> = m.inputs.iter().map(|(_, v)| v.clone()).collect();
+        let gives = m.outputs.first().map(|(_, v)| v);
+        if let Some(types) = types_of_row(model, &path, &takes, gives) {
+            make(model, &path, &types);
         }
     }
 }

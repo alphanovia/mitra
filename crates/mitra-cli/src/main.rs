@@ -355,6 +355,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             return Ok(ExitCode::from(1));
         }
     };
+    // A row at types the model never calls a generic at: the function
+    // made at them (finding 46 E19).
+    mitra_lang::generic::make_measured(&mut model, &ledger.measurements);
     if unreported && reader_findings.iter().any(|f| f.code == R005) {
         let why = match given.no_test {
             true => "`--no-test`",

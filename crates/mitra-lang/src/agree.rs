@@ -394,6 +394,8 @@ impl<'m> Reading<'m> {
             {
                 Agreement::Holds
             }
+            // Each side of an `if` as a linear fact apart (finding 46 E18).
+            Agreement::Unknown { .. } if sides_hold(&promised, holds) => Agreement::Holds,
             agreement => agreement,
         };
         let takes_in = conjunction(
@@ -448,6 +450,23 @@ impl<'m> Reading<'m> {
                                     linear.0.iter().map(|e| self.inlined(e, 0)).collect();
                                 if crate::linear::holds(&facts, &self.inlined(&linear.1, 0)) {
                                     turn_kept = Agreement::Holds;
+                                }
+                                // And through what each opaque call it
+                                // makes promises (finding 46 E17).
+                                if !matches!(turn_kept, Agreement::Holds) {
+                                    let mut named = BTreeMap::new();
+                                    let mut more = vec![];
+                                    let mut facts: Vec<_> = facts
+                                        .iter()
+                                        .map(|e| self.calls_named(e, &mut named, &mut more))
+                                        .collect();
+                                    let goal = self.calls_named(&self.inlined(&linear.1, 0), &mut named, &mut more);
+                                    if !more.is_empty() {
+                                        facts.extend(more);
+                                        if crate::linear::holds(&facts, &goal) {
+                                            turn_kept = Agreement::Holds;
+                                        }
+                                    }
                                 }
                                 kept(start_kept, turn_kept)
                             }
@@ -961,6 +980,22 @@ impl<'m> Reading<'m> {
                         );
                         r
                     })
+                })
+                .collect();
+        }
+        // Each side of an `if` on a comparison of the names read (finding
+        // 46 E18): `if c < 1 { 1 } else { c }` read where `c < 1`, and
+        // apart where `1 <= c`, each side's names cut to it.
+        let mut tests = vec![];
+        if_tests(e, &mut tests);
+        for t in tests.into_iter().take(self.settings.splits) {
+            let Some(other) = negated(&t) else { continue };
+            let ranges = self.ranges.borrow();
+            readings = readings
+                .into_iter()
+                .flat_map(|r| {
+                    let sides: Vec<_> = [&t, &other].into_iter().filter_map(|side| ranges.kept(over, &r, side)).collect();
+                    sides
                 })
                 .collect();
         }
@@ -1628,6 +1663,61 @@ impl<'m> Reading<'m> {
     /// facts read of a loop's block, seen through the functions it calls.
     /// A body is what its call means, so this is sound however deep; four
     /// calls deep, it stops, a call left as it is.
+    /// `e` with each call of a function with no body and claims named
+    /// apart (`__call0`, the same call the same name), and in `facts` its
+    /// claims of that name: what linear facts can read of a call
+    /// (finding 46 E17).
+    fn calls_named(
+        &self,
+        e: &Expression<Op>,
+        named: &mut BTreeMap<String, String>,
+        facts: &mut Vec<Expression<Op>>,
+    ) -> Expression<Op> {
+        let Expression::Apply(op, args) = e else {
+            return e.clone();
+        };
+        let args: Vec<Arg<Op>> = args
+            .iter()
+            .map(|a| Arg {
+                binds: a.binds.clone(),
+                body: self.calls_named(&a.body, named, facts),
+            })
+            .collect();
+        let callee = match op {
+            Op::Call(f, _) if args.iter().all(|a| a.binds.is_empty()) => self
+                .functions
+                .get(f.as_str())
+                .filter(|g| g.body.is_none() && !g.claims.is_empty() && g.takes.len() == args.len()),
+            _ => None,
+        };
+        let call = Expression::Apply(op.clone(), args);
+        let Some(g) = callee else {
+            return call;
+        };
+        let key = format!("{call:?}");
+        if let Some(n) = named.get(&key) {
+            return Expression::Name(n.clone());
+        }
+        let n = format!("__call{}", named.len());
+        named.insert(key, n.clone());
+        let Expression::Apply(_, args) = &call else {
+            return call;
+        };
+        for c in &g.claims {
+            // Each input apart first, then its argument, then the result.
+            let mut holds = c.holds.clone();
+            for (i, (p, _)) in g.takes.iter().enumerate() {
+                holds = crate::expression::substitute(&holds, p, &Expression::Name(format!("{p}#call#{i}")));
+            }
+            holds = crate::expression::substitute(&holds, &g.gives.0, &Expression::Name(n.clone()));
+            for (i, ((p, _), a)) in g.takes.iter().zip(args).enumerate() {
+                holds = crate::expression::substitute(&holds, &format!("{p}#call#{i}"), &a.body);
+            }
+            facts.push(holds);
+        }
+        Expression::Name(n)
+    }
+
     fn inlined(&self, e: &Expression<Op>, depth: usize) -> Expression<Op> {
         let Expression::Apply(op, args) = e else {
             return e.clone();
@@ -2933,4 +3023,68 @@ fn failures_dropped(
         }
         failures_dropped(&a.body, &inner, out);
     }
+}
+
+/// The tests of the `if`s in `e` that compare two numbers, each once,
+/// outside any binding (finding 46 E18).
+fn if_tests(e: &Expression<Op>, out: &mut Vec<Expression<Op>>) {
+    let Expression::Apply(op, args) = e else { return };
+    if let (Op::If, [test, ..]) = (op, args.as_slice()) {
+        if test.binds.is_empty()
+            && matches!(&test.body, Expression::Apply(Op::Less | Op::AtMost, _))
+            && !out.contains(&test.body)
+        {
+            out.push(test.body.clone());
+        }
+    }
+    for a in args.iter().filter(|a| a.binds.is_empty()) {
+        if_tests(&a.body, out);
+    }
+}
+
+/// `!(a < b)` as `b <= a`, `!(a <= b)` as `b < a`.
+fn negated(test: &Expression<Op>) -> Option<Expression<Op>> {
+    let Expression::Apply(op, args) = test else { return None };
+    let [a, b] = args.as_slice() else { return None };
+    let flipped = match op {
+        Op::Less => Op::AtMost,
+        Op::AtMost => Op::Less,
+        _ => return None,
+    };
+    Some(Expression::Apply(flipped, vec![b.clone(), a.clone()]))
+}
+
+/// `holds` shown by linear facts on each side of its first `if` on a
+/// comparison: where the test is true with the `if` read as its first
+/// branch, and where it is false as its second (finding 46 E18).
+fn sides_hold(facts: &[Expression<Op>], holds: &Expression<Op>) -> bool {
+    let mut tests = vec![];
+    if_tests(holds, &mut tests);
+    let Some(test) = tests.first() else { return false };
+    let Some(other) = negated(test) else { return false };
+    let shown = [(test.clone(), 1), (other, 2)].into_iter().all(|(side, branch)| {
+        let mut known = facts.to_vec();
+        known.push(side);
+        crate::linear::holds(&known, &taken(holds, test, branch))
+    });
+    shown
+}
+
+/// `e` with each `if` on `test` read as its branch `branch`.
+fn taken(e: &Expression<Op>, test: &Expression<Op>, branch: usize) -> Expression<Op> {
+    let Expression::Apply(op, args) = e else { return e.clone() };
+    if let (Op::If, [t, ..]) = (op, args.as_slice()) {
+        if t.binds.is_empty() && t.body == *test {
+            return taken(&args[branch].body, test, branch);
+        }
+    }
+    Expression::Apply(
+        op.clone(),
+        args.iter()
+            .map(|a| Arg {
+                binds: a.binds.clone(),
+                body: taken(&a.body, test, branch),
+            })
+            .collect(),
+    )
 }

@@ -238,6 +238,11 @@ fn linear_facts_decide_only_what_follows() {
     assert!(!holds(&[], &e("2 * a == a")));
     assert!(!holds(&[e("a <= b")], &e("b == a")));
     assert!(!holds(&[e("!(a == b)")], &e("a == b")));
+    // Two hypotheses added up (finding 46 E17), each times a number past 0.
+    assert!(holds(&[e("a <= b"), e("1 <= c")], &e("a + 1 <= b + c")));
+    assert!(holds(&[e("a < b"), e("0 <= c")], &e("a < b + 2 * c")));
+    assert!(!holds(&[e("a <= b"), e("c <= 1")], &e("a + 1 <= b + c")));
+    assert!(!holds(&[e("a <= b"), e("1 <= c")], &e("a + c == b + 1")));
 }
 
 /// Findings 39 C and 39 H: a turn is decided whatever the sequence
@@ -269,4 +274,41 @@ subject calc {
     // caught by the input `c` (above it holds; written `k + c`, false).
     let caught = text.replace("{ k - c }", "{ k + c }");
     assert!(findings(&caught).iter().any(|f| f.contains("calc::shadow")));
+}
+
+/// Finding 46 E17: a turn reads what an opaque call it makes promises,
+/// and a linear fact may add two hypotheses up (`k <= m`, `1 <= g(x)`).
+#[test]
+fn a_turn_reads_the_claims_of_its_opaque_calls() {
+    let text = model(
+        "    fn g(x: integer) -> n: integer where {
+        claim pos: n >= 1;
+    }
+    fn f(xs: [integer]) -> m: integer {
+        xs.fold(m: 0) { x -> m + g(x) }
+    } where {
+        claim big: m >= k by invariant k;
+    }",
+    );
+    assert!(findings(&text).is_empty(), "{:?}", findings(&text));
+    // A promise too weak to keep it leaves it unknown.
+    let weak = text.replace("n >= 1", "n >= 0");
+    assert!(findings(&weak).iter().any(|f| f.contains("big")), "{:?}", findings(&weak));
+}
+
+/// Finding 46 E18: each side of an `if` on a comparison is read apart,
+/// by bounds on one name and by linear facts on two.
+#[test]
+fn each_side_of_an_if_is_read_apart() {
+    let text = model(
+        "    fn h(c: integer) -> w: integer { if c < 1 { 1 } else { c } } where {
+        claim pos: w >= 1;
+    }
+    fn m(c: integer, d: integer) -> w: integer { if c <= d { d - c } else { c - d } } where {
+        claim nonneg: w >= 0;
+    }",
+    );
+    assert!(findings(&text).is_empty(), "{:?}", findings(&text));
+    let wrong = text.replace("{ d - c } else { c - d }", "{ c - d } else { c - d }");
+    assert!(findings(&wrong).iter().any(|f| f.contains("nonneg") && f.contains("A001")), "{:?}", findings(&wrong));
 }

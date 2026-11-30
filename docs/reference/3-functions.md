@@ -256,7 +256,9 @@ stands for `integer`, and the claims are read at `rational` too.
 
 A call or a row at other types runs the same body at those types, as a
 function of its own named by them: `first<integer>`, `first<bool>` in
-`mitra trace`. A row is read against the claims there too.
+`mitra trace`. A row is read against the claims there too. A row a test
+measured at types no call of the model uses makes that function as
+well, when `mitra explain` reads it.
 
 ## What `mitra check` does with them
 
@@ -274,6 +276,11 @@ or by trying every point when there are few enough (64 by default,
 `--points N`). Otherwise a claim is **unknown** (A007): Mitra tried, found
 nothing wrong, and could not cover every input. That is not an error.
 It says where evidence is needed.
+
+An `if` on a comparison is read on each side apart: `if c < 1 { 1 }
+else { c }` where `c < 1`, then where `1 <= c`, so a claim `w >= 1` of
+it holds. On two inputs, `if c <= d { d - c } else { c - d }`, each side
+is read as linear facts, and `w >= 0` holds too.
 
 From [examples/language/parts.mitra](../../examples/language/parts.mitra),
 a claim over every integer target:
