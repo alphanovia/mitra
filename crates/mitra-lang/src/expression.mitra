@@ -1,23 +1,44 @@
-// The dogfood model of `src/expression.rs`: core2 modelled in its own
-// language, beside the code it models (the parts it uses are read by
-// `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
+// Expressions: typed terms with no built-in type.
 //
-// Modelling choices, flagged for review (none is a new concept of the
-// language):
-// - An operation takes at most two arguments, and one that binds binds
-//   one name, in its second (`Bind`, as `let`). Rust takes any number,
-//   each binding any names.
-// - `Op` is `integer` in each function: no function here looks into an
-//   operation, it only copies it, so one type stands for every one.
-// - A set of names is a test, `is_free(e, x)`, and a substitution of
-//   several names at once a sequence of (name, expression), the last
-//   one of a name read first. The scope of names `check` and `eval`
-//   read is such a sequence too.
-// - A standard's types, a reading's values and its operations' faults
-//   are opaque: `Standard` and `Reading` are the world, as the traits
-//   are to this file. A binding operation's `bind` is given what its
-//   body gave at the value of its first argument: `let`'s reading.
-//   Rust's `bind` may run the body as often as it needs.
+// A standard is a language: its types, its operations, the names each
+// argument of an operation binds, and the type each operation gives. A
+// reading is a meaning of a standard: its values, which values have
+// which type, and what each operation gives on values. One expression
+// has one type, and may have several readings: the exact value it
+// stands for, or the bounds that value lies in.
+//
+// An expression knows no type, no value and no operation of its own. A
+// constant is an operation that takes nothing, and `let` an operation
+// whose second argument binds a name.
+//
+// An expression is a binding tree (Harper, Practical Foundations for
+// Programming Languages, ch. 1): a name, or an operation on arguments,
+// each an expression and the names the operation binds in it. A name
+// stands for what the nearest argument around it that binds it is
+// given, or else for the input of that name.
+//
+// Checking gives the type of an expression from the types of its names:
+// a name has the type it was given, and an operation the type its
+// standard gives for the types of its arguments, each read with the
+// names it binds typed as the standard says. Evaluating gives its value
+// from the values of its names, or a fault: one of an operation, such
+// as a division by zero, or evaluation gone wrong (stuck). A checked
+// expression, on values of the types it was checked with, is never
+// stuck: it gives a value of its type, or an operation's fault.
+//
+// Substituting writes an expression in place of a name wherever that
+// name is free, renaming first any name a binding would catch: what the
+// result gives is what the expression gave with the name standing for
+// the value written in its place.
+//
+// This model keeps a smaller shape than the code: an operation takes at
+// most two arguments, and one that binds binds one name, in its second
+// (`Bind`, as `let`). The operation is `integer` in each function, as
+// none looks into one. A set of names is a test, `is_free(e, x)`, and a
+// scope a sequence of (name, what it stands for), the last one of a name
+// read first. A binding operation's reading is given what its body gave
+// at the value of its first argument, as `let` is; the code's may run
+// the body as often as it needs.
 
 subject enum Expression<Op> at "crates/mitra-lang/src/expression.rs/Expression" {
     Name([~char]),
