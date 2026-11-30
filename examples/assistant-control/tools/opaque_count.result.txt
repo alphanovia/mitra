@@ -1,0 +1,16 @@
+total 112
+
+1 free: nothing changes: 37
+  Cli::sent, Cli::poll, Cli::none, Cli::show, Cli::play, Cli::got, Cli::working, Harness::held, Harness::none, Harness::awaits, Harness::too_many, Harness::read_output, Routes::served, Confirmations::confirm, Confirmations::run, Gateway::fetch, Gateway::nothing, Gateway::delivered, Gateway::receipt, Gateway::status, Gateway::no_receipt, Gateway::typing_for, Stored::acted, Stored::delivered, Stored::vouched, Stored::read_output, Stored::ran, Stored::answer_is, Stored::speech, ConversationStore::held, ConversationStore::no_call, ConversationStore::annotate_for, ConversationStore::reply_delivered, ConversationStore::reply_turns, ConversationStore::no_turns, Worker::cut_short, Worker::take_up
+
+2 only its own claims are no longer checked: 14
+  Cli::envelope, Cli::made, Cli::status, Harness::finished, NaiveLoop::fits_window, NaiveLoop::after, Confirmations::allowed, Gateway::receive, Gateway::replies, Gateway::stage, Gateway::typing, Server::admits, Stored::text, Worker::next
+
+3 example rows run through it (A014/A015): 24
+  Conversation::outcomes, Harness::after_gate, Harness::after_ask, Harness::called, Harness::lifted, Harness::act, Harness::unknown, Harness::lookup, Harness::no_tool, Harness::runs, Harness::withheld, Models::machine, Models::llm, Models::pick, Policy::allow, Policy::decide, Stored::read, ConversationStore::for_client, Worker::no_message, Worker::busy, Worker::resume, Worker::closes, Worker::began, Worker::tell_begun
+
+4 another claim is no longer decided (A007): 33
+  Cli::body, Cli::send, Cli::lost, Cli::again, Conversation::texts, Harness::serve, Harness::run, Harness::empty, Gateway::may_post, Gateway::post, Gateway::admits, Gateway::small, Gateway::accepted, Gateway::refused, Stored::annotate, Stored::answered, ConversationStore::holds, ConversationStore::conflicts, ConversationStore::record, ConversationStore::annotate, ConversationStore::annotate_all, ConversationStore::next_id, ConversationStore::post, ConversationStore::history, Worker::address, Worker::device, Worker::words, Worker::no_notes, Worker::voiced, Worker::process, Worker::tell_owner, Worker::answer, Worker::heard
+
+5 needed to be well formed (M033, by invariant reads the body): 4
+  Cli::last, Harness::perform_all, NaiveLoop::replay, ConversationStore::noted
