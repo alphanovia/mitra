@@ -226,6 +226,7 @@ pub const P017: Code = parse(17);
 pub const P018: Code = parse(18);
 pub const P019: Code = parse(19);
 pub const P020: Code = parse(20);
+pub const P021: Code = parse(21);
 
 const fn reader(number: u16) -> Code {
     Code {
@@ -456,6 +457,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(P018, "a route binding a name it reads nowhere"),
     entry(P019, "a call giving a function more or fewer types than it has type parameters"),
     entry(P020, "a type a type parameter's bound refuses"),
+    entry(P021, "an associated type the call gives other than the impl names"),
     entry(R001, "a `mitra:` comment the reader cannot read"),
     entry(R002, "a tie comment on no item, or to nothing of the model"),
     entry(R003, "a `measures` comment on no test"),

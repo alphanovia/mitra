@@ -576,7 +576,15 @@ fn tied_function(model: &Model, ties: &[Tie], rust: &str) -> Result<Path, String
         let mut at: Vec<&Tie> = functions
             .iter()
             .copied()
-            .filter(|t| t.at.path.len() >= k && t.at.path[t.at.path.len() - k..] == *end)
+            // A file is its module: `expression::check` ends
+            // `src/expression.rs/check`.
+            .filter(|t| {
+                t.at.path.len() >= k
+                    && t.at.path[t.at.path.len() - k..]
+                        .iter()
+                        .zip(end)
+                        .all(|(p, n)| p.strip_suffix(".rs").unwrap_or(p) == *n)
+            })
             .collect();
         at.dedup_by(|a, b| a.item == b.item);
         match at[..] {

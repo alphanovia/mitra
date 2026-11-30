@@ -704,3 +704,45 @@ fn rows_of_free_and_substitute() {
         shown += 1;
     }
 }
+
+/// `e` as tests/expression.mitra writes it: the operations by their
+/// names in its `Op` (finding 46 E15).
+fn modelled_ops(e: &E) -> String {
+    match e {
+        Expression::Name(n) => format!("Expression::Name({n:?})"),
+        Expression::Apply(op, args) => {
+            let shown: Vec<String> = args
+                .iter()
+                .map(|a| {
+                    let binds: Vec<String> = a.binds.iter().map(|x| format!("{x:?}")).collect();
+                    format!("Arg {{ binds: [{}], body: {} }}", binds.join(", "), modelled_ops(&a.body))
+                })
+                .collect();
+            format!("Expression::Apply(Op::{op:?}, [{}])", shown.join(", "))
+        }
+    }
+}
+
+/// Rows `mitra explain` compares with the model's `check` and `eval`
+/// on Counting, modelled in tests/expression.mitra: random expressions
+/// over `n`, and `x` that no input names (no type, stuck).
+#[test]
+fn rows_of_check_and_eval() {
+    let mut rng = Rng::new(23);
+    for k in 0..40 {
+        let e = random(&mut rng, 3, &mut vec![], &["n", "n", "n", "x"]);
+        let me = modelled_ops(&e);
+        let t = match check(&Counting, &nat(), &e) {
+            Some(Ty::Nat) => "Option::Some(Ty::Nat)".to_string(),
+            None => "Option::None".to_string(),
+        };
+        println!("mitra: row expression::check (Counting {{ }}, {me}, [(\"n\", Ty::Nat)]) -> {t}");
+        let v = k % 3;
+        let o = match eval(&Counting, &at(v), &e) {
+            Ok(n) => format!("Result::Ok({n})"),
+            Err(Fault::Op(f)) => format!("Result::Err(Fault::Op({f:?}))"),
+            Err(Fault::Stuck) => "Result::Err(Fault::Stuck)".to_string(),
+        };
+        println!("mitra: row expression::eval (Counting {{ }}, {me}, [(\"n\", Result::Ok({v}))]) -> {o}");
+    }
+}

@@ -90,10 +90,32 @@ is known.
 
 `total` is checked once, at stand-ins ([chapter 3](3-functions.md#type-parameters)):
 `L`, and `L::Op`, each a small enum of its own, and `arity` opaque there,
-`L.Language.arity` in `mitra trace`. The contract's claims are read of
-each part that fulfils it, as before; they are not yet promises of
-the opaque method at the stand-in. A contract implemented by plain
-functions, `impl Monotone<rational> for with_tax`, bounds nothing.
+`L.Language.arity` in `mitra trace`. A call whose arguments give `L::Op`
+another type than the impl names is P021, at the call.
+
+A contract's claim may be over `Self`, the part that fulfils it. It is
+read of each such part, and, when it speaks of one call of the
+function on its own arguments, it is also all a bounded body knows of
+that call at the stand-in:
+
+```mitra
+contract Weighed {
+    fn weight(self) -> w: integer;
+    claim positive(x: Self): Weighed::weight(x) >= 1;
+}
+```
+
+```mitra
+    fn heavier<X: Weighed>(x: X) -> w: integer { x.weight() + 1 } where {
+        claim more: w >= 2;
+    }
+```
+
+`more` holds given `positive` (hint A010). A claim over two calls,
+`f(a) <= f(b)`, is read of each part but says nothing of one call. A
+contract implemented by plain functions, `impl Monotone<rational> for
+with_tax`, bounds nothing: that needs functions as values, not in the
+language yet.
 
 ## Use
 

@@ -2730,8 +2730,11 @@ fn static_gaps(model: &Model) -> Vec<Finding> {
             let at = Path::to(&[&part.name, &f.name]);
             // A021: an input the body never reads.
             let read = crate::expression::free(body);
+            // `self` of a function an `impl` names: the contract asks for
+            // it, as Rust never warns of an unread `self`.
+            let asked = part.implements.iter().any(|i| i.functions.contains(&f.name));
             for (n, _) in &f.takes {
-                if !n.starts_with('_') && !read.contains(n) {
+                if !n.starts_with('_') && !read.contains(n) && !(asked && n == "self") {
                     out.push(Finding {
                         code: A021,
                         at: at.clone(),

@@ -1,0 +1,137 @@
+// Counting: the tiny standard and reading tests/expression.rs checks
+// and evaluates expressions on, modelled beside it (finding 46 E15, the
+// user's go 2026-11-30), so `expression::check` and `expression::eval`
+// run on a real one and the tests' rows are compared with the model.
+//
+// Its one type is a number. Its operations are zero, one more and one
+// less (one less than zero has no value), `if_zero` (it reads only the
+// branch it takes), and two that bind names: `let x = a; b` and a `let`
+// of a pair, `let (x, y) = (a, b); c`.
+//
+// Modelling choice: the code's numbers are u64, so one more than the
+// greatest has no value ("too big"); the model's are integers, and the
+// tests' rows never come near it.
+
+subject enum Ty at "crates/mitra-lang/tests/expression.rs/Ty" { Nat }
+
+subject enum Op at "crates/mitra-lang/tests/expression.rs/Op" { Zero, Succ, Pred, IfZero, Let, Pair }
+
+subject Counting at "crates/mitra-lang/tests/expression.rs/Counting" {
+    use Option from "std";
+    use Result from "std";
+    use Fault from "src/expression";
+
+    record { }
+
+    // `let` binds one name, of the type of its first argument, in its
+    // second; a `let` of a pair two, of the types of its first two, in
+    // its third. No other argument binds a name.
+    fn binds(self, op: Op, i: integer, before: [Ty]) -> ts: [Ty] {
+        match op {
+            Let => if i == 1 && before.len() == 1 { [before[0]] } else { [] },
+            Pair => if i == 2 && before.len() == 2 { [before[0], before[1]] } else { [] },
+            Zero => [],
+            Succ => [],
+            Pred => [],
+            IfZero => []
+        }
+    }
+
+    // Each operation on numbers gives a number; a `let` gives what its
+    // body gives.
+    fn gives(self, op: Op, takes: [Ty]) -> t: Option<Ty> {
+        match op {
+            Zero => if takes.len() == 0 { Option::Some(Ty::Nat) } else { Option::None },
+            Succ => if takes.len() == 1 { Option::Some(Ty::Nat) } else { Option::None },
+            Pred => if takes.len() == 1 { Option::Some(Ty::Nat) } else { Option::None },
+            IfZero => if takes.len() == 3 { Option::Some(Ty::Nat) } else { Option::None },
+            Let => if takes.len() == 2 { Option::Some(takes[1]) } else { Option::None },
+            Pair => if takes.len() == 3 { Option::Some(takes[2]) } else { Option::None }
+        }
+    }
+
+    impl Standard { type Type = Ty; type Op = Op; }
+
+    // Every number is of its one type.
+    fn has_type(self, _v: integer, _t: Ty) -> b: bool { true }
+
+    // The first fault among `args`, left to right, if any.
+    fn first_fault(args: [Result<integer, Fault<[~char]>>]) -> f: Option<Fault<[~char]>> {
+        args.fold(f: Option::None) { a ->
+            match f {
+                Some(g) => Option::Some(g),
+                None => match a { Ok(_n) => Option::None, Err(g) => Option::Some(g) }
+            }
+        }
+    }
+
+    // `if_zero` reads its first argument, then only the branch it takes;
+    // every other operation needs all its arguments, the first fault
+    // among them its own.
+    fn apply(self, op: Op, args: [Result<integer, Fault<[~char]>>]) -> r: Result<integer, Fault<[~char]>> {
+        match op {
+            IfZero => if args.len() != 3 {
+                match first_fault(args) { Some(g) => Result::Err(g), None => Result::Err(Fault::Stuck) }
+            } else {
+                match args[0] { Ok(n) => if n == 0 { args[1] } else { args[2] }, Err(g) => Result::Err(g) }
+            },
+            Zero => match first_fault(args) {
+                Some(g) => Result::Err(g),
+                None => if args.len() == 0 { Result::Ok(0) } else { Result::Err(Fault::Stuck) }
+            },
+            Succ => match first_fault(args) {
+                Some(g) => Result::Err(g),
+                None => if args.len() != 1 {
+                    Result::Err(Fault::Stuck)
+                } else {
+                    match args[0] { Ok(n) => Result::Ok(n + 1), Err(g) => Result::Err(g) }
+                }
+            },
+            Pred => match first_fault(args) {
+                Some(g) => Result::Err(g),
+                None => if args.len() != 1 {
+                    Result::Err(Fault::Stuck)
+                } else {
+                    match args[0] {
+                        Ok(n) => if n == 0 { Result::Err(Fault::Op("pred of zero")) } else { Result::Ok(n - 1) },
+                        Err(g) => Result::Err(g)
+                    }
+                }
+            },
+            Let => match first_fault(args) { Some(g) => Result::Err(g), None => Result::Err(Fault::Stuck) },
+            Pair => match first_fault(args) { Some(g) => Result::Err(g), None => Result::Err(Fault::Stuck) }
+        }
+    }
+
+    // A `let` gives what its body gave, run once with its name standing
+    // for the first argument; a `let` of a pair what its third gave.
+    fn bind(self, op: Op, args: [Result<integer, Fault<[~char]>>], runs: [Result<integer, Fault<[~char]>>]) -> r: Result<integer, Fault<[~char]>> {
+        match op {
+            Let => if args.len() == 2 && runs.len() == 2 { runs[1] } else { Result::Err(Fault::Stuck) },
+            Pair => if args.len() == 3 && runs.len() == 3 { runs[2] } else { Result::Err(Fault::Stuck) },
+            Zero => Result::Err(Fault::Stuck),
+            Succ => Result::Err(Fault::Stuck),
+            Pred => Result::Err(Fault::Stuck),
+            IfZero => Result::Err(Fault::Stuck)
+        }
+    }
+
+    impl Reading { type Op = Op; type Type = Ty; type Value = integer; type Failure = [~char]; }
+}
+
+// The tests' own calls, `check(&Counting, &nat(), &e)` and
+// `eval(&Counting, &at(v), &e)`: `check` and `eval` read at Counting, so
+// the tests' rows of them are compared with the model. (A workaround,
+// finding 46 E19: a row is read at an instance only the model calls.)
+subject counted {
+    use Option from "std";
+    use Result from "std";
+    use Expression from "src/expression";
+    use Fault from "src/expression";
+    use expression::{check, eval};
+
+    fn typed(e: Expression<Op>) -> t: Option<Ty> { check(Counting { }, e, [("n", Ty::Nat)]) }
+    fn valued(e: Expression<Op>, v: integer) -> o: Result<integer, Fault<[~char]>> {
+        eval(Counting { }, e, [("n", Result::Ok(v))])
+    }
+}

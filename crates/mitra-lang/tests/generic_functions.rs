@@ -188,3 +188,43 @@ fn an_impl_names_each_associated_type() {
     let errors: Vec<String> = check(&model).iter().map(|e| e.to_string()).collect();
     assert!(errors.iter().any(|e| e.contains("M020")), "{errors:?}");
 }
+
+#[test]
+fn a_call_gives_the_associated_type_the_impl_names() {
+    // Finding 46 E9: refused at the call, not later as M005.
+    let e = refused(&format!(
+        "{LANGUAGE} subject Calls {{
+            fn total<L: Language>(l: L, ops: [L::Op]) -> n: integer {{ ops.fold(n: 0) {{ o -> n + l.arity(o) }} }}
+            fn wrong(ops: [bool]) -> n: integer {{ total(Small {{ widest: 2 }}, ops) }}
+        }}"
+    ));
+    assert!(
+        e.contains("P021") && e.contains("names `type Op = integer`") && e.contains("`L::Op` as `bool`"),
+        "{e}"
+    );
+}
+
+#[test]
+fn a_bounds_methods_keep_the_contracts_claims_at_stand_ins() {
+    // Finding 46 E7: a contract's claim on one call of its function is a
+    // promise of that function at the stand-in.
+    let text = "contract Weighed {
+        fn weight(self) -> w: integer;
+        claim positive(x: Self): Weighed::weight(x) >= 1;
+    }
+    subject Crate {
+        record { light: bool }
+        fn weight(self) -> w: integer { if self.light { 1 } else { 3 } }
+        impl Weighed;
+    }
+    subject Loads {
+        fn heavier<X: Weighed>(x: X) -> w: integer { x.weight() + 1 } where {
+            claim more: w >= 2;
+        }
+    }";
+    let found = findings(text);
+    assert!(found.is_empty(), "{found:?}");
+    // The claim is read of each impl too: one that breaks it is found.
+    let broken = text.replace("{ 1 } else", "{ 0 } else");
+    assert!(findings(&broken).iter().any(|f| f.contains("A005") && f.contains("positive")), "{:?}", findings(&broken));
+}

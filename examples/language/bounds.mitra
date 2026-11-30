@@ -29,3 +29,23 @@ subject Calls {
         examples { ([1, 5]) -> 3 }
     }
 }
+
+// A contract's claim on one call of its function is read of each part
+// that fulfils it, and is what a bounded body knows of the call.
+contract Weighed {
+    fn weight(self) -> w: integer;
+    claim positive(x: Self): Weighed::weight(x) >= 1;
+}
+
+subject Crate {
+    record { light: bool }
+    fn weight(self) -> w: integer { if self.light { 1 } else { 3 } }
+    impl Weighed;
+}
+
+subject Loads {
+    // Decided at the stand-in by `positive` alone.
+    fn heavier<X: Weighed>(x: X) -> w: integer { x.weight() + 1 } where {
+        claim more: w >= 2;
+    }
+}

@@ -14,7 +14,7 @@
 
 use crate::catalogue::{
     Code, P001, P002, P003, P004, P005, P006, P007, P008, P009, P010, P011, P012, P013, P014, P016,
-    P017, P018, P019, P020,
+    P017, P018, P019, P020, P021,
 };
 use crate::expression::{check as typed, Arg, Expression};
 use crate::judgement::{self, Prop, Set};
@@ -972,6 +972,42 @@ fn unbound(
         }
     }
     args.iter().find_map(|a| unbound(&a.body, context, own))
+}
+
+/// The first call in `e` to a function with a parameter bounded by a
+/// contract, at a part whose `impl` names an associated type other than
+/// the one the call's arguments give it (finding 46 E9): the path, the
+/// parameter, the part, the associated type, what the impl names, what
+/// the call gives, and where.
+#[allow(clippy::type_complexity)]
+fn misassoc(
+    e: &E,
+    context: &Context,
+) -> Option<(String, String, String, String, Type, Type, simulation::Site)> {
+    let Expression::Apply(op, args) = e else {
+        return None;
+    };
+    if let Op::Generic(f, given, site) = op {
+        for (p, c) in context.generic_contracts.get(f).into_iter().flatten() {
+            let Some((_, t)) = given.iter().find(|(q, _)| q == p) else {
+                continue;
+            };
+            let (Type::Record(simulation::Record { name, .. }) | Type::Enum(simulation::Enum { name, .. })) = t
+            else {
+                continue;
+            };
+            for (x, named) in context.assoc.get(&(name.clone(), c.clone())).into_iter().flatten() {
+                let whole = format!("{p}::{x}");
+                if let Some((_, got)) = given.iter().find(|(q, _)| *q == whole) {
+                    // As written: an impl's type may be read before its variants are.
+                    if !holed(got) && crate::print::type_(got) != crate::print::type_(named) {
+                        return Some((f.clone(), p.clone(), name.clone(), x.clone(), named.clone(), got.clone(), *site));
+                    }
+                }
+            }
+        }
+    }
+    args.iter().find_map(|a| misassoc(&a.body, context))
 }
 
 /// The first call in `e` to a function with type parameters giving one
@@ -2493,6 +2529,10 @@ impl<'c> Parser<'c> {
                 name,
                 bound: *bound,
             });
+        }
+        // `Self` in a contract: the part that fulfils it, as `self` is.
+        if name == "Self" && self.contract.is_some() {
+            return Ok(self.self_type());
         }
         // A part by its path, `agree::Settings`, or by its name alone,
         // looked up from where it is written (finding 13).
@@ -4773,6 +4813,23 @@ impl<'c> Parser<'c> {
                     _ => format!("`{name}` takes `{p}: {c}`, a part that says `impl {c}`, and `{p}` is `{shown}` here"),
                 };
                 return Err(error(P020, at, message));
+            }
+            if let Some((f, p, part, x, named, got, site)) = misassoc(&e, context) {
+                let name = f.rsplit("::").next().unwrap_or(&f).to_string();
+                let at = match site.line {
+                    0 => at,
+                    line => Pos { line: line as usize, column: site.column as usize },
+                };
+                let part = part.rsplit("::").next().unwrap_or(&part).to_string();
+                return Err(error(
+                    P021,
+                    at,
+                    format!(
+                        "`{name}` reads `{p}` as `{part}`, whose impl names `type {x} = {}`, and the arguments here give `{p}::{x}` as `{}`",
+                        crate::print::type_(&named),
+                        crate::print::type_(&got)
+                    ),
+                ));
             }
             if let Some((f, p, t, site)) = misbound(&e, &context.generics) {
                 let name = f.rsplit("::").next().unwrap_or(&f).to_string();

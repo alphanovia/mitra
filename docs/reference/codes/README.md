@@ -25,6 +25,7 @@ example, and the fix. The letter says which step found it.
 - [P018](P018.md): a route binding a name it reads nowhere
 - [P019](P019.md): a call giving a function more or fewer types than it has type parameters
 - [P020](P020.md): a type a type parameter's bound refuses
+- [P021](P021.md): an associated type the call gives other than the impl names
 
 ## M (model): names, types and structure (`check`, before agree)
 

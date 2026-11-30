@@ -14,7 +14,7 @@
 //!   function keeps the claims, which each row is read against.
 
 use crate::expression::{Arg, Expression};
-use crate::model::{Claim, Example, Function, Model, Signature};
+use crate::model::{Claim, Example, Function, Law, Model, Signature};
 use crate::simulation::{Bound, Enum, Op, Record, Type, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -72,6 +72,7 @@ struct Tables {
     assoc: BTreeMap<(String, String), Vec<(String, Type)>>,
     types: BTreeMap<String, Vec<String>>,
     functions: BTreeMap<String, Vec<Signature>>,
+    laws: BTreeMap<String, Vec<Law>>,
 }
 
 impl Tables {
@@ -84,6 +85,7 @@ impl Tables {
                 .collect(),
             types: model.contracts.iter().map(|c| (c.name.clone(), c.types.clone())).collect(),
             functions: model.contracts.iter().map(|c| (c.name.clone(), c.functions.clone())).collect(),
+            laws: model.contracts.iter().map(|c| (c.name.clone(), c.claims.clone())).collect(),
         }
     }
 }
@@ -448,12 +450,88 @@ impl Fitter<'_> {
                 gives: (sig.gives.0.clone(), sig.gives.1.given(&at)),
                 body: None,
                 examples: vec![],
-                claims: vec![],
+                claims: self
+                    .tables
+                    .laws
+                    .get(c)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|law| promise(law, &format!("{c}::{m}"), sig))
+                    .collect(),
                 rules: vec![],
                 ranges: Default::default(),
             },
         );
         path
+    }
+}
+
+/// A contract's claim read as a promise of each call of its function
+/// `path` (finding 46 E7): when the claim calls `path` once, on its own
+/// arguments each once, the claim of a stand-in of `sig`, with what the
+/// call takes and gives in place of those arguments and the call.
+/// `claim at_least_one(l: Self, o: Self::Op): Language::arity(l, o) >= 1`
+/// is `n >= 1` of `arity(value, op) -> n`. Else none: a claim over two
+/// calls (`f(a) <= f(b)`) is no promise of one.
+fn promise(law: &Law, path: &str, sig: &Signature) -> Option<Claim> {
+    let mut calls = vec![];
+    let mut todo = vec![&law.holds];
+    while let Some(e) = todo.pop() {
+        if let Expression::Apply(op, args) = e {
+            if matches!(op, Op::Call(f, _) if f == path) {
+                calls.push(args);
+            }
+            todo.extend(args.iter().map(|a| &a.body));
+        }
+    }
+    let [args] = calls.as_slice() else {
+        return None;
+    };
+    let names: Vec<&str> = args
+        .iter()
+        .map(|a| match (&a.body, a.binds.is_empty()) {
+            (Expression::Name(n), true) => Some(n.as_str()),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    let distinct: BTreeSet<&str> = names.iter().copied().collect();
+    let over: BTreeSet<&str> = law.over.iter().map(|(n, _)| n.as_str()).collect();
+    if distinct.len() != names.len() || distinct != over || names.len() != sig.takes.len() {
+        return None;
+    }
+    let result = Expression::Name(sig.gives.0.clone());
+    let mut holds = replace_call(&law.holds, path, &result);
+    // Through new names first, so no argument is caught by another.
+    let temp = |i: usize| format!("__law{i}");
+    for (i, n) in names.iter().enumerate() {
+        holds = crate::expression::substitute(&holds, n, &Expression::Name(temp(i)));
+    }
+    for (i, (n, _)) in sig.takes.iter().enumerate() {
+        let n = if n == "self" { "value" } else { n.as_str() };
+        holds = crate::expression::substitute(&holds, &temp(i), &Expression::Name(n.to_string()));
+    }
+    Some(Claim {
+        name: law.name.clone(),
+        holds,
+        induction: None,
+        invariant: None,
+    })
+}
+
+/// `e` with each call of `path` written `with`.
+fn replace_call(e: &Expression<Op>, path: &str, with: &Expression<Op>) -> Expression<Op> {
+    match e {
+        Expression::Apply(Op::Call(f, _), _) if f == path => with.clone(),
+        Expression::Apply(op, args) => Expression::Apply(
+            op.clone(),
+            args.iter()
+                .map(|a| Arg {
+                    binds: a.binds.clone(),
+                    body: replace_call(&a.body, path, with),
+                })
+                .collect(),
+        ),
+        other => other.clone(),
     }
 }
 

@@ -1538,6 +1538,7 @@ pub fn contract_claims(model: &Model) -> Vec<ContractClaim> {
                 .iter()
                 .map(|(n, _)| n.clone())
                 .zip(i.types.iter().cloned())
+                .chain(i.assoc.iter().map(|(n, t)| (format!("Self::{n}"), t.clone())))
                 .collect();
             let to: BTreeMap<String, String> = contract
                 .functions

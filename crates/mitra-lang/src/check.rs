@@ -1233,6 +1233,8 @@ fn reads(index: &Index, part: &Part, at: &Path, e: &Expression<simulation::Op>) 
                     let (of, name) = f.rsplit_once("::").unwrap_or_default();
                     // A method is seen wherever its part's type is.
                     let method = function.takes.first().is_some_and(|(n, _)| n == "self");
+                    // An instance, `check<Counting>`, is seen where its generic is.
+                    let name = name.split_once('<').map_or(name, |(g, _)| g);
                     if !method && !visible(part, of, name) {
                         let message = format!("`{f}` is of another part: `use {f};`");
                         errors.push(error(M018, at, message));
