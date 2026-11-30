@@ -266,6 +266,11 @@ pub enum Type {
     /// have no value (`Undefined::Overflow`), as Rust's debug build
     /// panics (dry run, choice S1).
     Machine(Machine),
+    /// A function, `fn(rational) -> rational`: what it takes and gives.
+    /// Only an input is of it, called or passed on, never stored, given
+    /// back or compared; `higher::instances` makes the function at each
+    /// named function it is given.
+    Fn(Vec<Type>, Box<Type>),
 }
 
 /// A machine integer type: signed or not, and its width in bits.
@@ -367,6 +372,7 @@ impl Type {
             }),
             Type::Seq(t) => Type::Seq(Box::new(t.given(given))),
             Type::Encoded(t) => Type::Encoded(Box::new(t.given(given))),
+            Type::Fn(ts, g) => Type::Fn(ts.iter().map(|t| t.given(given)).collect(), Box::new(g.given(given))),
             _ => self.clone(),
         }
     }
@@ -377,6 +383,7 @@ impl Type {
             Type::Record(r) => r.fields.iter().any(|(_, t)| t.open()),
             Type::Enum(e) => e.variants.iter().any(|(_, ts)| ts.iter().any(Type::open)),
             Type::Seq(t) | Type::Encoded(t) => t.open(),
+            Type::Fn(ts, g) => ts.iter().any(Type::open) || g.open(),
             _ => false,
         }
     }
@@ -405,6 +412,9 @@ impl Type {
                     && a.args.iter().zip(&b.args).all(|(x, y)| x.told_as(y))
             }
             (Type::Seq(a), Type::Seq(b)) | (Type::Encoded(a), Type::Encoded(b)) => a.told_as(b),
+            (Type::Fn(a, x), Type::Fn(b, y)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.told_as(q)) && x.told_as(y)
+            }
             (a, b) => a == b,
         }
     }
@@ -451,6 +461,9 @@ impl Type {
             (Type::Seq(a), Type::Seq(b)) | (Type::Encoded(a), Type::Encoded(b)) => {
                 a.learn(b, learnt)
             }
+            (Type::Fn(a, x), Type::Fn(b, y)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.learn(q, learnt)) && x.learn(y, learnt)
+            }
             (a, b) => a == b,
         }
     }
@@ -489,6 +502,9 @@ pub enum Value {
     /// user's S8, the same `_` as a partial body's). A row with one is
     /// read as a claim over every value there, by bounds.
     Any(Type),
+    /// A named function, by its path, in a row of a function that takes
+    /// one: `(Prices::with_tax, 2.0) -> 2.88`.
+    Fn(String),
 }
 
 impl Value {
@@ -976,6 +992,12 @@ pub enum Op {
     /// given a type. Only while the model is read: once read, each is a
     /// `Call` of the function made at those types (`generic::instances`).
     Generic(String, Vec<(String, Type)>, Site),
+    /// A named function given where a function is taken, `twice(with_tax,
+    /// p)`: its path and its type. Only until `higher::instances`.
+    FnRef(String, Type),
+    /// A call of an input that is a function, `f(x)`: its name and type.
+    /// Only until `higher::instances`.
+    CallInput(String, Type),
     /// `Some(a)`: the variant at this place of the enum, holding what its
     /// arguments give.
     Variant(Enum, usize),
@@ -1561,6 +1583,10 @@ pub fn params_in(t: &Type, out: &mut BTreeSet<String>) {
         }
         Type::Enum(e) => e.args.iter().for_each(|a| params_in(a, out)),
         Type::Seq(t) | Type::Encoded(t) => params_in(t, out),
+        Type::Fn(ts, g) => {
+            ts.iter().for_each(|t| params_in(t, out));
+            params_in(g, out)
+        }
         _ => {}
     }
 }
@@ -2990,6 +3016,7 @@ impl Bounds {
     pub fn exactly(value: &Value) -> Bounds {
         fn span(v: &Value) -> Span {
             match v {
+                Value::Fn(_) => Span::Rest,
                 Value::Truth(b) => Span::Truth { yes: *b, no: !*b },
                 Value::Int(n) => point(Numbers::Int, Rational::integer(n.clone())),
                 Value::Real(q) => point(Numbers::Real, q.clone()),
@@ -3039,6 +3066,7 @@ impl Bounds {
     pub fn any(of: &Type) -> Bounds {
         fn span(t: &Type) -> Span {
             match t {
+                Type::Fn(..) => Span::Rest,
                 Type::Truth => Span::Truth {
                     yes: true,
                     no: true,

@@ -1014,6 +1014,7 @@ fn set(cx: &Cx, s: &Set) -> String {
 /// `bool`, `integer`, `rational`, `(A, B)`, or a record's name.
 pub fn type_(t: &Type) -> String {
     match t {
+        Type::Fn(ts, g) => format!("fn({}) -> {}", ts.iter().map(type_).collect::<Vec<_>>().join(", "), type_(g)),
         Type::Truth => "bool".to_string(),
         Type::Int => "integer".to_string(),
         Type::Real => "rational".to_string(),
@@ -1103,6 +1104,7 @@ pub fn real(r: &Rational) -> String {
 
 pub fn value(v: &Value) -> String {
     match v {
+        Value::Fn(path) => path.clone(),
         Value::Truth(b) => b.to_string(),
         Value::Int(n) => n.to_string(),
         Value::Real(r) => real(r),

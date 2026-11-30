@@ -260,6 +260,59 @@ function of its own named by them: `first<integer>`, `first<bool>` in
 measured at types no call of the model uses makes that function as
 well, when `mitra explain` reads it.
 
+## Functions as values
+
+An input may be a function: `f: fn(rational) -> rational` takes any
+function from a rational to a rational, as Rust's `fn` pointer type.
+The body calls it by its name, or passes it on; a row names the
+function by its path. From
+[examples/language/functions.mitra](../../examples/language/functions.mitra):
+
+```mitra
+    fn twice(f: fn(rational) -> rational, p: rational) -> q: rational { f(f(p)) } where {
+        examples { (Prices::with_tax, 2.0) -> 2.88, (Prices::halve, 2.0) -> 0.5 }
+    }
+```
+
+```mitra
+    fn four(f: fn(rational) -> rational, p: rational) -> q: rational { twice(f, twice(f, p)) }
+```
+
+A contract of one function and no `self` is fulfilled by plain
+functions, `impl Positive for fee;`, and bounds a type parameter as a
+part's contract does: `F: Positive` takes only a function that says so
+(P020).
+
+```mitra
+contract Positive {
+    fn f(x: integer) -> y: integer;
+    claim above(x: integer): Positive::f(x) >= 1;
+}
+```
+
+```mitra
+    fn charged<F: Positive>(f: F, n: integer) -> c: integer { f(n) + 1 } where {
+        claim paid: c >= 2;
+        examples { (Prices::fee, 3) -> 4 }
+    }
+```
+
+Only named functions are values: no closure, and no name, record,
+sequence or result holds a function (P023). Functions are never
+compared with `==` (P022): two are the same when they give the same at
+every input, which no run shows. Only an input that is a function is
+called by its name (P024).
+
+**How it is checked.** Such a function is checked once with each
+function input opaque, `twice.f.fn`, known by nothing; a bounded one,
+`charged.f.Positive`, is known by the claims of its contract on one
+call of its function, so `paid` holds by `above`. A claim over two
+calls, `f(a) <= f(b)`, is not read there yet. Each call or row at a
+named function runs that function, as a function of its own named by
+it: `twice<Prices.halve>` in `mitra trace`. A test tied to such a
+function is matched by position; the reader does not compare function
+types (finding 48).
+
 ## What `mitra check` does with them
 
 `check` compares everything the model says twice:

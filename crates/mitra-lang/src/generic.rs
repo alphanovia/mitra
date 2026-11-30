@@ -435,6 +435,7 @@ impl Fitter<'_> {
             name,
             params: vec![],
             contracts: vec![],
+            fn_inputs: vec![],
             takes: f.takes.iter().map(|(n, t)| (n.clone(), t.given(&given))).collect(),
             gives: (f.gives.0.clone(), f.gives.1.given(&given)),
             body: f.body.as_ref().map(|b| self.fit(b, &given)),
@@ -545,6 +546,7 @@ impl Fitter<'_> {
                 name,
                 params: vec![],
                 contracts: vec![],
+                fn_inputs: vec![],
                 // Not a method of the part: what it is called on, by name.
                 takes: sig
                     .takes
@@ -577,7 +579,7 @@ impl Fitter<'_> {
 /// `claim at_least_one(l: Self, o: Self::Op): Language::arity(l, o) >= 1`
 /// is `n >= 1` of `arity(value, op) -> n`. Else none: a claim over two
 /// calls (`f(a) <= f(b)`) is no promise of one.
-fn promise(law: &Law, path: &str, sig: &Signature) -> Option<Claim> {
+pub(crate) fn promise(law: &Law, path: &str, sig: &Signature) -> Option<Claim> {
     let mut calls = vec![];
     let mut todo = vec![&law.holds];
     while let Some(e) = todo.pop() {

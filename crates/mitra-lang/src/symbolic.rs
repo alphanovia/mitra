@@ -344,6 +344,7 @@ fn cases(table: &mut Table, id: u32, of: &Type, domain: &dyn Domain, wanted: Opt
         return Some((values, true));
     }
     Some(match of {
+        Type::Fn(..) => return None,
         Type::Truth => (vec![Value::Truth(false), Value::Truth(true)], false),
         Type::Enum(e) => {
             let e = table.whole(e);

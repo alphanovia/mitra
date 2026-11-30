@@ -224,7 +224,19 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
         }
     }
     for c in contract_claims(model) {
-        let agreement = reading.claim(&c.over, &c.holds, &[]);
+        let agreement = match reading.claim(&c.over, &c.holds, &[]) {
+            // Read through the function's body: as linear facts, and on
+            // each side of an `if` in it (finding 46 E18).
+            Agreement::Unknown { .. }
+                if {
+                    let read = reading.inlined(&c.holds, 0);
+                    crate::linear::holds(&[], &read) || sides_hold(&[], &read)
+                } =>
+            {
+                Agreement::Holds
+            }
+            agreement => agreement,
+        };
         agreed.push(Agreed {
             at: c.at,
             against: CONTRACT.to_string(),
@@ -1176,6 +1188,7 @@ impl<'m> Reading<'m> {
     /// Whether a value of `t` holds a value of an opaque record.
     fn opaque_in(&self, t: &Type) -> bool {
         match t {
+            Type::Fn(..) => false,
             // Bounds hold the fields a record with `..` does not state.
             Type::Record(r) if r.name == crate::model::REST => false,
             Type::Record(r) => {
@@ -1261,6 +1274,7 @@ impl<'m> Reading<'m> {
     /// record's are unknown.
     fn size_of(&self, t: &Type) -> Option<usize> {
         match t {
+            Type::Fn(..) => None,
             Type::Truth => Some(2),
             Type::Record(r) if self.opaque.contains(r.name.as_str()) => None,
             Type::Record(r) => r
@@ -1395,6 +1409,7 @@ impl<'m> Reading<'m> {
             }
         };
         match t {
+            Type::Fn(..) => {}
             Type::Truth => {
                 add(Value::Truth(false));
                 add(Value::Truth(true));

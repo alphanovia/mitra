@@ -14,7 +14,7 @@
 
 use crate::catalogue::{
     Code, P001, P002, P003, P004, P005, P006, P007, P008, P009, P010, P011, P012, P013, P014, P016,
-    P017, P018, P019, P020, P021,
+    P017, P018, P019, P020, P021, P022, P023, P024,
 };
 use crate::expression::{check as typed, Arg, Expression};
 use crate::judgement::{self, Prop, Set};
@@ -414,6 +414,8 @@ pub(crate) struct Context {
     contract_types: BTreeMap<String, Vec<String>>,
     /// The associated types each part names, by part and contract.
     assoc: BTreeMap<(String, String), Vec<(String, Type)>>,
+    /// Each contract that plain functions fulfil: its one function's type.
+    fn_contracts: BTreeMap<String, crate::higher::FnContract>,
 }
 
 /// What a call written by a name alone, `light(h)`, names: the
@@ -617,6 +619,7 @@ impl Context {
             .flat_map(|p| p.implements.iter().map(move |i| ((p.name.clone(), i.contract.clone()), i.assoc.clone())))
             .collect();
         Context {
+            fn_contracts: crate::higher::fn_contracts(model),
             generics,
             generic_contracts,
             contract_types,
@@ -1078,6 +1081,7 @@ fn holds_message(e: &simulation::Enum, i: usize, given: usize) -> String {
 /// The type of a value: a record's is the one it carries.
 pub(crate) fn type_of(v: &Value) -> Type {
     match v {
+        Value::Fn(_) => Type::Fn(vec![], Box::new(Type::Param { name: "?".to_string(), bound: simulation::Bound::Any })),
         Value::Truth(_) => Type::Truth,
         Value::Int(_) => Type::Int,
         Value::Real(_) => Type::Real,
@@ -2121,7 +2125,7 @@ impl<'c> Parser<'c> {
         // `fn first<T>(…)`: its parameters, read in its types beside the
         // part's own; `S: Standard`, a contract's, with its associated
         // types `S::Op`, ….
-        let (params, contracts) = self.fn_params()?;
+        let (params, contracts, bound_args) = self.fn_params()?;
         let mut scope = self.params.clone();
         scope.retain(|(n, _)| !params.iter().any(|(m, _)| m == n));
         scope.extend(params.iter().cloned());
@@ -2132,7 +2136,7 @@ impl<'c> Parser<'c> {
         }
         let was = std::mem::replace(&mut self.params, scope);
         let was_bounds = std::mem::replace(&mut self.bounds, contracts.clone());
-        let result = self.function_after(part, name, params, contracts);
+        let result = self.function_after(part, name, params, contracts, bound_args);
         self.params = was;
         self.bounds = was_bounds;
         result
@@ -2140,53 +2144,80 @@ impl<'c> Parser<'c> {
     /// `<T, U: Number, S: Standard>`: a function's type parameters, and
     /// those a contract bounds.
     #[allow(clippy::type_complexity)]
-    fn fn_params(&mut self) -> Result<(Vec<(String, simulation::Bound)>, Vec<(String, String)>)> {
-        let (mut params, mut contracts) = (vec![], vec![]);
+    fn fn_params(&mut self) -> Result<(Vec<(String, simulation::Bound)>, Vec<(String, String)>, Vec<(String, String, Vec<Type>)>)> {
+        let (mut params, mut contracts, mut args) = (vec![], vec![], vec![]);
         if !self.eat("<") {
-            return Ok((params, contracts));
+            return Ok((params, contracts, args));
         }
         let all = self.list(">", |p| {
             let n = p.name()?;
             let bound = match p.eat(":") {
-                true => Some(p.name()?),
+                true => {
+                    let c = p.name()?;
+                    // `F: Monotone<rational>`: a contract at its types.
+                    let types = match p.eat("<") {
+                        true => p.list(">", |p| p.type_())?,
+                        false => vec![],
+                    };
+                    Some((c, types))
+                }
                 false => None,
             };
             Ok((n, bound))
         })?;
         for (n, bound) in all {
-            match bound.as_deref() {
+            match bound {
                 None => params.push((n, simulation::Bound::Any)),
-                Some("Number") => params.push((n, simulation::Bound::Number)),
-                Some(c) => {
+                Some((c, _)) if c == "Number" => params.push((n, simulation::Bound::Number)),
+                Some((c, types)) => {
                     params.push((n.clone(), simulation::Bound::Any));
-                    contracts.push((n, c.to_string()));
+                    contracts.push((n.clone(), c.clone()));
+                    args.push((n, c, types));
                 }
             }
         }
-        Ok((params, contracts))
+        Ok((params, contracts, args))
     }
     fn function_after(
         &mut self,
         part: &Path,
         name: String,
-        params: Vec<(String, simulation::Bound)>,
-        contracts: Vec<(String, String)>,
+        mut params: Vec<(String, simulation::Bound)>,
+        mut contracts: Vec<(String, String)>,
+        bound_args: Vec<(String, String, Vec<Type>)>,
     ) -> Result<Function> {
         self.expect("(")?;
         let mut ranges = simulation::Ranged::default();
-        let takes = self.list(")", |p| {
+        let mut takes = self.list(")", |p| {
             let n = p.name()?;
             // A method: `self`, the part's own record, no type written.
             if n == "self" && !p.is(":") {
                 return Ok((n, p.self_type()));
             }
             p.expect(":")?;
+            // `f: fn(rational) -> rational`: an input that is a function.
+            if p.is_word("fn") && *p.peek_at(1) == Tok::Sym("(") {
+                return Ok((n, p.fn_type()?));
+            }
             let (t, range) = p.type_or_range()?;
             if let Some(range) = range {
                 ranges.takes.insert(n.clone(), range);
             }
             Ok((n, t))
         })?;
+        // An input bound by a contract that plain functions fulfil is a
+        // function of the contract's type (functions as values, B).
+        let mut fn_inputs = vec![];
+        for (n, t) in takes.iter_mut() {
+            let Type::Param { name: p, .. } = t.clone() else { continue };
+            let Some((_, c, types)) = bound_args.iter().find(|(q, _, _)| *q == p) else { continue };
+            fn_inputs.push((n.clone(), c.clone(), types.clone()));
+            if let Some(f) = self.context.and_then(|x| x.fn_contracts.get(c)) {
+                *t = f.at(types);
+                params.retain(|(q, _)| *q != p);
+                contracts.retain(|(q, _)| *q != p);
+            }
+        }
         self.expect("->")?;
         let gives_name = self.name()?;
         self.expect(":")?;
@@ -2209,6 +2240,7 @@ impl<'c> Parser<'c> {
             name,
             params,
             contracts,
+            fn_inputs,
             takes,
             gives,
             body,
@@ -2444,7 +2476,26 @@ impl<'c> Parser<'c> {
     fn type_(&mut self) -> Result<Type> {
         self.deeper(|p| p.type_at())
     }
+    /// `fn(rational, integer) -> bool`: what a function input takes and
+    /// gives (functions as values, A).
+    fn fn_type(&mut self) -> Result<Type> {
+        self.expect_word("fn")?;
+        self.expect("(")?;
+        let takes = self.list(")", |p| p.type_())?;
+        self.expect("->")?;
+        let gives = self.type_()?;
+        Ok(Type::Fn(takes, Box::new(gives)))
+    }
     fn type_at(&mut self) -> Result<Type> {
+        // A function is only an input: no record, sequence or result holds one.
+        if self.is_word("fn") && *self.peek_at(1) == Tok::Sym("(") {
+            let at = self.pos();
+            return Err(error(
+                P023,
+                at,
+                "a function type is written only for an input, `f: fn(rational) -> rational`: no record, sequence or result holds a function",
+            ));
+        }
         // `[T]`, a sequence: Rust's slice form (finding 3, step 2).
         if self.eat("[") {
             // `[~T]`, an encoded sequence (flagged, finding 3, step 3):
@@ -3120,6 +3171,13 @@ impl<'c> Parser<'c> {
             }
             Tok::Word(_) | Tok::Raw(_) => {
                 let names = self.raw_path()?;
+                // `Prices::with_tax`: a function, in a row of one that takes one.
+                if !self.is("{") && !self.is("(") {
+                    let path = self.call_path(names.clone());
+                    if self.fn_ref(&path).is_some() {
+                        return Ok(Value::Fn(path));
+                    }
+                }
                 if !self.is("{") {
                     // A variant: `None`, `Some(1)`, `Option::Some(1)`.
                     let holds = match self.eat("(") {
@@ -3909,6 +3967,29 @@ impl<'c> Parser<'c> {
                     || matches!(self.peek_at(1), Tok::Sym("::") | Tok::Sym("(")) =>
             {
                 let names = self.raw_path()?;
+                // `f(x)`: a call of an input that is a function; any other
+                // input called is P024.
+                if names.len() == 1 && self.is("(") {
+                    if let Some((_, t)) = env.iter().rev().find(|(n, _)| *n == names[0]) {
+                        return match t.clone() {
+                            // A type parameter, before contracts are known: the
+                            // reading with them says whether it is a function.
+                            Some(t @ Type::Fn(..)) | Some(t @ Type::Param { .. }) if matches!(t, Type::Fn(..)) || self.context.is_none() => {
+                                self.bump();
+                                let args = self.list(")", |p| p.inner(&mut env.clone()))?;
+                                Ok(apply(Op::CallInput(names[0].clone(), t), args))
+                            }
+                            t => {
+                                let shown = t.map_or("a value".to_string(), |t| format!("`{}`", crate::print::type_(&t)));
+                                Err(error(
+                                    P024,
+                                    at,
+                                    format!("`{}` is {shown}, no function: only an input written `{}: fn(…) -> …` is called", names[0], names[0]),
+                                ))
+                            }
+                        };
+                    }
+                }
                 // `agree::Settings { … }`: a record by its part's path. Once
                 // parts are known, the path is one name, the part's whole.
                 let whole: Vec<String> = names.iter().filter(|n| *n != "crate").cloned().collect();
@@ -3948,6 +4029,12 @@ impl<'c> Parser<'c> {
                 if !self.is("(") && self.context.is_none() && types.is_none() {
                     // `Light::Red`: the first reading knows no enum yet.
                     return Ok(Expression::Name(names.join("::")));
+                }
+                // `Prices::with_tax` given where a function is taken.
+                if !self.is("(") && types.is_none() {
+                    if let Some(r) = self.fn_ref(&self.call_path(names.clone())) {
+                        return Ok(r);
+                    }
                 }
                 if !self.is("(") {
                     return self.expected("`(`: a path is a call here");
@@ -3991,6 +4078,10 @@ impl<'c> Parser<'c> {
                 if !bound {
                     if let Some((open, i)) = self.variant_named(std::slice::from_ref(&name), at)? {
                         return self.variant_expr(&open, i, vec![], env, at);
+                    }
+                    // `with_tax` given where a function is taken.
+                    if let Some(r) = self.fn_ref(&self.call_path(vec![name.clone()])) {
+                        return Ok(r);
                     }
                 }
                 Ok(Expression::Name(name))
@@ -4800,6 +4891,14 @@ impl<'c> Parser<'c> {
     fn settled(&self, e: E, want: Option<&Type>, env: &Env, at: Pos) -> Result<E> {
         let e = self.settle(e, want, &mut env.clone());
         if let Some(context) = self.context {
+            let inputs: BTreeSet<String> = env
+                .iter()
+                .filter(|(_, t)| matches!(t, Some(Type::Fn(..))))
+                .map(|(n, _)| n.clone())
+                .collect();
+            if let Some((code, message)) = misused(&e, &inputs, context, false) {
+                return Err(error(code, at, message));
+            }
             if let Some((f, p, c, t, site)) = unbound(&e, context, &self.bounds) {
                 let name = f.rsplit("::").next().unwrap_or(&f).to_string();
                 let at = match site.line {
@@ -5113,6 +5212,17 @@ impl<'c> Parser<'c> {
                     .resolve(self.part.as_deref(), self.contract.as_deref(), name)
                     .is_some()
             })
+    }
+    /// The function at `path` as a value given where a function is taken:
+    /// one with no type parameter, of the model.
+    fn fn_ref(&self, path: &str) -> Option<E> {
+        let context = self.context?;
+        if context.generics.contains_key(path) {
+            return None;
+        }
+        let f = context.simulation.calls.get(path)?;
+        let t = Type::Fn(f.takes.iter().map(|(_, t)| t.clone()).collect(), Box::new(f.gives.clone()));
+        Some(apply(Op::FnRef(path.to_string(), t), vec![]))
     }
     fn call_path(&self, mut names: Vec<String>) -> String {
         if names[0] == "crate" {
@@ -5824,12 +5934,18 @@ fn files(
         all.examples.extend(f.first.examples.iter().cloned());
         all.ties.extend(f.first.ties.iter().cloned());
     }
+    let mut all = all;
+    crate::higher::settle_fn_inputs(&mut all);
     let context = Context::of(&all);
     let mut model = all;
     model.parts.clear();
     model.contracts.clear();
     model.examples.clear();
     model.ties.clear();
+    let sources: BTreeMap<String, String> = done
+        .iter()
+        .map(|f| (f.name.clone().unwrap_or_default(), f.source.clone()))
+        .collect();
     for f in done {
         let read = Parser::new(f.tokens.clone(), Some(&context))
             .budget(settings.depth)
@@ -5844,8 +5960,58 @@ fn files(
         model.examples.extend(read.examples);
         model.ties.extend(read.ties);
     }
+    if let Err(r) = crate::higher::instances(&mut model) {
+        let at = Pos { line: r.site.line.max(1) as usize, column: r.site.column.max(1) as usize };
+        let source = sources.get(&r.file).cloned().unwrap_or_default();
+        let name = Some(r.file.clone()).filter(|n| !n.is_empty());
+        return Err(failed(&name, &source, error(P020, at, r.message)));
+    }
     crate::generic::instances(&mut model);
     crate::model::settle_worlds(&mut model);
     crate::model::define_sets(&mut model, crate::simulation::Budget::default());
     Ok(model)
+}
+
+/// A function used other than called or passed on: compared (P022), or
+/// held, given back or bound to a name (P023). `inputs` are the inputs
+/// of this function that are functions, unshadowed; `passed` says `e` is
+/// given where a function is taken.
+fn misused(e: &E, inputs: &BTreeSet<String>, context: &Context, passed: bool) -> Option<(Code, String)> {
+    let named = |e: &E| match e {
+        Expression::Name(n) if inputs.contains(n) => Some(format!("`{n}`")),
+        Expression::Apply(Op::FnRef(p, _), _) => Some(format!("`{}`", p.rsplit("::").next().unwrap_or(p))),
+        _ => None,
+    };
+    if !passed {
+        if let Some(n) = named(e) {
+            return Some((
+                P023,
+                format!("{n} is a function: it is only called, `f(x)`, or given where a function is taken, `twice(f, x)`; no name, record, sequence or result holds one"),
+            ));
+        }
+    }
+    let Expression::Apply(op, args) = e else { return None };
+    if matches!(op, Op::Equal) && args.iter().any(|a| named(&a.body).is_some()) {
+        let n = args.iter().find_map(|a| named(&a.body)).unwrap_or_default();
+        return Some((
+            P022,
+            format!("{n} is a function, and functions are not compared: two functions are the same when they give the same at every input, which no run shows"),
+        ));
+    }
+    let takes: Option<Vec<Type>> = match op {
+        Op::Call(f, _) | Op::Generic(f, _, _) => context.simulation.calls.get(f).map(|g| g.takes.iter().map(|(_, t)| t.clone()).collect()),
+        Op::CallInput(_, Type::Fn(takes, _)) => Some(takes.clone()),
+        _ => None,
+    };
+    for (i, a) in args.iter().enumerate() {
+        let here = matches!(takes.as_ref().and_then(|t| t.get(i)), Some(Type::Fn(..)));
+        let mut inner = inputs.clone();
+        for b in &a.binds {
+            inner.remove(b);
+        }
+        if let Some(found) = misused(&a.body, &inner, context, here) {
+            return Some(found);
+        }
+    }
+    None
 }

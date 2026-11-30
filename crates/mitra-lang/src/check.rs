@@ -653,6 +653,7 @@ fn known(index: &Index, t: &Type) -> bool {
 /// `known`, or a parameter declared so in a contract with `params`.
 fn known_in(index: &Index, t: &Type, params: &[(String, Bound)]) -> bool {
     match t {
+        Type::Fn(ts, g) => ts.iter().all(|t| known_in(index, t, params)) && known_in(index, g, params),
         Type::Truth | Type::Int | Type::Real | Type::Char | Type::Byte | Type::Machine(_) => true,
         Type::Seq(t) | Type::Encoded(t) => known_in(index, t, params),
         Type::Param { name, bound } => params.iter().any(|(n, b)| n == name && b == bound),
@@ -792,6 +793,8 @@ fn made_in(index: &Index, e: &Expression<simulation::Op>, params: &[(String, Bou
 /// opaque record has no value.
 pub(crate) fn value_made(index: &Index, v: &Value) -> bool {
     match v {
+        // A function by its path: of the model, which the parser saw.
+Value::Fn(_) => true,
         Value::Record(r, values) => {
             let declared = index.records.get(r.name.as_str());
             let known = r.name.is_empty() || declared.is_some_and(|d| d.fields.is_some());
@@ -2200,6 +2203,7 @@ impl Mistyped<'_> {
         use simulation::Op;
         const SAME: &str = "of one type: integer, rational, a machine type (`i64`…), or one `T: Number`";
         let takes_what = match op {
+            Op::FnRef(..) | Op::CallInput(..) => "a function is only called or passed on".to_string(),
             Op::Add => format!("`+` takes two numbers {SAME}"),
             Op::Sub => format!("`-` takes two numbers {SAME}"),
             Op::Mul => format!("`*` takes two numbers {SAME}"),

@@ -51,6 +51,7 @@ fn function(name: &str, takes: &str, gives: (&str, Type)) -> Function {
     Function {
         params: vec![],
         contracts: vec![],
+        fn_inputs: vec![],
         name: name.to_string(),
         takes: vec![(takes.to_string(), Type::Real)],
         gives: (gives.0.to_string(), gives.1),
@@ -896,6 +897,7 @@ fn in_a_model(holds: E) -> Model {
     let f = Function {
         params: vec![],
         contracts: vec![],
+            fn_inputs: vec![],
         name: "f".to_string(),
         takes: vec![
             ("a".to_string(), Type::Int),

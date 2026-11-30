@@ -266,6 +266,7 @@ impl Gen {
     }
     fn value(&mut self, t: &Type) -> Value {
         match t {
+            Type::Fn(..) => unreachable!("no value is of a function type"),
             Type::Machine(_) => unreachable!("machine types are not generated here"),
             Type::Param { .. } => unreachable!("no value is of a parameter"),
             Type::Enum(e) => {
@@ -291,6 +292,7 @@ impl Gen {
     }
     fn constant(&mut self, t: &Type) -> E {
         match t {
+            Type::Fn(..) => unreachable!("no value is of a function type"),
             Type::Machine(_) => unreachable!("machine types are not generated here"),
             Type::Param { .. } => unreachable!("no value is of a parameter"),
             Type::Enum(e) => {
@@ -466,6 +468,7 @@ impl Gen {
             _ => {}
         }
         match t {
+            Type::Fn(..) => unreachable!("no value is of a function type"),
             Type::Machine(_) => unreachable!("machine types are not generated here"),
             Type::Truth => match self.rng.below(7) {
                 0 => {
@@ -574,6 +577,7 @@ impl Gen {
     }
     fn span(&mut self, t: &Type) -> Span {
         match t {
+            Type::Fn(..) => unreachable!("no value is of a function type"),
             Type::Machine(_) => unreachable!("machine types are not generated here"),
             Type::Truth => {
                 let (yes, no) = *self.rng.pick(&[(true, false), (false, true), (true, true)]);

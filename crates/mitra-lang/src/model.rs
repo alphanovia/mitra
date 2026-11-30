@@ -320,6 +320,11 @@ pub struct Function {
     /// The parameters bound by a contract, `S: Standard`: the parameter
     /// and the contract. Its associated types are `S::Op`, ….
     pub contracts: Vec<(String, String)>,
+    /// Each input bound by a contract with its types, `f: F` with `F:
+    /// Monotone<rational>`: the input, the contract and its types. Where
+    /// plain functions fulfil the contract, the input is a function
+    /// (`Type::Fn`), and `F` no type parameter (functions as values, E).
+    pub fn_inputs: Vec<(String, String, Vec<Type>)>,
     pub takes: Vec<(String, Type)>,
     pub gives: (String, Type),
     pub body: Option<Expression<simulation::Op>>,
@@ -1417,6 +1422,7 @@ pub fn invariants(model: &Model) -> Vec<(String, Calls)> {
                 let carrier = Function {
                     params: vec![],
                     contracts: vec![],
+                    fn_inputs: vec![],
                     name: carrier(&f.name, &c.name),
                     takes,
                     gives: f.gives.clone(),
