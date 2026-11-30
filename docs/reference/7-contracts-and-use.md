@@ -53,10 +53,27 @@ subject Small {
 ```
 
 An impl names each associated type once, and its functions must then
-take and give what the contract's do (M020). A contract with methods
-**bounds** a type parameter: `L: Language` says `L`'s part says `impl
+take and give what the contract's do (M020). `Self::Op` may also sit inside a
+generic type of std: here the impl's `first` gives `Result<integer,
+integer>`.
+
+```mitra
+contract Pick {
+    type Op;
+    fn first(self) -> r: Result<Self::Op, integer>;
+}
+subject One {
+    use Result from "std";
+    record { v: integer }
+    fn first(self) -> r: Result<integer, integer> { Result::Ok(self.v) }
+    impl Pick { type Op = integer; }
+}
+```
+
+A contract with methods **bounds** a type parameter: `L: Language` says `L`'s part says `impl
 Language`. The body may call the contract's methods on an `L`,
-`l.arity(o)`, and nothing else; `L::Op` is the type that part names.
+`l.arity(o)`, and nothing else; `L::Op` is the type that part names,
+and the method's `Self::Op`, called on an `L`, is read as `L::Op`.
 
 ```mitra
     fn total<L: Language>(l: L, ops: [L::Op]) -> n: integer {
