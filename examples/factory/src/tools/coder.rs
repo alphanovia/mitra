@@ -1,12 +1,12 @@
 //! The coding harnesses (see coder.mitra): the fake that tests script,
-//! and opencode.
+//! Claude Code, and opencode.
 //!
 //! In the model a harness takes the model and the code and gives them
 //! back changed; here it works in the work folder, and the factory reads
 //! the model and the code from the folder after the turn: the same result.
 
 use crate::registry::{Tool, Turn};
-use crate::tools::run::{run_with, scratch, tail};
+use crate::tools::run::{run_in, run_with, scratch, tail, Call};
 use crate::vocabulary::{Brief, CoderKind, Log, Reviews, Spent};
 use mitra::Observe;
 use std::cell::RefCell;
@@ -102,14 +102,18 @@ pub struct OpenCode {
 }
 
 impl OpenCode {
-    /// The config of a turn: opencode's tool switches, from the agent's tools.
+    /// The config of a turn: opencode's tool switches, from the agent's
+    /// tools. The Mitra tool without the shell is a shell that may run
+    /// `mitra` and nothing else (opencode's bash permissions; NOT RUN YET).
     pub fn config(tools: &[Tool]) -> String {
         let has = |t: Tool| tools.contains(&t);
+        let only_mitra = has(Tool::Mitra) && !has(Tool::Shell);
         format!(
-            "{{\"$schema\": \"https://opencode.ai/config.json\", \"tools\": {{\"write\": {e}, \"edit\": {e}, \"patch\": {e}, \"bash\": {s}, \"webfetch\": {w}}}}}",
+            "{{\"$schema\": \"https://opencode.ai/config.json\", \"tools\": {{\"write\": {e}, \"edit\": {e}, \"patch\": {e}, \"bash\": {s}, \"webfetch\": {w}}}{p}}}",
             e = has(Tool::Edit),
             s = has(Tool::Shell) || has(Tool::Mitra),
-            w = has(Tool::Web)
+            w = has(Tool::Web),
+            p = if only_mitra { ", \"permission\": {\"bash\": {\"*\": \"deny\", \"mitra *\": \"allow\"}}" } else { "" }
         )
     }
 }
@@ -119,6 +123,7 @@ impl Harness for OpenCode {
         let config = scratch("opencode.json");
         std::fs::write(&config, OpenCode::config(tools)).map_err(|e| Log::of(format!("cannot write opencode's config: {e}")))?;
         let ran = run_with(folder, &self.program, &["run", &b.0], &[("OPENCODE_CONFIG", config.to_str().unwrap_or_default())]);
+        let _ = std::fs::remove_file(&config);
         if !ran.ok {
             return Err(Log::of(format!("opencode failed: {}", tail(&ran.err, 20))));
         }
@@ -131,6 +136,117 @@ impl Harness for OpenCode {
     }
 }
 
+/// Claude Code, run once per turn: `claude -p`, the brief on its input, in
+/// the folder. It runs on whatever the user's `claude` is logged in with
+/// (a Claude subscription, or an API key): the factory holds no key.
+///
+/// Each turn is shut in: no session kept, no user or project settings,
+/// hooks or MCP servers (`--restricted --strict-mcp-config`), file tools
+/// kept to the folder, and `dontAsk`: a tool the agent is not given is
+/// denied, never asked for. Claude Code still lets read-only commands
+/// (`ls`, `cat`, `echo`) run when it has a shell; the factory checks what
+/// a turn changed, not what it read.
+pub struct ClaudeCode {
+    pub program: String,
+    /// The model to use (`--model`); none: Claude Code's own default.
+    pub model: Option<String>,
+}
+
+/// What the variables of a Claude Code session would tell a `claude` the
+/// factory starts: taken away, so a factory run from inside Claude Code
+/// starts a session of its own.
+const NESTED: [&str; 2] = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"];
+
+impl ClaudeCode {
+    /// The built-in tools a turn has (`--tools`), and those it may use
+    /// without asking (`--allowedTools`): the rest are denied. Reading the
+    /// files is always allowed.
+    pub fn tools(tools: &[Tool]) -> (Vec<&'static str>, Vec<&'static str>) {
+        let has = |t: Tool| tools.contains(&t);
+        let mut given = vec!["Read", "Glob", "Grep"];
+        let mut allowed = given.clone();
+        if has(Tool::Edit) {
+            given.extend(["Edit", "Write", "NotebookEdit"]);
+            allowed.extend(["Edit", "Write", "NotebookEdit"]);
+        }
+        if has(Tool::Shell) {
+            given.push("Bash");
+            allowed.push("Bash");
+        } else if has(Tool::Mitra) {
+            given.push("Bash");
+            allowed.push("Bash(mitra *)");
+        }
+        if has(Tool::Web) {
+            given.extend(["WebFetch", "WebSearch"]);
+            allowed.extend(["WebFetch", "WebSearch"]);
+        }
+        (given, allowed)
+    }
+
+    /// The command line of a turn; the brief goes on the input.
+    pub fn args(&self, tools: &[Tool]) -> Vec<String> {
+        let (given, allowed) = ClaudeCode::tools(tools);
+        let mut a: Vec<String> = ["-p", "--output-format", "json", "--no-session-persistence", "--restricted", "--strict-mcp-config", "--permission-mode", "dontAsk"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        if let Some(m) = &self.model {
+            a.extend(["--model".to_string(), m.clone()]);
+        }
+        a.extend(["--tools".to_string(), given.join(",")]);
+        // Last: it takes every value after it.
+        a.push("--allowedTools".to_string());
+        a.extend(allowed.iter().map(|s| s.to_string()));
+        a
+    }
+
+    /// What `--output-format json` says of a turn. Tokens are the input,
+    /// output and cache writes: cache reads are left out, being re-reads
+    /// of the same context at every step of the session (they are often
+    /// ten times the rest and would spend a budget set in plain tokens).
+    pub fn read(turn: Turn, out: &str) -> Result<Worked, Log> {
+        let v: serde_json::Value = serde_json::from_str(out.trim()).map_err(|e| Log::of(format!("claude said no result it could read ({e}): {}", tail(out, 20))))?;
+        let text = v["result"].as_str().unwrap_or_default().to_string();
+        if v["is_error"].as_bool().unwrap_or(true) {
+            return Err(Log::of(format!("claude failed ({}): {text}", v["subtype"].as_str().unwrap_or("no subtype"))));
+        }
+        let n = |k: &str| v["usage"][k].as_i64().unwrap_or(0);
+        let denied: Vec<String> = v["permission_denials"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|d| format!("{} {}", d["tool_name"].as_str().unwrap_or("?"), d["tool_input"]["command"].as_str().unwrap_or("")).trim().to_string())
+            .collect();
+        let mut reasoning = vec![text.clone()];
+        reasoning.push(format!(
+            "(claude: {} steps, {:.4} USD at list price, {} denied{}{})",
+            v["num_turns"].as_i64().unwrap_or(0),
+            v["total_cost_usd"].as_f64().unwrap_or(0.0),
+            denied.len(),
+            if denied.is_empty() { "" } else { ": " },
+            denied.join("; ")
+        ));
+        Ok(Worked {
+            reviews: if turn == Turn::Review { Reviews(text) } else { Reviews::default() },
+            tokens: n("input_tokens") + n("output_tokens") + n("cache_creation_input_tokens"),
+            reasoning: Log(reasoning),
+        })
+    }
+}
+
+impl Harness for ClaudeCode {
+    fn work(&self, folder: &Path, turn: Turn, b: &Brief, tools: &[Tool]) -> Result<Worked, Log> {
+        let args = self.args(tools);
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let ran = run_in(folder, &self.program, &refs, Call { unset: &NESTED, input: Some(&b.0), ..Call::default() });
+        // A failed turn still says why on its output, when it got that far.
+        match ClaudeCode::read(turn, &ran.out) {
+            Err(l) if !ran.ok => Err(Log(l.0.into_iter().chain([format!("claude exited badly: {}", tail(&ran.err, 20))]).collect())),
+            r => r,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,7 +256,41 @@ mod tests {
     fn opencode_gets_only_the_agents_tools() {
         let c = OpenCode::config(&[Tool::Mitra]);
         assert!(c.contains("\"edit\": false") && c.contains("\"bash\": true") && c.contains("\"webfetch\": false"));
+        assert!(c.contains("\"mitra *\": \"allow\""), "the Mitra tool alone runs only mitra: {c}");
         let c = OpenCode::config(&[Tool::Edit, Tool::Web]);
         assert!(c.contains("\"edit\": true") && c.contains("\"bash\": false") && c.contains("\"webfetch\": true"));
+        assert!(!OpenCode::config(&[Tool::Shell, Tool::Mitra]).contains("permission"));
+    }
+
+    // mitra: supports Coder::tools_given
+    #[test]
+    fn claude_code_gets_only_the_agents_tools() {
+        let (given, allowed) = ClaudeCode::tools(&[Tool::Mitra]);
+        assert_eq!(given, vec!["Read", "Glob", "Grep", "Bash"]);
+        assert_eq!(allowed, vec!["Read", "Glob", "Grep", "Bash(mitra *)"]);
+        let (given, allowed) = ClaudeCode::tools(&[Tool::Edit, Tool::Shell, Tool::Mitra]);
+        assert!(given.contains(&"Edit") && allowed.contains(&"Bash") && !allowed.contains(&"Bash(mitra *)"));
+        assert!(!given.contains(&"WebFetch"));
+        let a = ClaudeCode { program: "claude".into(), model: Some("opus".into()) }.args(&[Tool::Edit]);
+        let at = |s: &str| a.iter().position(|x| x == s).unwrap();
+        assert_eq!(a[at("--permission-mode") + 1], "dontAsk");
+        assert_eq!(a[at("--model") + 1], "opus");
+        assert!(a.contains(&"--restricted".to_string()) && a.contains(&"--strict-mcp-config".to_string()));
+        assert_eq!(a[at("--allowedTools")..].len(), 7, "the allowed tools come last: {a:?}");
+    }
+
+    #[test]
+    fn claude_codes_result_is_read() {
+        let out = r#"{"type":"result","subtype":"success","is_error":false,"num_turns":3,"result":"Done: both is a && b.","total_cost_usd":0.02,
+            "usage":{"input_tokens":4,"cache_creation_input_tokens":2000,"cache_read_input_tokens":11000,"output_tokens":90},
+            "permission_denials":[{"tool_name":"Bash","tool_input":{"command":"touch x"}}]}"#;
+        let w = ClaudeCode::read(Turn::Review, out).unwrap();
+        assert_eq!(w.tokens, 2094);
+        assert_eq!(w.reviews, Reviews("Done: both is a && b.".into()));
+        assert!(w.reasoning.0[1].contains("1 denied: Bash touch x"), "{:?}", w.reasoning);
+        assert_eq!(ClaudeCode::read(Turn::Fix, out).unwrap().reviews, Reviews::default());
+        let err = ClaudeCode::read(Turn::Fix, r#"{"is_error":true,"subtype":"success","result":"Not logged in · Please run /login"}"#).unwrap_err();
+        assert!(err.0[0].contains("Please run /login"));
+        assert!(ClaudeCode::read(Turn::Fix, "not json").is_err());
     }
 }

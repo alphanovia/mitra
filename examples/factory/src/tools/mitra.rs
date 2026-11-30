@@ -35,18 +35,29 @@ impl Mitra {
     }
 
     // mitra: implements Mitra::explain
-    /// The model in the work folder against the code there and the test
-    /// run `report` holds. A model Mitra cannot explain at all (an agent
-    /// broke it) counts as one promise without support, and says why.
+    /// The model `m` (its own files, not the work folder's: the requested
+    /// model stays what is judged, whatever an agent did to the folder's)
+    /// against the code in the work folder and the test run `report`
+    /// holds. Its evidence store is the one among its files. A model Mitra
+    /// cannot explain at all counts as one promise without support.
     pub fn explain(&self, f: &Folder, m: &Model, build: &Root, model_root: &Root, report: &Path) -> Explained {
-        let mut args: Vec<String> = vec!["explain".into(), m.entry.clone(), "--code".into(), code_dir(f, build)];
+        let dir = scratch("explain");
+        if let Err(e) = write(&dir, &m.files) {
+            return Explained {
+                tally: Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1 },
+                why: Diagnostics(format!("the model could not be written to be explained: {e}")),
+            };
+        }
+        let mut args: Vec<String> = vec!["explain".into(), m.entry.clone()];
+        args.extend(code_args(f, build));
         args.extend(["--report".into(), report.to_string_lossy().into_owned()]);
-        let store = f.0.join(&model_root.0).join("evidence.mitra");
+        let store = dir.join(&model_root.0).join("evidence.mitra");
         if store.exists() {
             args.extend(["--store".into(), store.to_string_lossy().into_owned()]);
         }
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let r = run(&f.0, &self.program, &refs);
+        let r = run(&dir, &self.program, &refs);
+        let _ = std::fs::remove_dir_all(&dir);
         match Mitra::read(&r.out) {
             Some(_) => {
                 let lines: Vec<&str> = r.out.lines().filter(|l| ["unsupported", "contradicted", "assumed"].iter().any(|w| l.starts_with(w))).collect();
@@ -60,11 +71,22 @@ impl Mitra {
     }
 
     // mitra: implements Mitra::blame
-    /// What is not explained (from `explain`), and the weakest links.
+    /// What is not explained (from `explain`), and the weakest links of
+    /// the model `m`, staged as `explain` does.
     pub fn blame(&self, f: &Folder, m: &Model, build: &Root, report: &Path, not_explained: &Diagnostics) -> Diagnostics {
-        let code = code_dir(f, build);
-        let r = run(&f.0, &self.program, &["blame", &m.entry, "--code", &code, "--report", &report.to_string_lossy()]);
-        Diagnostics(format!("{}\n{}", not_explained.0, tail(&r.out, 40)).trim().to_string())
+        let dir = scratch("blame");
+        let weakest = match write(&dir, &m.files) {
+            Ok(()) => {
+                let mut args: Vec<String> = vec!["blame".into(), m.entry.clone()];
+                args.extend(code_args(f, build));
+                args.extend(["--report".into(), report.to_string_lossy().into_owned()]);
+                let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+                tail(&run(&dir, &self.program, &refs).out, 40)
+            }
+            Err(e) => format!("the model could not be written for blame: {e}"),
+        };
+        let _ = std::fs::remove_dir_all(&dir);
+        Diagnostics(format!("{}\n{}", not_explained.0, weakest).trim().to_string())
     }
 
     /// The tally over the model's ensures, as the model counts it: the
@@ -73,9 +95,19 @@ impl Mitra {
     /// tie or a point. `explain`'s own summary counts all of these: a
     /// claim over integers, or a tie, stays unsupported however many rows
     /// support it, so its summary could never say "all explained".
+    ///
+    /// Contradictions are counted wherever they are: a claim, the code, a
+    /// row, a link. An ensure held up by a passing test tied to it stays
+    /// assumed even when the claim it rests on is contradicted (a test
+    /// that prints rows and asserts nothing): counting ensures alone, the
+    /// factory would take wrong code for done.
     pub fn ensures(out: &str) -> Tally {
         let mut t = Tally::default();
         for l in out.lines() {
+            if l.starts_with("contradicted ") {
+                t.contradicted += 1;
+                continue;
+            }
             let mut words = l.split_whitespace();
             let (Some(verdict), Some(name), Some(next)) = (words.next(), words.next(), words.next()) else { continue };
             if next.parse::<f64>().is_err() || name.contains(['{', '(']) {
@@ -109,11 +141,17 @@ impl Mitra {
     }
 }
 
-/// The Rust files Mitra reads for ties: the build's `src` folder.
-fn code_dir(f: &Folder, build: &Root) -> String {
+/// The Rust files Mitra reads for ties: the build's `src` and `tests`
+/// folders (a test's tie may be in either), or the build's root when it
+/// has neither. As `--code` arguments, with absolute paths.
+fn code_args(f: &Folder, build: &Root) -> Vec<String> {
     let p: PathBuf = f.0.join(&build.0);
-    let src = p.join("src");
-    (if src.exists() { src } else { p }).to_string_lossy().into_owned()
+    let p = std::fs::canonicalize(&p).unwrap_or(p);
+    let mut dirs: Vec<PathBuf> = ["src", "tests"].iter().map(|d| p.join(d)).filter(|d| d.exists()).collect();
+    if dirs.is_empty() {
+        dirs.push(p);
+    }
+    dirs.into_iter().flat_map(|d| ["--code".to_string(), d.to_string_lossy().into_owned()]).collect()
 }
 
 #[cfg(test)]
@@ -128,5 +166,8 @@ mod tests {
         assert_eq!(Mitra::read("nothing"), None);
         let out = "assumed      Gate::ands 0.66 (b 0.31)\nunsupported  Gate::both::only_both 0.50 (b 0)\nassumed      {Gate::both::only_both} Gate::ands {Gate::ands} 0.60 (b 0)\nunsupported  Gate::both at src/lib.rs/both 0.50 (b 0)\nexplained    correct(Gate::both, (true, true)) 0.67 (b 0)\ncontradicted Outer::Inner::kept 0.1 (b 0)\n";
         assert_eq!(Mitra::ensures(out), Tally { explained: 0, assumed: 1, contradicted: 1, unsupported: 0 });
+        // An ensure assumed on a test's tie, over a contradicted claim: the contradiction counts.
+        let out = "assumed      Gate::ands 0.66 (b 0.31)\ncontradicted Gate::both::only_both 0.41 (b 0)\ncontradicted correct(Gate::both, (true, false)) 0.45 (b 0.24)\n";
+        assert_eq!(Mitra::ensures(out), Tally { explained: 0, assumed: 1, contradicted: 2, unsupported: 0 });
     }
 }

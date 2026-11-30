@@ -17,12 +17,38 @@ pub fn run(dir: &Path, program: &str, args: &[&str]) -> Ran {
 }
 
 pub fn run_with(dir: &Path, program: &str, args: &[&str], env: &[(&str, &str)]) -> Ran {
+    run_in(dir, program, args, Call { env, ..Call::default() })
+}
+
+/// What else a call needs: variables to set or to take away, and what is
+/// written on its standard input (none: it reads nothing).
+#[derive(Default)]
+pub struct Call<'a> {
+    pub env: &'a [(&'a str, &'a str)],
+    pub unset: &'a [&'a str],
+    pub input: Option<&'a str>,
+}
+
+pub fn run_in(dir: &Path, program: &str, args: &[&str], call: Call) -> Ran {
+    use std::io::Write;
+    use std::process::Stdio;
     let mut c = Command::new(program);
     c.args(args).current_dir(dir);
-    for (k, v) in env {
+    for (k, v) in call.env {
         c.env(k, v);
     }
-    match c.output() {
+    for k in call.unset {
+        c.env_remove(k);
+    }
+    c.stdin(if call.input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let child = c.spawn().and_then(|mut child| {
+        if let (Some(text), Some(mut stdin)) = (call.input, child.stdin.take()) {
+            // Written whole, then closed: the program reads to the end.
+            stdin.write_all(text.as_bytes())?;
+        }
+        child.wait_with_output()
+    });
+    match child {
         Ok(o) => Ran {
             ok: o.status.success(),
             out: String::from_utf8_lossy(&o.stdout).into_owned(),

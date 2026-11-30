@@ -1,7 +1,7 @@
 //! The machine the factory runs on (see machine.mitra).
 //!
-//! It checks that what the capabilities and tools need is there, and says
-//! what is missing. It installs nothing yet: the container is made with
+//! It checks that what the capabilities, tools and harnesses need is there,
+//! and says what is missing. It installs nothing: the container is made with
 //! them (git, cargo, mitra, the harnesses).
 
 use crate::registry::Tool;
@@ -17,8 +17,10 @@ impl Machine {
         if cs.contains(&Capability::RustUnit) {
             need.push(("cargo".into(), vec!["--version"]));
         }
-        // The factory's own Mitra always; an agent's Mitra tool is the same program.
-        let _ = ts.contains(&Tool::Mitra);
+        // The factory's own explain needs `mitra` whatever the tools; an
+        // agent's Mitra tool is the same program, its Shell the harness's,
+        // its Edit and Web the harness's own: no tool needs more.
+        let _: &[Tool] = ts;
         need.push((mitra.to_string(), vec!["--help"]));
         for h in harnesses {
             need.push((h.clone(), vec!["--version"]));

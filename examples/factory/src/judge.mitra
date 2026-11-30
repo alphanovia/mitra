@@ -20,6 +20,17 @@ subject Judge {
         claim tests_pass: !d || r.failed == 0;
     }
 
+    // A turn kept must not run fewer tests than the one before, unless
+    // something fails: passing tests are not deleted to meet the goal. A
+    // turn that breaks the build is kept, so the next one can mend it.
+    fn kept_tests(before: TestReport, after: TestReport) -> k: bool {
+        after.failed > 0 || after.run >= before.run
+    } where {
+        claim no_fewer: !k || after.failed > 0 || after.run >= before.run;
+    }
+
+    ensure no_tests_dropped: "a turn that leaves fewer tests running, all passing, is not kept"
+        from (kept_tests::no_fewer);
     ensure strict: "code meets the goal only when every promise of the model is explained, assumed ones only if the settings accept them, and every test passes"
         from (met::no_contradiction, met::all_supported, met::assumed_as_set, met::tests_pass);
 }

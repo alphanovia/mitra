@@ -41,7 +41,9 @@ subject record Tree { .. }
 // What changed between two models: git's diff of the .mitra files.
 subject record ModelDiff { .. }
 
-// Mitra's four verdicts, counted over the model's ensures.
+// Mitra's four verdicts, counted over the model's ensures; a
+// contradiction is counted wherever Mitra finds one (a claim, the code, a
+// row), since a passing test tied to an ensure can hold it up over one.
 subject record Tally { explained: integer, assumed: integer, contradicted: integer, unsupported: integer }
 // Mitra's reasons when `check` refuses a model, and the weakest links when
 // `blame` runs: text the coding harness reads in the next brief.
@@ -60,8 +62,9 @@ subject record TestReport { run: integer, failed: integer, said: Diagnostics }
 // ---- The coding harnesses.
 
 // The fake is scripted by tests, so the factory's tests never need
-// inference; opencode is the real one, open source (answer 1).
-subject enum CoderKind { Fake, OpenCode }
+// inference; opencode is open source (answer 1); Claude Code runs on the
+// user's own Claude subscription.
+subject enum CoderKind { Fake, OpenCode, ClaudeCode }
 // What an agent is told for one turn: its prompt from the registry, with
 // the model, the code, and what the last turns found. Opaque text.
 subject record Brief { .. }

@@ -18,7 +18,12 @@ fn failed(what: &str, r: &Ran) -> Log {
     Log::of(format!("git {what} failed: {}", tail(&r.err, 10)))
 }
 
-fn under(root: &Root, path: &str) -> bool {
+/// The branches the factory owns: it moves them at will. Any other
+/// output is written only if it is not in the repository yet.
+pub const OWN: &str = "factory/";
+
+/// Whether a path (from the repository's root) is under a root.
+pub fn under(root: &Root, path: &str) -> bool {
     root.0.is_empty() || path == root.0 || path.starts_with(&format!("{}/", root.0.trim_end_matches('/')))
 }
 
@@ -56,6 +61,16 @@ impl Git {
                 return Err(failed("clone", &r));
             }
         }
+        // A clone of another repository is never reused: the settings
+        // changed, or the folder is someone else's.
+        let origin = git(p, &["remote", "get-url", "origin"]);
+        if !origin.ok || !same_repository(origin.out.trim(), repository) {
+            return Err(Log::of(format!(
+                "the work folder {} is a clone of `{}`, not of `{repository}`: give another folder, or remove it",
+                p.display(),
+                origin.out.trim()
+            )));
+        }
         let head = git(p, &["rev-parse", "HEAD"]);
         let clean = git(p, &["status", "--porcelain"]);
         if head.ok && head.out.trim() == at.0 && clean.ok && clean.out.trim().is_empty() {
@@ -71,6 +86,39 @@ impl Git {
             return Err(failed("clean", &r));
         }
         Ok(f.clone())
+    }
+
+    // mitra: implements Git::may_write
+    /// Whether the output may be written: a branch under `factory/` is the
+    /// factory's; any other only if the repository does not have it yet.
+    pub fn may_write(f: &Folder, to: &Location) -> Result<(), Log> {
+        if to.0.starts_with(OWN) {
+            return Ok(());
+        }
+        let r = git(&f.0, &["ls-remote", "--heads", "origin", &format!("refs/heads/{}", to.0)]);
+        if !r.ok {
+            return Err(failed("ls-remote", &r));
+        }
+        if r.out.trim().is_empty() {
+            Ok(())
+        } else {
+            Err(Log::of(format!(
+                "the branch `{}` is already in the repository, and is not under `{OWN}`: the factory does not move a branch it did not make",
+                to.0
+            )))
+        }
+    }
+
+    // mitra: implements Git::within
+    /// Whether nothing changed since the last commit outside the build
+    /// and the model: paths git tracks or would track (its ignore rules
+    /// and the factory's exclusions hold).
+    pub fn within(f: &Folder, build: &Root, model: &Root) -> Result<bool, Log> {
+        let r = git(&f.0, &["status", "--porcelain", "-z", "--untracked-files=all"]);
+        if !r.ok {
+            return Err(failed("status", &r));
+        }
+        Ok(changed_paths(&r.out).iter().all(|p| under(build, p) || (under(model, p) && is_model_file(p))))
     }
 
     // mitra: implements Git::model
@@ -144,12 +192,15 @@ impl Git {
     // mitra: implements Git::branch
     /// The output branch, at the last commit, pushed to the repository.
     /// The output location is the factory's: it is moved if it was there.
+    /// Forced only under `factory/`: any other branch is only made, never
+    /// moved (`may_write` said it was not there before the first turn).
     pub fn branch(f: &Folder, from: &Revision, tip: &Revision, to: &Location) -> Result<Branch, Log> {
         let r = git(&f.0, &["branch", "--force", &to.0, &tip.0]);
         if !r.ok {
             return Err(failed("branch", &r));
         }
-        let r = git(&f.0, &["push", "--quiet", "origin", &format!("+{0}:refs/heads/{0}", to.0)]);
+        let force = if to.0.starts_with(OWN) { "+" } else { "" };
+        let r = git(&f.0, &["push", "--quiet", "origin", &format!("{force}{0}:refs/heads/{0}", to.0)]);
         if !r.ok {
             return Err(failed("push", &r));
         }
@@ -182,13 +233,46 @@ impl Git {
         write(&f.0, &m.files).map_err(|e| Log::of(format!("cannot write the model: {e}")))
     }
 
-    /// Removes the code under `root`, the model kept: a build from scratch.
-    pub fn clear_code(f: &Folder, root: &Root) -> Result<(), Log> {
-        for p in files(&f.0, root, |p| !is_model_file(p))?.keys() {
+    /// Removes the build's sources under `root` (`source` says which, by
+    /// their path from the root), the model and every other file kept: a
+    /// build from scratch keeps the README, the ignore rules, the CI.
+    pub fn clear_code(f: &Folder, root: &Root, source: impl Fn(&str) -> bool) -> Result<(), Log> {
+        let rel = |p: &str| -> String {
+            let r = root.0.trim_end_matches('/');
+            if r.is_empty() { p.to_string() } else { p[r.len()..].trim_start_matches('/').to_string() }
+        };
+        for p in files(&f.0, root, |p| !is_model_file(p) && source(&rel(p)))?.keys() {
             let _ = std::fs::remove_file(f.0.join(p));
         }
         Ok(())
     }
+}
+
+/// Whether git's remote and the settings name the same repository: the
+/// same text, or the same folder.
+fn same_repository(remote: &str, repository: &str) -> bool {
+    let folder = |s: &str| std::fs::canonicalize(s).ok();
+    remote == repository || matches!((folder(remote), folder(repository)), (Some(a), Some(b)) if a == b)
+}
+
+/// The paths of `git status --porcelain -z`: each entry is `XY path`, and
+/// a rename or copy is followed by the path it came from.
+fn changed_paths(out: &str) -> Vec<String> {
+    let mut paths = vec![];
+    let mut entries = out.split('\0').filter(|e| !e.is_empty());
+    while let Some(e) = entries.next() {
+        if e.len() < 4 {
+            continue;
+        }
+        let (status, path) = (&e[..2], &e[3..]);
+        paths.push(path.to_string());
+        if status.contains(['R', 'C']) {
+            if let Some(from) = entries.next() {
+                paths.push(from.to_string());
+            }
+        }
+    }
+    paths
 }
 
 /// Writes files under a folder.
@@ -213,5 +297,12 @@ mod tests {
         assert!(is_model_file("mitra.toml"));
         assert!(!is_model_file("src/lib.rs"));
         assert!(under(&Root("src".into()), "src/a.rs") && !under(&Root("src".into()), "srcx/a.rs") && under(&Root(String::new()), "a"));
+    }
+
+    #[test]
+    fn status_paths_are_read_renames_included() {
+        let out = " M src/lib.rs\0?? README\0R  new.rs\0old.rs\0";
+        assert_eq!(changed_paths(out), vec!["src/lib.rs", "README", "new.rs", "old.rs"]);
+        assert!(changed_paths("").is_empty());
     }
 }

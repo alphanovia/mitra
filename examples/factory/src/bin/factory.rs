@@ -4,7 +4,9 @@
 //!           --output BRANCH --mode scratch|diff [--model-root R] [--build-root B]
 //!
 //! DIR holds the requested model (its .mitra files and mitra.toml), as
-//! they go in the repository: FILE is the model's first file, from DIR.
+//! they go under the model's root R in the repository: FILE is the
+//! model's first file, from DIR. In the factory, the model's files are
+//! named from the repository's root: R is put before each of them.
 
 use factory::tools::git::is_model_file;
 use factory::vocabulary::*;
@@ -25,7 +27,13 @@ fn need(args: &[String], name: &str) -> Result<String, String> {
     arg(args, name).ok_or_else(|| format!("{name} is needed"))
 }
 
-fn model(dir: &Path, entry: &str) -> Result<Model, String> {
+/// A path from DIR, named from the repository's root.
+fn from_root(root: &str, path: &str) -> String {
+    let root = root.trim_end_matches('/');
+    if root.is_empty() { path.to_string() } else { format!("{root}/{path}") }
+}
+
+fn model(dir: &Path, root: &str, entry: &str) -> Result<Model, String> {
     let mut files = Files::new();
     let mut stack = vec![PathBuf::new()];
     while let Some(rel) = stack.pop() {
@@ -38,11 +46,11 @@ fn model(dir: &Path, entry: &str) -> Result<Model, String> {
                     stack.push(r);
                 }
             } else if is_model_file(&path) {
-                files.insert(path, std::fs::read(e.path()).map_err(|e| e.to_string())?);
+                files.insert(from_root(root, &path), std::fs::read(e.path()).map_err(|e| e.to_string())?);
             }
         }
     }
-    Ok(Model { files, entry: entry.to_string() })
+    Ok(Model { files, entry: from_root(root, entry) })
 }
 
 fn go() -> Result<(), String> {
@@ -51,11 +59,12 @@ fn go() -> Result<(), String> {
     let file = factory::settings::File::read(&settings)?;
     let (f, w) = file.factory(settings.parent().unwrap_or(Path::new(".")))?;
     let entry = need(&args, "--entry")?;
+    let model_root = arg(&args, "--model-root").unwrap_or_default();
     let q = Request {
-        model: model(Path::new(&need(&args, "--model")?), &entry)?,
+        model: model(Path::new(&need(&args, "--model")?), &model_root, &entry)?,
         at: Revision(need(&args, "--at")?),
         build: Root(arg(&args, "--build-root").unwrap_or_default()),
-        model_root: Root(arg(&args, "--model-root").unwrap_or_default()),
+        model_root: Root(model_root),
         output: Location(need(&args, "--output")?),
         mode: match need(&args, "--mode")?.as_str() {
             "scratch" => Mode::Scratch,

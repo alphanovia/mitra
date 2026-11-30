@@ -11,7 +11,7 @@ use crate::briefing::Briefing;
 use crate::judge::Judge;
 use crate::registry::{Registry, Schedule, Turn};
 use crate::report::Remarks;
-use crate::tools::coder::{Coder, Harnesses};
+use crate::tools::coder::Harnesses;
 use crate::tools::git::Git;
 use crate::tools::machine::Machine;
 use crate::tools::mitra::Mitra;
@@ -56,6 +56,7 @@ impl Factory {
             return Err(refused(q, why));
         }
         let f = Git::prepare(&w.repository, &self.folder, &q.at).map_err(|l| stopped(q, Failure::Git, l))?;
+        Git::may_write(&f, &q.output).map_err(|l| stopped(q, Failure::Git, l))?;
         let f = Machine::setup(&f, &self.tests.capabilities, &self.registry.tools(), &w.mitra.program, &w.programs)
             .map_err(|l| stopped(q, Failure::Setup, l))?;
         Git::exclude(&f, &self.tests.output()).map_err(|l| stopped(q, Failure::Git, l))?;
@@ -75,7 +76,7 @@ impl Factory {
         // writes that git keeps (Cargo.lock) is then in the commit, and a
         // turn thrown away goes back to the very files the next one sees.
         Git::put_model(f, &q.model_root, &q.model)
-            .and_then(|_| if q.mode == Mode::Scratch { Git::clear_code(f, &q.build) } else { Ok(()) })
+            .and_then(|_| if q.mode == Mode::Scratch { Git::clear_code(f, &q.build, |p| self.tests.is_source(p)) } else { Ok(()) })
             .map_err(|l| stopped(q, Failure::Git, l))?;
         let tested = self.tests.run(f, &q.build);
         let first = w.mitra.explain(f, &q.model, &q.build, &q.model_root, &tested.file);
@@ -102,17 +103,14 @@ impl Factory {
             r = self.step(w, f, q, &d, r, &mut seen);
         }
         // The remarks of a diff: the new model on the old code is the
-        // start's tally; the old model on the new code is explained with
-        // the old model written back for a moment.
+        // start's tally; the old model on the new code, its own explain.
         let remarks = if q.mode == Mode::Diff {
-            let old_after = Git::put_model(f, &q.model_root, &old)
-                .map(|_| w.mitra.explain(f, &old, &q.build, &q.model_root, &seen.report).tally)
-                .unwrap_or(Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1 });
-            let _ = Git::reset(f, &r.tip);
+            let old_after = w.mitra.explain(f, &old, &q.build, &q.model_root, &seen.report).tally;
             Remarks::of(q.mode, old_after, first.tally, &tested.report, &r.tests)
         } else {
             vec![]
         };
+        let _ = std::fs::remove_file(&seen.report);
         let report = Report {
             mode: q.mode,
             stop: ended(self.goal, self.budget, &r),
@@ -150,7 +148,7 @@ impl Factory {
     fn step(&self, w: &World, f: &Folder, q: &Request, d: &ModelDiff, before: Run, seen: &mut Seen) -> Run {
         let mut r = before.clone();
         for k in self.schedule.step(before.steps) {
-            if r.failed.is_some() || r.turns >= self.budget.turns {
+            if r.failed.is_some() || spent_out(self.budget, &r) {
                 break;
             }
             r = self.turn(w, f, q, d, k, r, seen);
@@ -164,7 +162,8 @@ impl Factory {
     #[allow(clippy::too_many_arguments)]
     fn turn(&self, w: &World, f: &Folder, q: &Request, d: &ModelDiff, k: Turn, r: Run, seen: &mut Seen) -> Run {
         let a = self.registry.agent(k);
-        let why = w.mitra.blame(f, &r.model, &q.build, &seen.report, &seen.why);
+        // Blame, like every verdict, is on the requested model.
+        let why = w.mitra.blame(f, &q.model, &q.build, &seen.report, &seen.why);
         let brief = Briefing::make(&a.prompt, k, q.mode, &r.model, d, &why, &r.tests, &r.reviews);
         let (worked, spent) = match a.coder.work(&w.harnesses, &f.0, k, &brief, &a.tools) {
             Err(l) => return failed(r, Failure::Coder, l),
@@ -174,33 +173,67 @@ impl Factory {
             (Ok(model), Ok(tree)) => Round { model, tree, reviews: worked.reviews, spent, reasoning: worked.reasoning },
             (Err(l), _) | (_, Err(l)) => return failed(r, Failure::Git, l),
         };
-        if !Workspace::takes(a.may, &r.model, &r.tree, &round.model, &round.tree) {
-            return match Git::reset(f, &r.tip) {
-                Ok(()) => thrown(r, round, k),
-                Err(l) => failed(r, Failure::Git, l),
-            };
+        let within = match Git::within(f, &q.build, &q.model_root) {
+            Ok(b) => b,
+            Err(l) => return failed(r, Failure::Git, l),
+        };
+        if !(Workspace::takes(a.may, &r.model, &r.tree, &round.model, &round.tree) && within) {
+            let why = not_allowed(&r.reviews, k);
+            return undone(f, r, round, why);
         }
-        // Tested and explained, then committed with what the build wrote.
+        self.judged(w, f, q, a.may.git, k, r, round, seen)
+    }
+
+    // mitra: implements Factory::judged
+    /// A turn that changed something is tested and explained against the
+    /// requested model, then committed with what the build wrote; one that
+    /// changed nothing (a review) keeps the last verdicts, with no run.
+    #[allow(clippy::too_many_arguments)]
+    fn judged(&self, w: &World, f: &Folder, q: &Request, git: bool, k: Turn, r: Run, round: Round, seen: &mut Seen) -> Run {
+        if !Workspace::changed(&r.model, &r.tree, &round.model, &round.tree) {
+            let (tests, tally) = (r.tests.clone(), r.tally);
+            return kept(f, git, k, r, round, tests, tally);
+        }
         let tested = self.tests.run(f, &q.build);
-        let ex = w.mitra.explain(f, &round.model, &q.build, &q.model_root, &tested.file);
+        if !Judge::kept_tests(&r.tests, &tested.report) {
+            let _ = std::fs::remove_file(&tested.file);
+            let why = fewer_tests(&r.reviews, k, &r.tests, &tested.report);
+            return undone(f, r, round, why);
+        }
+        let ex = w.mitra.explain(f, &q.model, &q.build, &q.model_root, &tested.file);
         let round = match Git::code(f, &q.build) {
             Ok(tree) => Round { tree, ..round },
             Err(l) => return failed(r, Failure::Git, l),
         };
-        match committed(f, &a.coder, a.may.git, &round, r.turns + 1, k) {
-            Err(l) => failed(r, Failure::Git, l),
-            Ok(tip) => {
-                *seen = Seen { report: tested.file, why: ex.why };
-                took(r, round, tip, tested.report, ex.tally)
-            }
+        let next = kept(f, git, k, r, round, tested.report, ex.tally);
+        if next.failed.is_none() {
+            let _ = std::fs::remove_file(&seen.report);
+            *seen = Seen { report: tested.file, why: ex.why };
         }
+        next
+    }
+}
+
+// mitra: implements Factory::kept
+fn kept(f: &Folder, git: bool, k: Turn, r: Run, x: Round, tests: TestReport, tally: Tally) -> Run {
+    match committed(f, git, &x, r.turns + 1, k) {
+        Err(l) => failed(r, Failure::Git, l),
+        Ok(tip) => took(r, x, tip, tests, tally),
+    }
+}
+
+/// A turn thrown away: the folder goes back to the last commit.
+fn undone(f: &Folder, r: Run, x: Round, why: Reviews) -> Run {
+    match Git::reset(f, &r.tip) {
+        Ok(()) => thrown(r, x, why),
+        Err(l) => failed(r, Failure::Git, l),
     }
 }
 
 // mitra: implements Factory::committed
 /// The factory commits for an agent that may not use git; else it reads
 /// what the agent committed (F10).
-fn committed(f: &Folder, _c: &Coder, git: bool, x: &Round, n: i64, k: Turn) -> Result<Revision, Log> {
+fn committed(f: &Folder, git: bool, x: &Round, n: i64, k: Turn) -> Result<Revision, Log> {
     if git {
         Git::head(f)
     } else {
@@ -226,11 +259,11 @@ fn took(r: Run, x: Round, tip: Revision, tests: TestReport, tally: Tally) -> Run
 }
 
 // mitra: implements Factory::thrown
-fn thrown(r: Run, x: Round, k: Turn) -> Run {
+fn thrown(r: Run, x: Round, why: Reviews) -> Run {
     Run {
         turns: r.turns + 1,
         spent: add(r.spent, x.spent),
-        reviews: not_allowed(&r.reviews, k),
+        reviews: why,
         reasoning: noted(r.reasoning.clone(), x.reasoning),
         ..r
     }
@@ -253,7 +286,14 @@ pub fn ended(g: Goal, b: Budget, r: &Run) -> Stop {
 
 // mitra: implements Factory::over
 pub fn over(b: Budget, r: &Run) -> bool {
-    r.steps >= b.steps || r.turns >= b.turns || r.spent.tokens >= b.tokens || r.spent.seconds >= b.seconds || r.stall >= b.stall
+    r.steps >= b.steps || spent_out(b, r) || r.stall >= b.stall
+}
+
+// mitra: implements Factory::spent_out
+/// The budgets a step checks before each turn: no turn starts once the
+/// turns, tokens or time are spent.
+pub fn spent_out(b: Budget, r: &Run) -> bool {
+    r.turns >= b.turns || r.spent.tokens >= b.tokens || r.spent.seconds >= b.seconds
 }
 
 // mitra: implements Factory::add
@@ -287,8 +327,16 @@ fn message(n: i64, k: Turn, why: &Log) -> Log {
 // mitra: implements Factory::not_allowed
 fn not_allowed(rv: &Reviews, k: Turn) -> Reviews {
     Reviews(format!(
-        "{}\nThe last {k:?} turn changed what its agent may not change (the model, the code or the tests): it was thrown away.",
+        "{}\nThe last {k:?} turn changed what its agent may not change (the model, the code, the tests, or files outside the build and the model): it was thrown away.",
         rv.0
+    ))
+}
+
+// mitra: implements Factory::fewer_tests
+fn fewer_tests(rv: &Reviews, k: Turn, before: &TestReport, after: &TestReport) -> Reviews {
+    Reviews(format!(
+        "{}\nThe last {k:?} turn left {} tests running, all passing, where {} ran before: passing tests may not be deleted or ignored. It was thrown away.",
+        rv.0, after.run, before.run
     ))
 }
 

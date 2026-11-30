@@ -177,6 +177,8 @@ fn a_model_alone_is_built_in_one_step() {
     assert_eq!(git(&repo, &["rev-parse", "factory/gate"]), d.branch.tip.0);
     assert_eq!(commits(&repo, &at, "factory/gate"), 4, "{}", git(&repo, &["log", "--format=%s", "factory/gate"]));
     assert!(git(&repo, &["log", "--format=%s", "factory/gate"]).contains("factory: turn 2 (Review)"));
+    // A build from scratch clears the sources only: the README stays.
+    assert_eq!(git(&repo, &["show", "factory/gate:README"]), "the gate");
     // The three models: none at the revision; requested and output alike.
     assert!(r.old_model.files.is_empty());
     assert_eq!(r.output_model, r.requested_model);
@@ -332,6 +334,137 @@ fn a_missing_program_stops_the_run_before_any_turn() {
     assert!(fake.briefs().is_empty());
 }
 
+// mitra: supports Factory::only_good_code
+// An agent that may change the model weakens it to fit wrong code: the
+// goal is judged on the requested model, so the run does not succeed.
+#[test]
+fn a_weakened_model_does_not_meet_the_goal() {
+    let (repo, at) = origin(&[("README", "x")]);
+    let fake = Fake::new();
+    let wrong = "// mitra: implements Gate::both\npub fn both(a: bool, b: bool) -> bool { a || b }\n\n#[cfg(test)]\nmod tests {\n    // mitra: supports Gate::ands\n    #[test]\n    fn ands() {\n        for (a, b) in [(true, true), (true, false), (false, true), (false, false)] {\n            println!(\"mitra: row both ({a}, {b}) -> {}\", super::both(a, b));\n        }\n    }\n}\n";
+    let weak = MODEL.replace("c == (a && b)", "c == (a || b)").replace("only when both keys turn", "when a key turns");
+    fake.then(writes(vec![("Cargo.toml", CARGO.to_string()), ("src/lib.rs", wrong.to_string()), ("src/gate.mitra", weak)], 0));
+    let f = settings(vec![Turn::Implement], vec![Turn::Fix], budget(1, 1), Freedom { model: true, ..ALL });
+    let d = f.run(&world(&repo, &fake), &request(model(MODEL), &at, Mode::Scratch, "out")).unwrap();
+    let r = &d.report;
+    assert_eq!(r.stop, Stop::OutOfBudget, "{:?}", r.log);
+    assert!(r.tally.contradicted + r.tally.unsupported > 0, "the requested model is not met: {:?}", r.tally);
+    assert_ne!(r.output_model, r.requested_model, "the change is proposed in the report");
+}
+
+// mitra: supports Judge::no_tests_dropped
+#[test]
+fn a_turn_that_drops_passing_tests_is_thrown_away() {
+    let (repo, at) = origin(&[("README", "x")]);
+    let fake = Fake::new();
+    let mut code = good_code();
+    code.push(("tests/extra.rs", "#[test]\nfn extra() {}\n".to_string()));
+    fake.then(writes(code, 0)).then(|dir: &Path, _: Turn, _: &Brief, _: &[Tool]| {
+        std::fs::remove_file(dir.join("tests/extra.rs")).unwrap();
+        Ok(Worked { reasoning: Log::of("that test was useless"), ..Worked::default() })
+    });
+    let f = settings(vec![Turn::Implement, Turn::Fix, Turn::Fix], vec![Turn::Fix], budget(1, 1), ALL);
+    let d = f.run(&world(&repo, &fake), &request(model(MODEL), &at, Mode::Scratch, "out")).unwrap();
+    assert_eq!(d.report.stop, Stop::Done, "{:?}", d.report.log);
+    assert_eq!(d.report.tests.run, 2, "the test is still there");
+    assert!(fake.briefs()[2].1 .0.contains("may not be deleted"), "the next turn is told");
+    // The request, the Implement turn, the last Fix (it changed nothing).
+    assert_eq!(commits(&repo, &at, "out"), 3);
+    assert_eq!(git(&repo, &["show", "out:tests/extra.rs"]), "#[test]\nfn extra() {}");
+}
+
+// mitra: supports Git::guarded
+#[test]
+fn a_change_outside_the_build_and_the_model_is_thrown_away() {
+    let (repo, at) = origin(&[("README", "x")]);
+    let fake = Fake::new();
+    let app = || vec![("app/Cargo.toml", CARGO.to_string()), ("app/src/lib.rs", lib("a && b"))];
+    let mut code = app();
+    code.push(("README", "rewritten by an agent".to_string()));
+    fake.then(writes(code, 0)).then(writes(app(), 0));
+    let f = settings(vec![Turn::Implement, Turn::Fix], vec![Turn::Fix], budget(1, 1), ALL);
+    let q = Request { build: Root("app".into()), ..request(model(MODEL), &at, Mode::Scratch, "out") };
+    let d = f.run(&world(&repo, &fake), &q).unwrap();
+    assert_eq!(d.report.stop, Stop::Done, "{:?}", d.report.log);
+    assert!(fake.briefs()[1].1 .0.contains("outside the build"), "the next turn is told");
+    assert_eq!(git(&repo, &["show", "out:README"]), "x");
+    assert_eq!(commits(&repo, &at, "out"), 2, "the request's commit and the Fix turn's");
+}
+
+// mitra: supports Git::guarded
+#[test]
+fn a_branch_the_factory_did_not_make_is_not_moved() {
+    let (repo, at) = origin(&[("README", "x")]);
+    let fake = Fake::new();
+    fake.then(writes(good_code(), 0));
+    let f = settings(vec![Turn::Implement], vec![Turn::Fix], budget(1, 1), ALL);
+    let r = f.run(&world(&repo, &fake), &request(model(MODEL), &at, Mode::Scratch, "main")).unwrap_err();
+    assert_eq!(r.stop, Stop::Failed(Failure::Git));
+    assert!(r.log.0.join("").contains("does not move a branch it did not make"), "{:?}", r.log);
+    assert!(fake.briefs().is_empty(), "refused before any turn");
+    assert_eq!(git(&repo, &["rev-parse", "main"]), at.0);
+    // Under factory/, a branch is the factory's: run twice, moved twice.
+    for _ in 0..2 {
+        let fake = Fake::new();
+        fake.then(writes(good_code(), 0));
+        let d = f.run(&world(&repo, &fake), &request(model(MODEL), &at, Mode::Scratch, "factory/again")).unwrap();
+        assert_eq!(git(&repo, &["rev-parse", "factory/again"]), d.branch.tip.0);
+    }
+}
+
+// mitra: supports Factory::bounded
+#[test]
+fn tokens_spent_stop_the_step_before_its_next_turn() {
+    let (repo, at) = origin(&[("README", "x")]);
+    let fake = Fake::new();
+    fake.then(writes(good_code(), 100)).then(reviews("never asked"));
+    let f = settings(vec![Turn::Implement, Turn::Review, Turn::Fix], vec![Turn::Fix], Budget { tokens: 50, ..budget(3, 1) }, ALL);
+    let d = f.run(&world(&repo, &fake), &request(model(MODEL), &at, Mode::Scratch, "out")).unwrap();
+    assert_eq!((d.report.steps, d.report.turns, d.report.spent.tokens), (1, 1, 100));
+    assert_eq!(fake.briefs().len(), 1);
+}
+
+// mitra: supports Git::reads
+#[test]
+fn a_work_folder_of_another_repository_is_not_reused() {
+    let (repo, at) = origin(&[("README", "x")]);
+    let (other, _) = origin(&[("README", "y")]);
+    let f = Folder(scratch("work"));
+    Git::prepare(&repo.to_string_lossy(), &f, &at).unwrap();
+    let err = Git::prepare(&other.to_string_lossy(), &f, &at).unwrap_err();
+    assert!(err.0.join("").contains("is a clone of"), "{err:?}");
+}
+
+// With the real Claude Code, on the user's own login: the gate from
+// scratch. Ignored by default (it spends inference); run it with
+// `cargo test --release -- --ignored claude_code`.
+#[test]
+#[ignore]
+fn claude_code_builds_the_gate() {
+    use factory::tools::coder::ClaudeCode;
+    let (repo, at) = origin(&[("README", "the gate")]);
+    let mut w = world(&repo, &Fake::new());
+    w.harnesses.0.insert(CoderKind::ClaudeCode, Rc::new(ClaudeCode { program: "claude".into(), model: None }));
+    w.programs = vec!["claude".into()];
+    let claude = |tools: Vec<Tool>, may: Freedom, prompt: &str| Agent { coder: Coder { kind: CoderKind::ClaudeCode }, prompt: Prompt(prompt.into()), tools, may };
+    let build = "Write the Rust crate (Cargo.toml with an empty [workspace] table, src/lib.rs) the Mitra model asks for. Tie each function to the model with a comment `// mitra: implements Part::f` above it. In a unit test tied with `// mitra: supports Part::ensure_name`, print each case it checks as `mitra: row f (args) -> value` and assert the results.";
+    let f = Factory {
+        registry: Registry {
+            implement: claude(vec![Tool::Edit, Tool::Shell, Tool::Mitra], ALL, build),
+            review: claude(vec![Tool::Mitra], NONE, "Review the code against the Mitra model. Say what is wrong, briefly. Change nothing."),
+            fix: claude(vec![Tool::Edit, Tool::Shell, Tool::Mitra], ALL, "Fix what the brief says is wrong."),
+            refactor: claude(vec![Tool::Edit], ALL, "Simplify."),
+            test: claude(vec![Tool::Edit], ALL, "Add tests."),
+        },
+        ..settings(vec![Turn::Implement, Turn::Review], vec![Turn::Fix], Budget { steps: 2, turns: 4, tokens: 400_000, seconds: 900, stall: 1 }, ALL)
+    };
+    let d = f.run(&w, &request(model(MODEL), &at, Mode::Scratch, "factory/claude")).unwrap();
+    let r = &d.report;
+    println!("stop {:?}, {} steps, {} turns, {:?}, {:?}\nreasoning:\n{}\nreviews:\n{}\nlog:\n{}", r.stop, r.steps, r.turns, r.spent, r.tally, r.reasoning.0.join("\n"), r.reviews.0, r.log.0.join("\n"));
+    assert!(r.spent.tokens > 0, "tokens are counted");
+    assert_eq!(r.stop, Stop::Done);
+}
+
 #[test]
 fn the_example_settings_read() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("factory.example.toml");
@@ -339,5 +472,5 @@ fn the_example_settings_read() {
     let (f, w) = file.factory(path.parent().unwrap()).unwrap();
     assert_eq!(f.schedule.first, vec![Turn::Implement, Turn::Review, Turn::Fix, Turn::Review, Turn::Fix]);
     assert_eq!(f.registry.review.may, NONE);
-    assert_eq!(w.programs, vec!["opencode".to_string()]);
+    assert_eq!(w.programs, vec!["claude".to_string()]);
 }

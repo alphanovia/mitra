@@ -126,6 +126,7 @@ pub struct TestReport {
 pub enum CoderKind {
     Fake,
     OpenCode,
+    ClaudeCode,
 }
 
 // Not tied: a tuple struct, which Mitra has no form for yet (R013).

@@ -5,7 +5,7 @@
 
 use crate::factory::{Factory, World};
 use crate::registry::{Agent, Freedom, Prompt, Registry, Schedule, Tool, Turn};
-use crate::tools::coder::{Coder, Harnesses, OpenCode};
+use crate::tools::coder::{ClaudeCode, Coder, Harnesses, OpenCode};
 use crate::tools::mitra::Mitra;
 use crate::tools::tests::TestKit;
 use crate::vocabulary::{Budget, Capability, CoderKind, Folder, Goal, Language};
@@ -27,6 +27,11 @@ pub struct File {
     /// The `opencode` program.
     #[serde(default = "opencode")]
     pub opencode: String,
+    /// The `claude` program (Claude Code), and the model it uses: none,
+    /// Claude Code's own default.
+    #[serde(default = "claude")]
+    pub claude: String,
+    pub claude_model: Option<String>,
     pub goal: GoalFile,
     pub budget: Budget2,
     pub tests: TestsFile,
@@ -39,6 +44,9 @@ fn mitra() -> String {
 }
 fn opencode() -> String {
     "opencode".into()
+}
+fn claude() -> String {
+    "claude".into()
 }
 
 #[derive(Deserialize)]
@@ -110,7 +118,8 @@ fn harness(s: &str) -> Result<CoderKind, String> {
     Ok(match s {
         "fake" => CoderKind::Fake,
         "opencode" => CoderKind::OpenCode,
-        _ => return Err(format!("unknown harness `{s}`: fake or opencode")),
+        "claude" => CoderKind::ClaudeCode,
+        _ => return Err(format!("unknown harness `{s}`: claude, opencode or fake")),
     })
 }
 
@@ -171,6 +180,10 @@ impl File {
         if self.agents.values().any(|a| a.harness == "opencode") {
             harnesses.0.insert(CoderKind::OpenCode, Rc::new(OpenCode { program: self.opencode.clone() }));
             programs.push(self.opencode.clone());
+        }
+        if self.agents.values().any(|a| a.harness == "claude") {
+            harnesses.0.insert(CoderKind::ClaudeCode, Rc::new(ClaudeCode { program: self.claude.clone(), model: self.claude_model.clone() }));
+            programs.push(self.claude.clone());
         }
         let world = World { repository: self.repository.clone(), mitra: Mitra { program: self.mitra.clone() }, harnesses, programs };
         Ok((factory, world))

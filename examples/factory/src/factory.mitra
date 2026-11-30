@@ -6,8 +6,8 @@
 // report to judge it on; merging it is decided above the factory.
 //
 // The factory works in a folder of its own (a setting), a clone it makes
-// only if needed, where it installs once per run what the test
-// capabilities and the agents' tools need. The work is in steps; a step is a list of turns, such as
+// only if needed, where it checks once per run that what the test
+// capabilities, the agents' tools and the harnesses need is there. The work is in steps; a step is a list of turns, such as
 // implement, review, fix, review, fix (user, 18:55). Each turn is done by
 // the registry's agent for that kind of turn, then the tests run and Mitra
 // explains. After a step, a new step runs only if the goal is not met.
@@ -15,7 +15,12 @@
 // change nothing, or at a failure no agent can fix. Success is not
 // guaranteed.
 //
-// DRAFT 5 (2026-11-28). CHOICE TO CONFIRM (Fn) marks what the user has
+// The goal is judged on the requested model, never on the model as an
+// agent left it: an agent may propose a change of the model, which the
+// report shows, but cannot meet the goal by weakening it. Nor by deleting
+// passing tests: a turn that runs fewer, all passing, is thrown away.
+//
+// DRAFT 6 (2026-11-30). CHOICE TO CONFIRM (Fn) marks what the user has
 // not decided.
 
 subject Factory {
@@ -75,6 +80,8 @@ subject Factory {
     require as_set: Workspace::as_set;
     require sees_change: Workspace::sees_change;
     require strict: Judge::strict;
+    require no_tests_dropped: Judge::no_tests_dropped;
+    require guarded: Git::guarded;
     require told_why: Briefing::told_why;
     require pointed_out: Remarks::pointed_out;
 
@@ -85,13 +92,16 @@ subject Factory {
             Err(why) => Err(refused(q, why)),
             Ok(_) => match Git::prepare(self.folder, q.at) {
                 Err(l) => Err(stopped(q, Failure::Git, l)),
-                Ok(g) => match Machine::setup(g, self.tests.capabilities, self.registry.tools()) {
-                    Err(l) => Err(stopped(q, Failure::Setup, l)),
-                    Ok(f) => match Git::model(f, q.at, q.model_root) {
-                        Err(l) => Err(stopped(q, Failure::Git, l)),
-                        Ok(old) => match Git::code(f, q.at, q.build) {
+                Ok(p) => match Git::may_write(p, q.output) {
+                    Err(l) => Err(stopped(q, Failure::Git, l)),
+                    Ok(g) => match Machine::setup(g, self.tests.capabilities, self.registry.tools()) {
+                        Err(l) => Err(stopped(q, Failure::Setup, l)),
+                        Ok(f) => match Git::model(f, q.at, q.model_root) {
                             Err(l) => Err(stopped(q, Failure::Git, l)),
-                            Ok(code) => self.steps_on(f, q, old, code)
+                            Ok(old) => match Git::code(f, q.at, q.build) {
+                                Err(l) => Err(stopped(q, Failure::Git, l)),
+                                Ok(code) => self.steps_on(f, q, old, code)
+                            }
                         }
                     }
                 }
@@ -150,30 +160,48 @@ subject Factory {
         claim tries_again: g || w.failed != no_failure() || Judge::met(self.goal, w.tally, w.tests) || over(self.budget, w);
     }
 
-    // One step: its turns in order, until one fails or the turns run out.
-    // A step that changed nothing counts towards the stall budget.
+    // One step: its turns in order, until one fails or the turns, tokens
+    // or time run out. A step that changed nothing counts towards the
+    // stall budget.
     fn step(self, f: Folder, q: Request, d: ModelDiff, w: Run) -> next: Run {
         let after = self.schedule.step(w.steps).fold(r: w) { k ->
-            if r.failed != no_failure() || r.turns >= self.budget.turns { r } else { self.turn(f, q, d, k, r) }
+            if r.failed != no_failure() || spent_out(self.budget, r) { r } else { self.turn(f, q, d, k, r) }
         };
         stepped(after, if Workspace::changed(w.model, w.tree, after.model, after.tree) { 0 } else { w.stall + 1 })
     }
 
     // One turn: the agent for its kind works from its brief; the result is
-    // taken only if the agent may change what it changed; then it is
-    // committed, tested and explained.
+    // taken only if the agent changed only what it may, under the build
+    // and the model; then it is tested, judged and committed.
     fn turn(self, f: Folder, q: Request, d: ModelDiff, k: Turn, r: Run) -> next: Run {
         let a = self.registry.agent(k);
-        match a.coder.work(Briefing::make(a.prompt, k, q.mode, r.model, d, Mitra::blame(r.model, r.tree), r.tests, r.reviews), a.tools, r.model, r.tree) {
+        match a.coder.work(Briefing::make(a.prompt, k, q.mode, r.model, d, Mitra::blame(q.model, r.tree), r.tests, r.reviews), a.tools, r.model, r.tree) {
             Err(l) => failed(r, Failure::Coder, l),
-            Ok(x) => if Workspace::takes(a.may, r.model, r.tree, x.model, x.tree) {
-                match committed(f, a.may, r.tip, x, r.turns + 1) {
-                    Err(l) => failed(r, Failure::Git, l),
-                    Ok(tip) => took(r, x, tip, self.tests.run(x.tree), Mitra::explain(x.model, x.tree))
-                }
+            Ok(x) => if Workspace::takes(a.may, r.model, r.tree, x.model, x.tree) && Git::within(f, q.build, q.model_root) {
+                self.judged(f, q, a.may, k, r, x)
             } else {
-                thrown(r, x, k)
+                thrown(r, x, not_allowed(r.reviews, k))
             }
+        }
+    }
+
+    // A turn that changed something is tested, and explained against the
+    // requested model; one that changed nothing (a review) keeps the last
+    // verdicts, with no new run. A turn that leaves fewer tests running,
+    // all passing, is thrown away.
+    fn judged(self, f: Folder, q: Request, may: Freedom, k: Turn, r: Run, x: Round) -> next: Run {
+        if Workspace::changed(r.model, r.tree, x.model, x.tree) {
+            let t = self.tests.run(x.tree);
+            if Judge::kept_tests(r.tests, t) { kept(f, may, r, x, t, Mitra::explain(q.model, x.tree)) } else { thrown(r, x, fewer_tests(r.reviews, k)) }
+        } else {
+            kept(f, may, r, x, r.tests, r.tally)
+        }
+    }
+
+    fn kept(f: Folder, may: Freedom, r: Run, x: Round, t: TestReport, tally: Tally) -> next: Run {
+        match committed(f, may, r.tip, x, r.turns + 1) {
+            Err(l) => failed(r, Failure::Git, l),
+            Ok(tip) => took(r, x, tip, t, tally)
         }
     }
 
@@ -195,11 +223,11 @@ subject Factory {
         claim judged_on_it: next.tally == tally && next.tests == tests;
         claim counted: next.turns == r.turns + 1;
     }
-    // A turn that changed what its agent may not: thrown away, and the
-    // next brief says why.
-    fn thrown(r: Run, x: Round, k: Turn) -> next: Run {
+    // A turn that changed what its agent may not, or dropped tests: thrown
+    // away, and the next brief says why.
+    fn thrown(r: Run, x: Round, why: Reviews) -> next: Run {
         Run { model: r.model, tree: r.tree, tip: r.tip, steps: r.steps, turns: r.turns + 1, stall: r.stall, spent: add(r.spent, x.spent),
-              tests: r.tests, tally: r.tally, reviews: not_allowed(r.reviews, k), failed: no_failure(), reasoning: noted(r.reasoning, x.reasoning), log: r.log }
+              tests: r.tests, tally: r.tally, reviews: why, failed: no_failure(), reasoning: noted(r.reasoning, x.reasoning), log: r.log }
     } where {
         // Nothing of a turn thrown away is kept, nor committed.
         claim nothing_kept: next.tree == r.tree && next.model == r.model && next.tip == r.tip;
@@ -231,9 +259,14 @@ subject Factory {
 
     // ---- The budget (answer 4): each one, when reached, stops the run.
     // A turn is not cut short: tokens and time may go past by one turn;
-    // a step stops taking turns once the turns are spent.
+    // a step stops taking turns once the turns, tokens or time are spent.
+    fn spent_out(b: Budget, r: Run) -> o: bool {
+        r.turns >= b.turns || r.spent.tokens >= b.tokens || r.spent.seconds >= b.seconds
+    } where {
+        claim no_turn_after: (r.turns < b.turns && r.spent.tokens < b.tokens && r.spent.seconds < b.seconds) || o;
+    }
     fn over(b: Budget, r: Run) -> o: bool {
-        r.steps >= b.steps || r.turns >= b.turns || r.spent.tokens >= b.tokens || r.spent.seconds >= b.seconds || r.stall >= b.stall
+        r.steps >= b.steps || spent_out(b, r) || r.stall >= b.stall
     } where {
         claim steps: r.steps < b.steps || o;
         claim turns: r.turns < b.turns || o;
@@ -247,7 +280,7 @@ subject Factory {
 
     // Opaque: empty values, the reports of a run with no branch, logs, the
     // commit message of a turn (its number and the agent's reasoning), and
-    // the note that a turn changed what it may not.
+    // the notes that a turn changed what it may not, or dropped tests.
     fn no_code() -> t: Tree;
     fn no_model() -> m: Model;
     fn no_reviews() -> r: Reviews;
@@ -257,22 +290,23 @@ subject Factory {
     fn noted(l: Log, more: Log) -> next: Log;
     fn message(n: integer, why: Log) -> l: Log;
     fn not_allowed(rv: Reviews, k: Turn) -> next: Reviews;
+    fn fewer_tests(rv: Reviews, k: Turn) -> next: Reviews;
 
     // ---- The promises.
     ensure model_first: "a model Mitra refuses is sent back with Mitra's reasons, and no code is written from it"
         from (run::nothing_from_refused, checks);
-    ensure only_good_code: "the factory says it succeeded only when every promise of the model is explained and every test passes"
-        from (steps_on::done_is_met, ended::done_only_met, strict, explains, runs_all);
+    ensure only_good_code: "the factory says it succeeded only when every promise of the requested model is explained and every test passes, with no passing test deleted on the way"
+        from (steps_on::done_is_met, ended::done_only_met, strict, no_tests_dropped, explains, runs_all);
     ensure keeps_trying: "while the goal is not met and the budgets allow, a new step runs, and each turn is told what is still wrong"
         from (goes_on::tries_again, goes_on::stops_failed, goes_on::stops_met, scheduled, told_why, works);
     ensure bounded: "the factory stops once the steps, turns, tokens or time set are spent, or when steps stop changing anything, whatever the agents do"
-        from (steps_on::deep_as_set, over::steps, over::turns, over::tokens, over::time, over::progress, sees_change);
+        from (steps_on::deep_as_set, over::steps, over::turns, over::tokens, over::time, over::progress, spent_out::no_turn_after, sees_change);
     ensure stops_on_failure: "a failure no agent can fix stops the run, and the report says which"
         from (ended::failure_told, failed::marked, failed::tip_kept, works, writes);
     ensure each_as_set: "each agent changes only what the registry lets it change, and the report shows the old, requested and output models"
-        from (as_set, one_per_turn);
-    ensure branch_out: "the output is a branch of commits starting from the request's revision, one commit per turn kept"
-        from (took::tip_moves, took::carried, thrown::nothing_kept, reads, writes);
+        from (as_set, guarded, one_per_turn);
+    ensure branch_out: "the output is a branch of commits starting from the request's revision, one commit per turn kept, and no branch the factory did not make is moved"
+        from (took::tip_moves, took::carried, thrown::nothing_kept, reads, writes, guarded);
     ensure judged_on_evidence: "the output comes with what is needed to judge it: verdicts, tests, the three models, remarks, reasoning, logs and reviews"
         from (steps_on::three_models, took::judged_on_it, explains, pointed_out);
     // A rule of the shape: the Judge reads only Mitra's tally and the test
@@ -281,7 +315,7 @@ subject Factory {
         from (strict, took::judged_on_it, works);
     ensure tests_offered: "the agents can write tests of every kind the settings offer, and they all run"
         from (offers, runs_all, set_up);
-    ensure tools_as_set: "each agent works with the tools the registry gives it, and they are installed before the first turn"
+    ensure tools_as_set: "each agent works with the tools the registry gives it, and what they need is there before the first turn"
         from (tools_given, set_up, one_per_turn);
 
     // ---- End to end, as BDD rows: `given` what git, the machine, Mitra,
@@ -298,6 +332,7 @@ subject Factory {
         // A diff whose code already holds the new model: no step is needed. The remarks say the old model holds, the new one held before, the tests did not grow.
         given Mitra::check(_) -> Ok(Model { .. }),
               Git::prepare(_, _) -> Ok(Folder { .. }),
+              Git::may_write(_, _) -> Ok(Folder { .. }),
               Machine::setup(_, _, _) -> Ok(Folder { .. }),
               Git::model(_, _, _) -> Ok(Model { .. }),
               Git::code(_, _, _) -> Ok(Tree { .. }),
@@ -312,6 +347,7 @@ subject Factory {
         // The harness fails at the first turn: the run stops and says so, on a branch with no new commit.
         given Mitra::check(_) -> Ok(Model { .. }),
               Git::prepare(_, _) -> Ok(Folder { .. }),
+              Git::may_write(_, _) -> Ok(Folder { .. }),
               Machine::setup(_, _, _) -> Ok(Folder { .. }),
               Git::model(_, _, _) -> Ok(Model { .. }),
               Git::code(_, _, _) -> Ok(Tree { .. }),
@@ -332,9 +368,10 @@ subject Factory {
               Coder::work(_, _, _, _, _) -> Err(Log { .. })
             when Factory::run(Factory { folder: Folder { .. }, registry: Registry { implement: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, review: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Mitra], may: Freedom { model: false, code: false, tests: false, git: false } }, fix: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: true, code: true, tests: true, git: false } }, refactor: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit], may: Freedom { model: false, code: true, tests: false, git: false } }, test: Agent { coder: Coder { kind: CoderKind::Fake }, prompt: Prompt { .. }, tools: [Tool::Edit, Tool::Shell], may: Freedom { model: false, code: false, tests: true, git: false } } }, schedule: Schedule { first: [Turn::Implement, Turn::Review, Turn::Fix], next: [Turn::Fix, Turn::Review, Turn::Fix] }, tests: TestKit { language: Language::Rust, capabilities: [Capability::RustUnit] }, goal: Goal { accept_assumed: false }, budget: Budget { steps: 3, turns: 20, tokens: 100000, seconds: 3600, stall: 1 } }, Request { model: Model { .. }, at: Revision { .. }, build: Root { .. }, model_root: Root { .. }, output: Location { .. }, mode: Mode::Scratch })
             then Ok(Delivery { branch: Branch { .. }, report: Report { mode: Mode::Scratch, stop: Stop::Failed(Failure::Coder), steps: 1, turns: 0, spent: Spent { tokens: 0, seconds: 0 }, tally: Tally { explained: 1, assumed: 0, contradicted: 2, unsupported: 0 }, tests: TestReport { run: 1, failed: 0, said: Diagnostics { .. } }, old_model: Model { .. }, requested_model: Model { .. }, output_model: Model { .. }, model_change: ModelDiff { .. }, remarks: [], reasoning: Log { .. }, log: Log { .. }, reviews: Reviews { .. } } }),
-        // Every turn changes nothing and promises stay contradicted: after one step the run stops for lack of progress.
+        // Every turn changes nothing and promises stay contradicted: no test runs after a turn; after one step the run stops for lack of progress.
         given Mitra::check(_) -> Ok(Model { .. }),
               Git::prepare(_, _) -> Ok(Folder { .. }),
+              Git::may_write(_, _) -> Ok(Folder { .. }),
               Machine::setup(_, _, _) -> Ok(Folder { .. }),
               Git::model(_, _, _) -> Ok(Model { .. }),
               Git::code(_, _, _) -> Ok(Tree { .. }),
@@ -352,6 +389,7 @@ subject Factory {
               Workspace::same_model(_, _) -> true,
               Workspace::same_code(_, _) -> true,
               Workspace::same_tests(_, _) -> true,
+              Git::within(_, _, _) -> true,
               Coder::work(_, _, _, _, _) -> Ok(Round { model: Model { .. }, tree: Tree { .. }, reviews: Reviews { .. }, spent: Spent { tokens: 10, seconds: 2 }, reasoning: Log { .. } }),
               Git::commit(_, _, _, _, _) -> Ok(Revision { .. }),
               Factory::message(_, _) -> Log { .. }
@@ -360,6 +398,7 @@ subject Factory {
         // No step allowed: the run stops at once, out of budget.
         given Mitra::check(_) -> Ok(Model { .. }),
               Git::prepare(_, _) -> Ok(Folder { .. }),
+              Git::may_write(_, _) -> Ok(Folder { .. }),
               Machine::setup(_, _, _) -> Ok(Folder { .. }),
               Git::model(_, _, _) -> Ok(Model { .. }),
               Git::code(_, _, _) -> Ok(Tree { .. }),

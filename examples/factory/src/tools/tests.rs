@@ -41,6 +41,19 @@ impl TestKit {
         }
     }
 
+    /// Whether a file is one of the build's sources, by its path from the
+    /// build's root: what a build from scratch clears. For Rust, the
+    /// manifest, the lock, the build script and the source folders; the
+    /// README, the ignore rules, the CI and the rest are kept.
+    pub fn is_source(&self, path: &str) -> bool {
+        match self.language {
+            Language::Rust => {
+                ["Cargo.toml", "Cargo.lock", "build.rs"].contains(&path)
+                    || ["src/", "tests/", "benches/", "examples/"].iter().any(|d| path.starts_with(d))
+            }
+        }
+    }
+
     /// The counts of `cargo test`'s output. A build that fails, or a run
     /// that fails with no failing test to show for it, counts as one.
     pub fn read(ok: bool, out: &str, err: &str) -> TestReport {
@@ -85,5 +98,12 @@ mod tests {
         assert!(r.said.0.contains("E0425"));
         let r = TestKit::read(true, "test result: ok. 4 passed; 0 failed; 0 ignored\n", "");
         assert_eq!((r.run, r.failed), (4, 0));
+    }
+
+    #[test]
+    fn a_build_from_scratch_clears_only_the_sources() {
+        let k = TestKit { language: Language::Rust, capabilities: vec![Capability::RustUnit] };
+        assert!(k.is_source("Cargo.toml") && k.is_source("src/lib.rs") && k.is_source("tests/t.rs"));
+        assert!(!k.is_source("README.md") && !k.is_source(".gitignore") && !k.is_source(".github/workflows/ci.yml"));
     }
 }
