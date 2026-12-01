@@ -18,7 +18,7 @@ impl Location {
 }
 
 /// `a` is within `b`: its path goes on from the other's.
-// mitra: implements location::within
+// mitra: implements model::within
 pub fn within(a: &Location, b: &Location) -> bool {
     a.path.starts_with(&b.path)
 }

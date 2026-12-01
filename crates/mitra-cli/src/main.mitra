@@ -23,7 +23,7 @@
 
 subject cli {
     // Not used by the command line, read so the model is whole.
-    use location from "location";
+    use model from "model";
     use tactic from "tactic";
     // The tests' standard, so check and eval have rows (finding 46 E15).
     use Counting from "tests/expression";

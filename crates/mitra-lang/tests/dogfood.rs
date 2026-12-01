@@ -66,10 +66,10 @@ fn at(names: &[&str]) -> mitra_lang::location::Location {
 }
 
 // Text now has a value (finding 3, step 3): `within` is measured.
-// mitra: measures location::within (Location { path: ["lab", "tower"] }, Location { path: ["lab"] }) -> true
-// mitra: measures location::within (Location { path: ["lab"] }, Location { path: ["lab", "tower"] }) -> false
-// mitra: measures location::within (Location { path: ["été"] }, Location { path: ["ét"] }) -> false
-// mitra: measures location::within (Location { path: [] }, Location { path: [] }) -> true
+// mitra: measures model::within (Location { path: ["lab", "tower"] }, Location { path: ["lab"] }) -> true
+// mitra: measures model::within (Location { path: ["lab"] }, Location { path: ["lab", "tower"] }) -> false
+// mitra: measures model::within (Location { path: ["été"] }, Location { path: ["ét"] }) -> false
+// mitra: measures model::within (Location { path: [] }, Location { path: [] }) -> true
 #[test]
 fn dogfood_within() {
     use mitra_lang::location::within;

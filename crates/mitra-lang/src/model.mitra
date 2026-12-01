@@ -1,16 +1,72 @@
-// The dogfood model of `src/model.rs`: core2 modelled in its own
-// language, beside the code it models (the parts it uses are read by
-// `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
+// The model: what you write about a system, as data (`src/model.rs`,
+// with the location of `src/location.rs`).
+//
+// A model is parts, contracts, examples of the whole and ties. A part is
+// in the system (a subject) or outside it (an environment); it has
+// records and functions, what it requires and what it ensures.
+//
+// Three kinds of name meet here, and they are not the same:
+//
+// - A path names something inside the model, always from its part:
+//   `stone::drop::falls` is the claim `falls` of the function `drop` of
+//   the part `stone`. Every proposition judgement reasons about is known
+//   by the path of what it is about.
+// - A location names something in the real system: a file, then what
+//   is in it (`crates/mitra-lang/src/location.rs/within`), or an
+//   object, then a physical part of it (`lab/tower/stone`). It is not
+//   right or wrong; one is within another when its names go on from the
+//   other's.
+// - A tie joins the two: the item at a path is what is at a location.
+//   It is one belief, which can be wrong, and nothing in the model
+//   concludes it, so only a taking holds it: the reader's, when the
+//   shapes agree, or someone's review.
+//
+// From a model, Mitra reads, never asks you to declare: the
+// propositions it names (`props`), the ones nothing concludes
+// (`leaves`), and how far each record and function is specified
+// (`levels`). The code need not compute them as written here: the model
+// keeps them opaque, and what they promise is in the ensures.
 
-// A model holds parts, contracts, examples and ties: lists, opaque.
-subject record Model at "crates/mitra-lang/src/model.rs/Model";
+// A path: the names from the part down, joined by `::` when written.
+subject record Path at "crates/mitra-lang/src/model.rs/Path" { names: [[~char]] }
 
-// A path is a list of names: opaque.
-subject record Path at "crates/mitra-lang/src/model.rs/Path";
+// A location: the names from the file, or the object, down.
+subject record Location at "crates/mitra-lang/src/location.rs/Location" { path: [[~char]] }
+
+// A tie: the item at a path is what is at a location.
+subject record Tie at "crates/mitra-lang/src/model.rs/Tie" { item: Path, at: Location }
+
+// A model holds parts, contracts and examples, kept opaque here, and
+// its ties.
+subject record Model at "crates/mitra-lang/src/model.rs/Model" { ties: [Tie], .. }
+
+// How far a record or function is specified: only its name and types,
+// claims, rules or examples but no fields or body, or fields or a body.
+subject enum Level at "crates/mitra-lang/src/model.rs/Level" { Opaque, Partial, Total }
 
 subject model {
+    use Prop from "judgement";
     use judgement from "judgement";
     require kernel: judgement::sound;
-    ensure props: "props gives every proposition the model names, and only those";
-    ensure leaves: "leaves gives the propositions no rule concludes, each a suspect";
+
+    // `a` is within `b`: its names go on from `b`'s.
+    fn within(a: Location, b: Location) -> inside: bool at "crates/mitra-lang/src/location.rs/within" {
+        a.path.starts_with(b.path)
+    } where {
+        claim root: b.path.len() != 0 || inside;
+    }
+    claim itself: all a: Location { within(a, a) };
+
+    fn props(m: Model) -> ps: [(Path, Prop)] at "crates/mitra-lang/src/model.rs/props";
+    fn leaves(m: Model) -> ls: [(Path, Prop)] at "crates/mitra-lang/src/model.rs/leaves";
+    fn levels(m: Model) -> ls: [(Path, Level)] at "crates/mitra-lang/src/model.rs/levels";
+
+    ensure named: "props gives every proposition the model names, and only those";
+    ensure once: "props gives each proposition once, with the path of what it is about";
+    ensure leaf: "a leaf is a proposition nothing in the model concludes, so only a taking holds it";
+    ensure held: "on a model that check accepts, taking every leaf as true holds every proposition";
+    ensure tied: "a tie is one belief, that the item at its path is what is at its location, and it is always a leaf";
+    ensure read_levels: "how far a record or function is specified is read from what is written, never declared";
+    ensure prefix: "a location is within another when its names begin with the other's, and every location is within itself"
+        from (itself);
 }

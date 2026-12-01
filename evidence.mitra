@@ -10,7 +10,7 @@
 // Ensures, each seeing the passing tests that check it.
 review num::exact holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:a_sum_of_small_reals_is_exact";
 review float::near holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:dogfood_fused";
-review location::prefix holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:a_place_is_within_what_its_path_goes_on_from";
+review model::prefix holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:a_place_is_within_what_its_path_goes_on_from";
 review expression::binding holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:binding";
 review expression::substitution holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:substitution";
 review simulation::exact_right holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:exact_preserves_progresses_and_is_determined";
@@ -25,8 +25,8 @@ review settings::nothing_unread holds by "agent:anthropic/opus-5.5/dogfood" seei
 review judgement::sound holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:every_rule_preserves_truth";
 review judgement::taken_only holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:a_leaf_is_its_own_takings";
 review tactic::checked holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:a_tactic_is_trusted_with_nothing";
-review model::props holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:props_are_given_once_of_what_is_there";
-review model::leaves holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:leaves_are_what_only_a_taking_holds";
+review model::named holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:props_are_given_once_of_what_is_there";
+review model::leaf holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:leaves_are_what_only_a_taking_holds";
 review catalogue::never_reused holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:every_code_is_listed_once_and_kept";
 review catalogue::documented holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:every_code_is_documented";
 review check::sound holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:tests/model.rs::each_error_is_found";
@@ -82,7 +82,7 @@ review numbers::fused::clean_rate holds by "agent:anthropic/opus-5.5/dogfood";
 
 // Ties: each path read against the code by hand (reader naming).
 review Location::Location holds by "agent:anthropic/opus-5.5/dogfood";
-review location::within holds by "agent:anthropic/opus-5.5/dogfood";
+review model::within holds by "agent:anthropic/opus-5.5/dogfood";
 review Expression::Expression holds by "agent:anthropic/opus-5.5/dogfood";
 review Rational::Rational holds by "agent:anthropic/opus-5.5/dogfood";
 review simulation::plus holds by "agent:anthropic/opus-5.5/dogfood";
