@@ -6,7 +6,7 @@ subject record Explanation at "crates/mitra-lang/src/explain.rs/Explanation";
 
 subject explain {
     // The settings, as Rust has them: `explain::Settings`.
-    subject record Settings at "crates/mitra-lang/src/explain.rs/Settings" { rounds: integer, cases: integer, rests: integer, budget: Budget }
+    subject record Settings at "crates/mitra-lang/src/explain.rs/Settings" { rounds: integer, cases: integer, rests: integer, budget: Budget, points: integer }
     require in_part: simulation::known_in_part;
     require checked: check::sound;
     // What a measurement saw an opaque function give is read first.
@@ -17,7 +17,7 @@ subject explain {
     require linked: evidence::links;
 
     fn explain_defaults() -> s: Settings at "crates/mitra-lang/src/explain.rs/Settings/default" {
-        Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 } }
+        Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64 }
     }
     ensure drift: "a value measured outside the range of its type is a taking against the function at that point, by its ties, and X011 says which value; a failed test there takes nothing" from (fits);
     ensure no_points: "an all or an any over a set its condition leaves with no point is given nothing from its points, and X013 says so: never explained by no evidence";
@@ -25,6 +25,114 @@ subject explain {
     ensure only_known: "a measurement known in part is a taking only where what it knows decides; elsewhere X010 says which field" from (in_part);
     ensure verdicts: "each proposition is explained, assumed, contradicted or unsupported, as judgement gives it from the model and the ledger; assumed names the links no one reviewed and the requires in words it rests on"
         from (checked, fits, kernel, read, given);
+    // The verdict rule (review semantics-in-code, row 1). A taking as
+    // the verdict reads it: evidence (a test, a review, a measurement,
+    // Mitra's checker), what only the model says, a require said in
+    // words, or an assumption no one reviewed: a link, the path a run
+    // went, that a test shows its ensure.
+    subject enum Voice { Evidence, Model, Said, Link, Path, Test }
+    // A verdict; an assumed one counts the links, requires in words,
+    // paths and tests of the rest it is assumed from. (Rust's `Verdict`
+    // lists them; its variants have named fields, which Mitra can't
+    // write yet, R013: not tied.)
+    subject enum Verdict { Explained, Assumed(integer, integer, integer, integer), Contradicted, Unsupported }
+
+    // Whose voice a taking is, `in_words` when it is a require said in words.
+    fn voice(by: [~char], in_words: bool) -> v: Voice {
+        if by == "model" { if in_words { Said } else { Model } }
+        else { if by == "assumed:link" { Link }
+        else { if by == "assumed:path" { Path }
+        else { if by == "assumed:test" { Test } else { Evidence } } } }
+    } where {
+        examples { ("machine:mitra-check", false) -> Evidence, ("test:div", false) -> Evidence, ("model", true) -> Said, ("model", false) -> Model, ("assumed:link", false) -> Link }
+    }
+    fn count(rest: [Voice], v: Voice) -> n: integer {
+        rest.fold(k: 0) { x -> if x == v { k + 1 } else { k } }
+    }
+    // A rest of evidence and checks alone.
+    fn evidenced(rest: [Voice]) -> e: bool {
+        count(rest, Model) + count(rest, Said) + count(rest, Link) + count(rest, Path) + count(rest, Test) == 0
+    }
+    // (l, s, p, t) before (m, r, q, u): fewer links, then requires, paths, tests.
+    fn fewer(a: (integer, integer, integer, integer), b: (integer, integer, integer, integer)) -> f: bool {
+        a.0 < b.0 || (a.0 == b.0 && (a.1 < b.1 || (a.1 == b.1 && (a.2 < b.2 || (a.2 == b.2 && a.3 < b.3)))))
+    }
+    // The verdict of a proposition from its rests for and against, each
+    // rest the voices of its takings.
+    fn verdict(fors: [[Voice]], againsts: [[Voice]]) -> v: Verdict at "crates/mitra-lang/src/explain.rs/verdict" {
+        if againsts.len() != 0 { Contradicted }
+        else { if fors.fold(e: false) { r -> e || evidenced(r) } { Explained }
+        else {
+            fors.fold(best: Unsupported) { r ->
+                if count(r, Model) != 0 { best } else {
+                    let c = (count(r, Link), count(r, Said), count(r, Path), count(r, Test));
+                    match best {
+                        Assumed(l, s, p, t) => if fewer(c, (l, s, p, t)) { Assumed(c.0, c.1, c.2, c.3) } else { best },
+                        Explained => best,
+                        Contradicted => best,
+                        Unsupported => Assumed(c.0, c.1, c.2, c.3),
+                    }
+                }
+            }
+        } }
+    } where {
+        // Evidence against always wins, even over evidence for.
+        claim contradiction_wins: againsts.len() == 0 || v == Contradicted;
+        claim nothing_known: fors.len() != 0 || againsts.len() != 0 || v == Unsupported;
+        examples {
+            ([[Evidence]], [[Evidence]]) -> Contradicted,
+            ([[Evidence, Evidence]], []) -> Explained,
+            ([[Link, Evidence], [Link, Link]], []) -> Assumed(1, 0, 0, 0),
+            ([[Said, Evidence], [Link]], []) -> Assumed(0, 1, 0, 0),
+            ([[Model, Evidence]], []) -> Unsupported
+        }
+    }
+    // Shown by the tests of explain (tests/explain.rs, tests/cli.rs).
+    ensure verdict_rule: "a proposition with any rest against is contradicted; else explained when one rest holds only evidence and checks; else assumed from the rest with the fewest links no one reviewed, then requires in words, paths and tests, when one holds no leaf only the model says; else unsupported"
+        from (verdict::contradiction_wins, verdict::nothing_known);
+
+    // What the model gives at a measured point, against what the
+    // measurement says (review semantics-in-code, row 7).
+    // `Same`: the model's value is the one measured; `Other`: another;
+    // `Faulted`: the model has no value there; `Undecided`: a budget, or a
+    // value the measurement doesn't know. With no body and no row,
+    // its claims read with what was measured: one broke (`Broken`), all
+    // held (`Kept`), or some undecided, or it has none (`Unread`).
+    subject enum Expected { Same, Other, Faulted, Undecided, Broken, Kept, Unread }
+    // Whether the function is correct at that point, by this measurement:
+    // `seen` when the system gave the value (a check that passed), not
+    // seen when a test expected it and the system gave something else;
+    // `unmade` when the system made a call (`then`) the model's run
+    // doesn't. None: it says nothing of the point (X002, X009, X010).
+    fn correct(seen: bool, expected: Expected, unmade: bool) -> c: Option<bool> at "crates/mitra-lang/src/explain.rs/Given/measurement" {
+        let c = match expected {
+            Same => Some(seen),
+            Other => if seen { Some(false) } else { None },
+            Faulted => if seen { Some(false) } else { None },
+            Undecided => None,
+            Broken => Some(false),
+            Kept => Some(true),
+            Unread => None,
+        };
+        if seen && unmade { Some(false) } else { c }
+    } where {
+        // A test that expected the model's value and didn't get it counts
+        // against the function.
+        claim failed_where_model_gives: seen || match expected { Same => c == Some(false), _ => true };
+        claim unmade_against: !(seen && unmade) || c == Some(false);
+        examples { (true, Same, false) -> Some(true), (false, Same, false) -> Some(false), (false, Other, false) -> None, (true, Same, true) -> Some(false), (true, Broken, false) -> Some(false) }
+    }
+    // Shown by tests/explain.rs and tests/calls.rs.
+    ensure measured: "a measurement is for the function at its point when the system gave what the model gives, and against it when it gave another value, the model has none there, a test expected the model's value and didn't get it, or it made a call the model's run doesn't; with no body and no row, the claims decide: against when one breaks, for when all hold"
+        from (correct::failed_where_model_gives, correct::unmade_against);
+    ensure by_ties: "a measurement holds a function correct at its point only through the ties of every function its run went through, so a missing tie weakens it; a claim at the point the same, through the ties of what the claim reads";
+    // Shown by tests/redteam8.rs (finding B1).
+    ensure same_runs: "measurements alike, by one voice, with the same inputs, outputs and calls, are read as one, their counts added";
+    // Shown by tests/links.rs.
+    ensure leaves_taken: "what only the model says is taken true once with no weight; a rule its proof shows, and a require that names an ensure, by Mitra's checker; an ensure's link by `assumed:link` until a review answers it";
+    // Shown by tests/explain.rs and tests/cli.rs (finding 1).
+    ensure tests_tied: "a test tied to an ensure that passed holds it, one that failed counts against it, X015, each assuming the test shows the ensure until a review seeing the test says so";
+
     ensure asks: "explain asks for a review of each link no review answers, from what an ensure rests on to the ensure, and of each ensure said only in words, with the line to write once reviewed; a require that names an ensure is that ensure, so it is never asked"
         from (linked);
 }

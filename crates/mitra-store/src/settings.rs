@@ -235,6 +235,7 @@ pub fn read(text: &str) -> Result<Settings> {
         }
     }
     s.explain.budget = s.agree.budget;
+    s.explain.points = s.agree.points;
     s.parse.depth = depth.unwrap_or(2 * s.agree.budget.depth);
     Ok(s)
 }

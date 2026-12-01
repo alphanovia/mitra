@@ -56,6 +56,7 @@ command = [\"cargo\", \"test\", \"--release\"]
     assert_eq!((s.agree.budget.steps, s.agree.budget.depth), (1000, 20));
     // One budget, agree's and explain's.
     assert_eq!(s.explain.budget, s.agree.budget);
+    assert_eq!(s.explain.points, s.agree.points);
     assert_eq!(
         (s.explain.rounds, s.explain.cases, s.explain.rests),
         (8, 16, 32)

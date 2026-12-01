@@ -322,6 +322,7 @@ subject s {
 /// diagnosis drops measurements::0, but with it gone the conflict is
 /// still there, through measurements::1. (b) Numbers count one run, not
 /// two.
+// mitra: supports explain::same_runs
 #[test]
 fn b1_identical_measurements_merge_into_one_suspect() {
     let model = div();

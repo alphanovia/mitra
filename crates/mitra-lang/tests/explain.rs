@@ -80,6 +80,7 @@ const TIE: &str = "calc::div at src/lib.rs/div";
 /// A hundred tests, one at each point: div is correct everywhere, by
 /// its cases, from the tests alone. What the model alone says stays
 /// unsupported.
+// mitra: supports explain::by_ties
 #[test]
 fn a_hundred_tests_explain_div_everywhere() {
     let model = read("div");
@@ -122,6 +123,7 @@ fn a_hundred_tests_explain_div_everywhere() {
 /// One test fails: it contradicts div at its point, the claim that
 /// breaks there, the tie it went through, and the all with its rule.
 /// The claim that holds there is not touched.
+// mitra: supports explain::measured
 #[test]
 fn a_failed_test_contradicts_what_it_went_through() {
     let model = read("div");
@@ -181,6 +183,7 @@ fn a_failed_test_contradicts_what_it_went_through() {
 }
 
 /// A failed test reads as one: what the model gives there was not seen.
+// mitra: supports explain::measured
 #[test]
 fn a_test_that_failed_where_the_model_gives_its_value() {
     let model = read("div");

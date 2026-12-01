@@ -75,6 +75,9 @@ pub struct Settings {
     /// How far one computation through calls may go: past it, X009, and
     /// nothing is decided there.
     pub budget: crate::simulation::Budget,
+    /// The most points an `all` in a claim is drawn at, read at a row:
+    /// agree's `points` (`[agree] points`), default 64.
+    pub points: usize,
 }
 
 impl Default for Settings {
@@ -84,6 +87,7 @@ impl Default for Settings {
             cases: 1024,
             rests: 1024,
             budget: crate::simulation::Budget::default(),
+            points: crate::agree::Settings::default().points,
         }
     }
 }
@@ -197,6 +201,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         findings: Vec::new(),
         observed: BTreeMap::new(),
         measured: measured_points(&index, ledger),
+        points: settings.points,
     };
     // The links a review answers: those are not taken as written.
     let reviewed: BTreeSet<Prop> = ledger
@@ -682,6 +687,8 @@ struct Given<'a, 'm> {
     /// Each function and point a test saw it give at: there, what its
     /// claims say is read from what it gave, not from a caller's run.
     measured: BTreeSet<(String, Vec<Value>)>,
+    /// How many points an `all` of a claim is drawn at (`Settings::points`).
+    points: usize,
 }
 
 impl Given<'_, '_> {
@@ -1151,7 +1158,7 @@ impl Given<'_, '_> {
                 for c in &function.claims {
                     // An `all` read at the values the row holds.
                     let mut at_row = values.clone();
-                    let holds = crate::agree::drawn_at_row(&c.holds, &mut at_row, &exact, crate::agree::Settings::default().points)
+                    let holds = crate::agree::drawn_at_row(&c.holds, &mut at_row, &exact, self.points)
                         .unwrap_or_else(|| c.holds.clone());
                     match eval(&exact, &at_row, &holds) {
                         Ok(Value::Truth(b)) => held.push((c, b)),

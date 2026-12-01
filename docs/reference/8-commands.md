@@ -136,7 +136,7 @@ division = "toward_zero" # where `/` on whole numbers rounds: "toward_zero" or "
 [parse]
 depth = 2000           # how deep a text may nest; twice budget's depth when not said
 [agree]
-points = 64            # the most points tried per comparison, and the most values tried of one type (`--points` overrides it)
+points = 64            # the most points tried per comparison, and the most values tried of one type (`--points` overrides it); explain reads it too, for an `all` in a claim at a measured point
 splits = 4             # the most numbers bounds cut at zero
 length = 3             # the longest sequence tried as a point
 height = 3             # the tallest tree tried as a point

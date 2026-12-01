@@ -167,6 +167,7 @@ fn what_rests_on_a_link_is_assumed() {
 /// A review of the link answers it: it is not taken as written, and
 /// what rests on it is explained. One that fails takes it false. A
 /// refused one answers nothing.
+// mitra: supports explain::leaves_taken
 #[test]
 fn a_review_answers_the_link() {
     let m = model();

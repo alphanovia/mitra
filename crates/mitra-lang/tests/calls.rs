@@ -152,6 +152,7 @@ fn of(v: &[(String, Verdict)], p: &str) -> Verdict {
         .unwrap_or_else(|| panic!("no verdict on {p}: {v:?}"))
 }
 
+// mitra: supports explain::measured
 #[test]
 fn a_measured_call_the_model_does_not_make_is_against_it() {
     let (v, findings) = verdicts(

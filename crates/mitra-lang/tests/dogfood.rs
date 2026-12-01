@@ -211,11 +211,11 @@ fn dogfood_parse_defaults() {
     assert_eq!(mitra_lang::parse::Settings::default().depth, 2000);
 }
 
-// mitra: measures explain::explain_defaults () -> explain::Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 } }
+// mitra: measures explain::explain_defaults () -> explain::Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64 }
 #[test]
 fn dogfood_explain_defaults() {
     let s = mitra_lang::explain::Settings::default();
-    assert_eq!((s.rounds, s.cases, s.rests), (64, 1024, 1024));
+    assert_eq!((s.rounds, s.cases, s.rests, s.points), (64, 1024, 1024, 64));
     assert_eq!((s.budget.steps, s.budget.depth), (100_000, 1_000));
 }
 

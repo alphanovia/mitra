@@ -34,6 +34,7 @@ fn check_says_the_model_agrees() {
     );
 }
 
+// mitra: supports explain::verdict_rule
 #[test]
 fn explain_gives_a_verdict_on_each_proposition() {
     let mut args = vec!["explain", "examples/div/model.mitra"];
@@ -258,7 +259,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     let (code, out) = mitra(&["check", "crates/mitra-cli/src/main.mitra"]);
     assert_eq!(code, 0, "{out}");
     assert!(
-        out.contains("check: well formed; agree: 121 comparisons, 87 hold, 34 findings"),
+        out.contains("check: well formed; agree: 162 comparisons, 128 hold, 34 findings"),
         "{out}"
     );
     // Its ties (`src/simulation.rs/…`) are read from the root, not from
@@ -276,7 +277,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     ]);
     assert_eq!(code, 0, "{out}");
     assert!(
-        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 101 ties")),
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 103 ties")),
         "{out}"
     );
 }
@@ -526,6 +527,7 @@ fn a_used_function_comes_before_a_built_in() {
 
 /// A test tied to an ensure (finding 1): the line names the assumption,
 /// and the summary waits on its review; failing, it is a finding.
+// mitra: supports explain::tests_tied
 #[test]
 fn a_tied_test_is_said_on_its_line() {
     let dir = std::env::temp_dir().join(format!("mitra-supports-{}", std::process::id()));
