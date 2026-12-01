@@ -182,6 +182,7 @@ A section, a key or a value Mitra does not take is
 | 0 | done; findings and verdicts are answers, not faults |
 | 1 | something is not well formed: the model, the evidence or `mitra.toml` |
 | 2 | a wrong command line, or a file that cannot be read |
+| 101 | a fault of Mitra itself (please report it), as Rust gives for a panic |
 
 Messages are written as `rustc` writes them: `error[M005]` or
 `finding[A007]`, a line, then where. Each code has a page in

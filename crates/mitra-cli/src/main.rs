@@ -17,7 +17,8 @@
 //! write them: `src/lib.rs/div`, however the folders are spelled on
 //! the command line. The exit code is 1 when something is not well
 //! formed (an error), 2 when the command line is wrong or a file cannot
-//! be read, 0 otherwise: findings are verdicts, not faults.
+//! be read, 101 on a fault of Mitra itself, 0 otherwise: findings are
+//! verdicts, not faults.
 
 use mitra_lang::blame::{self, Suspect};
 use mitra_lang::catalogue::{Error, Finding, R005};
@@ -73,16 +74,23 @@ fn main() -> ExitCode {
         .stack_size(256 << 20)
         .spawn(move || run(&args))
         .map_err(|e| format!("cannot start: {e}"))
-        .and_then(|t| {
-            t.join()
-                .map_err(|_| "stopped by a fault of mitra".to_string())
-        })
-        .and_then(|r| r);
+        .map(|t| t.join());
     match ran {
-        Ok(code) => code,
-        Err(message) => {
+        Ok(Ok(Ok(code))) => code,
+        // A wrong command line, or a file it names that can't be read.
+        Ok(Ok(Err(message))) => {
             eprintln!("{message}\n\n{USAGE}");
             ExitCode::from(2)
+        }
+        // A fault of Mitra itself: 101, as Rust gives for a panic, and no
+        // usage, so that it never reads as a typing mistake.
+        Ok(Err(_)) => {
+            eprintln!("stopped by a fault of mitra");
+            ExitCode::from(101)
+        }
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::from(101)
         }
     }
 }

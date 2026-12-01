@@ -36,7 +36,7 @@ subject cli {
     require set: settings::nothing_unread;
     require ran: cargo::reports;
     require tested: settings::sections;
-    ensure answers: "check, explain and blame each answer their question; the exit code is 1 on a malformed model or evidence, 2 on a wrong command line, else 0"
+    ensure answers: "check, explain and blame each answer their question; the exit code is 1 on a malformed model, evidence or mitra.toml, 2 on a wrong command line or a file it names that cannot be read, 101 on a fault of Mitra itself, else 0"
         from (checked, agreed, explained, blamed, numbered, parsed, set);
     require cases: search::never_all_from_samples;
     require counterexamples: search::mc;
