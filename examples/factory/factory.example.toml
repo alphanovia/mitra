@@ -28,22 +28,24 @@ next = ["fix", "review", "fix"]
 layered = false            # true: one first step per layer of the model, used parts first
 
 # One agent per kind of turn: its harness (claude, opencode or fake), prompt,
-# tools, and what it may change. A model change is kept only where the agent
-# has `model = true` and the change keeps every claim, ensure and require
-# word for word (bodies, rows and reviews added); any other is set aside as
-# a proposal in the report, and the rest of the turn is judged on its own.
+# tools, and what it may change. An agent may change the model unless
+# `model = false` (set it where the model is exactly what you want): a
+# change Mitra reads is kept, and the report lists every promise of the
+# requested model the output dropped or reworded; a review is shown the
+# run's model change. A change the agent may not make, or Mitra cannot
+# read, is set aside as a proposal, the rest of the turn judged on its own.
 [agents.implement]
 harness = "claude"
 prompt = "Write the Rust code and unit tests the Mitra model asks for. Tie each function to the model with `// mitra: implements Part::f`, and print each case a test checks as `mitra: row f (args) -> value`."
 tools = ["edit", "shell", "mitra"]
-model = false
+model = true
 code = true
 tests = true
 git = false
 
 [agents.review]
 harness = "claude"
-prompt = "Review the code against the Mitra model. Say what is wrong, briefly, most serious first. Change nothing."
+prompt = "Review the code against the Mitra model, and any change the run made to the model: a fix is welcome, a promise weakened to fit the code is not. Say what is wrong, briefly, most serious first. Change nothing."
 tools = ["mitra"]
 model = false
 code = false
@@ -54,7 +56,7 @@ git = false
 harness = "claude"
 prompt = "Fix what the brief says is wrong: failing tests, promises Mitra does not explain, the review's findings."
 tools = ["edit", "shell", "mitra"]
-model = false
+model = true
 code = true
 tests = true
 git = false
@@ -63,7 +65,7 @@ git = false
 harness = "claude"
 prompt = "Make the code simpler without changing what it does. Keep every test passing."
 tools = ["edit", "shell"]
-model = false
+model = true
 code = true
 tests = false
 git = false
@@ -72,7 +74,7 @@ git = false
 harness = "claude"
 prompt = "Write the unit tests the model's promises lack."
 tools = ["edit", "shell", "mitra"]
-model = false
+model = true
 code = false
 tests = true
 git = false

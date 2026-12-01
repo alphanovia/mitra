@@ -147,6 +147,7 @@ impl Factory {
             requested_model: q.model.clone(),
             output_model: r.model.clone(),
             model_change: Git::diff(&q.model, &r.model),
+            lost: Mitra::lost(&q.model, &r.model),
             proposals: r.proposals.clone(),
             reviewed: r.reviewed,
             remarks,
@@ -198,7 +199,8 @@ impl Factory {
         let a = self.registry.agent(k);
         // Blame, like every verdict, is on the run's model.
         let why = w.mitra.blame(f, &r.model, &q.build, &seen.report, &seen.why);
-        let brief = Briefing::make(&a.prompt, k, a.may, focus, q.mode, &r.model, at.d, &why, &r.tests, &r.reviews);
+        let ours = Git::diff(&q.model, &r.model);
+        let brief = Briefing::make(&a.prompt, k, a.may, focus, q.mode, &r.model, at.d, &ours, &why, &r.tests, &r.reviews);
         let (worked, spent) = match a.coder.work(&w.harnesses, &f.0, k, &brief, &a.tools) {
             Err(l) => {
                 // A harness that fails is told as such: undoing its work
@@ -224,11 +226,11 @@ impl Factory {
     }
 
     // mitra: implements Factory::modelled
-    /// A model change is kept where the agent may change the model and it
-    /// keeps every promise of the requested model; else it is set aside.
+    /// A model change is kept where the agent may change the model and
+    /// Mitra reads it; else it is set aside as a proposal.
     fn modelled(&self, at: &At, may: Freedom, k: Turn, r: Run, x: Round, seen: &mut Seen) -> Run {
         let same = Workspace::same_model(&r.model, &x.model);
-        if Workspace::takes_model(may, !same && may.model && at.w.mitra.keeps(&at.q.model, &x.model), &r.model, &x.model) {
+        if Workspace::takes_model(may, !same && may.model && readable(at.w, &x.model), &r.model, &x.model) {
             return self.judged(at, may, k, r, x, seen);
         }
         if let Err(l) = Git::put_model(at.f, &at.q.model_root, &r.model) {
@@ -275,6 +277,12 @@ impl Factory {
 /// The goal, judged on the run's model, its tests and its last review.
 pub fn finished(g: Goal, w: &Run) -> bool {
     Judge::met(g, w.tally, &w.tests, w.reviewed)
+}
+
+// mitra: implements Factory::readable
+/// Whether Mitra reads a model: `mitra check` passes.
+fn readable(w: &World, m: &Model) -> bool {
+    w.mitra.check(m).is_ok()
 }
 
 // mitra: implements Factory::approval
@@ -518,6 +526,7 @@ fn empty_report(q: &Request, stop: Stop, log: Log) -> Report {
         requested_model: q.model.clone(),
         output_model: q.model.clone(),
         model_change: ModelDiff::default(),
+        lost: vec![],
         proposals: vec![],
         reviewed: false,
         remarks: vec![],

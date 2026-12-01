@@ -118,6 +118,11 @@ pub enum Capability {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub struct TestName(pub String);
 
+/// One promise of a model, as written: a claim, an ensure or a require
+/// (whitespace and comments aside).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Promise(pub String);
+
 // mitra: implements TestReport
 /// `run`: tests run; `failed`: tests failed, a build that fails counting
 /// one; `passed`: the name of each test that passed.
@@ -238,6 +243,8 @@ pub struct Report {
     pub requested_model: Model,
     pub output_model: Model,
     pub model_change: ModelDiff,
+    /// The requested model's promises the output no longer states.
+    pub lost: Vec<Promise>,
     pub proposals: Vec<ModelDiff>,
     pub reviewed: bool,
     pub remarks: Vec<Remark>,
@@ -275,4 +282,4 @@ pub struct Run {
     pub log: Log,
 }
 
-opaque!(Revision, Root, Location, Model, Tree, Folder, Branch, ModelDiff, Diagnostics, Brief, Log, Reviews, TestName, Focus);
+opaque!(Revision, Root, Location, Model, Tree, Folder, Branch, ModelDiff, Diagnostics, Brief, Log, Reviews, TestName, Focus, Promise);

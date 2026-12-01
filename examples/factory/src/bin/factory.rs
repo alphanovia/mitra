@@ -81,6 +81,10 @@ fn go() -> Result<(), String> {
     println!("{:?}; tests: {} run, {} failed", r.tally, r.tests.run, r.tests.failed);
     println!("remarks: {:?}; reviewed: {}", r.remarks, if r.reviewed { "approved" } else { "no approval" });
     println!("\nmodel change (requested to output):\n{}", r.model_change.0);
+    println!("promises of the requested model the output lost: {}", r.lost.len());
+    for p in &r.lost {
+        println!("  - {}", p.0);
+    }
     println!("model changes set aside as proposals: {}", r.proposals.len());
     for (i, p) in r.proposals.iter().enumerate() {
         println!("\n--- proposal {}:\n{}", i + 1, p.0);

@@ -60,7 +60,7 @@ subject Lists {
     fn covers<T>(big: [T], small: [T]) -> c: bool {
         small.fold(c: true) { x -> c && has(big, x) }
     } where {
-        claim each: !c || small.len() == 0 || has(big, small[0]);
+        claim each: all x: T { !c || !has(small, x) || has(big, x) };
         examples { ([1, 2, 3], [3, 1]) -> true, ([1, 2], [2, 4]) -> false, ([], []) -> true }
     }
 

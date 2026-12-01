@@ -25,7 +25,7 @@ fn freedom(may: Freedom) -> String {
         yes_no(may.model)
     );
     if may.model {
-        s.push_str(" A change of the model is kept only if it keeps every claim, ensure and require word for word: bodies, rows and reviews may be added. Any other model change is set aside as a proposal.");
+        s.push_str(" Change the model where it is wrong or unclear, as you would the code: a change Mitra can read is kept. It is compared with the requested model at the end, every promise dropped or reworded listed, and a review judges it: say in your answer why you changed it. Never weaken a promise only to meet the goal.");
     } else {
         s.push_str(" A model change is not kept: it is set aside as a proposal for whoever judges the output, and the rest of your turn is judged without it. Say in your answer what you would change in the model, and why.");
     }
@@ -41,7 +41,7 @@ fn freedom(may: Freedom) -> String {
 impl Briefing {
     // mitra: implements Briefing::make
     #[allow(clippy::too_many_arguments)]
-    pub fn make(p: &Prompt, k: Turn, may: Freedom, f: &Focus, mode: Mode, m: &Model, d: &ModelDiff, why: &Diagnostics, tests: &TestReport, rv: &Reviews) -> Brief {
+    pub fn make(p: &Prompt, k: Turn, may: Freedom, f: &Focus, mode: Mode, m: &Model, d: &ModelDiff, ours: &ModelDiff, why: &Diagnostics, tests: &TestReport, rv: &Reviews) -> Brief {
         let mut b = String::new();
         b.push_str(&p.0);
         b.push_str(&format!("\n\n# This turn: {k:?}\n"));
@@ -56,6 +56,10 @@ impl Briefing {
         }
         if !d.0.trim().is_empty() {
             b.push_str(&format!("\n## What changed in the model\n{}\n", tail(&d.0, KEEP)));
+        }
+        if !ours.0.trim().is_empty() {
+            let judge = if k == Turn::Review { " Judge it too: a fix of the model is welcome, a promise weakened only to meet the goal is not." } else { "" };
+            b.push_str(&format!("\n## How this run changed the model\n{}{judge}\n", tail(&ours.0, KEEP)));
         }
         if !why.0.trim().is_empty() {
             b.push_str(&format!("\n## What Mitra says is not yet explained\n{}\n", tail(&why.0, KEEP)));
@@ -90,7 +94,7 @@ mod tests {
         let tests = TestReport { run: 2, failed: 1, passed: vec![], said: Diagnostics("test adds ... FAILED".into()) };
         let may = Freedom { model: false, code: true, tests: true, git: false };
         let b = Briefing::make(&Prompt("Fix it.".into()), Turn::Fix, may, &Focus(vec!["src/a.mitra".into()]), Mode::Scratch, &m, &ModelDiff::default(),
-            &Diagnostics("unsupported Adder::adds".into()), &tests, &Reviews("add overflows".into()));
+            &ModelDiff::default(), &Diagnostics("unsupported Adder::adds".into()), &tests, &Reviews("add overflows".into()));
         assert!(b.0.starts_with("Fix it."));
         assert!(b.0.contains("unsupported Adder::adds"));
         assert!(b.0.contains("test adds ... FAILED"));
@@ -98,8 +102,10 @@ mod tests {
         assert!(b.0.contains("may not change the model") && b.0.contains("set aside as a proposal"), "{}", b.0);
         assert!(b.0.contains("This step builds") && b.0.contains("src/a.mitra"));
         assert!(b.0.contains(SUMMARY));
+        let ours = ModelDiff("-        claim up: y >= x;".into());
         let r = Briefing::make(&Prompt("Review.".into()), Turn::Review, may, &Focus(vec!["src/a.mitra".into(), "src/m.mitra".into()]), Mode::Scratch, &m,
-            &ModelDiff::default(), &Diagnostics::default(), &tests, &Reviews::default());
+            &ModelDiff::default(), &ours, &Diagnostics::default(), &tests, &Reviews::default());
         assert!(r.0.contains("VERDICT: approved") && !r.0.contains("This step builds"));
+        assert!(r.0.contains("How this run changed the model") && r.0.contains("claim up: y >= x") && r.0.contains("Judge it too"), "{}", r.0);
     }
 }

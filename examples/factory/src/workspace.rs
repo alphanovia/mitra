@@ -25,9 +25,9 @@ impl Workspace {
     }
 
     // mitra: implements Workspace::takes_model
-    /// `keeps`: Mitra's word that the new model keeps every promise.
-    pub fn takes_model(may: Freedom, keeps: bool, m: &Model, m2: &Model) -> bool {
-        Workspace::same_model(m, m2) || (may.model && keeps)
+    /// `reads`: Mitra reads the new model (`mitra check` passes).
+    pub fn takes_model(may: Freedom, reads: bool, m: &Model, m2: &Model) -> bool {
+        Workspace::same_model(m, m2) || (may.model && reads)
     }
 
     // mitra: implements Workspace::changed
@@ -83,7 +83,7 @@ mod tests {
         assert!(Workspace::takes_code(Freedom { tests: true, ..NONE }, &t, &tree("x", "w")));
         assert!(Workspace::takes_model(NONE, false, &m, &m));
         assert!(!Workspace::takes_model(NONE, true, &m, &model("b")), "the settings say no");
-        assert!(!Workspace::takes_model(Freedom { model: true, ..NONE }, false, &m, &model("b")), "a promise lost");
+        assert!(!Workspace::takes_model(Freedom { model: true, ..NONE }, false, &m, &model("b")), "a model Mitra cannot read");
         assert!(Workspace::takes_model(Freedom { model: true, ..NONE }, true, &m, &model("b")));
     }
 

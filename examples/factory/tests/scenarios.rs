@@ -370,22 +370,31 @@ fn a_missing_program_stops_the_run_before_any_turn() {
 }
 
 // mitra: supports Factory::only_good_code
+// mitra: supports Factory::compared
 // An agent that may change the model weakens it to fit wrong code: the
-// goal is judged on the requested model, so the run does not succeed.
+// change is kept, but the review is shown it, the report lists the
+// promises it lost, and without the review's approval the run is not done.
 #[test]
-fn a_weakened_model_does_not_meet_the_goal() {
+fn a_weakened_model_is_listed_and_judged_by_the_review() {
     let (repo, at) = origin(&[("README", "x")]);
     let fake = Fake::new();
     let wrong = "// mitra: implements Gate::both\npub fn both(a: bool, b: bool) -> bool { a || b }\n\n#[cfg(test)]\nmod tests {\n    // mitra: supports Gate::ands\n    #[test]\n    fn ands() {\n        for (a, b) in [(true, true), (true, false), (false, true), (false, false)] {\n            println!(\"mitra: row both ({a}, {b}) -> {}\", super::both(a, b));\n        }\n    }\n}\n";
     let weak = MODEL.replace("c == (a && b)", "c == (a || b)").replace("only when both keys turn", "when a key turns");
-    fake.then(writes(vec![("Cargo.toml", CARGO.to_string()), ("src/lib.rs", wrong.to_string()), ("src/gate.mitra", weak)], 0));
-    let f = settings(vec![Turn::Implement], vec![Turn::Fix], budget(1, 1), Freedom { model: true, ..ALL });
+    fake.then(writes(vec![("Cargo.toml", CARGO.to_string()), ("src/lib.rs", wrong.to_string()), ("src/gate.mitra", weak)], 0)).then(
+        |_: &Path, _: Turn, b: &Brief, _: &[Tool]| {
+            assert!(b.0.contains("How this run changed the model") && b.0.contains("c == (a || b)"), "{}", b.0);
+            Ok(Worked { reviews: Reviews("the claim was weakened to fit the code".into()), approved: false, tokens: 5, reasoning: Log::of("reviewed") })
+        },
+    );
+    let f = reviewed(settings(vec![Turn::Implement, Turn::Review], vec![Turn::Fix], budget(1, 1), Freedom { model: true, ..ALL }));
     let d = f.run(&world(&repo, &fake), &request(model(MODEL), &at, Mode::Scratch, "out")).unwrap();
     let r = &d.report;
-    assert_eq!(r.stop, Stop::OutOfBudget, "{:?}", r.log);
-    assert!(r.tally.contradicted + r.tally.unsupported > 0, "the requested model is not met: {:?}", r.tally);
-    assert_eq!(r.output_model, r.requested_model, "a reworded claim is not kept, even where the model may change");
-    assert_eq!(r.proposals.len(), 1, "but it is proposed in the report");
+    assert_ne!(r.stop, Stop::Done, "{:?}", r.log);
+    assert!(!r.reviewed);
+    assert_ne!(r.output_model, r.requested_model, "a model change the agent may make is kept");
+    assert!(r.proposals.is_empty());
+    let lost: Vec<&str> = r.lost.iter().map(|p| p.0.as_str()).collect();
+    assert!(lost.iter().any(|p| p.contains("c == (a && b)")) && lost.iter().any(|p| p.contains("only when both keys turn")), "{lost:?}");
 }
 
 // mitra: supports Factory::proposals_kept
@@ -607,16 +616,15 @@ fn one_file(text: &str) -> Model {
     Model { files: [("src/m.mitra".to_string(), text.as_bytes().to_vec())].into(), entry: "src/m.mitra".into() }
 }
 
-// mitra: supports Mitra::keeps_promises
+// mitra: supports Mitra::compares
 #[test]
-fn a_model_keeps_promises_only_word_for_word() {
+fn a_comparison_lists_the_promises_dropped_or_reworded() {
     let old = one_file("subject S {\n    // the claim below is about y\n    fn f(x: integer) -> y: integer where {\n        claim up: y >= x;\n    }\n    ensure grows: \"f gives no less; ever\"\n        from (f::up);\n}\n");
     let p = promises(&old);
     assert_eq!(p.keys().cloned().collect::<Vec<_>>(), vec!["claim up: y >= x", "ensure grows: \"f gives no less; ever\" from (f::up)"]);
     let body = one_file("subject S {\n    fn f(x: integer) -> y: integer { x + 1 } where {\n        claim up:  y >= x;\n    }\n    ensure grows: \"f gives no less; ever\" from (f::up);\n}\n");
     let reworded = one_file("subject S {\n    fn f(x: integer) -> y: integer { x + 1 } where {\n        claim up: true;\n    }\n    ensure grows: \"f gives no less; ever\" from (f::up);\n}\n");
-    let m = Mitra { program: "true".into() };
-    assert!(m.keeps(&old, &body), "a body added, whitespace changed");
-    assert!(!m.keeps(&old, &reworded), "a claim made true");
-    assert!(!Mitra { program: "false".into() }.keeps(&old, &body), "and the new model must check");
+    assert!(Mitra::lost(&old, &body).is_empty(), "a body added, whitespace changed");
+    assert_eq!(Mitra::lost(&old, &reworded), vec![Promise("claim up: y >= x".into())], "a claim made true");
+    assert_eq!(Mitra::lost(&old, &one_file("subject S {}\n")).len(), 2, "both dropped");
 }

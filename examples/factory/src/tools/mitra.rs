@@ -2,7 +2,7 @@
 
 use crate::tools::git::write;
 use crate::tools::run::{run, scratch, tail};
-use crate::vocabulary::{Diagnostics, Folder, Model, Root, Tally};
+use crate::vocabulary::{Diagnostics, Folder, Model, Promise, Root, Tally};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -71,12 +71,18 @@ impl Mitra {
         }
     }
 
-    // mitra: implements Mitra::keeps
-    /// Whether `new` is well formed and states every promise of `old`
-    /// (each claim, ensure and require, whitespace aside) as often.
-    pub fn keeps(&self, old: &Model, new: &Model) -> bool {
+    // mitra: implements Mitra::lost
+    /// The promises of `old` (each claim, ensure and require, whitespace
+    /// aside) that `new` no longer states, or states fewer times.
+    pub fn lost(old: &Model, new: &Model) -> Vec<Promise> {
         let have = promises(new);
-        promises(old).iter().all(|(p, n)| have.get(p).is_some_and(|m| m >= n)) && self.check(new).is_ok()
+        let mut gone = vec![];
+        for (p, n) in promises(old) {
+            for _ in have.get(&p).copied().unwrap_or(0)..n {
+                gone.push(Promise(p.clone()));
+            }
+        }
+        gone
     }
 
     // mitra: implements Mitra::blame

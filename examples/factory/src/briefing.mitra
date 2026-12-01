@@ -19,7 +19,9 @@ subject Briefing {
     // a proposal), the parts the step builds, the model and its change (on
     // Diff), Mitra's blame, the tests' failures, and what the last reviews
     // found. A review is asked to end with its verdict: approved or not.
-    fn make(p: Prompt, k: Turn, may: Freedom, f: Focus, mode: Mode, m: Model, d: ModelDiff, why: Diagnostics, tests: TestReport, rv: Reviews) -> b: Brief;
+    // `d`: what the request changed in the model; `ours`: what the run
+    // changed since, for the agents and the review to judge.
+    fn make(p: Prompt, k: Turn, may: Freedom, f: Focus, mode: Mode, m: Model, d: ModelDiff, ours: ModelDiff, why: Diagnostics, tests: TestReport, rv: Reviews) -> b: Brief;
 
-    ensure told_why: "each turn tells its agent what it may change, which parts the step builds, which promises are not yet explained, which tests fail, and what the reviewers found";
+    ensure told_why: "each turn tells its agent what it may change, which parts the step builds, how the run changed the model, which promises are not yet explained, which tests fail, and what the reviewers found";
 }

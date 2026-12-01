@@ -10,13 +10,14 @@ environment Mitra {
     fn explain(m: Model, t: Tree) -> r: Tally;
     // `mitra blame`: the weakest links, for the next brief.
     fn blame(m: Model, t: Tree) -> r: Diagnostics;
-    // Whether `new` is well formed and keeps every promise of `old` word
-    // for word: each claim, ensure and require, its `from` list included.
-    // Bodies, rows and a store of reviews may be added; nothing promised
-    // may be dropped or reworded.
-    fn keeps(old: Model, new: Model) -> k: bool;
+    // The promises of `old` that `new` no longer states word for word:
+    // each claim, ensure and require, its `from` list included. Bodies,
+    // rows and a store of reviews may be added without losing any; a
+    // promise dropped or reworded is lost (user, 2026-12-01: the run's
+    // model is free to change, and compared with the request's at the end).
+    fn lost(old: Model, new: Model) -> ps: [Promise];
 
     ensure checks: "Mitra refuses a model it cannot read, with its reasons";
     ensure explains: "Mitra gives one verdict for each promise of the model, from the code, its tests and the model's store of reviews";
-    ensure keeps_promises: "a model said to keep another's promises states every one of them as the other does";
+    ensure compares: "Mitra lists each promise of a model that another no longer states as it does";
 }

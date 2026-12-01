@@ -97,6 +97,8 @@ pub struct AgentFile {
     pub prompt: Option<String>,
     pub prompt_file: Option<PathBuf>,
     pub tools: Vec<String>,
+    /// May change the model: yes unless said (user, 2026-12-01).
+    #[serde(default = "yes")]
     pub model: bool,
     pub code: bool,
     pub tests: bool,

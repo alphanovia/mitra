@@ -1,7 +1,7 @@
 // The words the factory's parts pass to each other. One file, because an
 // enum can only name types declared in its own file (finding 29).
 //
-// DRAFT 7 (2026-11-30). CHOICE TO CONFIRM (Fn) marks what the user has
+// DRAFT 8 (2026-12-01). CHOICE TO CONFIRM (Fn) marks what the user has
 // not decided.
 
 // ---- Git: what goes in and comes out.
@@ -40,6 +40,9 @@ subject record Delivery { branch: Branch, report: Report }
 subject record Tree { .. }
 // What changed between two models: git's diff of the .mitra files.
 subject record ModelDiff { .. }
+// One promise of a model, as it is written: a claim, an ensure or a
+// require, its `from` list included (whitespace and comments aside).
+subject record Promise { .. }
 
 // Mitra's four verdicts, counted over the model's ensures; a
 // contradiction is counted wherever Mitra finds one (a claim, the code, a
@@ -147,8 +150,9 @@ subject record Report {
     tests: TestReport,
     old_model: Model,          // at the revision
     requested_model: Model,    // the request's
-    output_model: Model,       // as the agents left it, where they may and every promise kept
+    output_model: Model,       // as the agents left it, where they may change it
     model_change: ModelDiff,   // requested to output
+    lost: [Promise],           // the requested model's promises the output no longer states
     proposals: [ModelDiff],    // the model changes set aside, turn by turn
     reviewed: bool,            // a review approved the delivered code
     remarks: [Remark],
