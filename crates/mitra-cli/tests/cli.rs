@@ -54,6 +54,7 @@ fn explain_gives_a_verdict_on_each_proposition() {
     assert!(out.contains("explain: 20 propositions, 10 explained, 3 assumed (2 waiting on a review), 6 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked"), "{out}");
 }
 
+// mitra: supports blame::order
 #[test]
 fn blame_doubts_the_measurement_taken_wrong_first() {
     let mut args = vec!["blame", "examples/div/model.mitra"];
@@ -259,7 +260,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     let (code, out) = mitra(&["check", "crates/mitra-cli/src/main.mitra"]);
     assert_eq!(code, 0, "{out}");
     assert!(
-        out.contains("check: well formed; agree: 162 comparisons, 128 hold, 34 findings"),
+        out.contains("check: well formed; agree: 164 comparisons, 130 hold, 34 findings"),
         "{out}"
     );
     // Its ties (`src/simulation.rs/…`) are read from the root, not from
@@ -277,7 +278,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     ]);
     assert_eq!(code, 0, "{out}");
     assert!(
-        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 103 ties")),
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 105 ties")),
         "{out}"
     );
 }

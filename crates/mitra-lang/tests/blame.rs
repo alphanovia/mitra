@@ -67,6 +67,7 @@ fn sound(conflicts: &[BTreeSet<Suspect>], diagnoses: &[BTreeSet<Suspect>]) {
 /// A failed test, with one that passed: the failed one, whole, is the
 /// first diagnosis; then the tie and the rule, which only the model
 /// says.
+// mitra: supports blame::order
 #[test]
 fn a_failed_test_is_blamed_first() {
     let model = div();
@@ -124,6 +125,7 @@ fn where_nothing_conflicts_nothing_is_blamed() {
 }
 
 /// A review against a claim is blamed: the claim holds.
+// mitra: supports blame::claims_held
 #[test]
 fn a_review_against_a_claim() {
     let model = div();
@@ -143,6 +145,7 @@ fn a_review_against_a_claim() {
     assert_eq!(first, vec![&Suspect::Review(0)]);
 }
 
+// mitra: supports blame::claims_held
 #[test]
 fn each_finding_is_given() {
     let model = div();

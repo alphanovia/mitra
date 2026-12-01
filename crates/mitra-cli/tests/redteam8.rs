@@ -879,6 +879,7 @@ fn held_numbers_invariants() {
 /// Claim 3 held on seeded ledgers: every diagnosis meets every conflict
 /// and is smallest, none drops a claim of the model, sizes never fall,
 /// and `complete` is true when the search ran out.
+// mitra: supports blame::minimal
 #[test]
 fn held_blame_diagnoses_are_hitting_sets() {
     let model = div();

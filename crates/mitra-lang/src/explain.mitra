@@ -39,19 +39,19 @@ subject explain {
 
     // Whose voice a taking is, `in_words` when it is a require said in words.
     fn voice(by: [~char], in_words: bool) -> v: Voice {
-        if by == "model" { if in_words { Said } else { Model } }
-        else { if by == "assumed:link" { Link }
-        else { if by == "assumed:path" { Path }
-        else { if by == "assumed:test" { Test } else { Evidence } } } }
+        if by == "model" { if in_words { Voice::Said } else { Voice::Model } }
+        else { if by == "assumed:link" { Voice::Link }
+        else { if by == "assumed:path" { Voice::Path }
+        else { if by == "assumed:test" { Voice::Test } else { Voice::Evidence } } } }
     } where {
-        examples { ("machine:mitra-check", false) -> Evidence, ("test:div", false) -> Evidence, ("model", true) -> Said, ("model", false) -> Model, ("assumed:link", false) -> Link }
+        examples { ("machine:mitra-check", false) -> Voice::Evidence, ("test:div", false) -> Voice::Evidence, ("model", true) -> Voice::Said, ("model", false) -> Voice::Model, ("assumed:link", false) -> Voice::Link }
     }
     fn count(rest: [Voice], v: Voice) -> n: integer {
         rest.fold(k: 0) { x -> if x == v { k + 1 } else { k } }
     }
     // A rest of evidence and checks alone.
     fn evidenced(rest: [Voice]) -> e: bool {
-        count(rest, Model) + count(rest, Said) + count(rest, Link) + count(rest, Path) + count(rest, Test) == 0
+        count(rest, Voice::Model) + count(rest, Voice::Said) + count(rest, Voice::Link) + count(rest, Voice::Path) + count(rest, Voice::Test) == 0
     }
     // (l, s, p, t) before (m, r, q, u): fewer links, then requires, paths, tests.
     fn fewer(a: (integer, integer, integer, integer), b: (integer, integer, integer, integer)) -> f: bool {
@@ -64,8 +64,8 @@ subject explain {
         else { if fors.fold(e: false) { r -> e || evidenced(r) } { Explained }
         else {
             fors.fold(best: Unsupported) { r ->
-                if count(r, Model) != 0 { best } else {
-                    let c = (count(r, Link), count(r, Said), count(r, Path), count(r, Test));
+                if count(r, Voice::Model) != 0 { best } else {
+                    let c = (count(r, Voice::Link), count(r, Voice::Said), count(r, Voice::Path), count(r, Voice::Test));
                     match best {
                         Assumed(l, s, p, t) => if fewer(c, (l, s, p, t)) { Assumed(c.0, c.1, c.2, c.3) } else { best },
                         Explained => best,
@@ -76,15 +76,15 @@ subject explain {
             }
         } }
     } where {
-        // Evidence against always wins, even over evidence for.
+        // Voice::Evidence against always wins, even over evidence for.
         claim contradiction_wins: againsts.len() == 0 || v == Contradicted;
         claim nothing_known: fors.len() != 0 || againsts.len() != 0 || v == Unsupported;
         examples {
-            ([[Evidence]], [[Evidence]]) -> Contradicted,
-            ([[Evidence, Evidence]], []) -> Explained,
-            ([[Link, Evidence], [Link, Link]], []) -> Assumed(1, 0, 0, 0),
-            ([[Said, Evidence], [Link]], []) -> Assumed(0, 1, 0, 0),
-            ([[Model, Evidence]], []) -> Unsupported
+            ([[Voice::Evidence]], [[Voice::Evidence]]) -> Contradicted,
+            ([[Voice::Evidence, Voice::Evidence]], []) -> Explained,
+            ([[Voice::Link, Voice::Evidence], [Voice::Link, Voice::Link]], []) -> Assumed(1, 0, 0, 0),
+            ([[Voice::Said, Voice::Evidence], [Voice::Link]], []) -> Assumed(0, 1, 0, 0),
+            ([[Voice::Model, Voice::Evidence]], []) -> Unsupported
         }
     }
     // Shown by the tests of explain (tests/explain.rs, tests/cli.rs).
