@@ -62,6 +62,21 @@ pub struct RustReading {
     /// `impl`, `const` and `static` of the file, so that a tie the store
     /// writes is found there.
     pub places: Vec<Location>,
+    /// The items of the file a model may describe: each `fn`, `struct`,
+    /// `enum`, `trait` and `type`, none of a test or under `#[cfg(test)]`.
+    /// A `const` or a `static` is a value: a place, not counted.
+    pub items: Vec<CodeItem>,
+}
+
+/// An item of code a model may describe, for `mitra ties`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodeItem {
+    pub at: Location,
+    /// `fn`, `struct`, `enum`, `trait` or `type`.
+    pub kind: String,
+    /// Written `pub`, in any form: `pub(crate)` too.
+    pub public: bool,
+    pub line: usize,
 }
 
 /// A `mitra:` comment waiting for the item under it.
@@ -77,6 +92,9 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
     let mut reading = RustReading::default();
     // The modules and `impl` around, each with the depth inside it.
     let mut around: Vec<(String, i64)> = vec![];
+    // The depth inside a `#[cfg(test)]` module, while in one.
+    let mut tests_from: Option<i64> = None;
+    let mut cfg_test = false;
     let mut depth: i64 = 0;
     let mut pending: Vec<(Pending, usize)> = vec![];
     let mut test = false;
@@ -100,6 +118,7 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
         }
         if trimmed.starts_with("#[") {
             test |= trimmed.starts_with("#[test]") || trimmed.contains("::test]");
+            cfg_test |= trimmed.starts_with("#[cfg(test)]");
             continue;
         }
         let item = item(trimmed);
@@ -108,6 +127,16 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
             let mut path = base.clone();
             path.extend(names.iter().cloned());
             path.push(name);
+            let kind = kind(trimmed);
+            let counted = ["fn", "struct", "enum", "trait", "type"].contains(&kind);
+            if !test && !cfg_test && tests_from.is_none() && counted {
+                reading.items.push(CodeItem {
+                    at: Location { path: path.clone() },
+                    kind: kind.to_string(),
+                    public: trimmed.starts_with("pub"),
+                    line,
+                });
+            }
             reading.places.push(Location { path });
         }
         match &item {
@@ -184,9 +213,16 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
         if let Some((Item::Scope, name)) = item {
             if opens > closes {
                 around.push((name, depth + 1));
+                if cfg_test && tests_from.is_none() {
+                    tests_from = Some(depth + 1);
+                }
             }
         }
+        cfg_test = false;
         depth += opens - closes;
+        if tests_from.is_some_and(|d| depth < d) {
+            tests_from = None;
+        }
         while around.last().is_some_and(|(_, d)| depth < *d) {
             around.pop();
         }
@@ -287,6 +323,32 @@ fn item(line: &str) -> Option<(Item, String)> {
             (!name.is_empty()).then_some((Item::Scope, name))
         }
         _ => None,
+    }
+}
+
+/// What an item line declares: `fn`, `struct`, `enum`, `trait`, `type`,
+/// `mod`, `impl`, `const` or `static`.
+fn kind(line: &str) -> &'static str {
+    let words: Vec<&str> = line
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let skip = ["pub", "crate", "super", "self", "in", "async", "unsafe", "extern", "C"];
+    let mut rest = words.iter().filter(|w| !skip.contains(w));
+    match rest.next() {
+        Some(&"const") => match rest.next() {
+            Some(&"fn") => "fn",
+            _ => "const",
+        },
+        Some(&"fn") => "fn",
+        Some(&"struct") => "struct",
+        Some(&"enum") => "enum",
+        Some(&"trait") => "trait",
+        Some(&"type") => "type",
+        Some(&"mod") => "mod",
+        Some(&"impl") => "impl",
+        Some(&"static") => "static",
+        _ => "fn",
     }
 }
 
@@ -973,7 +1035,7 @@ pub fn ledger(
 /// read does not hold: a file not read, or no item of that name in it.
 /// A place that is no Rust file (`lab/tower/stone`) is not code: an
 /// actor checks it.
-fn placed(
+pub fn placed(
     store: &str,
     ties: &[(Tie, usize)],
     files: &[(String, String)],

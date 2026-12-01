@@ -54,17 +54,19 @@ const USAGE: &str = "usage:
   mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
   mitra search MODEL [--keep-givens]
   mitra trace MODEL [--fn PATH]
+  mitra ties MODEL [--code DIR]... [--store FILE] [--all]
 
   MODEL      the model, a .mitra file of the project
   --code     a folder of Rust files, read for ties and measuring tests
   --report   the output of `cargo test`, read instead of running it
   --no-test  run no `cargo test`, read no report
-  --store    measurements and reviews written by hand
+  --store    measurements, reviews and ties written by hand
   --points  the most points agree tries per comparison (default 64)
   --fn       mc, trace: only this function, by its path
   --steps    mc: a function `step(s, e) -> s`, run over free events
   --init     mc: the function that gives the first state
-  --keep-givens  search: read the examples' `given`s, free only the rest";
+  --keep-givens  search: read the examples' `given`s, free only the rest
+  --all      ties: count the code's private items too, not only `pub` ones";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -109,12 +111,13 @@ struct Given {
     init: Option<String>,
     depth: Option<usize>,
     keep_givens: bool,
+    all: bool,
 }
 
 fn arguments(args: &[String]) -> Result<Given, String> {
     let mut it = args.iter();
     let command = it.next().ok_or("no command")?.clone();
-    if !["check", "explain", "blame", "mc", "search", "trace"].contains(&command.as_str()) {
+    if !["check", "explain", "blame", "mc", "search", "trace", "ties"].contains(&command.as_str()) {
         return Err(format!("`{command}` is no command"));
     }
     let model = PathBuf::from(it.next().ok_or("no model")?);
@@ -131,6 +134,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         init: None,
         depth: None,
         keep_givens: false,
+        all: false,
     };
     while let Some(flag) = it.next() {
         if flag == "--depth" && given.command == "mc" {
@@ -157,6 +161,12 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             };
             if slot.replace(v).is_some() {
                 return Err(format!("`{flag}` is given twice"));
+            }
+            continue;
+        }
+        if flag == "--all" && given.command == "ties" {
+            if std::mem::replace(&mut given.all, true) {
+                return Err("`--all` is given twice".to_string());
             }
             continue;
         }
@@ -201,6 +211,9 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         return Err(
             "`--no-test` and `--report` together: a report is of tests that ran".to_string(),
         );
+    }
+    if given.command == "ties" && (given.report.is_some() || given.no_test) {
+        return Err("`ties` reads the model, the code and the store: no test runs".to_string());
     }
     if given.command == "check"
         && (given.report.is_some()
@@ -310,6 +323,22 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         let full = whole(f);
         let relative = full.strip_prefix(&root).unwrap_or(&full);
         code.push((relative.display().to_string().replace('\\', "/"), read(f)?));
+    }
+    if given.command == "ties" {
+        let store_text = given.store.as_deref().map(read).transpose()?;
+        let store_name = given.store.as_ref().map(|p| p.display().to_string());
+        let store = store_name.as_deref().zip(store_text.as_deref());
+        return Ok(match mitra_rust_reader::ties::ties(&model, &code, store, given.all) {
+            Ok(view) => {
+                out!("{}", mitra_rust_reader::ties::print(&view, given.all).trim_end());
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                let (name, text) = store.unwrap_or(("store", ""));
+                out!("{}", e.render(name, text).trim_end());
+                ExitCode::from(1)
+            }
+        });
     }
     // The report given, or `cargo test` run at the root, or none.
     let cargo = root.join("Cargo.toml").exists() && !given.no_test;

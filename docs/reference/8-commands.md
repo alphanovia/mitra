@@ -7,6 +7,7 @@ mitra blame MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
 mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
 mitra trace MODEL [--fn PATH]
+mitra ties MODEL [--code DIR]... [--store FILE] [--all]
 ```
 
 - `MODEL`: a `.mitra` file of the project. Paths in ties
@@ -18,7 +19,7 @@ mitra trace MODEL [--fn PATH]
   Without it, `explain` and `blame` run `[test] command` at the root
   when it has a `Cargo.toml`, and say how many tests ran and passed.
 - `--no-test`: run no tests and read no report.
-- `--store FILE`: measurements and reviews written by hand.
+- `--store FILE`: measurements, reviews and ties written by hand.
 - `--points N`: the most points `check` tries per comparison (default 64).
 
 ## check
@@ -122,6 +123,40 @@ claim priced: calls(Shop::price).all { c -> c.gives == c.takes.n * 3 };
 Where a call is written stays out of the value: a claim reading line
 numbers would break on every edit. `#2` began before `#3`: `tax`'s
 argument, `price(n)`, is computed first.
+
+## ties
+
+How well the code and the model are tied, both ways: good alignment is
+a high density of ties each way. It reads the model, the code's
+`// mitra: implements` comments and the store's `tie` lines, and runs no
+test.
+
+```text
+ties: 3 (1 from code comments, 2 from the store)
+model to code: 3 of 4 items tied (75%)
+code to model: 2 of 3 items tied (67%) (public items; --all for every item)
+
+untied in the model (1), by part:
+  calc: function half
+
+untied in the code (1), by file:
+  src/lib.rs: 1 of 3 untied
+    fn mul
+
+ties to nothing (1):
+finding[R015]: `calc::half` is tied to `src/lib.rs/halve`, and `src/lib.rs` has no item there
+ --> evidence.mitra:3
+```
+
+- **Model items** are its records, enums and functions, not std's. A
+  part tied whole ties what it holds.
+- **Code items** are the `fn`, `struct`, `enum`, `trait` and `type`
+  written `pub`; `--all` adds the private ones. A test, and what is
+  under `#[cfg(test)]`, is evidence, not counted; a `const` or `static`
+  is a value, not counted. An item inside a tied `mod`, `impl` or file
+  is tied by it.
+- **Ties to nothing** are R015 (the store's) and R002 (a comment's): they
+  tie nothing, and count nothing.
 
 ## mitra.toml
 

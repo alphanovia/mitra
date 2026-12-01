@@ -592,3 +592,26 @@ fn trace_prints_each_example_run_as_a_tree() {
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("`Nope::x` is no function of the model"), "{out}");
 }
+
+/// `mitra ties`: the div example is tied both ways, by its comment; it
+/// runs no test, and `--all` is its option only.
+#[test]
+fn ties_counts_both_ways() {
+    let (code, out) = mitra(&[
+        "ties",
+        "examples/div/model.mitra",
+        "--code",
+        "examples/div/src",
+        "--store",
+        "examples/div/evidence.mitra",
+    ]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.starts_with("ties: 1 (1 from code comments, 0 from the store)\nmodel to code: 1 of 1 items tied (100%)\ncode to model: 1 of 1 items tied (100%)"),
+        "{out}"
+    );
+    let (code, out) = mitra(&["ties", "examples/div/model.mitra", "--no-test"]);
+    assert_eq!(code, 2, "{out}");
+    let (code, out) = mitra(&["explain", "examples/div/model.mitra", "--all"]);
+    assert_eq!(code, 2, "{out}");
+}

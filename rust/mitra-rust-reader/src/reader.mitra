@@ -42,4 +42,5 @@ subject reader {
     ensure shapes: "a record or enum tied to a Rust struct or enum is checked field by field and variant by variant: a field on one side only is R011 (none past `..`), a Rust type holding values the model's does not R012, a form with no Mitra form yet R013; each tie checked is reviewed by `machine:mitra/reader`"
         from (ties_read);
     ensure store_ties: "a tie the store writes, `tie a::b at \"place\";`, is read before the rest of the store; one of no part, record, enum or function of the model, or at a Rust file no code read holds or a path that file has no item at, is R015 and is not read";
+    ensure ties_view: "`mitra ties` counts the model's records, enums and functions tied to the code, and the code's items tied to the model, public ones or with `--all` every one, never a test's, and lists what is untied each way and each tie to nothing";
 }
