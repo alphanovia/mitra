@@ -9,9 +9,13 @@
 // 1977): that is how `check` decides a claim for every input at once.
 //
 // Numbers are exact and unbounded: a whole number is any integer, a real
-// any ratio of two. Nothing overflows; division by zero has no value.
-// Integer `/` and `%` give what Rust's i64 gives. A text is its UTF-8
-// bytes, as Rust's `str`. Reading a sequence past its end has no value.
+// any ratio of two; neither overflows, and division by zero has no value.
+// A machine integer (`u8`, `i64`) holds only the whole numbers of its
+// range: past it, what happens is the `[model] overflow` setting (no
+// value by default, as Rust's debug build). Integer `/` rounds as the
+// `[model] division` setting says (toward zero by default, as Rust), and
+// `%` gives what is left. A text is its UTF-8 bytes, as Rust's `str`.
+// Reading a sequence past its end has no value.
 //
 // `let x = a; b` gives what `b` with `a` written in place of `x` gives,
 // so a fault of `a` counts only where `x` is read. A `match` computes
@@ -28,8 +32,8 @@
 // part of a tree it takes apart, so a run ends; and every run has a
 // budget of steps and depth: past it, there is no value, never an abort.
 //
-// This model has the arithmetic of exact numbers, with bodies, and the
-// budget's defaults. The two readings, and what `Ranges` promises of
+// This model has the arithmetic of exact numbers and of the `[model]`
+// settings, with bodies, and the budget's defaults. The two readings, and what `Ranges` promises of
 // `Exact`, are in words below.
 
 environment num {
@@ -38,6 +42,15 @@ environment num {
 }
 
 subject record Rational at "crates/mitra-lang/src/simulation.rs/Rational";
+
+// What whole-number arithmetic does where languages differ: `[model]` in
+// mitra.toml (the user's S1, S2, 2026-11-28). Past a machine type's
+// range: no value (Rust's debug build), around the range (Rust's
+// release build, `wrapping_*`), or its nearest end (`saturating_*`).
+subject enum Overflow at "crates/mitra-lang/src/simulation.rs/Overflow" { Fail, Wrap, Clamp }
+// Where `/` rounds: toward zero (Rust, C), or down (Python).
+subject enum Division at "crates/mitra-lang/src/simulation.rs/Division" { TowardZero, Floor }
+subject record Arithmetic at "crates/mitra-lang/src/simulation.rs/Arithmetic" { overflow: Overflow, division: Division }
 
 // A value of the model: opaque here.
 subject record Value at "crates/mitra-lang/src/simulation.rs/Value";
@@ -101,7 +114,66 @@ subject simulation {
     ensure variants: "a match computes the arm of its value's variant only; by bounds, it joins the arms of each variant that may be";
     ensure kept_sound: "a value at which the comparisons an expression joins by && all hold lies in the bounds Ranges::kept gives, and Ranges::kept gives none only when no value does";
     ensure known_in_part: "what Exact gives of a record known in part, it gives of every record that fills in the fields not known; else Undefined::Unknown; its bounds hold every such record";
-    ensure whole_division: "/ and % on integer give what Rust's i64 gives, and none at zero; by bounds, they hold every value Exact gives";
+    ensure whole_division: "/ and % on whole numbers round as the model's arithmetic setting says, toward zero unless told down, and give none at zero; by bounds, they hold every value Exact gives"
+        from (divide::back, divide::smaller, divide::rounded);
+    // Rust's `Arithmetic::divide` takes a divisor that is not zero; here
+    // zero gives None.
+    fn divide(a: Arithmetic, x: integer, y: integer) -> qr: Option<(integer, integer)> at "crates/mitra-lang/src/simulation.rs/Arithmetic/divide" {
+        if y == 0 { None } else {
+            let q = x / y;
+            let r = x % y;
+            match a.division {
+                TowardZero => Some((q, r)),
+                Floor => if r != 0 && (r < 0) != (y < 0) { Some((q - 1, r + y)) } else { Some((q, r)) },
+            }
+        }
+    } where {
+        claim back: match qr { Some(p) => x == y * p.0 + p.1, None => y == 0 };
+        claim smaller: match qr { Some(p) => (0 <= p.1 && p.1 < y) || (y < p.1 && p.1 <= 0) || (p.1 <= 0 && 0 - p.1 < y) || (0 <= p.1 && p.1 < 0 - y), None => true };
+        // Toward zero, what is left has the sign of x; down, of y.
+        claim rounded: match qr {
+            Some(p) => p.1 == 0 || match a.division { TowardZero => (p.1 < 0) == (x < 0), Floor => (p.1 < 0) == (y < 0) },
+            None => true,
+        };
+        examples {
+            (Arithmetic { overflow: Fail, division: TowardZero }, -7, 2) -> Some((-3, -1)),
+            (Arithmetic { overflow: Fail, division: Floor }, -7, 2) -> Some((-4, 1)),
+            (Arithmetic { overflow: Fail, division: Floor }, 7, 0) -> None
+        }
+    }
+    // A whole number kept in a machine type's range `lowest..=highest`, as
+    // the setting says. Rust's `Arithmetic::kept` takes the machine type,
+    // whose range is here given as its two ends.
+    fn kept(a: Arithmetic, lowest: integer, highest: integer, n: integer) -> k: Option<integer> at "crates/mitra-lang/src/simulation.rs/Arithmetic/kept" {
+        if highest < lowest { None } else {
+            if lowest <= n && n <= highest { Some(n) } else {
+                match a.overflow {
+                    Fail => None,
+                    Clamp => if n < lowest { Some(lowest) } else { Some(highest) },
+                    Wrap => {
+                        let size = highest - lowest + 1;
+                        Some(lowest + ((n - lowest) % size + size) % size)
+                    },
+                }
+            }
+        }
+    } where {
+        claim inside: match k { Some(v) => lowest <= v && v <= highest, None => true };
+        claim unchanged: !(lowest <= n && n <= highest) || k == Some(n);
+        claim fails_only_when_told: match k { Some(_) => true, None => highest < lowest || match a.overflow { Fail => true, Wrap => false, Clamp => false } };
+        examples {
+            (Arithmetic { overflow: Fail, division: TowardZero }, 0, 255, 256) -> None,
+            (Arithmetic { overflow: Wrap, division: TowardZero }, 0, 255, 256) -> Some(0),
+            (Arithmetic { overflow: Wrap, division: TowardZero }, -128, 127, 128) -> Some(-128),
+            (Arithmetic { overflow: Clamp, division: TowardZero }, 0, 255, -3) -> Some(0)
+        }
+    }
+    // Shown by tests/dry_run.rs and tests/redteam_machine.rs.
+    ensure arithmetic: "a machine integer past its type's range has no value (Undefined::Overflow), is taken around the range, or is its nearest end, as the model's arithmetic setting says; by bounds, the bounds follow the same setting"
+        from (kept::inside, kept::unchanged, kept::fails_only_when_told);
+    // Finding: Undefined had cases the model never named (review
+    // semantics-in-code, row 6).
+    ensure faults_named: "every run with no value says why: division by zero, a call with no value (naming it), a budget, a value outside its range type, an index outside its sequence, an until that comes back, a machine integer past its range, or two `_` givens giving two values at one call (A026); a symbolic run's split into cases is never shown as a fault";
     ensure ranges_checked: "a call with a value outside the range type of what it takes, or a body giving one outside the range of what it gives, has no value; by bounds, such a call may fault";
     ensure promised: "where the claims of a function with no body hold, a call of it lies in the bounds Ranges reads from them; inside its own claims, a call of it is only its type" from (kept_sound);
     ensure folds: "a fold carries its values through each value of the sequence in order, and always ends";

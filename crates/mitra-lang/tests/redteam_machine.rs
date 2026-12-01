@@ -259,6 +259,7 @@ fn run(rounds: usize, seed: u64) -> (usize, Vec<String>) {
     (read, bad)
 }
 
+// mitra: supports simulation::arithmetic
 #[test]
 fn machine_arithmetic_agrees_with_rust_and_bounds_cover_it() {
     let rounds = std::env::var("ROUNDS").ok().and_then(|n| n.parse().ok()).unwrap_or(600);
