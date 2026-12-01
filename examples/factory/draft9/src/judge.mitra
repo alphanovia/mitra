@@ -1,0 +1,61 @@
+// How the factory judges, from numbers alone: no agent's word.
+
+subject Judge {
+    use Option from "std";
+    use Tests from "vocabulary";
+    use Tally from "vocabulary";
+    use Budget from "vocabulary";
+    use Spent from "vocabulary";
+    use Stop from "vocabulary";
+
+    // Every check holds: some test ran and none failed (a failed build is
+    // a failed test), and Mitra finds nothing contradicted or unsupported.
+    // The model checks: the run keeps only models Mitra reads.
+    fn holds(t: Tests, y: Tally) -> h: bool {
+        t.run > 0 && t.failed == 0 && y.contradicted == 0 && y.unsupported == 0
+    } where {
+        claim tested: !h || (t.run > 0 && t.failed == 0);
+        claim agreed: !h || (y.contradicted == 0 && y.unsupported == 0);
+        examples {
+            (Tests { run: 3, failed: 0, said: Log { .. } }, Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 0 }) -> true,
+            (Tests { run: 0, failed: 0, said: Log { .. } }, Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 0 }) -> false,
+            (Tests { run: 3, failed: 0, said: Log { .. } }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 1 }) -> false
+        }
+    }
+
+    // A compression is kept when the tests still pass, Mitra finds
+    // nothing more contradicted or unsupported, no fewer promises
+    // explained, and the code and model got smaller.
+    fn smaller(y0: Tally, n0: integer, t: Tests, y: Tally, n: integer) -> k: bool {
+        t.run > 0 && t.failed == 0 && y.contradicted <= y0.contradicted && y.unsupported <= y0.unsupported && y.explained >= y0.explained && n < n0
+    } where {
+        claim passing: !k || (t.run > 0 && t.failed == 0);
+        claim no_worse: !k || (y.contradicted <= y0.contradicted && y.unsupported <= y0.unsupported && y.explained >= y0.explained);
+        claim shrinks: !k || n < n0;
+        examples {
+            (Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 0 }, 100, Tests { run: 3, failed: 0, said: Log { .. } }, Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 0 }, 90) -> true,
+            (Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 0 }, 100, Tests { run: 3, failed: 0, said: Log { .. } }, Tally { explained: 1, assumed: 2, contradicted: 0, unsupported: 0 }, 90) -> false,
+            (Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 0 }, 100, Tests { run: 3, failed: 0, said: Log { .. } }, Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 0 }, 100) -> false
+        }
+    }
+
+    // Whether the budget stops the run before another session: the
+    // cycles, tokens or time spent, or too many cycles in a row that
+    // kept nothing. A session is not cut short: tokens and time may go
+    // past by one session.
+    fn over(b: Budget, cycles: integer, stall: integer, s: Spent) -> o: Option<Stop> {
+        if stall >= b.stall { Option::Some(Stop::Stalled) }
+        else { if cycles >= b.cycles || s.tokens >= b.tokens || s.seconds >= b.seconds { Option::Some(Stop::OutOfBudget) } else { Option::None } }
+    } where {
+        claim within: o != Option::None || (cycles < b.cycles && s.tokens < b.tokens && s.seconds < b.seconds && stall < b.stall);
+    }
+
+    use Log from "vocabulary";
+
+    ensure strict: "the run is done only when some test ran, none failed, and Mitra finds no promise contradicted or unsupported"
+        from (holds::tested, holds::agreed);
+    ensure compressed: "a compression is kept only when the tests still pass, Mitra's verdicts are no worse, and the code and model got smaller"
+        from (smaller::passing, smaller::no_worse, smaller::shrinks);
+    ensure bounded: "no session starts once the cycles, tokens or time are spent, or once too many cycles in a row kept nothing"
+        from (over::within);
+}
