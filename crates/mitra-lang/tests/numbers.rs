@@ -5,7 +5,7 @@
 use mitra_lang::blame::{blame, Suspect};
 use mitra_lang::check::check;
 use mitra_lang::evidence::{Ledger, Measurement};
-use mitra_lang::explain::{self, explain, MODEL};
+use mitra_lang::explain::{self, explain, CHECK, LINK, MODEL, PATH, SHOWS};
 use mitra_lang::judgement::{Prop, Taking, Term};
 use mitra_lang::model::{Model, Path};
 use mitra_lang::numbers::{fused, Numbers, Settings};
@@ -49,6 +49,7 @@ fn divided(a: i64, b: i64, q: i64, count: u64) -> Measurement {
 }
 
 /// 97 runs for, 3 against, a prior weight of 2.
+// mitra: supports numbers::weights
 #[test]
 fn takings_fused() {
     let s = Settings::default();
@@ -72,8 +73,28 @@ fn takings_fused() {
     assert!(near(h.b, 2.0 / 4.0));
 }
 
+/// Mitra's checker weighs 1,000 runs, a link, path or test no one
+/// reviewed half a run, unless the settings weigh that voice.
+// mitra: supports numbers::weights
+#[test]
+fn the_checker_and_what_is_assumed_weigh_as_set() {
+    let s = Settings::default();
+    let c = fused(&[taking(true, 1, CHECK)], &s);
+    assert!(near(c.b, 1000.0 / 1002.0), "{c:?}");
+    for by in [LINK, PATH, SHOWS] {
+        let l = fused(&[taking(true, 1, by)], &s);
+        assert!(near(l.b, 0.5 / 2.5), "{by}: {l:?}");
+    }
+    let told = Settings {
+        voices: [(CHECK.to_string(), 3.0)].into(),
+        ..Settings::default()
+    };
+    assert!(near(fused(&[taking(true, 1, CHECK)], &told).b, 3.0 / 5.0));
+}
+
 /// A proposition from its rests: one test at a point is a third of a
 /// belief; the all of a hundred points by its cases, the product.
+// mitra: supports numbers::from_rests
 #[test]
 fn propositions_from_their_rests() {
     let model = div();
@@ -125,6 +146,7 @@ fn a_contradiction_through_what_the_model_alone_says() {
 /// Blame by doubt: one failed run is less doubtful than the tie and the
 /// rule only the model says; a failed test of one run against 97 that
 /// passed at the same point is the first suspect.
+// mitra: supports numbers::from_rests
 #[test]
 fn blame_ranked_by_doubt() {
     let model = div();
