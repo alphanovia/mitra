@@ -1,8 +1,8 @@
 // The words the factory's parts pass to each other. One file, because an
 // enum can only name types declared in its own file (finding 29).
 //
-// DRAFT 4 (2026-11-28, from the user's remarks at 18:55). Nothing here is
-// built yet; CHOICE TO CONFIRM (Fn) marks what the user has not decided.
+// DRAFT 7 (2026-11-30). CHOICE TO CONFIRM (Fn) marks what the user has
+// not decided.
 
 // ---- Git: what goes in and comes out.
 
@@ -55,9 +55,13 @@ subject enum Language { Rust }
 // right dependencies to write and run a kind of test. Rust unit tests
 // first; later e.g. Chromium tests, Python end-to-end tests.
 subject enum Capability { RustUnit }
-// One run of the capabilities switched on. A build that fails counts as
-// a failure: it is fed back to the harness like a failing test.
-subject record TestReport { run: integer, failed: integer, said: Diagnostics }
+// A test, by its name: in code, the test binary and the test's path in
+// it, a doc test's line left out so that moving code does not rename it.
+subject record TestName { .. }
+// One run of the capabilities switched on: how many ran, how many failed,
+// and the name of each that passed. A build that fails counts as a
+// failure: it is fed back to the harness like a failing test.
+subject record TestReport { run: integer, failed: integer, passed: [TestName], said: Diagnostics }
 
 // ---- The coding harnesses.
 
@@ -75,23 +79,37 @@ subject record Log { .. }
 // spend, and how many steps in a row may change nothing (F7).
 subject record Budget { steps: integer, turns: integer, tokens: integer, seconds: integer, stall: integer }
 // The settings that say when a run has succeeded (answer 2): the model
-// explained in full, or with assumed promises accepted (F5).
-subject record Goal { accept_assumed: bool }
+// explained in full, or with assumed promises accepted (F5); and whether
+// a review must approve the last change first (user, 2026-11-30: a run
+// does not end on an implementation no one reviewed).
+subject record Goal { accept_assumed: bool, reviewed: bool }
 // What one turn cost.
 subject record Spent { tokens: integer, seconds: integer }
 // What reviewers found. Opaque text, read by the next turns.
 subject record Reviews { .. }
 // One turn of an agent: the model and code it leaves, its reviews (a
-// review turn changes nothing else), what it cost, and why.
-subject record Round { model: Model, tree: Tree, reviews: Reviews, spent: Spent, reasoning: Log }
+// review turn changes nothing else), whether it approves the code as it
+// is (only a review turn's approval counts), what it cost, and why.
+subject record Round { model: Model, tree: Tree, reviews: Reviews, approved: bool, spent: Spent, reasoning: Log }
+// The parts of the model a step builds: a layer of a layered build, or
+// the whole model. Opaque: in code, the model's files.
+subject record Focus { .. }
 
 // ---- A run, as it goes: what each round carries to the next.
 
 subject Run {
+    use Option from "std";
+    // `model` is the model the run is judged on: the requested one, or
+    // one an agent changed where it may and kept every promise of.
+    // `floor` is the last test report where every test passed: a turn
+    // must keep each test it names passing. `reviewed`: a review approved
+    // the code since its last change. `proposals`: the model changes set
+    // aside, for whoever judges the output.
     record {
     model: Model, tree: Tree, tip: Revision,
     steps: integer, turns: integer, stall: integer, spent: Spent,
-    tests: TestReport, tally: Tally, reviews: Reviews, failed: Option<Failure>,
+    tests: TestReport, floor: TestReport, tally: Tally, reviews: Reviews, reviewed: bool,
+    proposals: [ModelDiff], failed: Option<Failure>,
     reasoning: Log, log: Log
     }
 }
@@ -129,8 +147,10 @@ subject record Report {
     tests: TestReport,
     old_model: Model,          // at the revision
     requested_model: Model,    // the request's
-    output_model: Model,       // as the agents left it: a change proposed for review
+    output_model: Model,       // as the agents left it, where they may and every promise kept
     model_change: ModelDiff,   // requested to output
+    proposals: [ModelDiff],    // the model changes set aside, turn by turn
+    reviewed: bool,            // a review approved the delivered code
     remarks: [Remark],
     reasoning: Log,        // the agents', turn by turn
     log: Log,              // the factory's, for debugging it

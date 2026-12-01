@@ -4,14 +4,20 @@
 // The kinds of turn are one enum, and the registry holds one agent per
 // case and nothing else: a plain record, not an open collection. A new
 // kind of turn is a new case and a new field. CHOICE TO CONFIRM (F9):
-// these five kinds.
+// these six kinds.
 
 subject enum Turn {
     Implement,   // write the code (and its tests) the model asks for
     Review,      // read the model and code, and say what is wrong; change nothing
     Fix,         // act on the reviews, the failing tests, and Mitra's blame
     Refactor,    // make the code simpler without changing what it does
-    Test         // write the tests the model's promises lack
+    Test,        // write the tests the model's promises lack
+    // Raise what Mitra can explain (user, 2026-11-30): write a body, or
+    // part of one, for the model's opaque functions where the code shows
+    // what they do, and review, in its own voice, the links and test ties
+    // Mitra asks about; never change a promise. Its model changes are
+    // kept only where its settings let it change the model.
+    Prove
 }
 
 // What an agent may change (user, 18:55: per agent). `git`: the agent
@@ -34,11 +40,13 @@ subject enum Tool {
 subject record Prompt { .. }
 
 subject Agent {
+    use Coder from "tools/coder";
     record { coder: Coder, prompt: Prompt, tools: [Tool], may: Freedom }
 }
 
 subject Registry {
-    record { implement: Agent, review: Agent, fix: Agent, refactor: Agent, test: Agent }
+    use Agent from "registry";
+    record { implement: Agent, review: Agent, fix: Agent, refactor: Agent, test: Agent, prove: Agent }
 
     fn agent(self, t: Turn) -> a: Agent {
         match t {
@@ -46,28 +54,60 @@ subject Registry {
             Turn::Review => self.review,
             Turn::Fix => self.fix,
             Turn::Refactor => self.refactor,
-            Turn::Test => self.test
+            Turn::Test => self.test,
+            Turn::Prove => self.prove
         }
     }
 
     // Every tool some agent may use: what the run's setup installs.
     fn tools(self) -> ts: [Tool] {
-        self.implement.tools ++ self.review.tools ++ self.fix.tools ++ self.refactor.tools ++ self.test.tools
+        self.implement.tools ++ self.review.tools ++ self.fix.tools ++ self.refactor.tools ++ self.test.tools ++ self.prove.tools
     }
 
     ensure one_per_turn: "every kind of turn has exactly one agent, configured in the settings";
 }
 
 // The scheduler's settings (user, 18:55: to be decided; F11 is a first
-// guess). A step is a list of turns run in order. The first step builds;
+// guess). A step is a list of turns run in order. The first steps build;
 // each next step runs only if the tests or Mitra say the goal is not met.
+// A layered build (user, 2026-11-30) builds the model a layer at a time:
+// one first step per layer, each told to build that layer only.
 subject Schedule {
-    record { first: [Turn], next: [Turn] }
+    record { first: [Turn], next: [Turn], layered: bool }
 
-    // The step after `done` steps.
-    fn step(self, done: integer) -> s: [Turn] {
-        if done == 0 { self.first } else { self.next }
+    // The step after `done` steps, of a build in `layers` layers.
+    fn step(self, done: integer, layers: integer) -> s: [Turn] {
+        if done < layers { self.first } else { self.next }
+    } where {
+        claim builds_first: done >= layers || s == self.first;
+        claim mends_after: done < layers || s == self.next;
     }
 
-    ensure stepped: "the first step is the one set for building, every later step the one set for mending";
+    ensure stepped: "each layer is built by a step of the turns set for building, every later step is the one set for mending"
+        from (step::builds_first, step::mends_after);
+}
+
+// The layers of a build: the model's files in the order they use each
+// other, a file in a layer using only files of the layers before it and
+// its own. Not layered, one layer: the whole model.
+subject Plan {
+    use Model from "vocabulary";
+    use Focus from "vocabulary";
+
+    fn layers(m: Model, layered: bool) -> ls: [Focus] where {
+        claim some: ls.len() >= 1;
+        claim one_unless_layered: layered || ls.len() == 1;
+    }
+
+    // What step `done` builds: its layer, then the whole model.
+    fn focus(ls: [Focus], done: integer, m: Model) -> f: Focus {
+        if done < ls.len() { ls[done] } else { whole(m) }
+    } where {
+        claim later_whole: done < ls.len() || f == whole(m);
+    }
+
+    fn whole(m: Model) -> f: Focus;
+
+    ensure in_layers: "a layered build builds each part after the parts it uses, a layer a step, then mends the whole model"
+        from (layers::some, focus::later_whole);
 }

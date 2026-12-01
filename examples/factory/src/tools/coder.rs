@@ -5,6 +5,7 @@
 //! back changed; here it works in the work folder, and the factory reads
 //! the model and the code from the folder after the turn: the same result.
 
+use crate::briefing::VERDICT;
 use crate::registry::{Tool, Turn};
 use crate::tools::run::{run_in, run_with, scratch, tail, Call};
 use crate::vocabulary::{Brief, CoderKind, Log, Reviews, Spent};
@@ -25,11 +26,27 @@ pub struct Coder {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Worked {
     pub reviews: Reviews,
+    /// A review's verdict: it approves the code as it is.
+    pub approved: bool,
     pub tokens: i64,
     pub reasoning: Log,
 }
 
-/// A harness the factory can call.
+/// Whether a review's answer approves: its last `VERDICT:` line says
+/// `approved`, and not `not approved`. No such line: no approval.
+pub fn approves(text: &str) -> bool {
+    text.lines()
+        .rev()
+        .find_map(|l| l.trim().trim_matches(['*', '`']).strip_prefix(VERDICT))
+        .map(|v| {
+            let v = v.trim().trim_matches(['*', '`', '.']).to_lowercase();
+            v.starts_with("approved")
+        })
+        .unwrap_or(false)
+}
+
+/// A harness the factory can call: the model's contract `Harness` (not
+/// tied: Mitra reads no tie to a contract yet, R002).
 pub trait Harness {
     /// One turn in `folder`. An Err is a failure the harness cannot get
     /// past: the run stops.
@@ -130,6 +147,7 @@ impl Harness for OpenCode {
         let said = ran.out.trim().to_string();
         Ok(Worked {
             reviews: if turn == Turn::Review { Reviews(said.clone()) } else { Reviews::default() },
+            approved: turn == Turn::Review && approves(&said),
             tokens: 0,
             reasoning: Log::of(said),
         })
@@ -227,6 +245,7 @@ impl ClaudeCode {
             denied.join("; ")
         ));
         Ok(Worked {
+            approved: turn == Turn::Review && approves(&text),
             reviews: if turn == Turn::Review { Reviews(text) } else { Reviews::default() },
             tokens: n("input_tokens") + n("output_tokens") + n("cache_creation_input_tokens"),
             reasoning: Log(reasoning),
@@ -292,5 +311,18 @@ mod tests {
         let err = ClaudeCode::read(Turn::Fix, r#"{"is_error":true,"subtype":"success","result":"Not logged in · Please run /login"}"#).unwrap_err();
         assert!(err.0[0].contains("Please run /login"));
         assert!(ClaudeCode::read(Turn::Fix, "not json").is_err());
+        assert!(!w.approved, "no verdict, no approval");
+        let ok = out.replace("Done: both is a && b.", "Done: both is a && b.\\n\\n**VERDICT: approved**");
+        assert!(ClaudeCode::read(Turn::Review, &ok).unwrap().approved);
+        assert!(!ClaudeCode::read(Turn::Fix, &ok).unwrap().approved, "only a review approves");
+    }
+
+    #[test]
+    fn a_reviews_verdict_is_read_from_its_last_line() {
+        assert!(approves("fine.\nVERDICT: approved"));
+        assert!(approves("fine.\n`VERDICT: Approved.`"));
+        assert!(!approves("VERDICT: approved\nthen I found a bug\nVERDICT: changes needed"));
+        assert!(!approves("VERDICT: not approved"));
+        assert!(!approves("looks approved to me"));
     }
 }

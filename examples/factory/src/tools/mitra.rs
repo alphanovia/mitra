@@ -3,6 +3,7 @@
 use crate::tools::git::write;
 use crate::tools::run::{run, scratch, tail};
 use crate::vocabulary::{Diagnostics, Folder, Model, Root, Tally};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Where the `mitra` program is (a setting).
@@ -68,6 +69,14 @@ impl Mitra {
                 why: Diagnostics(format!("mitra explain gave no verdict: {}", tail(&format!("{}{}", r.out, r.err), 30))),
             },
         }
+    }
+
+    // mitra: implements Mitra::keeps
+    /// Whether `new` is well formed and states every promise of `old`
+    /// (each claim, ensure and require, whitespace aside) as often.
+    pub fn keeps(&self, old: &Model, new: &Model) -> bool {
+        let have = promises(new);
+        promises(old).iter().all(|(p, n)| have.get(p).is_some_and(|m| m >= n)) && self.check(new).is_ok()
     }
 
     // mitra: implements Mitra::blame
@@ -139,6 +148,78 @@ impl Mitra {
         };
         Some(Tally { explained: n("explained")?, assumed: n("assumed")?, contradicted: n("contradicted")?, unsupported: n("unsupported")? })
     }
+}
+
+/// Every claim, ensure and require of a model, as written from its
+/// keyword to its `;`, comments out and whitespace made single, counted.
+pub fn promises(m: &Model) -> BTreeMap<String, usize> {
+    let mut out = BTreeMap::new();
+    for (p, bytes) in &m.files {
+        if !p.ends_with(".mitra") {
+            continue;
+        }
+        for s in statements(&String::from_utf8_lossy(bytes)) {
+            *out.entry(s).or_insert(0) += 1;
+        }
+    }
+    out
+}
+
+/// The statements of one file that start with a promise's keyword.
+fn statements(text: &str) -> Vec<String> {
+    // The text with comments out, and where strings are.
+    let mut code = String::new();
+    let mut in_string = vec![];
+    let mut chars = text.chars().peekable();
+    let mut string = false;
+    while let Some(c) = chars.next() {
+        if !string && c == '/' && chars.peek() == Some(&'/') {
+            for c in chars.by_ref() {
+                if c == '\n' {
+                    code.push('\n');
+                    in_string.push(false);
+                    break;
+                }
+            }
+            continue;
+        }
+        if c == '"' {
+            string = !string;
+        } else if string && c == '\\' {
+            code.push(c);
+            in_string.push(true);
+            if let Some(n) = chars.next() {
+                code.push(n);
+                in_string.push(true);
+            }
+            continue;
+        }
+        code.push(c);
+        in_string.push(string || c == '"');
+    }
+    let cs: Vec<char> = code.chars().collect();
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = vec![];
+    let mut i = 0;
+    while i < cs.len() {
+        let starts = !in_string[i] && (i == 0 || !word(cs[i - 1]));
+        let kw = ["claim", "ensure", "require"].iter().find(|k| {
+            let k: Vec<char> = k.chars().collect();
+            starts && cs[i..].starts_with(&k) && cs.get(i + k.len()).is_some_and(|c| c.is_whitespace())
+        });
+        if kw.is_some() {
+            let mut j = i;
+            while j < cs.len() && !(cs[j] == ';' && !in_string[j]) {
+                j += 1;
+            }
+            let s: String = cs[i..j.min(cs.len())].iter().collect();
+            out.push(s.split_whitespace().collect::<Vec<_>>().join(" "));
+            i = j + 1;
+        } else {
+            i += 1;
+        }
+    }
+    out
 }
 
 /// The Rust files Mitra reads for ties: the build's `src` and `tests`

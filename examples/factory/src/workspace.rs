@@ -19,9 +19,15 @@ fn part(files: &Files, tests: bool) -> Vec<(&String, &Vec<u8>)> {
 }
 
 impl Workspace {
-    // mitra: implements Workspace::takes
-    pub fn takes(may: Freedom, m: &Model, t: &Tree, m2: &Model, t2: &Tree) -> bool {
-        (may.model || Workspace::same_model(m, m2)) && (may.code || Workspace::same_code(t, t2)) && (may.tests || Workspace::same_tests(t, t2))
+    // mitra: implements Workspace::takes_code
+    pub fn takes_code(may: Freedom, t: &Tree, t2: &Tree) -> bool {
+        (may.code || Workspace::same_code(t, t2)) && (may.tests || Workspace::same_tests(t, t2))
+    }
+
+    // mitra: implements Workspace::takes_model
+    /// `keeps`: Mitra's word that the new model keeps every promise.
+    pub fn takes_model(may: Freedom, keeps: bool, m: &Model, m2: &Model) -> bool {
+        Workspace::same_model(m, m2) || (may.model && keeps)
     }
 
     // mitra: implements Workspace::changed
@@ -71,21 +77,23 @@ mod tests {
     #[test]
     fn a_turn_is_taken_only_within_its_freedom() {
         let (m, t) = (model("a"), tree("x", "y"));
-        assert_eq!(Workspace::takes(NONE, &m, &t, &m, &t), true);
-        assert_eq!(Workspace::takes(NONE, &m, &t, &model("b"), &t), false);
-        assert_eq!(Workspace::takes(Freedom { model: true, ..NONE }, &m, &t, &model("b"), &t), true);
-        assert_eq!(Workspace::takes(Freedom { code: true, ..NONE }, &m, &t, &m, &tree("z", "y")), true);
-        assert_eq!(Workspace::takes(Freedom { code: true, ..NONE }, &m, &t, &m, &tree("x", "w")), false);
-        assert_eq!(Workspace::takes(Freedom { tests: true, ..NONE }, &m, &t, &m, &tree("x", "w")), true);
+        assert!(Workspace::takes_code(NONE, &t, &t));
+        assert!(Workspace::takes_code(Freedom { code: true, ..NONE }, &t, &tree("z", "y")));
+        assert!(!Workspace::takes_code(Freedom { code: true, ..NONE }, &t, &tree("x", "w")));
+        assert!(Workspace::takes_code(Freedom { tests: true, ..NONE }, &t, &tree("x", "w")));
+        assert!(Workspace::takes_model(NONE, false, &m, &m));
+        assert!(!Workspace::takes_model(NONE, true, &m, &model("b")), "the settings say no");
+        assert!(!Workspace::takes_model(Freedom { model: true, ..NONE }, false, &m, &model("b")), "a promise lost");
+        assert!(Workspace::takes_model(Freedom { model: true, ..NONE }, true, &m, &model("b")));
     }
 
     // mitra: supports Workspace::sees_change
     #[test]
     fn any_change_is_seen() {
         let (m, t) = (model("a"), tree("x", "y"));
-        assert_eq!(Workspace::changed(&m, &t, &m, &t), false);
-        assert_eq!(Workspace::changed(&m, &t, &model("b"), &t), true);
-        assert_eq!(Workspace::changed(&m, &t, &m, &tree("", "y")), true);
-        assert_eq!(Workspace::changed(&m, &t, &m, &tree("x", "")), true);
+        assert!(!Workspace::changed(&m, &t, &m, &t));
+        assert!(Workspace::changed(&m, &t, &model("b"), &t));
+        assert!(Workspace::changed(&m, &t, &m, &tree("", "y")));
+        assert!(Workspace::changed(&m, &t, &m, &tree("x", "")));
     }
 }

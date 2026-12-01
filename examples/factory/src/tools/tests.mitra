@@ -7,9 +7,10 @@ environment TestKit {
     record { language: Language, capabilities: [Capability] }
 
     // Builds the code and runs its tests: `cargo test` for Rust unit
-    // tests. A build that fails is a failure in the report.
+    // tests. A build that fails is a failure in the report. Each test that
+    // passed is named.
     fn run(self, t: Tree) -> r: TestReport;
 
     ensure offers: "the harness can write and run every kind of test the settings offer";
-    ensure runs_all: "the factory runs every test the code has after each round, and a build that fails counts as a failure";
+    ensure runs_all: "the factory runs every test the code has after each round, names each that passed, and counts a build that fails as a failure";
 }

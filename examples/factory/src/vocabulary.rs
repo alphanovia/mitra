@@ -112,12 +112,20 @@ pub enum Capability {
     RustUnit,
 }
 
+// Not tied: a tuple struct, which Mitra has no form for yet (R013).
+/// A test, by its name: the file of its test binary, then its path in it
+/// (`tests/scenarios.rs::a_model_alone…`); a doc test's line left out.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub struct TestName(pub String);
+
 // mitra: implements TestReport
-/// `run`: tests run; `failed`: tests failed, a build that fails counting one.
+/// `run`: tests run; `failed`: tests failed, a build that fails counting
+/// one; `passed`: the name of each test that passed.
 #[derive(Clone, Debug, PartialEq, Eq, Default, Observe)]
 pub struct TestReport {
     pub run: i64,
     pub failed: i64,
+    pub passed: Vec<TestName>,
     pub said: Diagnostics,
 }
 
@@ -158,6 +166,7 @@ pub struct Budget {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Observe)]
 pub struct Goal {
     pub accept_assumed: bool,
+    pub reviewed: bool,
 }
 
 // mitra: implements Spent
@@ -178,9 +187,15 @@ pub struct Round {
     pub model: Model,
     pub tree: Tree,
     pub reviews: Reviews,
+    pub approved: bool,
     pub spent: Spent,
     pub reasoning: Log,
 }
+
+// Not tied: a tuple struct, which Mitra has no form for yet (R013).
+/// The parts a step builds: the model's files, by path.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Focus(pub Vec<String>);
 
 // mitra: implements Failure
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Observe)]
@@ -223,6 +238,8 @@ pub struct Report {
     pub requested_model: Model,
     pub output_model: Model,
     pub model_change: ModelDiff,
+    pub proposals: Vec<ModelDiff>,
+    pub reviewed: bool,
     pub remarks: Vec<Remark>,
     pub reasoning: Log,
     pub log: Log,
@@ -248,11 +265,14 @@ pub struct Run {
     pub stall: i64,
     pub spent: Spent,
     pub tests: TestReport,
+    pub floor: TestReport,
     pub tally: Tally,
     pub reviews: Reviews,
+    pub reviewed: bool,
+    pub proposals: Vec<ModelDiff>,
     pub failed: Option<Failure>,
     pub reasoning: Log,
     pub log: Log,
 }
 
-opaque!(Revision, Root, Location, Model, Tree, Folder, Branch, ModelDiff, Diagnostics, Brief, Log, Reviews);
+opaque!(Revision, Root, Location, Model, Tree, Folder, Branch, ModelDiff, Diagnostics, Brief, Log, Reviews, TestName, Focus);

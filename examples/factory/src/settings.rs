@@ -53,6 +53,13 @@ fn claude() -> String {
 #[serde(deny_unknown_fields)]
 pub struct GoalFile {
     pub accept_assumed: bool,
+    /// A review must approve the last change: true unless said otherwise.
+    #[serde(default = "yes")]
+    pub reviewed: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
@@ -77,6 +84,9 @@ pub struct TestsFile {
 pub struct ScheduleFile {
     pub first: Vec<String>,
     pub next: Vec<String>,
+    /// Build a layer of the model a step: false unless said.
+    #[serde(default)]
+    pub layered: bool,
 }
 
 #[derive(Deserialize)]
@@ -100,7 +110,8 @@ fn turn(s: &str) -> Result<Turn, String> {
         "fix" => Turn::Fix,
         "refactor" => Turn::Refactor,
         "test" => Turn::Test,
-        _ => return Err(format!("unknown kind of turn `{s}`: implement, review, fix, refactor or test")),
+        "prove" => Turn::Prove,
+        _ => return Err(format!("unknown kind of turn `{s}`: implement, review, fix, refactor, test or prove")),
     })
 }
 
@@ -149,7 +160,7 @@ impl File {
                 may: Freedom { model: a.model, code: a.code, tests: a.tests, git: a.git },
             })
         };
-        let registry = Registry { implement: agent("implement")?, review: agent("review")?, fix: agent("fix")?, refactor: agent("refactor")?, test: agent("test")? };
+        let registry = Registry { implement: agent("implement")?, review: agent("review")?, fix: agent("fix")?, refactor: agent("refactor")?, test: agent("test")?, prove: agent("prove")? };
         let language = match self.tests.language.as_str() {
             "rust" => Language::Rust,
             l => return Err(format!("unknown language `{l}`: rust")),
@@ -170,9 +181,10 @@ impl File {
             schedule: Schedule {
                 first: self.schedule.first.iter().map(|t| turn(t)).collect::<Result<_, _>>()?,
                 next: self.schedule.next.iter().map(|t| turn(t)).collect::<Result<_, _>>()?,
+                layered: self.schedule.layered,
             },
             tests: TestKit { language, capabilities },
-            goal: Goal { accept_assumed: self.goal.accept_assumed },
+            goal: Goal { accept_assumed: self.goal.accept_assumed, reviewed: self.goal.reviewed },
             budget: Budget { steps: b.steps, turns: b.turns, tokens: b.tokens, seconds: b.seconds, stall: b.stall },
         };
         let mut harnesses = Harnesses::default();

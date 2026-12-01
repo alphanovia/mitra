@@ -1,16 +1,28 @@
 // What a turn may change (user, 18:55: per agent, in the registry). A
-// turn that changes what its agent may not is thrown away, and the next
-// brief says why. Whatever is changed is in the report.
+// turn that changes code or tests its agent may not is thrown away, and
+// the next brief says why. A change of the model is kept only where the
+// agent may change it and it keeps every promise of the requested model;
+// else it is set aside as a proposal, and the rest of the turn is judged
+// on its own (user, 2026-11-30: a model change is never lost). Whatever
+// is changed is in the report.
 
 subject Workspace {
 
-    // Whether a turn's result may be taken.
-    fn takes(may: Freedom, m: Model, t: Tree, m2: Model, t2: Tree) -> k: bool {
-        (may.model || same_model(m, m2)) && (may.code || same_code(t, t2)) && (may.tests || same_tests(t, t2))
+    // Whether a turn's code and tests may be taken.
+    fn takes_code(may: Freedom, t: Tree, t2: Tree) -> k: bool {
+        (may.code || same_code(t, t2)) && (may.tests || same_tests(t, t2))
     } where {
-        claim model_as_set: !k || may.model || same_model(m, m2);
         claim code_as_set: !k || may.code || same_code(t, t2);
         claim tests_as_set: !k || may.tests || same_tests(t, t2);
+    }
+
+    // Whether a turn's model may be taken: unchanged, or changed where the
+    // agent may, keeping every promise (`keeps`, Mitra's word).
+    fn takes_model(may: Freedom, keeps: bool, m: Model, m2: Model) -> k: bool {
+        same_model(m, m2) || (may.model && keeps)
+    } where {
+        claim model_as_set: !k || same_model(m, m2) || may.model;
+        claim promises_kept: !k || same_model(m, m2) || keeps;
     }
 
     // Progress (F7, user 18:55): anything changed, the model, the code or
@@ -25,6 +37,7 @@ subject Workspace {
     fn same_code(a: Tree, b: Tree) -> s: bool;
     fn same_tests(a: Tree, b: Tree) -> s: bool;
 
-    ensure as_set: "an agent changes the model, the code or the tests only where its settings allow it";
+    ensure as_set: "an agent changes the code or the tests only where its settings allow it, and the model only where they allow it and every promise is kept"
+        from (takes_code::code_as_set, takes_code::tests_as_set, takes_model::model_as_set, takes_model::promises_kept);
     ensure sees_change: "the factory can tell whether a step changed anything";
 }

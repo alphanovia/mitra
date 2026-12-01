@@ -2,11 +2,24 @@
 // into a brief with what the run knows now. How is the prompt's: opaque.
 
 subject Briefing {
+    use Model from "vocabulary";
+    use ModelDiff from "vocabulary";
+    use Diagnostics from "vocabulary";
+    use Brief from "vocabulary";
+    use Mode from "vocabulary";
+    use TestReport from "vocabulary";
+    use Reviews from "vocabulary";
+    use Turn from "registry";
+    use Prompt from "registry";
+    use Freedom from "registry";
+    use Focus from "vocabulary";
 
-    // The brief of a turn: the agent's prompt, the kind of turn, the model
-    // and its change (on Diff), Mitra's blame, the tests' failures, and
-    // what the last reviews found.
-    fn make(p: Prompt, k: Turn, mode: Mode, m: Model, d: ModelDiff, why: Diagnostics, tests: TestReport, rv: Reviews) -> b: Brief;
+    // The brief of a turn: the agent's prompt, the kind of turn, what it
+    // may change (and that a model change it may not make is set aside as
+    // a proposal), the parts the step builds, the model and its change (on
+    // Diff), Mitra's blame, the tests' failures, and what the last reviews
+    // found. A review is asked to end with its verdict: approved or not.
+    fn make(p: Prompt, k: Turn, may: Freedom, f: Focus, mode: Mode, m: Model, d: ModelDiff, why: Diagnostics, tests: TestReport, rv: Reviews) -> b: Brief;
 
-    ensure told_why: "each turn tells its agent which promises are not yet explained, which tests fail, and what the reviewers found";
+    ensure told_why: "each turn tells its agent what it may change, which parts the step builds, which promises are not yet explained, which tests fail, and what the reviewers found";
 }

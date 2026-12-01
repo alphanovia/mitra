@@ -35,7 +35,7 @@ mod tests {
         Tally { explained: 2, assumed: 0, contradicted: c, unsupported: 0 }
     }
     fn run(n: i64) -> TestReport {
-        TestReport { run: n, failed: 0, said: Diagnostics::default() }
+        TestReport { run: n, failed: 0, passed: vec![], said: Diagnostics::default() }
     }
 
     // mitra: supports Remarks::pointed_out

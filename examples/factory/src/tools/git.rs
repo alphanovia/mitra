@@ -2,7 +2,7 @@
 //! factory uses of it.
 
 use crate::tools::run::{run, scratch, tail, Ran};
-use crate::vocabulary::{Branch, Files, Folder, Location, Log, Model, ModelDiff, Revision, Root, Tree};
+use crate::vocabulary::{Branch, Files, Folder, Location, Log, Mode, Model, ModelDiff, Request, Revision, Root, Tree};
 use std::path::Path;
 
 pub struct Git;
@@ -175,6 +175,22 @@ impl Git {
         }
     }
 
+    // mitra: implements Git::start
+    /// The request's state, committed on the revision: its model written
+    /// under its root and, from scratch, the build's sources cleared
+    /// (`source` says which, by their path from the build's root). `then`
+    /// runs before the commit (the first test run): what it writes that
+    /// git keeps, such as a Cargo.lock, is in the commit.
+    pub fn start<T>(f: &Folder, q: &Request, source: impl Fn(&str) -> bool, then: impl FnOnce() -> T) -> Result<(Revision, T), Log> {
+        Git::put_model(f, &q.model_root, &q.model)?;
+        if q.mode == Mode::Scratch {
+            Git::clear_code(f, &q.build, source)?;
+        }
+        let t = then();
+        Ok((Git::commit(f, &Log::of(format!("factory: the request ({:?})", q.mode)))?, t))
+    }
+
+    // mitra: implements Git::reset
     /// Back to a commit: what a thrown-away turn left is gone.
     pub fn reset(f: &Folder, to: &Revision) -> Result<(), Log> {
         let r = git(&f.0, &["reset", "--quiet", "--hard", &to.0]);
@@ -207,6 +223,7 @@ impl Git {
         Ok(Branch { name: to.0.clone(), from: from.clone(), tip: tip.clone() })
     }
 
+    // mitra: implements Git::exclude
     /// Tells the work folder's git to leave these paths out (its own
     /// `info/exclude`, never committed): the build's output is not code.
     pub fn exclude(f: &Folder, patterns: &[&str]) -> Result<(), Log> {
@@ -224,6 +241,7 @@ impl Git {
         std::fs::write(&file, text).map_err(|e| Log::of(format!("cannot write git's exclude: {e}")))
     }
 
+    // mitra: implements Git::put_model
     /// Writes a model's files into the work folder, in place of the model
     /// there under `root`.
     pub fn put_model(f: &Folder, root: &Root, m: &Model) -> Result<(), Log> {
@@ -233,6 +251,7 @@ impl Git {
         write(&f.0, &m.files).map_err(|e| Log::of(format!("cannot write the model: {e}")))
     }
 
+    // mitra: implements Git::clear_code
     /// Removes the build's sources under `root` (`source` says which, by
     /// their path from the root), the model and every other file kept: a
     /// build from scratch keeps the README, the ignore rules, the CI.

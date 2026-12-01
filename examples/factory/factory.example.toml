@@ -8,6 +8,7 @@ opencode = "opencode"
 
 [goal]
 accept_assumed = true      # promises resting on unreviewed links count as met
+reviewed = true            # and only once a review approved the last change
 
 [budget]
 steps = 3
@@ -21,12 +22,16 @@ language = "rust"
 capabilities = ["rust-unit"]
 
 [schedule]
+# The goal is judged after every turn: a step stops at the turn that meets it.
 first = ["implement", "review", "fix", "review", "fix"]
 next = ["fix", "review", "fix"]
+layered = false            # true: one first step per layer of the model, used parts first
 
 # One agent per kind of turn: its harness (claude, opencode or fake), prompt,
-# tools, and what it may change. The goal is always judged on the requested
-# model: an agent with `model = true` only proposes a change, in the report.
+# tools, and what it may change. A model change is kept only where the agent
+# has `model = true` and the change keeps every claim, ensure and require
+# word for word (bodies, rows and reviews added); any other is set aside as
+# a proposal in the report, and the rest of the turn is judged on its own.
 [agents.implement]
 harness = "claude"
 prompt = "Write the Rust code and unit tests the Mitra model asks for. Tie each function to the model with `// mitra: implements Part::f`, and print each case a test checks as `mitra: row f (args) -> value`."
@@ -38,7 +43,7 @@ git = false
 
 [agents.review]
 harness = "claude"
-prompt = "Review the code against the Mitra model. Say what is wrong, briefly. Change nothing."
+prompt = "Review the code against the Mitra model. Say what is wrong, briefly, most serious first. Change nothing."
 tools = ["mitra"]
 model = false
 code = false
@@ -70,4 +75,13 @@ tools = ["edit", "shell", "mitra"]
 model = false
 code = false
 tests = true
+git = false
+
+[agents.prove]
+harness = "claude"
+prompt = "Raise what Mitra can explain, without changing what the model promises. Where the code shows what an opaque function of the model does, write its body, or part of it, in the model. For each test tie and link `mitra explain` asks a review of (X012), read the test and the code; where you agree it shows the promise, add the review line it gives to `evidence.mitra` beside the model, in the voice `agent:claude/prove`. Never change a claim, an ensure or a require."
+tools = ["edit", "mitra"]
+model = true
+code = false
+tests = false
 git = false
