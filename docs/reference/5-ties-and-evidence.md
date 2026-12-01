@@ -24,7 +24,7 @@ A model file can sit anywhere in the project. The habit Mitra suggests
 is beside the code it models: `check.mitra` next to `check.rs`. Mitra's
 own code is modelled that way: each `<crate>/src/<module>.mitra`, under
 `crates/` and `rust/`, holds one module's part, and `crates/mitra-cli/src/main.mitra` is the
-whole, reading the others with `use` ([chapter 7](7-contracts-and-use.md#use)).
+whole, naming the others' parts, which Mitra finds in the project ([chapter 7](7-contracts-and-use.md#use)).
 
 The model never writes a tie (P026): it says what the system should be,
 and stays the same whatever code is written for it. A tie the code does
