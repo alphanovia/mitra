@@ -967,6 +967,7 @@ fn seeded(seed: u64) -> Ledger {
 }
 
 /// Claim 6 held: exit codes as documented.
+// mitra: supports cli::answers
 #[test]
 fn held_cli_exit_codes() {
     let dir = project("held");
