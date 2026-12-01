@@ -180,7 +180,7 @@ fn the_tie_voice_is_mitras_own_and_weighs_as_a_link() {
         link: 0.0,
         ..Default::default()
     };
-    assert_eq!(mitra_lang::numbers::fused([t], &none).belief, 0.0);
+    assert_eq!(mitra_lang::numbers::fused([t], &none).b, 0.0);
     assert_eq!(
         mitra_lang::blame::kind(&e, &mitra_lang::blame::Suspect::Taking(t.clone())),
         0

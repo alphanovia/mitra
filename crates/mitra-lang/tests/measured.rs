@@ -86,7 +86,7 @@ fn the_test_is_in_what_the_check_gives() {
     let n = Numbers::of(&e, &numbers::Settings::default());
     // One run of a test, alone: 0.67. The rule no longer lifts it to 0.78.
     let b = n.prop(&p);
-    assert!(b.expected < 0.70, "{b:?}");
+    assert!(b.expected() < 0.70, "{b:?}");
     // The claim's instance too: what the run gave is one of its premises.
     let spec = Prop::Named("calc::div::spec at (6, 2)".to_string());
     let rules = &e.opinions[&spec];

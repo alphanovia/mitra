@@ -20,14 +20,15 @@ fn taking(value: bool, count: u64, by: &str) -> Taking {
     }
 }
 
-fn is(b: Belief, belief: f64, disbelief: f64, uncertainty: f64, expected: f64) {
+fn is(o: Belief, b: f64, d: f64, u: f64, a: f64, expected: f64) {
     for (got, want) in [
-        (b.belief, belief),
-        (b.disbelief, disbelief),
-        (b.uncertainty, uncertainty),
-        (b.expected, expected),
+        (o.b, b),
+        (o.d, d),
+        (o.u, u),
+        (o.a, a),
+        (o.expected(), expected),
     ] {
-        assert!((got - want).abs() < NEAR, "{b:?}");
+        assert!((got - want).abs() < NEAR, "{o:?}");
     }
 }
 
@@ -43,7 +44,7 @@ fn with(prior_weight: f64, base_rate: f64) -> Settings {
 
 // A negative prior weight is read as 0 (Settings::sane). The model's
 // body takes w as given: n = 1 - 2 = -1, so it gives "nothing known".
-// mitra: measures numbers::fused (1.0, 0.0, -2.0, 1/2) -> Belief { belief: 1.0, disbelief: 0.0, uncertainty: 0.0, expected: 1.0 }
+// mitra: measures numbers::fused (1.0, 0.0, -2.0, 1/2) -> Belief { b: 1.0, d: 0.0, u: 0.0, a: 1/2 }
 #[test]
 fn rt_fused_negative_prior() {
     is(
@@ -51,29 +52,30 @@ fn rt_fused_negative_prior() {
         1.0,
         0.0,
         0.0,
+        0.5,
         1.0,
     );
 }
 
-// A base rate above 1 is clamped to 1. The model gives expected = a = 2,
-// and its own claim `nothing_known` (expected == a) is false of the code.
-// mitra: measures numbers::fused (0.0, 0.0, 2.0, 2.0) -> Belief { belief: 0.0, disbelief: 0.0, uncertainty: 1.0, expected: 1.0 }
+// A base rate above 1 is clamped to 1. The model gives a = 2 (so expected
+// 2), and its own claim `nothing_known` (expected == a) is false of the code.
+// mitra: measures numbers::fused (0.0, 0.0, 2.0, 2.0) -> Belief { b: 0.0, d: 0.0, u: 1.0, a: 1.0 }
 #[test]
 fn rt_fused_base_rate_above_one() {
-    is(fused(&[], &with(2.0, 2.0)), 0.0, 0.0, 1.0, 1.0);
+    is(fused(&[], &with(2.0, 2.0)), 0.0, 0.0, 1.0, 1.0, 1.0);
 }
 
 // A base rate below 0 is clamped to 0.
-// mitra: measures numbers::fused (0.0, 0.0, 2.0, -1.0) -> Belief { belief: 0.0, disbelief: 0.0, uncertainty: 1.0, expected: 0.0 }
+// mitra: measures numbers::fused (0.0, 0.0, 2.0, -1.0) -> Belief { b: 0.0, d: 0.0, u: 1.0, a: 0.0 }
 #[test]
 fn rt_fused_base_rate_below_zero() {
-    is(fused(&[], &with(2.0, -1.0)), 0.0, 0.0, 1.0, 0.0);
+    is(fused(&[], &with(2.0, -1.0)), 0.0, 0.0, 1.0, 0.0, 0.0);
 }
 
 // A voice weighted -1 counts 0 runs (sane clamps voice weights), so one
 // count by it is r = -1 in the model's terms ("weighted runs"), r = 0 in
-// the code. The model gives b = -1, u = 2, expected 0.
-// mitra: measures numbers::fused (-1.0, 0.0, 2.0, 1/2) -> Belief { belief: 0.0, disbelief: 0.0, uncertainty: 1.0, expected: 1/2 }
+// the code. The model gives b = -1, u = 2 (expected 0).
+// mitra: measures numbers::fused (-1.0, 0.0, 2.0, 1/2) -> Belief { b: 0.0, d: 0.0, u: 1.0, a: 1/2 }
 #[test]
 fn rt_fused_negative_voice() {
     let s = Settings {
@@ -86,31 +88,40 @@ fn rt_fused_negative_voice() {
         0.0,
         1.0,
         0.5,
+        0.5,
     );
 }
 
 // Control: where the model and the code agree although w < 0 (n > 0,
 // and the conflict branch of `opinion` renormalises).
-// mitra: measures numbers::fused (3.0, 1.0, -1.0, 1/2) -> Belief { belief: 3/4, disbelief: 1/4, uncertainty: 0.0, expected: 3/4 }
+// mitra: measures numbers::fused (3.0, 1.0, -1.0, 1/2) -> Belief { b: 3/4, d: 1/4, u: 0.0, a: 1/2 }
 #[test]
 fn rt_fused_negative_prior_agrees() {
     let b = fused(
         &[taking(true, 3, "x"), taking(false, 1, "x")],
         &with(-1.0, 0.5),
     );
-    is(b, 0.75, 0.25, 0.0, 0.75);
+    is(b, 0.75, 0.25, 0.0, 0.5, 0.75);
 }
 
 // NaN settings (NaN base rate is read as 1/2, NaN weights as 0) cannot be
 // written as a row: the language has no NaN. Checked here, unmeasured.
 #[test]
 fn rt_fused_nan_settings_unmeasurable() {
-    is(fused(&[], &with(f64::NAN, f64::NAN)), 0.0, 0.0, 1.0, 0.5);
+    is(
+        fused(&[], &with(f64::NAN, f64::NAN)),
+        0.0,
+        0.0,
+        1.0,
+        0.5,
+        0.5,
+    );
     is(
         fused(&[taking(true, 1, "x")], &with(f64::NAN, 0.5)),
         1.0,
         0.0,
         0.0,
+        0.5,
         1.0,
     );
 }

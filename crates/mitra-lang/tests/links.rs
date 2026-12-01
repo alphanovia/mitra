@@ -242,28 +242,28 @@ fn a_link_weighs_little() {
     let e = explain(&m, &Ledger::default(), &Settings::default());
     let n = Numbers::of(&e, &numbers::Settings::default());
     let b = n.prop(&link(&["high::named"], "high::uses"));
-    assert!((b.belief - 0.2).abs() < 1e-9, "{b:?}");
-    assert!((b.expected - 0.6).abs() < 1e-9, "{b:?}");
+    assert!((b.b - 0.2).abs() < 1e-9, "{b:?}");
+    assert!((b.expected() - 0.6).abs() < 1e-9, "{b:?}");
     let settings = numbers::Settings {
         link: 2.0,
         ..Default::default()
     };
     let n = Numbers::of(&e, &settings);
     let b = n.prop(&link(&["high::named"], "high::uses"));
-    assert!((b.belief - 0.5).abs() < 1e-9, "{b:?}");
+    assert!((b.b - 0.5).abs() < 1e-9, "{b:?}");
     // A voice's own weight still wins.
     let mut settings = numbers::Settings::default();
     settings.voices.insert(LINK.to_string(), 0.0);
     let n = Numbers::of(&e, &settings);
     let b = n.prop(&link(&["high::named"], "high::uses"));
-    assert_eq!(b.belief, 0.0);
+    assert_eq!(b.b, 0.0);
     // A weight that is no number is read as 0.
     let settings = numbers::Settings {
         link: f64::NAN,
         ..Default::default()
     };
     let b = Numbers::of(&e, &settings).prop(&link(&["high::named"], "high::uses"));
-    assert_eq!(b.belief, 0.0);
+    assert_eq!(b.b, 0.0);
 }
 
 /// A link no one reviewed is a prime suspect: blame doubts it before a

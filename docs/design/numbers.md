@@ -7,7 +7,8 @@ never in it: judgement and its verdicts do not change. Subjective Logic
 ```rust
 pub struct Settings { pub base_rate: f64, pub prior_weight: f64, pub checker: f64,
                       pub voices: BTreeMap<String, f64> }  // 0.5, 2, 1,000, 1 each
-pub struct Belief { pub belief: f64, pub disbelief: f64, pub uncertainty: f64, pub expected: f64 }
+pub struct Belief { pub b: f64, pub d: f64, pub u: f64, pub a: f64 }  // .expected() = b + a·u
+                         // one opinion: fused, prop and multiplication all use it
 pub fn fused(takings, settings) -> Belief
 pub struct Numbers<'e>   // Numbers::of(explanation, settings)
     .prop(p) -> Belief, .strongest_rests(p), .rest(r) -> f64

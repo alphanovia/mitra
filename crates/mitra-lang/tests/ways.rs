@@ -285,8 +285,8 @@ fn a_way_weighs_as_a_link() {
         link: 0.0,
         ..Default::default()
     };
-    assert_eq!(mitra_lang::numbers::fused([t], &none).belief, 0.0);
-    let half = mitra_lang::numbers::fused([t], &Default::default()).belief;
+    assert_eq!(mitra_lang::numbers::fused([t], &none).b, 0.0);
+    let half = mitra_lang::numbers::fused([t], &Default::default()).b;
     assert!((half - 0.2).abs() < 1e-9, "{half}");
     assert_eq!(mitra_lang::blame::kind(&e, &Suspect::Taking(t.clone())), 0);
 }

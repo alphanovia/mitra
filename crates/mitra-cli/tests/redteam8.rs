@@ -346,7 +346,7 @@ fn b1_identical_measurements_merge_into_one_suspect() {
     }
     let after = blame(&model, &explained(&model, &rest), &BSettings::default());
     let n = Numbers::of(&e, &NSettings::default());
-    let against = n.prop(&correct("calc::div", &[int(7), int(2)])).disbelief;
+    let against = n.prop(&correct("calc::div", &[int(7), int(2)])).d;
     let two_runs = fused(
         &[
             Taking {
@@ -364,7 +364,7 @@ fn b1_identical_measurements_merge_into_one_suspect() {
         ],
         &NSettings::default(),
     )
-    .disbelief;
+    .d;
     assert!(
         after.conflicts.is_empty() && (against - two_runs).abs() < 1e-9,
         "dropping {first:?} leaves {} conflicts; disbelief {against}, two runs give {two_runs}",
@@ -666,7 +666,7 @@ fn n1_a_huge_voice_weight_gives_nan() {
         .collect();
     let ok = |x: f64| (0.0..=1.0).contains(&x);
     assert!(
-        ok(one.belief) && ok(p.disbelief) && doubts.iter().all(|d| ok(*d)),
+        ok(one.b) && ok(p.d) && doubts.iter().all(|d| ok(*d)),
         "fused {one:?}; prop {p:?}; doubts {doubts:?}"
     );
 }
@@ -860,9 +860,9 @@ fn held_numbers_invariants() {
             let n = Numbers::of(&e, &s);
             for v in &e.verdicts {
                 let x = n.prop(&v.prop);
-                let sum = x.belief + x.disbelief + x.uncertainty;
+                let sum = x.b + x.d + x.u;
                 assert!((sum - 1.0).abs() < 1e-9, "seed {seed}: {x:?}");
-                for y in [x.belief, x.disbelief, x.uncertainty, x.expected] {
+                for y in [x.b, x.d, x.u, x.expected()] {
                     assert!((-1e-12..=1.0 + 1e-12).contains(&y), "seed {seed}: {x:?}");
                 }
                 checked += 1;

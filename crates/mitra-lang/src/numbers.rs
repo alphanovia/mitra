@@ -85,13 +85,15 @@ impl Settings {
     }
 }
 
-/// An opinion in numbers: belief, disbelief and uncertainty add to 1.
+/// An opinion in numbers (Subjective Logic): belief `b`, disbelief `d`
+/// and uncertainty `u` add to 1; `a` is the base rate, what is expected
+/// with no evidence.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Belief {
-    pub belief: f64,
-    pub disbelief: f64,
-    pub uncertainty: f64,
-    pub expected: f64,
+    pub b: f64,
+    pub d: f64,
+    pub u: f64,
+    pub a: f64,
 }
 
 impl Belief {
@@ -99,31 +101,27 @@ impl Belief {
     /// conflict), each in proportion, with no uncertainty left.
     fn of(belief: f64, disbelief: f64, settings: &Settings) -> Belief {
         let total = belief + disbelief;
-        let (belief, disbelief) = match total > 1.0 {
+        let (b, d) = match total > 1.0 {
             true => (belief / total, disbelief / total),
             false => (belief, disbelief),
         };
-        let uncertainty = (1.0 - belief - disbelief).max(0.0);
         Belief {
-            belief,
-            disbelief,
-            uncertainty,
-            expected: belief + settings.base_rate * uncertainty,
+            b,
+            d,
+            u: (1.0 - b - d).max(0.0),
+            a: settings.base_rate,
         }
+    }
+
+    /// What the opinion expects: its belief, and its uncertainty read at
+    /// the base rate.
+    pub fn expected(&self) -> f64 {
+        self.b + self.a * self.u
     }
 }
 
-/// An opinion with its base rate, as multiplication reads it.
-#[derive(Clone, Copy, Debug)]
-struct Said {
-    b: f64,
-    d: f64,
-    u: f64,
-    a: f64,
-}
-
 /// `x` and `y` both hold: Subjective Logic's binomial multiplication.
-fn times(x: Said, y: Said) -> Said {
+fn times(x: Belief, y: Belief) -> Belief {
     let k = 1.0 - x.a * y.a;
     let (b, u) = match k > 0.0 {
         true => (
@@ -133,7 +131,7 @@ fn times(x: Said, y: Said) -> Said {
         // Both certain to hold with no evidence: the plain product.
         false => (x.b * y.b, x.u * y.u + x.b * y.u + x.u * y.b),
     };
-    Said {
+    Belief {
         b,
         d: x.d + y.d - x.d * y.d,
         u,
@@ -210,25 +208,19 @@ impl<'e> Numbers<'e> {
 
     /// What a taking says, in numbers: its proposition's opinion, all
     /// its takings fused; or that of its negation when it is taken false.
-    fn said(&self, t: &Taking) -> Said {
-        let b = self
+    fn said(&self, t: &Taking) -> Belief {
+        let o = self
             .taken
             .get(&t.prop)
             .copied()
             .unwrap_or_else(|| fused([t], &self.settings));
-        let a = self.settings.base_rate;
         match t.value {
-            true => Said {
-                b: b.belief,
-                d: b.disbelief,
-                u: b.uncertainty,
-                a,
-            },
-            false => Said {
-                b: b.disbelief,
-                d: b.belief,
-                u: b.uncertainty,
-                a: 1.0 - a,
+            true => o,
+            false => Belief {
+                b: o.d,
+                d: o.b,
+                u: o.u,
+                a: 1.0 - o.a,
             },
         }
     }
@@ -238,7 +230,7 @@ impl<'e> Numbers<'e> {
     /// which keeps what uncertainty says where a plain product of
     /// beliefs would give 0 for anything only the model says.
     pub fn rest(&self, rest: &BTreeSet<Taking>) -> f64 {
-        let one = Said {
+        let one = Belief {
             b: 1.0,
             d: 0.0,
             u: 0.0,
@@ -286,16 +278,7 @@ impl<'e> Numbers<'e> {
     /// The chance a taking is wrong: what is left of the chance its
     /// proposition is as it says, all takings of it fused.
     pub fn taking_doubt(&self, t: &Taking) -> f64 {
-        let b = self
-            .taken
-            .get(&t.prop)
-            .copied()
-            .unwrap_or_else(|| fused([t], &self.settings));
-        let right = match t.value {
-            true => b.belief + self.settings.base_rate * b.uncertainty,
-            false => b.disbelief + (1.0 - self.settings.base_rate) * b.uncertainty,
-        };
-        (1.0 - right).clamp(0.0, 1.0)
+        (1.0 - self.said(t).expected()).clamp(0.0, 1.0)
     }
 
     /// The chance a suspect is wrong: of a measurement or a review, its

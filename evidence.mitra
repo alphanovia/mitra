@@ -111,7 +111,7 @@ review Explanation::Explanation holds by "agent:anthropic/opus-5.5/dogfood";
 review explain::Settings::Settings holds by "agent:anthropic/opus-5.5/dogfood";
 review blame::Settings::Settings holds by "agent:anthropic/opus-5.5/dogfood";
 review Belief::Belief holds by "agent:anthropic/opus-5.5/dogfood";
-review Said::Said holds by "agent:anthropic/opus-5.5/dogfood";
+review Belief::expected holds by "agent:anthropic/opus-5.5/dogfood";
 review numbers::opinion holds by "agent:anthropic/opus-5.5/dogfood";
 review numbers::fused holds by "agent:anthropic/opus-5.5/dogfood";
 review numbers::times holds by "agent:anthropic/opus-5.5/dogfood";

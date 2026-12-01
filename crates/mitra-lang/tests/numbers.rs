@@ -56,20 +56,20 @@ fn takings_fused() {
         &[taking(true, 97, "test:a"), taking(false, 3, "test:a")],
         &s,
     );
-    assert!(near(b.belief, 97.0 / 102.0));
-    assert!(near(b.disbelief, 3.0 / 102.0));
-    assert!(near(b.uncertainty, 2.0 / 102.0));
-    assert!(near(b.expected, 97.0 / 102.0 + 0.5 * 2.0 / 102.0));
+    assert!(near(b.b, 97.0 / 102.0));
+    assert!(near(b.d, 3.0 / 102.0));
+    assert!(near(b.u, 2.0 / 102.0));
+    assert!(near(b.expected(), 97.0 / 102.0 + 0.5 * 2.0 / 102.0));
     // What the model alone says weighs nothing: the base rate.
     let m = fused(&[taking(true, 0, MODEL)], &s);
-    assert_eq!((m.belief, m.uncertainty, m.expected), (0.0, 1.0, 0.5));
+    assert_eq!((m.b, m.u, m.expected()), (0.0, 1.0, 0.5));
     // A voice weighed twice: one count is two runs.
     let heavy = Settings {
         voices: [("human:ana".to_string(), 2.0)].into(),
         ..Settings::default()
     };
     let h = fused(&[taking(true, 1, "human:ana")], &heavy);
-    assert!(near(h.belief, 2.0 / 4.0));
+    assert!(near(h.b, 2.0 / 4.0));
 }
 
 /// A proposition from its rests: one test at a point is a third of a
@@ -91,8 +91,8 @@ fn propositions_from_their_rests() {
         at: Term::Point(vec![Value::Int(6.into()), Value::Int(2.into())]),
     };
     let b = n.prop(&at);
-    assert!(near(b.belief, 1.0 / 3.0), "{b:?}");
-    assert!(near(b.expected, 2.0 / 3.0));
+    assert!(near(b.b, 1.0 / 3.0), "{b:?}");
+    assert!(near(b.expected(), 2.0 / 3.0));
     // The all: a conjunction of a hundred uncertain points, uncertain.
     let all = e
         .verdicts
@@ -100,8 +100,8 @@ fn propositions_from_their_rests() {
         .find(|v| matches!(v.prop, Prop::All { .. }))
         .unwrap();
     let b = n.prop(&all.prop);
-    assert!(b.belief < 1e-3, "{b:?}");
-    assert!(near(b.belief + b.disbelief + b.uncertainty, 1.0));
+    assert!(b.b < 1e-3, "{b:?}");
+    assert!(near(b.b + b.d + b.u, 1.0));
 }
 
 /// A claim a failed test contradicts through its tie, which only the
@@ -118,8 +118,8 @@ fn a_contradiction_through_what_the_model_alone_says() {
     let e = explain(&model, &ledger, &explain::Settings::default());
     let n = Numbers::of(&e, &Settings::default());
     let spec = n.prop(&Prop::Named("calc::div::spec".to_string()));
-    assert!(spec.disbelief > 0.05, "{spec:?}");
-    assert!(near(spec.belief + spec.disbelief + spec.uncertainty, 1.0));
+    assert!(spec.d > 0.05, "{spec:?}");
+    assert!(near(spec.b + spec.d + spec.u, 1.0));
 }
 
 /// Blame by doubt: one failed run is less doubtful than the tie and the

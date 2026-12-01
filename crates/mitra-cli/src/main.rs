@@ -652,10 +652,10 @@ fn explain_out(e: &Explanation, n: &Numbers) {
         out!(
             "{word:<12} {} {:.2} (b {:.2}, d {:.2}, u {:.2}: {})",
             print::print_prop(&v.prop),
-            b.expected,
-            b.belief,
-            b.disbelief,
-            b.uncertainty,
+            b.expected(),
+            b.b,
+            b.d,
+            b.u,
             said.join(", ")
         );
     }

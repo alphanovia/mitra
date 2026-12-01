@@ -126,31 +126,32 @@ fn taking(value: bool, count: u64) -> Taking {
     }
 }
 
-fn is(b: Belief, belief: f64, disbelief: f64, uncertainty: f64, expected: f64) {
+fn is(o: Belief, b: f64, d: f64, u: f64, a: f64, expected: f64) {
     for (got, want) in [
-        (b.belief, belief),
-        (b.disbelief, disbelief),
-        (b.uncertainty, uncertainty),
-        (b.expected, expected),
+        (o.b, b),
+        (o.d, d),
+        (o.u, u),
+        (o.a, a),
+        (o.expected(), expected),
     ] {
-        assert!((got - want).abs() < NEAR, "{b:?}");
+        assert!((got - want).abs() < NEAR, "{o:?}");
     }
 }
 
-// mitra: measures numbers::fused (97.0, 3.0, 2.0, 1/2) -> Belief { belief: 97/102, disbelief: 1/34, uncertainty: 1/51, expected: 49/51 }
+// mitra: measures numbers::fused (97.0, 3.0, 2.0, 1/2) -> Belief { b: 97/102, d: 1/34, u: 1/51, a: 1/2 }
 #[test]
 fn dogfood_fused() {
     let b = fused(&[taking(true, 97), taking(false, 3)], &Settings::default());
-    is(b, 97.0 / 102.0, 1.0 / 34.0, 1.0 / 51.0, 49.0 / 51.0);
+    is(b, 97.0 / 102.0, 1.0 / 34.0, 1.0 / 51.0, 0.5, 49.0 / 51.0);
 }
 
-// mitra: measures numbers::fused (0.0, 0.0, 2.0, 1/2) -> Belief { belief: 0.0, disbelief: 0.0, uncertainty: 1.0, expected: 1/2 }
+// mitra: measures numbers::fused (0.0, 0.0, 2.0, 1/2) -> Belief { b: 0.0, d: 0.0, u: 1.0, a: 1/2 }
 #[test]
 fn dogfood_fused_nothing() {
-    is(fused(&[], &Settings::default()), 0.0, 0.0, 1.0, 0.5);
+    is(fused(&[], &Settings::default()), 0.0, 0.0, 1.0, 0.5, 0.5);
 }
 
-// mitra: measures numbers::fused (1.0, 1.0, 0.0, 1/4) -> Belief { belief: 1/2, disbelief: 1/2, uncertainty: 0.0, expected: 1/2 }
+// mitra: measures numbers::fused (1.0, 1.0, 0.0, 1/4) -> Belief { b: 1/2, d: 1/2, u: 0.0, a: 1/4 }
 #[test]
 fn dogfood_fused_no_prior() {
     let s = Settings {
@@ -163,6 +164,7 @@ fn dogfood_fused_no_prior() {
         0.5,
         0.5,
         0.0,
+        0.25,
         0.5,
     );
 }
