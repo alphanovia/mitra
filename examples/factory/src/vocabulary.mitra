@@ -88,7 +88,6 @@ subject record Round { model: Model, tree: Tree, reviews: Reviews, spent: Spent,
 // ---- A run, as it goes: what each round carries to the next.
 
 subject Run {
-    use Option from "std";
     record {
     model: Model, tree: Tree, tip: Revision,
     steps: integer, turns: integer, stall: integer, spent: Spent,

@@ -49,13 +49,4 @@ subject NaiveLoop {
         from (replay::grows, after::overflows, after::refuses);
 
     // Names from the other files.
-    use Result from "std";
-    use Answer from "vocabulary";
-    use Outcome from "vocabulary";
-    use Turn from "vocabulary";
-    use Tool from "vocabulary";
-    use LlmFailure from "vocabulary";
-    use Conversation from "conversation";
-    use Llm from "models";
-    use Machine from "vocabulary";
 }

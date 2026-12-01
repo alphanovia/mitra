@@ -89,6 +89,7 @@ fn sun() -> Part {
         inner: vec![],
         claims: vec![],
         file: None,
+        idle_uses: vec![],
         enums: vec![],
         name: "sun".to_string(),
         kind: Kind::Environment,
@@ -162,6 +163,7 @@ fn stone() -> Part {
         inner: vec![],
         claims: vec![],
         file: None,
+        idle_uses: vec![],
         enums: vec![],
         name: "stone".to_string(),
         kind: Kind::Subject,
@@ -655,10 +657,6 @@ fn each_error_is_found() {
         (
             "M017 at stone::speed",
             Box::new(|m| m.parts[1].functions[1].body = Some(times_light("sun::lamp"))),
-        ),
-        (
-            "M018 at stone::speed",
-            Box::new(|m| m.parts[1].functions[1].body = Some(times_light("sun::light"))),
         ),
         (
             "M019 at stone::speed",
@@ -1476,7 +1474,7 @@ fn monotone() -> Contract {
 
 /// `use`: the stone reads the sun's light, and its speed is computed
 /// through the call. A use names another part, and what it lists is
-/// there; a record of another part is named only through one too.
+/// there; a name of another part needs none (M018 retired).
 #[test]
 fn parts_read_each_other_through_uses() {
     let lit = |m: &mut Model| m.parts[1].functions[1].body = Some(times_light("sun::light"));
@@ -1498,7 +1496,7 @@ fn parts_read_each_other_through_uses() {
         lit(m);
         m.parts[1].uses.push(uses("sun", &["shines"]));
     });
-    assert_eq!(other, ["M016 at stone", "M018 at stone::speed"]);
+    assert_eq!(other, ["M016 at stone"]);
     let own = changed(|m| {
         m.parts[1].uses.push(Use::Glob {
             part: "stone".to_string(),
@@ -1554,14 +1552,10 @@ fn parts_read_each_other_through_uses() {
         );
         m.parts[1].functions[0].claims.push(claim("made", made));
     };
+    // With no use: a name of another part is known (M018 retired, the
+    // user's go on `use`, D).
     let unused = changed(read);
-    let expected = [
-        "M018 at stone::drop::made",
-        "M018 at stone::drop::r",
-        "M018 at stone::speed::bright",
-        "M018 at stone::speed::lit",
-    ];
-    assert_eq!(unused, expected);
+    assert_eq!(unused, Vec::<String>::new());
     let used = changed(|m| {
         read(m);
         m.parts[1].uses.push(uses("sun", &["light", "Ray"]));

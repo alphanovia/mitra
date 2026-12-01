@@ -6,11 +6,6 @@
 // nothing: the container is made with them.
 
 environment Machine {
-    use Result from "std";
-    use Folder from "vocabulary";
-    use Capability from "vocabulary";
-    use Log from "vocabulary";
-    use Tool from "registry";
 
     fn setup(f: Folder, cs: [Capability], ts: [Tool]) -> r: Result<Folder, Log>;
 

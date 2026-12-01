@@ -5,7 +5,7 @@
 
 use crate::catalogue::{
     Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M010, M011, M012, M013,
-    M014, M015, M016, M017, M018, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
+    M014, M015, M016, M017, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
     M030, M031, M032, M033, M034, M035, M036, M037,
 };
 use crate::expression::Reading;
@@ -55,9 +55,6 @@ pub fn check(model: &Model) -> Vec<Error> {
                 })
                 .collect();
             typed_in(&index, &here, holds.iter(), &e.params, &mut errors);
-            for (name, t) in &holds {
-                errors.extend(unused_records(&index, part, &here.then(name), t));
-            }
         }
         for record in &part.records {
             let here = at.then(own(&record.name));
@@ -68,9 +65,6 @@ pub fn check(model: &Model) -> Vec<Error> {
                 &record.params,
                 &mut errors,
             );
-            for (name, t) in record.fields.iter().flatten() {
-                errors.extend(unused_records(&index, part, &here.then(name), t));
-            }
             let (of, claims, rules) = (Of::Record(record), &record.claims, &record.rules);
             said(
                 &index,
@@ -88,9 +82,6 @@ pub fn check(model: &Model) -> Vec<Error> {
             let here = at.then(&function.name);
             let names = function.takes.iter().chain([&function.gives]);
             let known = types(&index, &here, names, &mut errors);
-            for (name, t) in function.takes.iter().chain([&function.gives]) {
-                errors.extend(unused_records(&index, part, &here.then(name), t));
-            }
             if let Some(body) = &function.body {
                 let read = reads(&index, part, &here, body);
                 // A call of no function is the error, not the type it makes.
@@ -211,9 +202,6 @@ pub fn check(model: &Model) -> Vec<Error> {
                         format!("`{}` says `impl {}`, and `{}` extends `{s}`: it says `impl {s}` too", part.name, i.contract, i.contract),
                     ));
                 }
-            }
-            for t in &i.types {
-                errors.extend(unused_records(&index, part, &impl_at(part, i), t));
             }
         }
         for require in &part.requires {
@@ -977,7 +965,7 @@ fn said(
     errors: &mut Vec<Error>,
 ) {
     let scope = scope(of);
-    // M006, M004, M017 and M018 for an expression read as a claim, at `here`.
+    // M006, M004 and M017 for an expression read as a claim, at `here`.
     let claim = |here: &Path, e, what: &str, errors: &mut Vec<Error>| {
         let read = reads(index, part, here, e);
         let calls = !read.iter().any(|e| e.code == M017);
@@ -1181,60 +1169,10 @@ fn uses(index: &Index, part: &Part) -> Vec<Error> {
     errors
 }
 
-/// `part` reads `name` of the part `of`: its own, or through a use.
-fn visible(part: &Part, of: &str, name: &str) -> bool {
-    of == part.name || part.uses.iter().any(|u| u.reads(of, name))
-}
-
-/// M018 for each record a type names that is of another part, not used,
-/// read at `at`.
-fn unused_records(index: &Index, part: &Part, at: &Path, t: &Type) -> Vec<Error> {
-    let mut errors = Vec::new();
-    let mut todo = vec![t];
-    while let Some(t) = todo.pop() {
-        if let Type::Record(r) = t {
-            // A part's own type is named by the part: seen everywhere.
-            if let Some(of) = index
-                .record_parts
-                .get(r.name.as_str())
-                .filter(|of| **of != r.name)
-            {
-                if !visible(part, of, &r.name) {
-                    let message = format!(
-                        "`{of}::{}` is of another part: `use {of}::{};`",
-                        r.name, r.name
-                    );
-                    errors.push(error(M018, at, message));
-                }
-            }
-            todo.extend(r.fields.iter().map(|(_, t)| t));
-        }
-        if let Type::Enum(e) = t {
-            if let Some(of) = index
-                .enum_parts
-                .get(e.name.as_str())
-                .filter(|of| **of != e.name)
-            {
-                if !visible(part, of, &e.name) {
-                    let message = format!(
-                        "`{of}::{}` is of another part: `use {of}::{};`",
-                        e.name, e.name
-                    );
-                    errors.push(error(M018, at, message));
-                }
-            }
-            todo.extend(e.variants.iter().flat_map(|(_, ts)| ts));
-        }
-        if let Type::Seq(t) | Type::Encoded(t) = t {
-            todo.push(t);
-        }
-    }
-    errors
-}
-
-/// M017 and M018 for the calls and records of `e`, at `at` in `part`:
-/// each call names a function of the model, and each function and record
-/// of another part is used.
+/// M017 for the calls of `e`, at `at` in `part`: each names a function
+/// of the model. A function or record of another part needs no `use`:
+/// a `use` only lets a name be written alone (M018 retired, the user's
+/// go on `use`, D, 2026-12-01).
 fn reads(index: &Index, part: &Part, at: &Path, e: &Expression<simulation::Op>) -> Vec<Error> {
     let mut errors = Vec::new();
     let mut todo = vec![e];
@@ -1243,25 +1181,8 @@ fn reads(index: &Index, part: &Part, at: &Path, e: &Expression<simulation::Op>) 
             continue;
         };
         match op {
-            simulation::Op::Call(f, _) => match index.functions.get(f) {
-                None => errors.push(error(M017, at, no_function(index, part, f))),
-                Some(function) => {
-                    let (of, name) = f.rsplit_once("::").unwrap_or_default();
-                    // A method is seen wherever its part's type is.
-                    let method = function.takes.first().is_some_and(|(n, _)| n == "self");
-                    // An instance, `check<Counting>`, is seen where its generic is.
-                    let name = name.split_once('<').map_or(name, |(g, _)| g);
-                    if !method && !visible(part, of, name) {
-                        let message = format!("`{f}` is of another part: `use {f};`");
-                        errors.push(error(M018, at, message));
-                    }
-                }
-            },
-            simulation::Op::Make(r) => {
-                errors.extend(unused_records(index, part, at, &Type::Record(r.clone())))
-            }
-            simulation::Op::Variant(e, _) | simulation::Op::Match(e) => {
-                errors.extend(unused_records(index, part, at, &Type::Enum(e.clone())))
+            simulation::Op::Call(f, _) if !index.functions.contains_key(f) => {
+                errors.push(error(M017, at, no_function(index, part, f)))
             }
             _ => {}
         }

@@ -8,9 +8,6 @@ environment Persona2 {
 }
 
 subject Wearable {
-    use Gateway from "gateway";
-    use Worker from "worker";
-    use Network from "cli";
     require persona: Persona2::uses_wearable;
     require carried: Network::carries;
     require retry_safe: Gateway::retry_safe;

@@ -4,7 +4,6 @@
 // working, and shows (and plays, when spoken) the reply.
 
 environment Persona1 {
-    use Input from "vocabulary";
     fn input() -> i: Input;
     ensure uses_cli: "persona 1 types or speaks to the assistant through the CLI on their computer";
 }
@@ -22,15 +21,6 @@ environment Network {
     ensure carries: "a client's call reaches the server's entry and brings back its answer, or the client learns that it failed";
 
     // Names from the other files.
-    use Result from "std";
-    use Envelope from "vocabulary";
-    use Receipt from "vocabulary";
-    use NetFailure from "vocabulary";
-    use Device from "vocabulary";
-    use MessageId from "vocabulary";
-    use Stored from "store";
-    use Gateway from "gateway";
-    use Token from "vocabulary";
 }
 
 // CHOICE TO CONFIRM (C9): the CLI's own state is its token, its count of
@@ -141,20 +131,4 @@ subject Cli {
     }
 
     // Names from the other files.
-    use Result from "std";
-    use Option from "std";
-    use Input from "vocabulary";
-    use Envelope from "vocabulary";
-    use MessageId from "vocabulary";
-    use Party from "vocabulary";
-    use Device from "vocabulary";
-    use Body from "vocabulary";
-    use Audio from "vocabulary";
-    use Receipt from "vocabulary";
-    use NetFailure from "vocabulary";
-    use Stored from "store";
-    use Gateway from "gateway";
-    use Worker from "worker";
-    use Network::{post, get, ack, typing};
-    use Token from "vocabulary";
 }

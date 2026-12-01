@@ -436,6 +436,9 @@ pub(crate) struct Calling {
     pub(crate) contracts: BTreeMap<String, BTreeSet<String>>,
     /// The methods, by path: functions taking `self` first.
     pub(crate) methods: BTreeSet<String>,
+    /// Each name a part wrote alone and found through one of its uses:
+    /// the part, the part the use reads, the name (A028).
+    pub(crate) read: std::cell::RefCell<BTreeSet<(String, String, String)>>,
 }
 
 impl Calling {
@@ -480,14 +483,21 @@ impl Calling {
             return Some(format!("{part}::{name}"));
         }
         let mut found: BTreeSet<String> = BTreeSet::new();
+        let mut through = None;
         for u in self.uses.get(part).into_iter().flatten() {
             let from = u.part();
             if u.reads(from, name) && self.functions.get(from).is_some_and(|fs| fs.contains(name)) {
                 found.insert(format!("{from}::{name}"));
+                through = Some(from.to_string());
             }
         }
         match found.len() {
-            1 => found.pop_first(),
+            1 => {
+                if let Some(from) = through {
+                    self.read.borrow_mut().insert((part.to_string(), from, name.to_string()));
+                }
+                found.pop_first()
+            }
             _ => None,
         }
     }
@@ -1436,6 +1446,9 @@ impl<'c> Parser<'c> {
                 let whole = read.len() == 1 && read[0] == *part;
                 if whole && crate::model::own(part) == names[0] && !found.contains(part) {
                     found.push(part.clone());
+                    if let (Some(c), Some(me)) = (self.context, &self.part) {
+                        c.calling.read.borrow_mut().insert((me.clone(), part.clone(), names[0].clone()));
+                    }
                 }
             }
         }
@@ -1948,6 +1961,7 @@ impl<'c> Parser<'c> {
             claims: vec![],
             inner: vec![],
             file: None,
+            idle_uses: vec![],
         };
         // Its whole path: inside a part, from that part (finding 13).
         let outer = self.part.clone();
@@ -5843,6 +5857,143 @@ fn folder_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(f, _)| f)
 }
 
+/// The parts, records, enums and contracts `model`, read once, names
+/// but does not declare, by the first name of each path: in a type, a
+/// call written whole, a record made, a variant or a match, an example,
+/// a `given`, an ensure's or a require's `from`, an `impl` or a bound.
+fn named_parts(model: &Model) -> BTreeSet<String> {
+    fn first(path: &str) -> String {
+        path.split("::").next().unwrap_or(path).to_string()
+    }
+    fn of_type(t: &Type, out: &mut BTreeSet<String>) {
+        match t {
+            Type::Record(r) => {
+                out.insert(first(&r.name));
+                r.args.iter().for_each(|t| of_type(t, out));
+                r.fields.iter().for_each(|(_, t)| of_type(t, out));
+            }
+            Type::Enum(e) => {
+                out.insert(first(&e.name));
+                e.args.iter().for_each(|t| of_type(t, out));
+            }
+            Type::Seq(t) | Type::Encoded(t) => of_type(t, out),
+            Type::Fn(ts, g) => {
+                ts.iter().for_each(|t| of_type(t, out));
+                of_type(g, out);
+            }
+            _ => {}
+        }
+    }
+    fn of_value(v: &Value, out: &mut BTreeSet<String>) {
+        match v {
+            Value::Record(r, vs) => {
+                out.insert(first(&r.name));
+                vs.iter().for_each(|v| of_value(v, out));
+            }
+            Value::Partial(r, vs) => {
+                out.insert(first(&r.name));
+                vs.iter().flatten().for_each(|v| of_value(v, out));
+            }
+            Value::Variant(e, _, vs) => {
+                out.insert(first(&e.name));
+                vs.iter().for_each(|v| of_value(v, out));
+            }
+            Value::Seq(t, vs) => {
+                of_type(t, out);
+                vs.iter().for_each(|v| of_value(v, out));
+            }
+            _ => {}
+        }
+    }
+    fn of_expr(e: &E, out: &mut BTreeSet<String>) {
+        let Expression::Apply(op, args) = e else { return };
+        match op {
+            Op::Call(f, _) | Op::Generic(f, _, _) if f.contains("::") => _ = out.insert(first(f)),
+            Op::Make(r) => _ = out.insert(first(&r.name)),
+            Op::Variant(en, _) | Op::Match(en) => _ = out.insert(first(&en.name)),
+            Op::Seq(t) | Op::Hole(t) => of_type(t, out),
+            Op::Every(ts) => ts.iter().for_each(|t| of_type(t, out)),
+            _ => {}
+        }
+        args.iter().for_each(|a| of_expr(&a.body, out));
+    }
+    let mut out = BTreeSet::new();
+    let given = |g: &crate::model::Given, out: &mut BTreeSet<String>| {
+        for (f, args, v) in &g.0 {
+            out.insert(first(f));
+            args.iter().flatten().for_each(|v| of_value(v, out));
+            of_value(v, out);
+        }
+    };
+    for part in &model.parts {
+        for r in &part.records {
+            r.fields.iter().flatten().for_each(|(_, t)| of_type(t, &mut out));
+        }
+        for e in &part.enums {
+            e.variants.iter().flat_map(|(_, ts)| ts).for_each(|t| of_type(t, &mut out));
+        }
+        for f in &part.functions {
+            f.takes.iter().for_each(|(_, t)| of_type(t, &mut out));
+            of_type(&f.gives.1, &mut out);
+            f.contracts.iter().for_each(|(_, c)| _ = out.insert(first(c)));
+            if let Some(b) = &f.body {
+                of_expr(b, &mut out);
+            }
+            f.claims.iter().for_each(|c| of_expr(&c.holds, &mut out));
+            for x in &f.examples {
+                x.takes.iter().for_each(|v| of_value(v, &mut out));
+                x.gives.iter().for_each(|v| of_value(v, &mut out));
+                given(&x.given, &mut out);
+                x.effects.0.iter().for_each(|(f, _)| _ = out.insert(first(f)));
+            }
+        }
+        part.claims.iter().for_each(|c| of_expr(&c.holds, &mut out));
+        for i in &part.implements {
+            out.insert(first(&i.contract));
+        }
+        for e in &part.ensures {
+            e.from.iter().flatten().for_each(|p| _ = out.insert(first(&p.to_string())));
+        }
+        for r in &part.requires {
+            if let crate::model::Source::Ensure(p) = &r.from {
+                out.insert(first(&p.to_string()));
+            }
+        }
+    }
+    for c in &model.contracts {
+        c.supers.iter().for_each(|s| _ = out.insert(first(s)));
+        for f in &c.functions {
+            f.takes.iter().for_each(|(_, t)| of_type(t, &mut out));
+            of_type(&f.gives.1, &mut out);
+        }
+        c.claims.iter().for_each(|l| of_expr(&l.holds, &mut out));
+    }
+    for x in &model.examples {
+        x.inputs.iter().chain(&x.outputs).for_each(|(p, v)| {
+            out.insert(first(&p.to_string()));
+            of_value(v, &mut out);
+        });
+        given(&x.given, &mut out);
+        if let Some((p, vs, v)) = &x.when {
+            out.insert(first(&p.to_string()));
+            vs.iter().chain(v).for_each(|v| of_value(v, &mut out));
+        }
+    }
+    for t in &model.ties {
+        out.insert(first(&t.item.to_string()));
+    }
+    // What it declares, nested parts too, is its own.
+    for part in &model.parts {
+        out.remove(&part.name);
+        out.remove(&first(&part.name));
+    }
+    for c in &model.contracts {
+        out.remove(&c.name);
+    }
+    out.retain(|n| !n.is_empty() && n != "Self");
+    out
+}
+
 /// The parts a text declares, nested ones too, by its words alone:
 /// `subject` or `environment`, then `record` or `enum` for a data
 /// part, then its name. Only a file that declares a part a `use` names
@@ -5856,6 +6007,13 @@ fn declared_in(text: &str) -> Result<BTreeSet<String>> {
     };
     let mut names = BTreeSet::new();
     for i in 0..tokens.len() {
+        // A contract is read as a part is: by its name.
+        if word(i) == Some("contract") {
+            if let Some(name) = word(i + 1) {
+                names.insert(name.to_string());
+            }
+            continue;
+        }
         if !matches!(word(i), Some("subject" | "environment")) {
             continue;
         }
@@ -5905,6 +6063,8 @@ fn files(
     }
     // What each file of the index declares, read once, when first needed.
     let mut declares: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // Each part some file read names, so is read with no `use`.
+    let mut named: BTreeSet<String> = BTreeSet::new();
     let mut done: Vec<File> = Vec::new();
     let mut todo: Vec<ToRead> = vec![(None, source.to_string())];
     while let Some((name, text)) = todo.pop() {
@@ -5913,6 +6073,21 @@ fn files(
             .budget(settings.depth)
             .model_reads()
             .map_err(|e| failed(&name, &text, e))?;
+        // Each part, record, enum or contract it names, read as a `use`
+        // with no `from` would: the whole project is known without one
+        // (the user's go on `use`, C, 2026-12-01). Not one it declares.
+        let written: BTreeSet<String> = reads.iter().map(|(p, _, _)| p.clone()).collect();
+        let mut reads = reads;
+        named.extend(named_parts(&first));
+        for n in named_parts(&first) {
+            let at = tokens
+                .iter()
+                .find(|(t, _)| matches!(t, Tok::Word(w) if *w == n))
+                .map_or(Pos { line: 1, column: 1 }, |(_, p)| *p);
+            if !reads.iter().any(|(p, _, _)| *p == n) {
+                reads.push((n, None, at));
+            }
+        }
         done.push(File {
             name: name.clone(),
             source: text.clone(),
@@ -5930,10 +6105,11 @@ fn files(
             let nested = format!("::{part}");
             let declared = done.iter().any(|f| {
                 ok(&f.name)
-                    && f.first
+                    && (f.first
                         .parts
                         .iter()
                         .any(|p| p.name == part || p.name.ends_with(&nested))
+                        || f.first.contracts.iter().any(|c| c.name == part))
             });
             let queued = todo
                 .iter()
@@ -5967,7 +6143,9 @@ fn files(
                 None => format!("`{part}`"),
             };
             match folders.len() {
-                0 if project.is_none() => continue,
+                // A name no file declares, read but not written in a
+                // `use`: not a part, or one `check` says is missing.
+                0 if project.is_none() || !written.contains(&part) => continue,
                 0 => {
                     let message = match &from {
                         Some(f) => format!("no part {wanted}: no file or folder of the project whose path ends with \"{f}\" declares it"),
@@ -6063,6 +6241,57 @@ fn files(
         model.contracts.extend(read.contracts);
         model.examples.extend(read.examples);
         model.ties.extend(read.ties);
+    }
+    // Each use that changes nothing (A028): no name written alone is
+    // found through it, and its `from`, if any, chooses nothing, as one
+    // folder alone declares the part.
+    let read = context.calling.read.borrow().clone();
+    let folders = |name: &str| -> usize {
+        let top = name.split("::").next().unwrap_or(name);
+        index
+            .iter()
+            .filter(|(_, t)| t.contains(top) && declared_in(t).is_ok_and(|d| d.contains(top)))
+            .map(|(p, _)| folder_of(p).to_string())
+            .collect::<BTreeSet<String>>()
+            .len()
+    };
+    for part in &mut model.parts {
+        let mut idle = vec![];
+        for u in &part.uses {
+            let of = u.part();
+            // A part no file names is read only for its `use`: the use
+            // brings it into the model.
+            let top = of.split("::").next().unwrap_or(of);
+            let brings = !named.contains(top);
+            let chooses = brings || (u.from().is_some() && folders(of) > 1);
+            let found = |n: &str| read.contains(&(part.name.clone(), of.to_string(), n.to_string()));
+            let any = read.iter().any(|(p, o, _)| *p == part.name && o == of);
+            let from = u.from().map_or(String::new(), |f| format!(" from \"{f}\""));
+            match u {
+                Use::Names { names, .. } if names.len() == 1 && names[0] == of => {
+                    if !any && !chooses {
+                        idle.push(format!("`use {of}{from};` changes nothing: `{of}` is found without it, and nothing of it is written alone"));
+                    }
+                }
+                Use::Glob { .. } => {
+                    if !any && !chooses {
+                        idle.push(format!("`use {of}::*{from};` changes nothing: no function of `{of}` is written alone"));
+                    }
+                }
+                Use::Names { names, .. } => {
+                    let unread: Vec<&String> = names.iter().filter(|n| !found(n)).collect();
+                    if unread.len() == names.len() && !chooses {
+                        let all = names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ");
+                        idle.push(format!("`use {of}::…{from};` changes nothing: {all} is never written alone; write `{of}::{}` whole, or drop the use", names[0]));
+                    } else {
+                        for n in unread {
+                            idle.push(format!("`{of}::{n}` in a `use` changes nothing: `{n}` is never written alone here"));
+                        }
+                    }
+                }
+            }
+        }
+        part.idle_uses = idle;
     }
     crate::model::settle_supers(&mut model);
     crate::holes::settle_holes(&mut model);

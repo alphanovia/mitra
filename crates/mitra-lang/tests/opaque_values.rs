@@ -27,7 +27,7 @@ fn verdicts(text: &str) -> Vec<String> {
     out
 }
 
-const HEAD: &str = "environment record T;\nsubject s {\n    use Option from \"std\";\n";
+const HEAD: &str = "environment record T;\nsubject s {\n";
 
 // mitra: supports agree::opaque_read
 #[test]

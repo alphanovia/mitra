@@ -1,5 +1,5 @@
-// Mitra's standard model, shipped in the binary: `use u8 from "std";`,
-// then `u8::try_from(x)`. An integer narrowed to a machine type, as
+// Mitra's standard model, shipped in the binary, known everywhere with no
+// `use`: `u8::try_from(x)`. An integer narrowed to a machine type, as
 // Rust's `u8::try_from(x)`: `Ok` when it fits, else `Err` saying which
 // integer did not fit and the range it had to be in. Each machine type
 // is a part here, as Rust's `impl u8` holds its own `try_from`; each is
@@ -11,8 +11,6 @@
 subject record OutOfRange { value: integer, lowest: integer, highest: integer }
 
 subject u8 {
-    use Result from "std";
-    use OutOfRange from "std";
     fn try_from(x: integer) -> r: Result<u8, OutOfRange> {
         if 0 <= x && x <= 255 { Ok(u8::narrow(x)) } else { Err(OutOfRange { value: x, lowest: 0, highest: 255 }) }
     } where {
@@ -20,29 +18,21 @@ subject u8 {
     }
 }
 subject u16 {
-    use Result from "std";
-    use OutOfRange from "std";
     fn try_from(x: integer) -> r: Result<u16, OutOfRange> {
         if 0 <= x && x <= 65535 { Ok(u16::narrow(x)) } else { Err(OutOfRange { value: x, lowest: 0, highest: 65535 }) }
     }
 }
 subject u32 {
-    use Result from "std";
-    use OutOfRange from "std";
     fn try_from(x: integer) -> r: Result<u32, OutOfRange> {
         if 0 <= x && x <= 4294967295 { Ok(u32::narrow(x)) } else { Err(OutOfRange { value: x, lowest: 0, highest: 4294967295 }) }
     }
 }
 subject u64 {
-    use Result from "std";
-    use OutOfRange from "std";
     fn try_from(x: integer) -> r: Result<u64, OutOfRange> {
         if 0 <= x && x <= 18446744073709551615 { Ok(u64::narrow(x)) } else { Err(OutOfRange { value: x, lowest: 0, highest: 18446744073709551615 }) }
     }
 }
 subject i8 {
-    use Result from "std";
-    use OutOfRange from "std";
     fn try_from(x: integer) -> r: Result<i8, OutOfRange> {
         if -128 <= x && x <= 127 { Ok(i8::narrow(x)) } else { Err(OutOfRange { value: x, lowest: -128, highest: 127 }) }
     } where {
@@ -50,22 +40,16 @@ subject i8 {
     }
 }
 subject i16 {
-    use Result from "std";
-    use OutOfRange from "std";
     fn try_from(x: integer) -> r: Result<i16, OutOfRange> {
         if -32768 <= x && x <= 32767 { Ok(i16::narrow(x)) } else { Err(OutOfRange { value: x, lowest: -32768, highest: 32767 }) }
     }
 }
 subject i32 {
-    use Result from "std";
-    use OutOfRange from "std";
     fn try_from(x: integer) -> r: Result<i32, OutOfRange> {
         if -2147483648 <= x && x <= 2147483647 { Ok(i32::narrow(x)) } else { Err(OutOfRange { value: x, lowest: -2147483648, highest: 2147483647 }) }
     }
 }
 subject i64 {
-    use Result from "std";
-    use OutOfRange from "std";
     fn try_from(x: integer) -> r: Result<i64, OutOfRange> {
         if -9223372036854775808 <= x && x <= 9223372036854775807 { Ok(i64::narrow(x)) } else { Err(OutOfRange { value: x, lowest: -9223372036854775808, highest: 9223372036854775807 }) }
     }

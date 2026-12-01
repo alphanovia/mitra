@@ -231,44 +231,4 @@ subject Harness {
     ensure noted: "each step that decides about a message leaves a note saying what it decided";   // route in serve (finding A)
 
     // Names from the other files.
-    use Result from "std";
-    use Option from "std";
-    use Ahead from "store";
-    use Message from "vocabulary";
-    use Person from "vocabulary";
-    use Verdict from "vocabulary";
-    use Ask from "vocabulary";
-    use Habits from "vocabulary";
-    use Reply from "vocabulary";
-    use Annotation from "vocabulary";
-    use Note from "vocabulary";
-    use Step from "vocabulary";
-    use Tool from "vocabulary";
-    use Call from "vocabulary";
-    use Answer from "vocabulary";
-    use Outcome from "vocabulary";
-    use Turn from "vocabulary";
-    use Decision from "vocabulary";
-    use Role from "vocabulary";
-    use ToolFailure from "vocabulary";
-    use LlmFailure from "vocabulary";
-    use HarnessFailure from "vocabulary";
-    use Conversation from "conversation";
-    use Identity::who from "security";
-    use Commands::{answer, alarm} from "security";
-    use Gate::screen from "security";
-    use Purpose::{pin, context} from "purpose";
-    use Experience::recall from "purpose";
-    use Composer::compose from "purpose";
-    use Models from "models";
-    use Llm from "models";
-    use Policy::allow from "tools";
-    use ToolGuard::screen from "tools";
-    use Helpline::alert from "care";
-    use Tuning::adjust from "care";
-    use Reporter::{report, decline, ask_back, helped, tuned, unchecked} from "reply";
-    use Route from "vocabulary";
-    use Level from "vocabulary";
-    use Hold from "vocabulary";
-    use Codes::fresh from "server/confirm";
 }

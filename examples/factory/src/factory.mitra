@@ -24,43 +24,6 @@
 // not decided.
 
 subject Factory {
-    use Result from "std";
-    use Option from "std";
-    use Request from "vocabulary";
-    use Mode from "vocabulary";
-    use Model from "vocabulary";
-    use ModelDiff from "vocabulary";
-    use Tree from "vocabulary";
-    use Folder from "vocabulary";
-    use Revision from "vocabulary";
-    use Tally from "vocabulary";
-    use Diagnostics from "vocabulary";
-    use Stop from "vocabulary";
-    use Failure from "vocabulary";
-    use Delivery from "vocabulary";
-    use Report from "vocabulary";
-    use Budget from "vocabulary";
-    use Goal from "vocabulary";
-    use Spent from "vocabulary";
-    use Log from "vocabulary";
-    use Reviews from "vocabulary";
-    use Round from "vocabulary";
-    use Run from "vocabulary";
-    use TestReport from "vocabulary";
-    use TestKit from "tools/tests";
-    use Mitra from "tools/mitra";
-    use Git from "tools/git";
-    use Machine from "tools/machine";
-    use Coder from "tools/coder";
-    use Registry from "registry";
-    use Schedule from "registry";
-    use Turn from "registry";
-    use Agent from "registry";
-    use Freedom from "registry";
-    use Workspace from "workspace";
-    use Judge from "judge";
-    use Briefing from "briefing";
-    use Remarks from "report";
 
     // The settings (mitra.toml in code): where to work, the agents, the
     // steps, what the agents can test with, the goal, and the budgets.

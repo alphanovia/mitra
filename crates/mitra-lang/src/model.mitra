@@ -45,8 +45,6 @@ subject record Model at "crates/mitra-lang/src/model.rs/Model" { ties: [Tie], ..
 subject enum Level at "crates/mitra-lang/src/model.rs/Level" { Opaque, Partial, Total }
 
 subject model {
-    use Prop from "judgement";
-    use judgement from "judgement";
     require kernel: judgement::sound;
 
     // `a` is within `b`: its names go on from `b`'s.

@@ -13,21 +13,11 @@ subject Purpose {
     ensure judged_easy: "an ask is marked easy only when our model can do it as well as the frontier one"; // quality, measured
 
     // Names from the other files.
-    use Result from "std";
-    use LlmFailure from "vocabulary";
-    use LocalLlm from "models";
-    use ConversationStore from "store";
-    use Conversation from "conversation";
-    use Message from "vocabulary";
-    use Person from "vocabulary";
-    use Ask from "vocabulary";
-    use Context from "vocabulary";
 }
 
 // Behaviour stays near the user's habits, so trust builds.
 // CHOICE (earlier, kept): a person's habits are read only for their own asks.
 subject Experience {
-    use Call from "vocabulary";
     fn recall(a: Ask, p: Person) -> h: Habits;
     // Whether a call is near what the sender usually asks for.
     fn usual(c: Call, h: Habits) -> u: bool;
@@ -36,10 +26,6 @@ subject Experience {
     ensure own_habits: "only the sender's own habits are read";                  // route: recall gets the sender only
 
     // Names from the other files.
-    use ConversationStore from "store";
-    use Ask from "vocabulary";
-    use Person from "vocabulary";
-    use Habits from "vocabulary";
 }
 
 // The request, built by software each turn, for the model that will read it.
@@ -53,8 +39,4 @@ subject Composer {
         from (compose::fits);
 
     // Names from the other files.
-    use Llm from "models";
-    use Ask from "vocabulary";
-    use Context from "vocabulary";
-    use Habits from "vocabulary";
 }

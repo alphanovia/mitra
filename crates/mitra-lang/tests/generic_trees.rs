@@ -75,7 +75,6 @@ fn a_record_inside_a_tree_inside_the_record_is_told() {
 fn a_fold_from_some_empty_is_told_by_its_turn() {
     holds(
         "subject s {
-    use Option from \"std\";
     fn kept(xs: [integer]) -> r: integer {
         match xs.fold(ts: Option::Some([])) { x ->
             match ts {
@@ -103,7 +102,6 @@ contract Reading {
     fn apply(self, args: [Result<Self::Value, Fault<Self::Failure>>]) -> r: Result<Self::Value, Fault<Self::Failure>>;
 }
 subject s {
-    use Result from \"std\";
     fn first<R: Reading>(r: R, xs: [Result<R::Value, Fault<R::Failure>>]) -> o: [Result<R::Value, Fault<R::Failure>>] {
         xs.fold(out: []) { x -> out ++ [r.apply([x])] }
     }

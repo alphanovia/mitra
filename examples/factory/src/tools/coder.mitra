@@ -3,14 +3,6 @@
 // tools) are the environment's, not the factory's (answer 9).
 
 environment Coder {
-    use Result from "std";
-    use CoderKind from "vocabulary";
-    use Brief from "vocabulary";
-    use Model from "vocabulary";
-    use Tree from "vocabulary";
-    use Round from "vocabulary";
-    use Log from "vocabulary";
-    use Tool from "registry";
 
     record { kind: CoderKind }
 

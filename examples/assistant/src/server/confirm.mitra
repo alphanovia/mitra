@@ -68,22 +68,4 @@ subject Confirmations {
 
     // Names from the other files.
     use Harness::act from "harness/harness";
-    use Result from "std";
-    use Option from "std";
-    use Message from "vocabulary";
-    use Reply from "vocabulary";
-    use Annotation from "vocabulary";
-    use Note from "vocabulary";
-    use Step from "vocabulary";
-    use Tool from "vocabulary";
-    use Call from "vocabulary";
-    use Outcome from "vocabulary";
-    use Role from "vocabulary";
-    use ToolFailure from "vocabulary";
-    use ConversationStore from "store";
-    use Stored from "store";
-    use Identity::who from "security";
-    use Harness::{lookup, unknown} from "harness/harness";
-    use ToolGuard::screen from "tools";
-    use Reporter::{confirmed, not_allowed} from "reply";
 }

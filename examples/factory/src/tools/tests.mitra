@@ -3,10 +3,6 @@
 // tests; the factory runs them all after each round. Rust unit tests first.
 
 environment TestKit {
-    use Capability from "vocabulary";
-    use Language from "vocabulary";
-    use Tree from "vocabulary";
-    use TestReport from "vocabulary";
 
     record { language: Language, capabilities: [Capability] }
 

@@ -5,7 +5,6 @@
 subject blame {
     // The settings, as Rust has them: `blame::Settings`.
     subject record Settings at "crates/mitra-lang/src/blame.rs/Settings" { diagnoses: integer, tries: integer }
-    use explain from "explain";
     require explained: explain::verdicts;
     fn blame_defaults() -> s: Settings at "crates/mitra-lang/src/blame.rs/Settings/default" {
         Settings { diagnoses: 10, tries: 100000 }

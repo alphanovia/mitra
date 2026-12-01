@@ -40,10 +40,10 @@ fn std_is_read_from_the_binary() {
     // `from` may be left out: one folder declares `Option`.
     let bare = parse(&OVER.replace("use Option from \"std\";", "use Option;")).unwrap();
     assert_eq!(check(&bare), vec![]);
-    // Without the use, no part declares `Option`: M003 says where it is.
+    // Without the use, `Option` is read all the same: every part of the
+    // project and of std is known by its name (the user's go on `use`, C).
     let none = parse(&OVER.replace("use Option from \"std\";", "")).unwrap();
-    let out = errors(&none);
-    assert_eq!(out[0], "error[M003]: the type of `z` names `Option`, which no part of the model declares: it is in Mitra's standard model, `use Option from \"std\";`\n --> Calc::over::z");
+    assert_eq!(errors(&none), Vec::<String>::new());
     // A use reads it for the whole model: a part is seen everywhere.
     let other = format!(
         "{}\nsubject Other {{ use Result from \"std\"; use Option from \"std\"; }}",

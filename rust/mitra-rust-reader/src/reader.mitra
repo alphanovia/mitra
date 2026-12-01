@@ -16,7 +16,6 @@ environment rust {
 }
 
 subject reader {
-    use checks from "rust/mitra-rust-test/src";
     require report: cargo::reports;
     ensure nothing_dropped: "whatever the reader is given and cannot use is a finding of suit R";
     require braces: rust::braces;

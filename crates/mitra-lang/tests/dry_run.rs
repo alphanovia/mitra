@@ -83,7 +83,7 @@ fn a_literal_out_of_its_machine_type_is_refused() {
 #[test]
 fn a_route_row_holds_and_breaks() {
     let text = format!(
-        "{DISK}subject Notes {{\n    use Disk::{{write, exists}};\n    fn save(text: [~char]) -> n: integer {{\n        if Disk::exists(\"notes.txt\") {{ 0 }} else {{ let _w = Disk::write(\"notes.txt\", text); text.len() }}\n    }} where {{\n        examples {{\n            given Disk::exists(_) -> false, Disk::write(_, _) -> true when (\"hi\") then 2, once Disk::write(_, \"hi\"),\n            given Disk::exists(_) -> true when (\"hi\") then 0, once Disk::write(_, _)\n        }}\n    }}\n}}"
+        "{DISK}subject Notes {{\n    fn save(text: [~char]) -> n: integer {{\n        if Disk::exists(\"notes.txt\") {{ 0 }} else {{ let _w = Disk::write(\"notes.txt\", text); text.len() }}\n    }} where {{\n        examples {{\n            given Disk::exists(_) -> false, Disk::write(_, _) -> true when (\"hi\") then 2, once Disk::write(_, \"hi\"),\n            given Disk::exists(_) -> true when (\"hi\") then 0, once Disk::write(_, _)\n        }}\n    }}\n}}"
     );
     let found = findings(&text);
     assert_eq!(found.len(), 1, "{found:?}");
@@ -92,7 +92,7 @@ fn a_route_row_holds_and_breaks() {
 
 #[test]
 fn a_route_claim_on_a_bodiless_function_is_m035() {
-    let text = format!("{DISK}subject W {{\n    use Disk::write;\n    fn d(t: [~char]) -> n: integer where {{ claim q: never Disk::write(_, _); }}\n}}");
+    let text = format!("{DISK}subject W {{\n    fn d(t: [~char]) -> n: integer where {{ claim q: never Disk::write(_, _); }}\n}}");
     assert_eq!(code_of(&text).iter().map(|c| c.to_string()).collect::<Vec<_>>(), ["M035"]);
 }
 
@@ -104,14 +104,14 @@ fn a_route_naming_no_function_is_m036_alone() {
 
 #[test]
 fn a_binder_named_once_is_p018() {
-    let text = format!("{DISK}subject W {{\n    use Disk::write;\n    fn d(t: integer) -> n: integer {{ t }} where {{ claim q: Disk::write(f, _) only after Disk::exists(_); }}\n}}");
+    let text = format!("{DISK}subject W {{\n    fn d(t: integer) -> n: integer {{ t }} where {{ claim q: Disk::write(f, _) only after Disk::exists(_); }}\n}}");
     let e = parse(&text).unwrap_err();
     assert_eq!(e.code.to_string(), "P018");
 }
 
 #[test]
 fn a_route_counting_an_unreached_function_is_a022() {
-    let text = format!("{DISK}subject W {{\n    use Disk::write;\n    fn d(t: integer) -> n: integer {{ t }} where {{ claim q: never Disk::write(_, _) || n == 0; }}\n}}");
+    let text = format!("{DISK}subject W {{\n    fn d(t: integer) -> n: integer {{ t }} where {{ claim q: never Disk::write(_, _) || n == 0; }}\n}}");
     assert!(findings(&text).iter().any(|f| f.starts_with("finding[A022]")));
 }
 
@@ -125,7 +125,6 @@ fn a_route_claim_is_left_to_mc_by_check() {
 // The model checker.
 
 const NOTES: &str = "subject Notes {
-    use Disk::{write, exists};
     fn save(text: [~char]) -> n: integer {
         if Disk::exists(\"notes.txt\") { 0 } else { let _w = Disk::write(\"notes.txt\", text); 1 }
     } where {
@@ -305,7 +304,6 @@ environment Disk {
     fn write(name: [~char], text: [~char]) -> ok: bool;
 }
 subject N {
-    use Disk::{look, write};
     fn f(a: [~char]) -> n: integer {
         match Disk::look(a) { Look::Found(k) => k, Look::Missing => { let _w = Disk::write(a, a); 0 } }
     } where {
@@ -319,7 +317,6 @@ subject N {
 #[test]
 fn an_empty_sequence_in_a_model_row_settles_for_its_routes() {
     let text = format!("{DISK}subject N {{
-    use Disk::write;
     fn f(xs: [[~char]]) -> n: integer {{ let ys = xs ++ [\"b\"]; ys.fold(n: 0) {{ y -> {{ let _w = Disk::write(y, y); n + 1 }} }} }}
 }}
 examples {{ given Disk::write(_, _) -> true when N::f([]) then 1, once Disk::write(\"b\", _) }}");
@@ -451,7 +448,7 @@ fn narrowing_a_span_inside_the_range_is_decided_by_bounds() {
 fn try_from_in_std_gives_ok_or_an_error_that_says_why() {
     // As Rust writes it (N1), its error saying what did not fit and where
     // it had to be (N2, 2026-11-30).
-    let text = "subject Port {\n    use u16 from \"std\";\n    use Result from \"std\";\n    use OutOfRange from \"std\";\n    fn port(n: integer) -> p: Result<u16, OutOfRange> { u16::try_from(n) } where {\n        examples { (80) -> Ok(80), (65536) -> Err(OutOfRange { value: 65536, lowest: 0, highest: 65535 }) }\n    }\n}";
+    let text = "subject Port {\n    fn port(n: integer) -> p: Result<u16, OutOfRange> { u16::try_from(n) } where {\n        examples { (80) -> Ok(80), (65536) -> Err(OutOfRange { value: 65536, lowest: 0, highest: 65535 }) }\n    }\n}";
     assert_eq!(findings(text), Vec::<String>::new());
     let wrong = text.replace("value: 65536, lowest: 0", "value: 65536, lowest: 1");
     assert_eq!(findings(&wrong).len(), 1, "{:?}", findings(&wrong));
@@ -548,7 +545,6 @@ const SAVE: &str = "environment Disk {
 }
 subject P { record { a: integer, b: [~char] } }
 subject Notes {
-    use Disk::{write, exists};
     fn save(text: [~char], p: P) -> n: integer {
         if Disk::exists(\"notes.txt\") { 0 } else { let _w = Disk::write(\"notes.txt\", text); p.a }
     } where {
@@ -582,7 +578,7 @@ fn mc_writes_underscore_for_what_a_path_never_read_and_the_row_pastes_back() {
 
 #[test]
 fn an_underscore_a_run_reads_is_said_unknown() {
-    let text = "environment Disk {\n    fn write(name: [~char], text: [~char]) -> ok: bool;\n}\nsubject W {\n    use Disk::write;\n    fn f(t: [~char]) -> b: bool { Disk::write(\"a\", t) } where {\n        examples { given Disk::write(_, _) -> _ when (\"x\") then true }\n    }\n}";
+    let text = "environment Disk {\n    fn write(name: [~char], text: [~char]) -> ok: bool;\n}\nsubject W {\n    fn f(t: [~char]) -> b: bool { Disk::write(\"a\", t) } where {\n        examples { given Disk::write(_, _) -> _ when (\"x\") then true }\n    }\n}";
     let found = findings(text);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("`_` is not known"), "{found:?}");
@@ -647,7 +643,6 @@ subject Count {
 fn two_givens_with_underscores_for_one_call_are_said() {
     let text = "environment Store { fn price(item: integer, size: integer) -> p: integer; }
 subject Shop {
-    use Store::price;
     fn total(a: integer) -> t: integer { Store::price(a, a) } where {
         examples {
             given Store::price(1, _) -> 3, Store::price(_, 1) -> 2 when (1) then 2,

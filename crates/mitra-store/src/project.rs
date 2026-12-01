@@ -29,7 +29,8 @@ pub fn root(model: &Path) -> PathBuf {
 }
 
 /// Every `.mitra` file under `root`, by its path from it, but what the
-/// root's `.gitignore` leaves out and hidden folders; and the model's
+/// root's `.gitignore` leaves out, hidden folders and a folder with its
+/// own `mitra.toml` (another project); and the model's
 /// own path, when it is under the root.
 pub fn project(root: &Path, model: &Path) -> Project {
     let ignored = ignored(root);
@@ -51,6 +52,10 @@ pub fn project(root: &Path, model: &Path) -> Project {
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_default();
             if name.starts_with('.') || ignored.iter().any(|p| p.ignores(&rel, &name)) {
+                continue;
+            }
+            // A folder with its own `mitra.toml` is another project.
+            if path.is_dir() && path.join("mitra.toml").exists() {
                 continue;
             }
             if path.is_dir() {

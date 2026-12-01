@@ -3,9 +3,6 @@
 // brief says why. Whatever is changed is in the report.
 
 subject Workspace {
-    use Model from "vocabulary";
-    use Tree from "vocabulary";
-    use Freedom from "registry";
 
     // Whether a turn's result may be taken.
     fn takes(may: Freedom, m: Model, t: Tree, m2: Model, t2: Tree) -> k: bool {

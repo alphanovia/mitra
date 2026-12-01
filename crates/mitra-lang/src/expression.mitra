@@ -55,8 +55,6 @@ subject record Arg<Op> at "crates/mitra-lang/src/expression.rs/Arg" { binds: [[~
 subject enum Fault<F> at "crates/mitra-lang/src/expression.rs/Fault" { Op(F), Stuck }
 
 subject expression {
-    use Option from "std";
-    use Result from "std";
 
     // Whether `x` is free in `e`: read where no argument around it binds it.
     fn is_free<Op>(e: Expression<Op>, x: [~char]) -> f: bool at "crates/mitra-lang/src/expression.rs/free" {

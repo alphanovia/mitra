@@ -88,7 +88,6 @@ subject record Preferences {}
 subject enum Level { Reads, Acts, Irreversible }
 // A tool the assistant has. The list is the harness's own (H1).
 subject Tool {
-    use Result from "std";
     record { name: [~char], description: [~char], level: Level }
     fn call(self, input: [~char]) -> got: Result<[~char], ToolFailure>;
 }
@@ -100,7 +99,6 @@ subject enum LlmFailure { TooLong, Unreachable }
 subject enum ToolFailure { Failed, Refused, AwaitsYes, Unknown }
 subject enum Decision { Run, Confirm, Refuse }
 subject Outcome {
-    use Result from "std";
     record { call: Call, output: Result<[~char], ToolFailure> }
 }
 subject enum HarnessFailure { EmptyPrompt, Llm(LlmFailure), TooManyTurns }

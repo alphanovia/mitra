@@ -21,7 +21,6 @@ const MODEL: &str = "environment sun {
 }
 subject stone {
     use sun::light;
-    use sun::hour;
     fn heat(h: rational) -> e: rational at \"src/lib.rs/heat\" { h * light() } where {
         claim c: 0.0 <= h * h;
         rule r: heat::c |- all x in (h: 0.0..10.0): correct(heat, x);
@@ -345,7 +344,7 @@ fn any_arguments() {
     let with = |rows: &str| -> (Vec<String>, Vec<String>) {
         let text = MODEL.replace(
             "fn cool(h: rational) -> e: rational at \"src/lib.rs/cool\" { h }",
-            &format!("fn cool(h: rational) -> e: rational at \"src/lib.rs/cool\" {{ h }}\n    fn warm(h: integer) -> e: integer {{ h * hour(1) + hour(2) }} where {{\n        examples {{ {rows} }}\n    }}"),
+            &format!("fn cool(h: rational) -> e: rational at \"src/lib.rs/cool\" {{ h }}\n    fn warm(h: integer) -> e: integer {{ h * sun::hour(1) + sun::hour(2) }} where {{\n        examples {{ {rows} }}\n    }}"),
         );
         let m = parse(&text).unwrap();
         let errors = check(&m).iter().map(|e| e.to_string()).collect();

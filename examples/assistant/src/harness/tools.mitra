@@ -41,21 +41,9 @@ subject Policy {
         from (decide::data_never_acts);
 
     // Names from the other files.
-    use Call from "vocabulary";
-    use Ask from "vocabulary";
-    use Person from "vocabulary";
-    use Habits from "vocabulary";
-    use Decision from "vocabulary";
-    use Tool from "vocabulary";
-    use Level from "vocabulary";
-    use Role from "vocabulary";
-    use Identity from "security";
-    use Experience from "purpose";
 }
 
 subject ToolGuard {
-    use Result from "std";
-    use ToolFailure from "vocabulary";
     // Plain code (W7): every line of the output is marked as data, so no
     // line of it can pass for a call or an instruction of ours.
     fn screen(out: Result<[~char], ToolFailure>) -> g: Result<[~char], ToolFailure> where {

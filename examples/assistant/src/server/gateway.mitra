@@ -8,9 +8,6 @@
 // the owner's phone) and can revoke it; the device then shows its token on
 // every call. One household, one conversation store.
 environment Accounts {
-    use Option from "std";
-    use Token from "vocabulary";
-    use Holder from "vocabulary";
     fn holder(t: Token) -> h: Option<Holder>;
     // The owner's phone in a household: where held calls are told (C16).
     fn owner(household: integer) -> h: Holder;
@@ -185,25 +182,6 @@ subject Gateway {
     }
 
     // Names from the other files.
-    use MessageId from "vocabulary";
-    use Envelope from "vocabulary";
-    use Receipt from "vocabulary";
-    use Device from "vocabulary";
-    use Party from "vocabulary";
-    use Body from "vocabulary";
-    use Annotation from "vocabulary";
-    use Note from "vocabulary";
-    use Step from "vocabulary";
-    use ConversationStore from "store";
-    use Stored from "store";
-    use Option from "std";
-    use Result from "std";
-    use Token from "vocabulary";
-    use Holder from "vocabulary";
-    use NetFailure from "vocabulary";
-    use Accounts::holder;
-    use Limits::{text, voice, ids};
-    use Speech::bytes from "speech";
 }
 
 // The size limit of a text message, a setting (H15). The models' windows

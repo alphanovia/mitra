@@ -17,9 +17,6 @@ subject enum Ty at "crates/mitra-lang/tests/expression.rs/Ty" { Nat }
 subject enum Op at "crates/mitra-lang/tests/expression.rs/Op" { Zero, Succ, Pred, IfZero, Let, Pair }
 
 subject Counting at "crates/mitra-lang/tests/expression.rs/Counting" {
-    use Option from "std";
-    use Result from "std";
-    use Fault from "src/expression";
 
     record { }
 

@@ -6,8 +6,6 @@
 subject record Errors;
 
 subject check {
-    use Model from "model";
-    use catalogue from "catalogue";
     require codes: catalogue::never_reused;
 
     fn check(m: Model) -> errors: Errors at "crates/mitra-lang/src/check.rs/check";

@@ -20,8 +20,6 @@ subject record Review at "crates/mitra-lang/src/evidence.rs/Review" {
 subject record Support at "crates/mitra-lang/src/evidence.rs/Support" { prop: Path, by: [~char], passed: bool }
 
 subject evidence {
-    use Path from "model";
-    use check from "check";
     require checked: check::sound;
 
     ensure fits: "a ledger evidence accepts measures only tied functions of the model, with every input and an output, and reviews only what a review can name"

@@ -101,52 +101,6 @@ subject Assistant {
     // ---- Names brought in from the other files, for the rows below (the
     // NaiveLoop is read so that the model is whole: it is the argument
     // for the Composer, not a part of the system).
-    use Result from "std";
-    use Option from "std";
-    use Message from "vocabulary";
-    use Person from "vocabulary";
-    use Role from "vocabulary";
-    use Verdict from "vocabulary";
-    use Ask from "vocabulary";
-    use Habits from "vocabulary";
-    use Context from "vocabulary";
-    use Reply from "vocabulary";
-    use Annotation from "vocabulary";
-    use Note from "vocabulary";
-    use Step from "vocabulary";
-    use Tool from "vocabulary";
-    use Call from "vocabulary";
-    use Answer from "vocabulary";
-    use Outcome from "vocabulary";
-    use Decision from "vocabulary";
-    use ToolFailure from "vocabulary";
-    use LlmFailure from "vocabulary";
-    use HarnessFailure from "vocabulary";
-    use Device from "vocabulary";
-    use Conversation from "conversation";
-    use Models from "models";
-    use Llm from "models";
-    use Confirmations from "server/confirm";
-    use Harness::{serve, perform_all} from "harness/harness";
-    use Identity::who from "security";
-    use Commands::{answer, alarm} from "security";
-    use Gate::screen from "security";
-    use Purpose::{pin, context} from "purpose";
-    use Experience::recall from "purpose";
-    use Composer::compose from "purpose";
-    use Experience::usual from "purpose";
-    use Level from "vocabulary";
-    use ToolGuard::screen from "tools";
-    use Helpline::alert from "care";
-    use Reporter::{report, decline, ask_back, helped, unchecked} from "reply";
-    use Cli from "cli";
-    use Wearable from "wearable";
-    use Server from "server/server";
-    use Gateway from "gateway";
-    use Worker from "worker";
-    use Speech from "speech";
-    use Tuning from "care";
-    use Journal from "care";
     use NaiveLoop from "window";
 
     // ---- End to end through the harness, as BDD rows: `given` what the

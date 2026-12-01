@@ -63,7 +63,6 @@ contract Pick {
     fn first(self) -> r: Result<Self::Op, integer>;
 }
 subject One {
-    use Result from "std";
     record { v: integer }
     fn first(self) -> r: Result<integer, integer> { Result::Ok(self.v) }
     impl Pick { type Op = integer; }
@@ -153,33 +152,38 @@ call for every value of the other: `all b: T { !(x <= b) || y <= f(b) }`.
 
 ## Use
 
-A part reads another part's functions and records through `use`, as in
-Rust:
+Every part, record, enum and contract of the project is known by its
+name in every file, with no `use`, as everything in one Swift module or
+one Go package is. A function of another part is written whole:
+`Prices::with_tax(a)`. A `use` only lets a name be written alone:
 
 ```mitra
 subject Shop {
     use Prices::with_tax;
 ```
 
-`use Prices::{with_tax, or_zero};` names several, `use Prices::*;` all,
-`use Prices;` the whole part. A part needs no `use` for its own names, nor
-for a part's type. Without a `use`, a name from another part is written
-whole: `Prices::with_tax(a)`.
+`use Prices::{with_tax, or_zero};` names several, `use Prices::*;` and
+`use Prices;` all of its functions. A part needs no `use` for its own
+names. A `use` is how a name is read, not a claim: the links between
+parts are the calls, which blame follows. A `use` that changes nothing
+is A028.
 
-A part used and not declared in the model's file is read from the files
-of the project that declare it. The project is every `.mitra` file under
-its root: the folder of `mitra.toml`, up from the model's folder, else
-the root of the git work tree, else that folder; what the root's
-`.gitignore` leaves out is not read. A folder is a name space: its files
-may each hold a piece of one part. When two folders declare a part,
-`from` names the one meant, by the end of its path, whole names only:
+The project is every `.mitra` file under its root: the folder of
+`mitra.toml`, up from the model's folder, else the root of the git work
+tree, else that folder. What the root's `.gitignore` leaves out is not
+read, nor a folder with its own `mitra.toml`: another project. A file is
+read when the model names a part it declares. A folder is a name space:
+its files may each hold a piece of one part. When two folders declare a
+part, `from` names the one meant, by the end of its path, whole names
+only:
 
 ```text
-    use Store::get from "memory";        // memory/store.mitra
+    use Store from "memory";        // memory/store.mitra
     use Store::get from "memory/store";  // the same file
 ```
 
-None found is P010; two folders and no `from`, P014.
+Two folders and no `from` is P014; a `use` naming a part no file declares,
+P010.
 
 ## The standard model
 
@@ -195,14 +199,12 @@ subject record OutOfRange { value: integer, lowest: integer, highest: integer }
 subject u8 { fn try_from(x: integer) -> r: Result<u8, OutOfRange>; }   // … to i64
 ```
 
-With `use u8 from "std";`, `u8::try_from(300)` is
+`u8::try_from(300)` is
 `Err(OutOfRange { value: 300, lowest: 0, highest: 255 })`: the error says
-what did not fit and where it had to be. Unlike Rust, the part is named in a `use`, as
-every part of `std` is.
-
-```mitra
-    use Option from "std";
-```
+what did not fit and where it had to be. As every part of the project,
+`Option`, `Result` and the rest of `std` need no `use`, as Rust's prelude.
+A part of the project named as one of `std` makes that name P014: name
+the one meant with `from "std"`.
 
 ```mitra
     fn or_zero(p: Option<rational>) -> q: rational {

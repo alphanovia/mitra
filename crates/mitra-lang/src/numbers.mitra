@@ -29,7 +29,6 @@ subject numbers {
     subject record Settings at "crates/mitra-lang/src/numbers.rs/Settings" {
         base_rate: rational, prior_weight: rational, checker: rational, link: rational, voices: Voices
     }
-    use explain from "explain";
     require explained: explain::verdicts;
     require near: float::near;
 

@@ -3,11 +3,6 @@
 // (crates/mitra-cli) is what makes these promises, not this file.
 
 environment Mitra {
-    use Result from "std";
-    use Model from "vocabulary";
-    use Tree from "vocabulary";
-    use Tally from "vocabulary";
-    use Diagnostics from "vocabulary";
 
     // `mitra check`: the model alone.
     fn check(m: Model) -> r: Result<Model, Diagnostics>;

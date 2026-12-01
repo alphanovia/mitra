@@ -26,21 +26,4 @@ subject Routes {
         claim strangers_act_never: never Tool::call(_, _) || calls(Identity::who).all { w -> w.gives.role != Role::Stranger };
     }
 
-    use Harness::serve from "harness";
-    use Llm from "models";
-    use Models from "models";
-    use Gate::screen from "security";
-    use Commands::answer from "security";
-    use Identity::who from "security";
-    use Ahead from "store";
-    use Conversation from "conversation";
-    use Option from "std";
-    use Result from "std";
-    use Message from "vocabulary";
-    use Reply from "vocabulary";
-    use Annotation from "vocabulary";
-    use Tool from "vocabulary";
-    use Verdict from "vocabulary";
-    use Step from "vocabulary";
-    use Role from "vocabulary";
 }

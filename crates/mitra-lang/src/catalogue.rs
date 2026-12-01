@@ -148,6 +148,7 @@ pub const A024: Code = agree(24);
 pub const A025: Code = agree(25);
 pub const A026: Code = agree(26);
 pub const A027: Code = agree(27);
+pub const A028: Code = agree(28);
 
 const fn evidence(number: u16) -> Code {
     Code {
@@ -297,7 +298,7 @@ pub const CATALOGUE: &[Entry] = &[
         "a use that names nothing of another part, or a name twice",
     ),
     entry(M017, "a call of no function"),
-    entry(M018, "a function or record of another part, not used"),
+    retired(M018, "a function or record of another part, not used"),
     entry(
         M019,
         "a function that calls itself, not on a part of its input",
@@ -387,6 +388,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(A025, "a condition on opaque results a claim needs, and no claim states"),
     entry(A026, "two givens with `_` match one call and give two values"),
     entry(A027, "a `given` its function's partial body cannot give"),
+    entry(A028, "a `use` that changes nothing"),
     entry(V001, "a measurement that names no input or output"),
     entry(V002, "a measurement through no tie"),
     entry(

@@ -2,9 +2,6 @@
 // parts give together.
 
 subject Server {
-    use Gateway from "gateway";
-    use Worker from "worker";
-    use ConversationStore from "store";
     require kept: ConversationStore::kept;
     require recorded_first: Gateway::recorded_first;
     require retry_safe: Gateway::retry_safe;

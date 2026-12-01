@@ -79,19 +79,6 @@ subject Stored {
         from (annotate::only_grows, annotate::past_kept);
 
     // Names from the other files.
-    use Option from "std";
-    use MessageId from "vocabulary";
-    use Party from "vocabulary";
-    use Body from "vocabulary";
-    use Annotation from "vocabulary";
-    use Note from "vocabulary";
-    use Audio from "vocabulary";
-    use Device from "vocabulary";
-    use Step from "vocabulary";
-    use Verdict from "vocabulary";
-    use Holder from "vocabulary";
-    use Role from "vocabulary";
-    use Outcome from "vocabulary";
 }
 
 // What a restart must not lose.
@@ -106,7 +93,6 @@ environment Disk {
 // in the whole server (one thread owns the stores, C14), so the list is
 // the calls of the message being worked on.
 environment Ahead {
-    use Call from "vocabulary";
     fn mark(c: Call) -> ok: ();
     fn marked() -> cs: [Call];
     fn clear() -> ok: ();
@@ -250,16 +236,4 @@ subject ConversationStore {
         from (record::once);
 
     // Names from the other files.
-    use MessageId from "vocabulary";
-    use Party from "vocabulary";
-    use Device from "vocabulary";
-    use Envelope from "vocabulary";
-    use Annotation from "vocabulary";
-    use Body from "vocabulary";
-    use Turn from "vocabulary";
-    use Answer from "vocabulary";
-    use Option from "std";
-    use Conversation from "conversation";
-    use Holder from "vocabulary";
-    use Call from "vocabulary";
 }

@@ -3,7 +3,6 @@
 // `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
 
 subject tactic {
-    use judgement from "judgement";
     require kernel: judgement::sound;
     ensure checked: "cases and intro write proofs that judgement checks; they add nothing it trusts"
         from (kernel);

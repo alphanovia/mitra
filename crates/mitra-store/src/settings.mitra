@@ -3,11 +3,6 @@
 // `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
 
 subject settings {
-    use agree from "agree";
-    use blame from "blame";
-    use explain from "explain";
-    use numbers from "numbers";
-    use parse from "parse";
     // The settings of every layer, each its part's: as Rust has them.
     subject record Settings at "crates/mitra-store/src/settings.rs/Settings" {
         parse: parse::Settings, agree: agree::Settings, explain: explain::Settings, numbers: numbers::Settings, blame: blame::Settings, test: Test, search: Search, arithmetic: Arithmetic

@@ -19,18 +19,12 @@ environment Llm {
         from (inference::windowed);
 
     // Names from the other files.
-    use Result from "std";
-    use Answer from "vocabulary";
-    use LlmFailure from "vocabulary";
-    use Tool from "vocabulary";
-    use Machine from "vocabulary";
 }
 
 environment CloudLlm {
     ensure serves: "a provider's frontier model, not ours, answers inference over the network";
 }
 subject LocalLlm {
-    use Server from "server/server";
     require server: Server::reachable;
     ensure serves: "a smaller model, on a machine of ours, answers inference and judges messages";
 }
@@ -38,8 +32,6 @@ subject LocalLlm {
 // The two machines, and how many turns the agent loop may take with one
 // before it gives up (a setting; H12).
 subject Models {
-    use Ask from "vocabulary";
-    use Machine from "vocabulary";
     record { cloud: Llm, local: Llm, turns: integer }
 
     require cloud: CloudLlm::serves;

@@ -8,7 +8,6 @@ subject record Point { x: rational, y: rational }
 subject enum Shape { Dot(Point), Square(rational) }
 
 subject Shapes {
-    use Option from "std";
     fn area(s: Shape) -> a: rational {
         match s { Dot(p) => 0.0, Square(side) => side * side }
     } where {

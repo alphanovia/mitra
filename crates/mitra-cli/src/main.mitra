@@ -27,13 +27,6 @@ subject cli {
     use tactic from "tactic";
     // The tests' standard, so check and eval have rows (finding 46 E15).
     use Counting from "tests/expression";
-    use agree from "agree";
-    use blame from "blame";
-    use check from "check";
-    use explain from "explain";
-    use numbers from "numbers";
-    use parse from "parse";
-    use settings from "settings";
     require checked: check::sound;
     require agreed: agree::no_false_holds;
     require explained: explain::verdicts;
@@ -41,7 +34,6 @@ subject cli {
     require numbered: numbers::in_unit;
     require parsed: parse::first_error;
     require set: settings::nothing_unread;
-    use cargo from "reader";
     require ran: cargo::reports;
     require tested: settings::sections;
     ensure answers: "check, explain and blame each answer their question; the exit code is 1 on a malformed model or evidence, 2 on a wrong command line, else 0"

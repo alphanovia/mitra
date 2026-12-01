@@ -33,8 +33,4 @@ subject Conversation {
     }
 
     // Names from the other files.
-    use Result from "std";
-    use Turn from "vocabulary";
-    use Answer from "vocabulary";
-    use Outcome from "vocabulary";
 }

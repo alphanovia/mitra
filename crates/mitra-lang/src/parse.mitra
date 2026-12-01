@@ -5,7 +5,6 @@
 subject parse {
     // The settings, as Rust has them: `parse::Settings`.
     subject record Settings at "crates/mitra-lang/src/parse.rs/Settings" { depth: integer }
-    use print from "print";
     require printed: print::reads_back;
     use simulation::budget_defaults from "simulation";
     fn parse_defaults() -> s: Settings at "crates/mitra-lang/src/parse.rs/Settings/default" {

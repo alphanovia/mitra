@@ -85,11 +85,10 @@ subject Harness {
     fn run(t: Tool) -> o: [~char] { t.call(\"go\") }
     fn make(n: [~char]) -> t: Tool { Tool::named(n) }
 }";
+    // A function of another part written whole needs no use (M018
+    // retired, the user's go on `use`, D).
     let out = errors(text);
-    assert_eq!(
-        out,
-        ["error[M018]: `Tool::named` is of another part: `use Tool::named;`\n --> Harness::make"]
-    );
+    assert_eq!(out, Vec::<String>::new());
 }
 
 #[test]

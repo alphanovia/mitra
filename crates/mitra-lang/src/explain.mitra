@@ -7,12 +7,6 @@ subject record Explanation at "crates/mitra-lang/src/explain.rs/Explanation";
 subject explain {
     // The settings, as Rust has them: `explain::Settings`.
     subject record Settings at "crates/mitra-lang/src/explain.rs/Settings" { rounds: integer, cases: integer, rests: integer, budget: Budget }
-    use Budget from "simulation";
-    use check from "check";
-    use evidence from "evidence";
-    use judgement from "judgement";
-    use reader from "reader";
-    use simulation from "simulation";
     require in_part: simulation::known_in_part;
     require checked: check::sound;
     // What a measurement saw an opaque function give is read first.

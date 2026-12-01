@@ -34,12 +34,10 @@ subject enum Tool {
 subject record Prompt { .. }
 
 subject Agent {
-    use Coder from "tools/coder";
     record { coder: Coder, prompt: Prompt, tools: [Tool], may: Freedom }
 }
 
 subject Registry {
-    use Agent from "registry";
     record { implement: Agent, review: Agent, fix: Agent, refactor: Agent, test: Agent }
 
     fn agent(self, t: Turn) -> a: Agent {

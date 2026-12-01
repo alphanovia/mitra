@@ -2,15 +2,6 @@
 // into a brief with what the run knows now. How is the prompt's: opaque.
 
 subject Briefing {
-    use Model from "vocabulary";
-    use ModelDiff from "vocabulary";
-    use Diagnostics from "vocabulary";
-    use Brief from "vocabulary";
-    use Mode from "vocabulary";
-    use TestReport from "vocabulary";
-    use Reviews from "vocabulary";
-    use Turn from "registry";
-    use Prompt from "registry";
 
     // The brief of a turn: the agent's prompt, the kind of turn, the model
     // and its change (on Diff), Mitra's blame, the tests' failures, and

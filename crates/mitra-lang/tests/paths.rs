@@ -420,5 +420,10 @@ fn crate_then_a_nested_function_is_called() {
     );
     let printed = print(&m);
     assert!(printed.contains("{ twice(2) }"), "{printed}");
-    assert_eq!(parse(&printed).unwrap(), m);
+    // Printed, the use is read (`twice(2)`); as written it was not, A028.
+    let idle = |mut m: mitra_lang::model::Model| {
+        m.parts.iter_mut().for_each(|p| p.idle_uses.clear());
+        m
+    };
+    assert_eq!(idle(parse(&printed).unwrap()), idle(m));
 }

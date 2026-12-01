@@ -3,9 +3,6 @@
 // guaranteed (answer 2): the budgets stop the run otherwise.
 
 subject Judge {
-    use Tally from "vocabulary";
-    use TestReport from "vocabulary";
-    use Goal from "vocabulary";
 
     // The goal: every promise of the model explained (assumed ones too, if
     // the settings accept them), and every test passes. It is also what

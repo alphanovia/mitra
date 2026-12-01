@@ -33,16 +33,4 @@ subject Reporter {
     ensure clear: "plain words, one point at a time: what was done, and what was not";       // quality, measured
 
     // Names from the other files.
-    use Result from "std";
-    use Answer from "vocabulary";
-    use HarnessFailure from "vocabulary";
-    use Ask from "vocabulary";
-    use Verdict from "vocabulary";
-    use Reply from "vocabulary";
-    use Preferences from "vocabulary";
-    use LlmFailure from "vocabulary";
-    use Outcome from "vocabulary";
-    use Hold from "vocabulary";
-    use Holder from "vocabulary";
-    use Call from "vocabulary";
 }

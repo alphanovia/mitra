@@ -110,6 +110,9 @@ pub struct Part {
     /// The file it was read from, when not the model's own:
     /// `std/option.mitra`, or `shapes/point.mitra` from the project's root.
     pub file: Option<String>,
+    /// Each `use` of it, or name a `use` lists, that changes nothing,
+    /// said as A028 says it: set when the project is read.
+    pub idle_uses: Vec<String>,
 }
 
 /// What a part reads of another, as Rust's `use`: the functions it

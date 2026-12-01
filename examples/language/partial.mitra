@@ -8,7 +8,6 @@ subject enum Role { Owner, Guest, Stranger }
 subject record Person { role: Role }
 
 subject Identity {
-    use Result from "std";
 
     record { }
 

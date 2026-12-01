@@ -50,7 +50,7 @@ example, and the fix. The letter says which step found it.
 - [M015](M015.md): an example not of its function's types
 - [M016](M016.md): a use that names nothing of another part, or a name twice
 - [M017](M017.md): a call of no function
-- [M018](M018.md): a function or record of another part, not used
+- [M018](M018.md): a function or record of another part, not used (retired)
 - [M019](M019.md): a function that calls itself, not on a part of its input
 - [M020](M020.md): an impl that does not fit its contract, or names no function
 - [M021](M021.md): a model example that names no input or output, or states no output
@@ -100,6 +100,7 @@ example, and the fix. The letter says which step found it.
 - [A025](A025.md): a condition on opaque results a claim needs, and no claim states
 - [A026](A026.md): two givens with `_` match one call and give two values
 - [A027](A027.md): a `given` its function's partial body cannot give
+- [A028](A028.md): a `use` that changes nothing
 
 ## R (reader): `mitra:` comments in code and the test report
 

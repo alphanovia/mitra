@@ -4,16 +4,6 @@
 // commits for an agent that may not (F10).
 
 environment Git {
-    use Result from "std";
-    use Revision from "vocabulary";
-    use Root from "vocabulary";
-    use Location from "vocabulary";
-    use Folder from "vocabulary";
-    use Branch from "vocabulary";
-    use Model from "vocabulary";
-    use ModelDiff from "vocabulary";
-    use Tree from "vocabulary";
-    use Log from "vocabulary";
 
     // Make the work folder a clone at the revision. Nothing to do when it
     // already is one at that revision (user, 17:31). A folder that is a

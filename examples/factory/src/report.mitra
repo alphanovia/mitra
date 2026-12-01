@@ -4,10 +4,6 @@
 // reasoning, the factory's log, and the reviews.
 
 subject Remarks {
-    use Mode from "vocabulary";
-    use Tally from "vocabulary";
-    use TestReport from "vocabulary";
-    use Remark from "vocabulary";
 
     fn held(t: Tally) -> h: bool { t.contradicted == 0 && t.unsupported == 0 }
 

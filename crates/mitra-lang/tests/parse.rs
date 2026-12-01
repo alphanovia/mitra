@@ -89,6 +89,7 @@ fn sun() -> Part {
         inner: vec![],
         claims: vec![],
         file: None,
+        idle_uses: vec![],
         enums: vec![],
         name: "sun".to_string(),
         kind: Kind::Environment,
@@ -162,6 +163,7 @@ fn stone() -> Part {
         inner: vec![],
         claims: vec![],
         file: None,
+        idle_uses: vec![],
         enums: vec![],
         name: "stone".to_string(),
         kind: Kind::Subject,
@@ -917,6 +919,7 @@ fn in_a_model(holds: E) -> Model {
         parts: vec![Part {
             inner: vec![],
             file: None,
+            idle_uses: vec![],
             enums: vec![],
             name: "s".to_string(),
             kind: Kind::Subject,

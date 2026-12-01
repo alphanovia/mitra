@@ -43,7 +43,6 @@ subject record Taking at "crates/mitra-lang/src/judgement.rs/Taking" { prop: Pro
 subject enum State at "crates/mitra-lang/src/judgement.rs/State" { Unknown, True, False, Conflict }
 
 subject judgement {
-    use simulation from "simulation";
     require holds: simulation::exact_right;
 
     // Judgement's types (a proposition, a state, a point), its rules as
@@ -104,8 +103,6 @@ subject judgement {
 // expression, a proof, is checked and run as any other. It is given its
 // rules, each by its name.
 subject Judgement {
-    use Option from "std";
-    use Result from "std";
     record at "crates/mitra-lang/src/judgement.rs/Judgement" { .. }
     impl Standard { type Type = judgement::Type; type Op = judgement::Op; }
     impl Reading { type Op = judgement::Op; type Type = judgement::Type; type Value = judgement::Value; type Failure = judgement::Never; }

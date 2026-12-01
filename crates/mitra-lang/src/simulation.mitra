@@ -50,7 +50,6 @@ subject record Calls at "crates/mitra-lang/src/simulation.rs/Calls";
 subject record Budget at "crates/mitra-lang/src/simulation.rs/Budget" { steps: integer, depth: integer }
 
 subject simulation {
-    use expression from "expression";
     require exact_numbers: num::exact;
     require trees: expression::binding;
 
@@ -62,7 +61,6 @@ subject simulation {
     // Bounds every exact value lies in: what `Ranges` computes with.
     subject record Bounds at "crates/mitra-lang/src/simulation.rs/Bounds";
 
-    use Option from "std";
     fn plus(x: rational, y: rational) -> z: rational at "crates/mitra-lang/src/simulation.rs/Rational/plus" { x + y }
     fn minus(x: rational, y: rational) -> z: rational at "crates/mitra-lang/src/simulation.rs/Rational/minus" { x - y }
     fn times(x: rational, y: rational) -> z: rational at "crates/mitra-lang/src/simulation.rs/Rational/times" { x * y }
@@ -119,7 +117,6 @@ subject simulation {
 // operation binds, and the type it gives. A library of functions types
 // the calls.
 subject Simulation {
-    use Option from "std";
     record at "crates/mitra-lang/src/simulation.rs/Simulation" { calls: Calls }
     impl Standard { type Type = simulation::Type; type Op = simulation::Op; }
     fn binds(self, op: simulation::Op, i: integer, before: [simulation::Type]) -> ts: [simulation::Type]
@@ -131,11 +128,9 @@ subject Simulation {
 // The first reading (`expression::Reading`): an expression run on values
 // gives a value, or the fault that stopped it.
 subject Exact {
-    use Result from "std";
     record at "crates/mitra-lang/src/simulation.rs/Exact" { calls: Calls, .. }
     // A reading is a standard too: what Simulation gives at its calls,
     // as the code's `type Standard = Simulation`.
-    use Option from "std";
     impl Standard { type Type = simulation::Type; type Op = simulation::Op; }
     fn binds(self, op: simulation::Op, i: integer, before: [simulation::Type]) -> ts: [simulation::Type] {
         Simulation { calls: self.calls }.binds(op, i, before)
@@ -155,11 +150,9 @@ subject Exact {
 // The second reading: an expression run on bounds gives bounds every
 // value `Exact` gives lies in.
 subject Ranges {
-    use Result from "std";
     record at "crates/mitra-lang/src/simulation.rs/Ranges" { calls: Calls }
     // A reading is a standard too: what Simulation gives at its calls,
     // as the code's `type Standard = Simulation`.
-    use Option from "std";
     impl Standard { type Type = simulation::Type; type Op = simulation::Op; }
     fn binds(self, op: simulation::Op, i: integer, before: [simulation::Type]) -> ts: [simulation::Type] {
         Simulation { calls: self.calls }.binds(op, i, before)

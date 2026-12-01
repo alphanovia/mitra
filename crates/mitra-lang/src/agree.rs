@@ -17,7 +17,7 @@
 //! It reads a model `check` accepts: on another, it compares nothing.
 
 use crate::catalogue::{
-    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027,
+    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028,
 };
 use crate::evidence::port;
 use crate::expression::{eval, Arg, Expression, Fault};
@@ -3062,6 +3062,16 @@ fn unstated(g: &impl std::fmt::Display) -> String {
 /// on it (A020); an input a body never reads (A021).
 fn static_gaps(model: &Model) -> Vec<Finding> {
     let mut out = routes_unreached(model);
+    // A028: a use that changes nothing (the user's go on `use`, A).
+    for part in &model.parts {
+        for message in &part.idle_uses {
+            out.push(Finding {
+                code: A028,
+                at: Path::to(&[&part.name]),
+                message: message.clone(),
+            });
+        }
+    }
     // What each body makes: each enum's cases, and the first function
     // that makes each.
     let mut made: BTreeMap<String, BTreeMap<usize, String>> = BTreeMap::new();
