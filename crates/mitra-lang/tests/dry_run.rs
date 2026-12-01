@@ -134,6 +134,7 @@ const NOTES: &str = "subject Notes {
     }
 }";
 
+// mitra: supports search::mc
 #[test]
 fn mc_holds_on_every_path_and_finds_a_counterexample_row() {
     let m = model(&format!("{DISK}{NOTES}"));
@@ -148,6 +149,7 @@ fn mc_holds_on_every_path_and_finds_a_counterexample_row() {
     );
 }
 
+// mitra: supports search::mc
 #[test]
 fn a_promise_rules_paths_out() {
     let promised = DISK.replace(
@@ -177,6 +179,7 @@ fn a_promise_no_path_keeps_is_said() {
 
 // The search for needed promises.
 
+// mitra: supports search::needed
 #[test]
 fn search_finds_a_needed_promise() {
     let text = "environment Clock {
@@ -220,6 +223,7 @@ fn a_claim_no_example_runs_is_said_by_search() {
 
 // Round 2.
 
+// mitra: supports search::steps
 #[test]
 fn steps_find_a_lost_update_among_interleavings() {
     let text = "subject enum Event { ReadA, WriteA, ReadB, WriteB }
@@ -264,6 +268,7 @@ subject Gauge {
     assert!(shown.iter().any(|f| f.contains("needs `Sensor::read()` to give at most 3 ")), "{shown:?}");
 }
 
+// mitra: supports search::never_all_from_samples
 #[test]
 fn search_reaches_a_bound_no_sample_holds_at() {
     let text = "environment Clock { fn now() -> t: integer; }

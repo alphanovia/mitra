@@ -38,11 +38,13 @@ subject Identity {
     }
 }";
 
+// mitra: supports holes::claims_for_every
 #[test]
 fn a_claim_holds_whatever_the_holes_give() {
     assert!(findings(WHO).is_empty(), "{:?}", findings(WHO));
 }
 
+// mitra: supports holes::claims_for_every
 #[test]
 fn a_claim_that_rests_on_a_hole_names_it() {
     let found = findings(&WHO.replace(
@@ -55,6 +57,7 @@ fn a_claim_that_rests_on_a_hole_names_it() {
     );
 }
 
+// mitra: supports holes::rows_for_some
 #[test]
 fn a_row_no_hole_can_give_is_contradicted() {
     let found = findings(&WHO.replace("(false, 1) -> Person { role: Role::Stranger }", "(false, 1) -> Person { role: Role::Owner }"));
@@ -76,6 +79,7 @@ fn a_row_no_hole_can_give_is_contradicted() {
     assert!(!found.iter().any(|f| f.contains("example 0")), "{found:?}");
 }
 
+// mitra: supports holes::rows_for_some
 #[test]
 fn a_given_the_partial_body_cannot_give_counts_against() {
     let found = findings(&WHO.replace(
@@ -88,6 +92,7 @@ fn a_given_the_partial_body_cannot_give_counts_against() {
     );
 }
 
+// mitra: supports holes::same_inputs
 #[test]
 fn the_same_inputs_give_the_same_hole() {
     // Two calls at one input are one value: `who(r, 1) == who(r, 1)`.
@@ -98,6 +103,7 @@ fn the_same_inputs_give_the_same_hole() {
     assert!(found.is_empty(), "{found:?}");
 }
 
+// mitra: supports holes::typed
 #[test]
 fn a_hole_whose_type_nothing_tells_is_refused() {
     let said = refused("subject S { record { } fn f(n: integer) -> b: bool { _ == _ } }");

@@ -41,6 +41,7 @@ const LISTS: &str = "subject Lists {
     }
 }";
 
+// mitra: supports generic::made_at_types
 #[test]
 fn a_call_and_a_row_at_a_type_are_a_function_of_their_own() {
     let fs = functions(LISTS);
@@ -50,6 +51,7 @@ fn a_call_and_a_row_at_a_type_are_a_function_of_their_own() {
     assert!(findings(LISTS).is_empty());
 }
 
+// mitra: supports generic::checked_once
 #[test]
 fn a_body_is_checked_at_stand_in_types() {
     // `c == b` fails at the stand-in: `a₁` and `a₂` differ.
@@ -63,6 +65,7 @@ fn a_body_is_checked_at_stand_in_types() {
     assert!(held.is_empty(), "{held:?}");
 }
 
+// mitra: supports generic::made_at_types
 #[test]
 fn a_type_nothing_tells_is_refused_where_it_is_called() {
     let e = refused("subject S { fn empty<T>() -> xs: [T] { [] } fn n() -> k: integer { empty().len() } }");
@@ -159,6 +162,7 @@ fn a_contract_bound_calls_the_parts_method_at_its_associated_type() {
     assert!(findings(&text).is_empty(), "{:?}", findings(&text));
 }
 
+// mitra: supports generic::bounds
 #[test]
 fn a_bound_by_a_contract_takes_only_a_part_that_fulfils_it() {
     let e = refused(&format!(
@@ -204,6 +208,7 @@ fn a_call_gives_the_associated_type_the_impl_names() {
     );
 }
 
+// mitra: supports generic::bounds
 #[test]
 fn a_bounds_methods_keep_the_contracts_claims_at_stand_ins() {
     // Finding 46 E7: a contract's claim on one call of its function is a
@@ -229,6 +234,7 @@ fn a_bounds_methods_keep_the_contracts_claims_at_stand_ins() {
     assert!(findings(&broken).iter().any(|f| f.contains("A005") && f.contains("positive")), "{:?}", findings(&broken));
 }
 
+// mitra: supports generic::made_at_types
 #[test]
 fn a_row_at_types_the_model_never_calls_makes_its_function() {
     // Finding 46 E19: a measured row of `size` at `Tree<bool>`, which no

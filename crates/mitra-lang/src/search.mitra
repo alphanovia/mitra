@@ -1,0 +1,30 @@
+// Symbolic runs, the model checker and the invariant search
+// (`src/symbolic.rs`, `src/search.rs`; dry run). `mitra mc`, `mitra
+// search` and `mitra trace`.
+//
+// On a symbolic run, a function with no body, called where no row and no
+// `given` says what it gives, gives an unknown value instead of none.
+// Where an operation must read it (an `if`, a `match`, a field, `==`),
+// the run splits into one run per case: truths, enums, records and
+// sequences up to a length exactly, all their values; numbers and texts
+// only by a few samples, and a run that took a sample is `sampled`.
+//
+// The model checker runs each function with a body on free inputs and
+// reads each claim on every path; with `--step`, a step function over a
+// sequence of free events. The invariant search runs the model's
+// examples with their givens dropped and reads the claims of every
+// function the run passes through: a path that breaks one, which no
+// claim of a function with no body rules out, is a condition on opaque
+// results no claim states, a missing promise. `trace` prints each
+// example's run as a tree of its calls.
+
+subject search {
+    // The settings, as Rust has them: `search::Settings`.
+    subject record Settings at "crates/mitra-lang/src/search.rs/Settings" { shown: integer, steps: integer, reach: integer, .. }
+    // Shown by tests/dry_run.rs.
+    ensure exact_cases: "a symbolic run splits an unknown truth, enum, record or short sequence into every value it can be, and an unknown number or text into a few samples, marking each run that took one as sampled";
+    ensure never_all_from_samples: "a claim is said to hold on every path only when no path was sampled and every path was read to its end; otherwise it is unknown, saying why";
+    ensure mc: "`mitra mc` breaks a claim (A024) only on a path the claims of the functions with no body allow, and writes that path as an example row";
+    ensure needed: "`mitra search` says a condition on opaque results a claim needs (A025) only where a path breaks the claim and no claim of a function with no body rules the path out; it guesses nothing from the rows' values";
+    ensure steps: "`mitra mc --step` runs a step function a few steps deep over every sequence of free events, and reads its claims after each step";
+}

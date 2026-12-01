@@ -38,6 +38,14 @@ subject cli {
     require tested: settings::sections;
     ensure answers: "check, explain and blame each answer their question; the exit code is 1 on a malformed model or evidence, 2 on a wrong command line, else 0"
         from (checked, agreed, explained, blamed, numbered, parsed, set);
+    require cases: search::never_all_from_samples;
+    require counterexamples: search::mc;
+    require needs: search::needed;
+    // The dry run's commands (review semantics-in-code, row 12).
+    ensure dry_runs: "`mc` reads each claim on every path of a symbolic run and writes a path that breaks one as a row, `search` says the conditions on opaque results the examples' claims need, and `trace` prints each example's run as a tree of its calls; none of them reads evidence"
+        from (cases, counterexamples, needs);
+    // Shown by crates/mitra-store/tests (review semantics-in-code, row 13).
+    ensure root: "the project's root is the nearest folder up from the model that holds `mitra.toml`, else the root of its git work tree, else the model's folder: its `.mitra` files, but those `.gitignore` leaves out and hidden folders, are what `use … from` reads, and its `mitra.toml` the settings";
     // The command is `[test] command` of mitra.toml, cargo's by default;
     // `--report` gives what tests printed instead, `--no-test` runs none.
     ensure runs_tests: "unless told not to, explain and blame run the project's test command at the root of a Rust project, and say how many tests ran, passed, failed and were ignored"

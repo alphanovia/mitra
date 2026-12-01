@@ -1,0 +1,18 @@
+// Linear facts (`src/linear.rs`): a small decision of claims that relate
+// two values, which bounds, read one value at a time, cannot: `c == n`
+// kept by `c + 1 == n + 1`. Used by agree for `by invariant`, each side
+// of an `if`, and the promises of opaque calls a loop's turn makes.
+//
+// An expression of numbers is read as a sum of names, each times a
+// number, and a number: `2 * a - b + 3`; the length of a sequence too,
+// `(rs ++ [o]).len()` is `rs.len() + 1`. A claim is read as comparisons
+// of those, `==`, `<=` and `<`, under `&&`, `||` and `!`. Each equality
+// of the hypotheses gives one name in terms of the others, put in place
+// everywhere; then each comparison of the goal must be true of any
+// values, or follow from one comparison of the hypotheses by a number.
+
+subject linear {
+    // Shown by tests/invariant.rs.
+    ensure sound: "what linear facts decide follows from their hypotheses for every value; what they don't decide stays unknown, never false";
+    ensure reads: "a linear fact reads sums of names times numbers and the lengths of sequences, compared by `==`, `<=` and `<` under `&&`, `||` and `!`; anything else it doesn't read, and nothing is decided from it";
+}

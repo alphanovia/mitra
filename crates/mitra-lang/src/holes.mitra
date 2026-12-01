@@ -1,0 +1,21 @@
+// Partial bodies (`src/holes.rs`), the user's topic 2, A to F
+// (2026-11-30): `_` in a body is some value of its type, not said which.
+//
+//     fn who(m: Message) -> p: Person {
+//         if m.recognised { Person { role: _ } } else { Person { role: Role::Stranger } }
+//     }
+//
+// Each `_` is a call of an opaque function of all the inputs of its
+// function, `who._1(m)`, so the same inputs give the same value. A claim
+// is read for every value a hole may give, and a row for some: so a
+// claim holds when it holds whatever the holes give, and a row, or a
+// `given` of the function in a caller's row, holds when some values of
+// the holes give it. Rows are read on symbolic runs, each hole unknown.
+
+subject holes {
+    // Shown by tests/partial_bodies.rs.
+    ensure same_inputs: "each `_` gives one value for the same inputs of its function";
+    ensure claims_for_every: "a claim of a partial body holds only when it holds whatever its holes give, and one that rests on a hole names it";
+    ensure rows_for_some: "a row of a partial body, or a given of it in a caller's row, holds when some values of its holes give it, and is against the function when none can (A027); where a value was only sampled, it is unknown, never against";
+    ensure typed: "a hole whose type nothing around it tells is refused";
+}

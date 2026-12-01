@@ -82,6 +82,7 @@ const BELOW: &str = "    fn below(a: integer) -> b: integer {
 /// Each holds by its invariant, and none is decided without it. `fives`
 /// needs `0 <= n`; `down`, that the loop is not done on a turn; `below`,
 /// linear facts at the start, `a <= a`.
+// mitra: supports linear::reads
 #[test]
 fn a_claim_kept_by_its_loop_holds() {
     for f in [SQUARES, COUNT, PAIR, HALVE, FIVES, DOWN, BELOW] {
@@ -202,6 +203,7 @@ fn by_invariant_prints_as_written() {
 
 /// Linear facts: true of any values, or from what is known, by a
 /// number; never more.
+// mitra: supports linear::sound
 #[test]
 fn linear_facts_decide_only_what_follows() {
     let e = |s: &str| {

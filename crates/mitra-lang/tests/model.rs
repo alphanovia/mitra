@@ -240,6 +240,7 @@ fn named(p: &str) -> (Path, Prop) {
 
 /// Each proposition is named by its path, a rule too: what a rule says,
 /// judgement knows by that name.
+// mitra: supports model::rules
 #[test]
 fn each_proposition_is_about_its_path() {
     let expected = vec![

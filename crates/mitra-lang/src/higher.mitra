@@ -1,0 +1,19 @@
+// Functions as values (`src/higher.rs`), the user's A to F (2026-11-30):
+// an input that is a function, `f: fn(rational) -> rational`, or a type
+// parameter a contract bounds that plain functions fulfil.
+//
+// A function is only called or passed on: no record, sequence or result
+// holds one, and none is compared. Each function that takes one is made
+// into functions that take none, as Rust makes a generic function at
+// each type: at each named function a call gives it, `twice(with_tax,
+// p)` calls `twice<Prices.with_tax>(p)`, whose body calls
+// `Prices::with_tax` where it called `f`; and under its own name, checked
+// once with `f` opaque, which keeps the claims of the contract that
+// bounds it.
+
+subject higher {
+    // Shown by tests/functions_as_values.rs.
+    ensure made_at_functions: "each call that gives a function input a named function calls a function of its own, whose body calls that function where it called the input; a row runs the function it names";
+    ensure checked_opaque: "a function that takes a function is also checked once with that input opaque, known only by the claims of the contract that bounds it";
+    ensure only_called: "a function value is only called or passed on: none is stored, given back or compared, and only a function input is called";
+}
