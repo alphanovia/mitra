@@ -611,3 +611,28 @@ fn tie(item: &str, place: &str) -> mitra_lang::model::Tie {
         at: mitra_lang::parse::location(place),
     }
 }
+
+/// A function with no body and no row: its claims, read with what the
+/// system gave, decide. One broken: against it there; all kept: for it.
+// mitra: supports explain::measured
+#[test]
+fn the_claims_of_an_opaque_function_decide_its_measurement() {
+    let model = parse("subject s {\n    fn f(x: integer) -> y: integer where {\n        claim pos: y > 0;\n    }\n}\n").unwrap();
+    let model = mitra_lang::store::tied(&model, "tie s::f at \"src/lib.rs/f\";").unwrap().0;
+    assert_eq!(check(&model), vec![]);
+    let gave = |x: i64, y: i64| Measurement {
+        inputs: ports(&[("s::f::x", int(x))]),
+        outputs: ports(&[("s::f::y", int(y))]),
+        seen: true,
+        count: 1,
+        by: format!("test:f_{x}"),
+        effects: Default::default(),
+    };
+    let ledger = Ledger {
+        measurements: vec![gave(1, -1), gave(2, 3)],
+        ..Ledger::default()
+    };
+    let e = explain(&model, &ledger, &Settings::default());
+    assert!(matches!(of(&e, &correct("s::f", &[int(1)])), Verdict::Contradicted { .. }), "{:?}", of(&e, &correct("s::f", &[int(1)])));
+    assert_eq!(of(&e, &correct("s::f", &[int(2)])), Verdict::Explained);
+}
