@@ -1,0 +1,2 @@
+// The tie of tied.mitra: `calc::div` is `pub fn div` of src/lib.rs.
+tie calc::div at "src/lib.rs/div";

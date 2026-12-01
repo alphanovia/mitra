@@ -4,9 +4,9 @@
 
 subject blame {
     // The settings, as Rust has them: `blame::Settings`.
-    subject record Settings at "crates/mitra-lang/src/blame.rs/Settings" { diagnoses: integer, tries: integer }
+    subject record Settings { diagnoses: integer, tries: integer }
     require explained: explain::verdicts;
-    fn blame_defaults() -> s: Settings at "crates/mitra-lang/src/blame.rs/Settings/default" {
+    fn blame_defaults() -> s: Settings {
         Settings { diagnoses: 10, tries: 100000 }
     }
     // Conflicts are built from the rests explain kept: where it kept fewer
@@ -16,7 +16,7 @@ subject blame {
     // shows, a rule explain wrote, a link taken as written, a require
     // naming an ensure, a path a run went, a tied test's run, that a test
     // shows its ensure. The numbers are places in the ledger.
-    subject enum Source at "crates/mitra-lang/src/explain.rs/Source" {
+    subject enum Source {
         Model, Measurement(integer), Review(integer), Proof, Written, Link, Named, Path(integer), Support(integer), Shows
     }
     // How far blame trusts a taking from there: the least trusted is
@@ -24,7 +24,7 @@ subject blame {
     // one reviewed, 0; a measurement or a tied test's run 1; a review 2;
     // a rule explain wrote 3; Mitra's checker 4. (Rust reads the source
     // of a suspect's taking; a measurement or a review whole is 1 or 2.)
-    fn kind(s: Source) -> k: integer at "crates/mitra-lang/src/blame.rs/kind" {
+    fn kind(s: Source) -> k: integer {
         match s {
             Source::Model => 0, Source::Link => 0, Source::Path(_) => 0, Source::Shows => 0,
             Source::Measurement(_) => 1, Source::Support(_) => 1,

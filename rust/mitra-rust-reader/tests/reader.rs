@@ -16,7 +16,9 @@ fn div() -> Model {
         "{}/examples/div/tied.mitra",
         concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
     );
-    parse(&std::fs::read_to_string(path).unwrap()).unwrap()
+    let m = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let store = std::fs::read_to_string(path.replace("tied.mitra", "tied.store.mitra")).unwrap();
+    mitra_lang::store::tied(&m, &store).unwrap().0
 }
 fn fall() -> Model {
     let path = format!(
@@ -290,7 +292,8 @@ fn a_store_that_does_not_read_says_where() {
 fn the_whole_ledger() {
     let model = fall();
     let code = "// mitra: implements stone::speed\npub fn speed(h: f64) -> f64 { 2.0 * 9.81 * h }\n\n// mitra: measures stone::speed (5.0) -> 98.1\n#[test]\nfn at_five() {}\n";
-    let store = "measure stone::drop (5.0) -> 9.9 by \"human:timer\";\nreview stone::air holds by \"human:ana\";\n";
+    // The drop's tie is the store's, read before the measure above it.
+    let store = "measure stone::drop (5.0) -> 9.9 by \"human:timer\";\nreview stone::air holds by \"human:ana\";\ntie stone::drop at \"lab/tower/stone\";\n";
     let files = vec![("src/fall.rs".to_string(), code.to_string())];
     let (ties, ledger, findings) = ledger(
         &model,
@@ -643,5 +646,49 @@ mitra: given sun::light () -> 7
     assert_eq!(findings.len(), starts.len(), "{findings:?}");
     for (f, (start, at)) in findings.iter().zip(starts) {
         assert!(f.starts_with(start) && f.contains(at), "{f}");
+    }
+}
+
+/// A tie the store writes is read before the rest of the store, so a
+/// measurement above it is through it. One of no item of the model, at
+/// a Rust file no code read holds, or at a path that file has nothing
+/// at, is R015, at its line, and is not read. A place that is no Rust
+/// file is not code: it is read as written.
+// mitra: supports reader::store_ties
+#[test]
+fn a_store_tie_to_nothing_is_r015() {
+    let model = div();
+    let code = "pub mod calc {\n    pub fn div(a: u32, b: u32) -> u32 { a / b }\n}\n";
+    let files = vec![("src/lib.rs".to_string(), code.to_string())];
+    let store = "measure calc::div (6, 2) -> 3 by \"human:ana\";
+tie calc::div at \"src/lib.rs/calc/div\";
+tie calc::nothing at \"src/lib.rs/calc/div\";
+tie calc::div at \"src/main.rs/div\";
+tie calc::div at \"src/lib.rs/calc/divide\";
+tie calc::div at \"lab/bench\";
+";
+    let (ties, ledger, findings) =
+        ledger(&model, &files, None, Some(("evidence.mitra", store))).unwrap();
+    assert_eq!(ledger.measurements.len(), 1);
+    let shown: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
+    assert_eq!(
+        shown,
+        [
+            "finding[R015]: `calc::nothing` is tied to `src/lib.rs/calc/div`, and is no part, record, enum or function of the model\n --> evidence.mitra:3",
+            "finding[R015]: `calc::div` is tied to `src/main.rs/div`, and `src/main.rs` is in no code read (`--code`)\n --> evidence.mitra:4",
+            "finding[R015]: `calc::div` is tied to `src/lib.rs/calc/divide`, and `src/lib.rs` has no item there\n --> evidence.mitra:5",
+        ]
+    );
+    let at = |p: &str| Location {
+        path: p.split('/').map(str::to_string).collect(),
+    };
+    for place in ["src/lib.rs/calc/div", "lab/bench"] {
+        assert!(
+            ties.contains(&Tie {
+                item: Path::to(&["calc", "div"]),
+                at: at(place)
+            }),
+            "{place}: {ties:?}"
+        );
     }
 }

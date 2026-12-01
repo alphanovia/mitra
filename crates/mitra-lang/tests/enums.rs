@@ -4,6 +4,9 @@
 //! variant by bounds, the type of `None` told from where it goes, the
 //! declarations no value fits, and the text read back as printed.
 
+/// The ties of this file's models, as their store writes them.
+const TIES: &str = "tie calc::half at \"src/lib.rs/half\";";
+
 use mitra_lang::agree::{agree, Agreement, Settings};
 use mitra_lang::check::check;
 use mitra_lang::evidence::check as check_evidence;
@@ -253,9 +256,10 @@ subject s {
 fn a_measured_variant_is_evidence() {
     let text = "subject enum Option<T> { None, Some(T) }
 subject calc {
-    fn half(n: 0..=9) -> h: Option<integer> at \"src/lib.rs/half\" { if n % 2 == 0 { Some(n / 2) } else { None } }
+    fn half(n: 0..=9) -> h: Option<integer> { if n % 2 == 0 { Some(n / 2) } else { None } }
 }";
     let model = parse(text).unwrap();
+    let model = mitra_lang::store::tied(&model, TIES).unwrap().0;
     assert_eq!(check(&model), vec![]);
     let store = "measure calc::half (3) -> None by \"test:odd\";\nmeasure calc::half (4) -> Some(3) by \"test:even\";";
     let ledger = read_store("s", store, &model, &model.ties).unwrap().0;

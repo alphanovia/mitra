@@ -41,23 +41,23 @@
 // the code's reading may run it as often as it needs.
 
 // An expression: a name, or an operation on arguments.
-subject enum Expression<Op> at "crates/mitra-lang/src/expression.rs/Expression" {
+subject enum Expression<Op> {
     Name([~char]),
     Apply(Op, [Arg<Op>])
 }
 
 // An argument of an operation: an expression, and the names the
 // operation binds in it, in scope in `body` only. Most bind none.
-subject record Arg<Op> at "crates/mitra-lang/src/expression.rs/Arg" { binds: [[~char]], body: Expression<Op> }
+subject record Arg<Op> { binds: [[~char]], body: Expression<Op> }
 
 // Why an expression has no value: its operation's fault, or evaluation
 // gone wrong.
-subject enum Fault<F> at "crates/mitra-lang/src/expression.rs/Fault" { Op(F), Stuck }
+subject enum Fault<F> { Op(F), Stuck }
 
 subject expression {
 
     // Whether `x` is free in `e`: read where no argument around it binds it.
-    fn is_free<Op>(e: Expression<Op>, x: [~char]) -> f: bool at "crates/mitra-lang/src/expression.rs/free" {
+    fn is_free<Op>(e: Expression<Op>, x: [~char]) -> f: bool {
         match e {
             Name(n) => n == x,
             Apply(_o, args) => args.fold(f: false) { a ->
@@ -131,7 +131,7 @@ subject expression {
     }
 
     fn substitute<Op>(e: Expression<Op>, x: [~char], w: Expression<Op>) -> s: Expression<Op>
-        at "crates/mitra-lang/src/expression.rs/substitute"
+       
     {
         under(e, [(x, w)])
     } where {
@@ -166,7 +166,7 @@ subject expression {
     // The type of `e` where the names of `g` have their types, in the
     // standard `s`.
     fn check<S: Standard>(s: S, e: Expression<S::Op>, g: [([~char], S::Type)]) -> t: Option<S::Type>
-        at "crates/mitra-lang/src/expression.rs/check"
+       
     {
         match e {
             Name(n) => nearest(g, n),
@@ -214,7 +214,7 @@ subject expression {
     // What `e` gives, in the reading `r`, where the names of `vs` stand
     // for their outcomes.
     fn eval<R: Reading>(r: R, e: Expression<R::Op>, vs: [([~char], Result<R::Value, Fault<R::Failure>>)]) -> o: Result<R::Value, Fault<R::Failure>>
-        at "crates/mitra-lang/src/expression.rs/eval"
+       
     {
         match e {
             Name(n) => read(vs, n),

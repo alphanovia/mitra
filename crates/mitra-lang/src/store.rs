@@ -7,7 +7,7 @@
 //! Nothing given is dropped quietly: what cannot be used is a
 //! `ReaderFinding`, with a code of suit `R` and where it is.
 
-use crate::catalogue::{Code, R006, R007, R008};
+use crate::catalogue::{Code, R006, R007, R008, R015};
 use crate::model::{Function, Model, Path, Tie};
 use crate::parse::{lex, type_of, ParseError, Parser, Pos};
 use crate::print;
@@ -408,10 +408,13 @@ fn world_of(m: &Measurement, function: &str) -> (Vec<Value>, Vec<String>) {
 /// measure calc::div (7, 0) -> 0 failed by "human:ana";
 /// review stone::air holds by "human:ana";
 /// review stone::drop::slows fails by "agent:anthropic/opus/s-1";
+/// tie stone::drop at "lab/tower/stone";
 /// ```
 ///
 /// A text the store cannot read is a `ParseError`; a line read but not
-/// of the model, a finding. `ties` are all the ties known.
+/// of the model, a finding. `ties` are all the ties known besides the
+/// store's own, which are read first, wherever they are written, and
+/// given back in the ledger.
 pub fn read_store(
     file: &str,
     source: &str,
@@ -454,15 +457,30 @@ fn read_with(
     runs: Option<&[TestRun]>,
     printed: bool,
 ) -> Result<(Ledger, Vec<ReaderFinding>), ParseError> {
+    // The store's ties first: a measurement above its tie is read through it.
+    let (own, mut findings) = match printed {
+        true => (vec![], vec![]),
+        false => store_ties(file, source, model)?,
+    };
+    let own: Vec<Tie> = own.into_iter().map(|(t, _)| t).collect();
+    let mut all = ties.to_vec();
+    all.extend(own.iter().filter(|t| !ties.contains(t)).cloned());
+    let ties = &all[..];
     let context = crate::parse::Context::of(model);
     let mut p = Parser::new(lex(source)?, Some(&context));
     p.printed = printed;
-    let (mut ledger, mut findings) = (Ledger::default(), vec![]);
+    let mut ledger = Ledger {
+        ties: own,
+        ..Ledger::default()
+    };
     let items = items(model, ties);
     let index = crate::model::Index::of(model);
     loop {
         let Pos { line, .. } = p.pos();
-        if p.eat_word("measure") {
+        if !printed && p.is_word("tie") {
+            // Read by `store_ties`.
+            tie_line(&mut p)?;
+        } else if p.eat_word("measure") {
             // `given … when f(x) then y` (finding 16), or `f (x) -> y`.
             let world = match p.is_word("given") {
                 true => p.world()?,
@@ -575,11 +593,82 @@ fn read_with(
             }
         } else {
             p.end()
-                .or_else(|_| p.expected("`measure`, `review` or the end"))?;
+                .or_else(|_| p.expected("`measure`, `review`, `tie` or the end"))?;
             break;
         }
     }
     Ok((ledger, findings))
+}
+
+/// `tie a::b at "src/lib.rs/b";`: the item at a path is what is at a
+/// place.
+fn tie_line(p: &mut Parser) -> Result<Tie, ParseError> {
+    p.expect_word("tie")?;
+    let item = Path {
+        names: p.raw_path()?,
+    };
+    p.expect_word("at")?;
+    let at = crate::parse::location(&p.string()?);
+    p.expect(";")?;
+    Ok(Tie { item, at })
+}
+
+/// `model` with the ties `store` writes besides its own, and the R015
+/// of those of nothing: what the reader gives explain and blame, the
+/// code's comments aside.
+pub fn tied(model: &Model, store: &str) -> Result<(Model, Vec<ReaderFinding>), ParseError> {
+    let mut tied = model.clone();
+    let (ties, findings) = store_ties("store", store, model)?;
+    for (t, _) in ties {
+        if !tied.ties.contains(&t) {
+            tied.ties.push(t);
+        }
+    }
+    Ok((tied, findings))
+}
+
+/// The ties a store writes, each of a part, record, enum or function of
+/// the model, with its line; one of nothing is R015, and is not read. A
+/// tie written twice is one.
+pub fn store_ties(
+    file: &str,
+    source: &str,
+    model: &Model,
+) -> Result<(Vec<(Tie, usize)>, Vec<ReaderFinding>), ParseError> {
+    let context = crate::parse::Context::of(model);
+    let mut p = Parser::new(lex(source)?, Some(&context));
+    let index = crate::model::Index::of(model);
+    let (mut ties, mut findings) = (vec![], vec![]);
+    // A line begins the text or follows a `;`.
+    let mut start = true;
+    loop {
+        let Pos { line, .. } = p.pos();
+        if start && p.is_word("tie") {
+            let tie = tie_line(&mut p)?;
+            use crate::model::Item;
+            match index.items.get(&tie.item) {
+                Some(Item::Part | Item::Record | Item::Enum | Item::Function) => {
+                    if !ties.iter().any(|(t, _)| *t == tie) {
+                        ties.push((tie, line));
+                    }
+                }
+                _ => {
+                    let message = format!(
+                        "`{}` is tied to `{}`, and is no part, record, enum or function of the model",
+                        tie.item,
+                        tie.at.path.join("/")
+                    );
+                    findings.push(finding(R015, file, line, message));
+                }
+            }
+        } else if matches!(p.peek(), crate::parse::Tok::End) {
+            break;
+        } else {
+            start = p.is(";");
+            p.bump();
+        }
+    }
+    Ok((ties, findings))
 }
 
 /// The review read, made whole, or why it is of nothing: its piece, and
@@ -732,6 +821,9 @@ fn items(model: &Model, ties: &[Tie]) -> Vec<Path> {
 /// The store's text of a ledger: `read_store` reads it back.
 pub fn print_store(ledger: &Ledger) -> String {
     let mut out = String::new();
+    for t in &ledger.ties {
+        out.push_str(&format!("tie {} at {:?};\n", t.item, t.at.path.join("/")));
+    }
     for m in &ledger.measurements {
         let function = m.outputs.first().or(m.inputs.first()).map(|(p, _)| Path {
             names: p.names[..p.names.len().saturating_sub(1)].to_vec(),

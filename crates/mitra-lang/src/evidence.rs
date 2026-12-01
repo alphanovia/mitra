@@ -11,7 +11,7 @@
 
 use crate::catalogue::{Error, V001, V002, V003, V004, V005, V006, V007, V009};
 use crate::expression::Reading;
-use crate::model::{Function, Index, Item, Model, Path};
+use crate::model::{Function, Index, Item, Model, Path, Tie};
 use crate::simulation::{Exact, Type, Value};
 use std::collections::BTreeSet;
 
@@ -99,6 +99,9 @@ pub struct Ledger {
     pub reviews: Vec<Review>,
     /// The tests tied to an ensure, as the report gave them.
     pub supports: Vec<Support>,
+    /// The ties the store writes, `tie a::b at "src/lib.rs/b";`: the
+    /// model writes none, and the code's are its `implements` comments.
+    pub ties: Vec<Tie>,
 }
 
 /// What a port names: the function, its path, the port's type, and
@@ -170,8 +173,27 @@ fn voice_error(by: &str) -> Option<String> {
     })
 }
 
+/// The model with the ties of the ledger it does not have yet, `None`
+/// when it has them all.
+pub fn with_ties(model: &Model, ledger: &Ledger) -> Option<Model> {
+    let new: Vec<&Tie> = ledger
+        .ties
+        .iter()
+        .filter(|t| !model.ties.contains(t))
+        .collect();
+    if new.is_empty() {
+        return None;
+    }
+    let mut tied = model.clone();
+    tied.ties.extend(new.into_iter().cloned());
+    Some(tied)
+}
+
 /// The errors of `ledger` read against `model`, none when it reads.
 pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
+    if let Some(tied) = with_ties(model, ledger) {
+        return check(&tied, ledger);
+    }
     let index = Index::of(model);
     let tied: BTreeSet<&Path> = model.ties.iter().map(|t| &t.item).collect();
     let mut errors = Vec::new();

@@ -182,6 +182,10 @@ pub struct Explanation {
 
 /// Explain the system: the model, assuming the evidence.
 pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanation {
+    // The store's ties are the model's, with the code's.
+    if let Some(tied) = evidence::with_ties(model, ledger) {
+        return explain(&tied, ledger, settings);
+    }
     let index = Index::of(model);
     let library = model::calls(model)
         .unwrap_or_default()

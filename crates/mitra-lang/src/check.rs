@@ -4,7 +4,7 @@
 //! reads taken true.
 
 use crate::catalogue::{
-    Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M010, M011, M012, M013,
+    Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M011, M012, M013,
     M014, M015, M016, M017, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
     M030, M031, M032, M033, M034, M035, M036, M037,
 };
@@ -247,16 +247,7 @@ pub fn check(model: &Model) -> Vec<Error> {
             }
         }
     }
-    for tie in &model.ties {
-        let item = index.items.get(&tie.item);
-        if !matches!(
-            item,
-            Some(Item::Part | Item::Record | Item::Enum | Item::Function)
-        ) {
-            let message = format!("`{}` is no part, record, enum or function", tie.item);
-            errors.push(error(M010, &tie.item, message));
-        }
-    }
+    // A tie is not the model's: the store's of nothing is R015 (M010 retired).
     for (i, example) in model.examples.iter().enumerate() {
         errors.extend(model_example(&index, i, example));
     }

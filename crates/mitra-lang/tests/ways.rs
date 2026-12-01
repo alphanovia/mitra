@@ -5,6 +5,9 @@
 //! caller: each instance is taken by `assumed:path`, the way the code
 //! went assumed to be the model's, and said so.
 
+/// The ties of this file's models, as their store writes them.
+const TIES: &str = "tie s::half at \"src/lib.rs/half\";\ntie s::quarter at \"src/lib.rs/quarter\";\ntie s::size at \"src/lib.rs/size\";";
+
 use mitra_lang::blame::{blame, Suspect};
 use mitra_lang::check::check;
 use mitra_lang::evidence::{self, Ledger, Measurement, Review};
@@ -15,16 +18,16 @@ use mitra_lang::parse::parse;
 use mitra_lang::simulation::{Rational, Value};
 
 const QUARTER: &str = "subject s {
-    fn half(x: rational) -> y: rational at \"src/lib.rs/half\" { x / 2.0 } where {
+    fn half(x: rational) -> y: rational { x / 2.0 } where {
         claim smaller: y <= x;
     }
-    fn quarter(x: rational) -> y: rational at \"src/lib.rs/quarter\" { half(half(x)) }
+    fn quarter(x: rational) -> y: rational { half(half(x)) }
 }";
 
 fn model(text: &str) -> Model {
     let m = parse(text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&m), vec![]);
-    m
+    mitra_lang::store::tied(&m, TIES).unwrap().0
 }
 fn real(n: i64) -> Value {
     Value::Real(Rational::new(n, 1).unwrap())
@@ -44,6 +47,7 @@ fn measured(f: &str, x: i64, y: i64, seen: bool) -> Measurement {
 }
 fn ledger(ms: Vec<Measurement>) -> Ledger {
     Ledger {
+        ties: vec![],
         measurements: ms,
         reviews: vec![],
         supports: vec![],
@@ -169,12 +173,13 @@ fn no_way_is_read_where_the_model_and_the_system_part() {
 #[test]
 fn a_callee_record_is_read_on_the_way() {
     let m = model(
-        "subject s at \"src/lib.rs\" {
+        "subject s {
             subject record Span { lo: rational, hi: rational } where { claim ordered: self.lo <= self.hi; }
             fn around(x: rational) -> r: Span { Span { lo: x, hi: x - 1.0 } }
             fn width(x: rational) -> y: rational { around(x).hi - around(x).lo }
         }",
     );
+    let m = mitra_lang::store::tied(&m, "tie s at \"src/lib.rs\";").unwrap().0;
     let ms = vec![Measurement {
         inputs: vec![(p("s::width::x"), real(3))],
         outputs: vec![(p("s::width::y"), real(-1))],
@@ -201,6 +206,7 @@ fn a_callee_record_is_read_on_the_way() {
 fn the_path_voice_is_mitras_own() {
     let m = model(QUARTER);
     let l = Ledger {
+        ties: vec![],
         measurements: vec![],
         reviews: vec![Review {
             prop: p("s::half::smaller"),
@@ -227,7 +233,7 @@ fn a_function_calling_itself_is_read_below_its_top() {
     let m = model(
         "subject s {
             subject enum Tree { Leaf, Node(Tree, integer, Tree) }
-            fn size(t: Tree) -> n: integer at \"src/lib.rs/size\" {
+            fn size(t: Tree) -> n: integer {
                 match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) }
             } where {
                 claim small: n <= 1;

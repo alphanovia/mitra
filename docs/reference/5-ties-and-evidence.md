@@ -26,16 +26,28 @@ own code is modelled that way: each `<crate>/src/<module>.mitra`, under
 `crates/` and `rust/`, holds one module's part, and `crates/mitra-cli/src/main.mitra` is the
 whole, reading the others with `use` ([chapter 7](7-contracts-and-use.md#use)).
 
-A tie can also be written in the model, after a name, with `at`. From
-[examples/fall/fall.mitra](../../examples/fall/fall.mitra), a tie to something that is
-not code, the drop in a lab tower:
+The model never writes a tie (P026): it says what the system should be,
+and stays the same whatever code is written for it. A tie the code does
+not carry is written in the store instead, `tie` then the item, then
+its place. From [examples/fall/evidence.mitra](../../examples/fall/evidence.mitra),
+a tie to something that is not code, the drop in a lab tower:
 
-```mitra
-    fn drop(h: rational) -> v: rational at "lab/tower/stone" where {
+```text
+tie stone::drop at "lab/tower/stone";
 ```
 
+A store's tie is read before the rest of the store, wherever it is
+written. Its item must be a part, record, enum or function of the
+model, and a place in a Rust file must be in the code read, with an
+item there (a `fn`, `struct`, `enum`, `trait`, `type`, `mod`, `impl`, `const` or `static`): otherwise it is R015 and
+is not read. A place that is no Rust file is not code: an actor checks
+it. A comment follows its item through a rename on its own; a store's
+tie is changed with it.
+
 A tie is itself a statement: "this code is that function". It can be
-wrong, and `blame` will say so when it probably is.
+wrong, and `blame` will say so when it probably is. Nothing holds it but
+a taking: the reader's, for a record or enum whose struct agrees (below),
+or a review of the item.
 
 ## Records tied to structs
 
@@ -155,12 +167,15 @@ gives, at the point the model called it:
 
 ```mitra
 subject s {
-    fn half(x: rational) -> y: rational at "src/lib.rs/half" { x / 2.0 } where {
+    fn half(x: rational) -> y: rational { x / 2.0 } where {
         claim smaller: y <= x;
     }
-    fn quarter(x: rational) -> y: rational at "src/lib.rs/quarter" { half(half(x)) }
+    fn quarter(x: rational) -> y: rational { half(half(x)) }
 }
 ```
+
+with `tie s::half at "src/lib.rs/half";` and `tie s::quarter at
+"src/lib.rs/quarter";` in its store.
 
 ```text
 contradicted s::half::smaller at (-8.0) on the way of s::quarter at (-8.0) … assuming 1 way the code went as the model reads it
@@ -229,8 +244,8 @@ given no row of its test follows is R014.
 
 ## The store: evidence by hand
 
-Not all evidence comes from tests. A store is a file of measurements
-and reviews, from [examples/div/evidence.mitra](../../examples/div/evidence.mitra):
+Not all evidence comes from tests. A store is a file of measurements,
+reviews and ties, from [examples/div/evidence.mitra](../../examples/div/evidence.mitra):
 
 ```text
 measure calc::div (7, 2) -> 4 by "human:ana";
@@ -258,6 +273,10 @@ review calc::div::spec holds by "human:bo";
   R006. A measurement that `failed` compares no call.
 - `review path holds by "voice";` (or `fails`) is one voice's judgement
   of a claim, rule, require, ensure, or tied item.
+- `tie path at "place";` says the item at `path` is what is at
+  `place`, as a `// mitra: implements` comment above it would (see
+  [Ties](#ties)). It has no voice: who vouches for a tie writes a
+  review of the item.
 - `review path from holds by "voice";` reviews a **link** instead: that
   what an ensure is `from` gives it. An ensure with several lists names
   the one, `from (a::x, b::y)`.

@@ -98,7 +98,10 @@ one form only, and a place for calls to the environment. *Cost*: `;`
 drops only `()` (P016), stricter than Rust. *Elsewhere*: Rust, Swift;
 OCaml, Haskell and F# write `let … in`.
 
-**2. A tie in the block of what it ties** (your choice). *What*: `at
+**2. A tie in the block of what it ties** (your choice; superseded
+2026-12-01: the model writes no tie, P026, and a tie the code does not
+carry is in the store, `tie a::b at "x";`, R015 when it names nothing;
+the input model stays as pure as possible). *What*: `at
 "place"` after the name of a part, record or function. *Example*: `fn
 drop(h: rational) -> v: rational at "lab/tower/stone" where { … }`. *Gain*: you
 read where a function is next to what it says. *Cost*: a tie to

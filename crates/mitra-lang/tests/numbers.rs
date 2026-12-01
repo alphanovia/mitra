@@ -29,7 +29,10 @@ fn div() -> Model {
         "{}/examples/div/tied.mitra",
         concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
     );
-    let model = parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let model = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    // Its ties are in its store: the model writes none.
+    let store = path.replace("div/tied.mitra", "div/tied.store.mitra").replace("fall/fall.mitra", "fall/evidence.mitra");
+    let model = mitra_lang::store::tied(&model, &std::fs::read_to_string(store).unwrap()).unwrap().0;
     assert_eq!(check(&model), vec![]);
     model
 }
@@ -132,6 +135,7 @@ fn propositions_from_their_rests() {
 fn a_contradiction_through_what_the_model_alone_says() {
     let model = div();
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(7, 2, 4, 1)],
         reviews: vec![],
         supports: vec![],
@@ -151,6 +155,7 @@ fn a_contradiction_through_what_the_model_alone_says() {
 fn blame_ranked_by_doubt() {
     let model = div();
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(7, 2, 4, 1), divided(6, 2, 3, 1)],
         reviews: vec![],
         supports: vec![],
@@ -169,6 +174,7 @@ fn blame_ranked_by_doubt() {
     let mut many = divided(7, 2, 3, 97);
     many.by = "test:div_7_2_again".to_string();
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(7, 2, 4, 1), many],
         reviews: vec![],
         supports: vec![],

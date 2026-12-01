@@ -172,3 +172,150 @@ review judgement::set_definitions holds by "agent:anthropic/opus-5.5/dogfood" se
 review explain::worlds holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:two_worlds_are_two_points", "test:one_world_wrong_is_a_witness", "test:the_kernel_reads_a_world_as_an_instance_never_a_case";
 
 review agree::ends from holds by "human:papadork";
+
+// Ties: each item of the dogfood model is what is at its place in the
+// code, by module. The model writes none, so the code is not touched:
+// a tie here is as a `// mitra: implements` comment above the item.
+
+// crates/mitra-lang/src/agree.mitra
+tie agree::Settings::Settings at "crates/mitra-lang/src/agree.rs/Settings";
+tie agree::agree_defaults at "crates/mitra-lang/src/agree.rs/Settings/default";
+
+// crates/mitra-lang/src/blame.mitra
+tie blame::Settings::Settings at "crates/mitra-lang/src/blame.rs/Settings";
+tie blame::blame_defaults at "crates/mitra-lang/src/blame.rs/Settings/default";
+tie blame::Source::Source at "crates/mitra-lang/src/explain.rs/Source";
+tie blame::kind at "crates/mitra-lang/src/blame.rs/kind";
+
+// crates/mitra-lang/src/catalogue.mitra
+tie Suit::Suit at "crates/mitra-lang/src/catalogue.rs/Suit";
+tie Code::Code at "crates/mitra-lang/src/catalogue.rs/Code";
+tie Entry::Entry at "crates/mitra-lang/src/catalogue.rs/Entry";
+
+// crates/mitra-lang/src/check.mitra
+tie check::check at "crates/mitra-lang/src/check.rs/check";
+
+// crates/mitra-lang/src/evidence.mitra
+tie Ledger::Ledger at "crates/mitra-lang/src/evidence.rs/Ledger";
+tie Measurement::Measurement at "crates/mitra-lang/src/evidence.rs/Measurement";
+tie Review::Review at "crates/mitra-lang/src/evidence.rs/Review";
+tie Support::Support at "crates/mitra-lang/src/evidence.rs/Support";
+
+// crates/mitra-lang/src/explain.mitra
+tie Explanation::Explanation at "crates/mitra-lang/src/explain.rs/Explanation";
+tie explain::Settings::Settings at "crates/mitra-lang/src/explain.rs/Settings";
+tie explain::explain_defaults at "crates/mitra-lang/src/explain.rs/Settings/default";
+tie explain::verdict at "crates/mitra-lang/src/explain.rs/verdict";
+tie explain::correct at "crates/mitra-lang/src/explain.rs/Given/measurement";
+
+// crates/mitra-lang/src/expression.mitra
+tie Expression::Expression at "crates/mitra-lang/src/expression.rs/Expression";
+tie Arg::Arg at "crates/mitra-lang/src/expression.rs/Arg";
+tie Fault::Fault at "crates/mitra-lang/src/expression.rs/Fault";
+tie expression::is_free at "crates/mitra-lang/src/expression.rs/free";
+tie expression::substitute at "crates/mitra-lang/src/expression.rs/substitute";
+tie expression::check at "crates/mitra-lang/src/expression.rs/check";
+tie expression::eval at "crates/mitra-lang/src/expression.rs/eval";
+
+// crates/mitra-lang/src/judgement.mitra
+tie Prop::Prop at "crates/mitra-lang/src/judgement.rs/Prop";
+tie Taking::Taking at "crates/mitra-lang/src/judgement.rs/Taking";
+tie State::State at "crates/mitra-lang/src/judgement.rs/State";
+tie judgement::Type::Type at "crates/mitra-lang/src/judgement.rs/Type";
+tie judgement::Op::Op at "crates/mitra-lang/src/judgement.rs/Op";
+tie judgement::Value::Value at "crates/mitra-lang/src/judgement.rs/Value";
+tie judgement::told at "crates/mitra-lang/src/judgement.rs/State/told";
+tie judgement::sides at "crates/mitra-lang/src/judgement.rs/State/sides";
+tie judgement::and at "crates/mitra-lang/src/judgement.rs/State/and";
+tie judgement::join at "crates/mitra-lang/src/judgement.rs/State/join";
+tie judgement::negate at "crates/mitra-lang/src/judgement.rs/State/not";
+tie Judgement::Judgement at "crates/mitra-lang/src/judgement.rs/Judgement";
+tie Judgement::binds at "crates/mitra-lang/src/judgement.rs/Judgement/binds";
+tie Judgement::gives at "crates/mitra-lang/src/judgement.rs/Judgement/gives";
+tie Judgement::has_type at "crates/mitra-lang/src/judgement.rs/Judgement/has_type";
+tie Judgement::apply at "crates/mitra-lang/src/judgement.rs/Judgement/apply";
+tie Judgement::bind at "crates/mitra-lang/src/judgement.rs/Judgement/bind";
+tie judgement::smallest at "crates/mitra-lang/src/judgement.rs/smallest";
+tie judgement::all_of at "crates/mitra-lang/src/judgement.rs/all_of";
+tie judgement::quantified at "crates/mitra-lang/src/judgement.rs/quantified";
+tie judgement::reductio at "crates/mitra-lang/src/judgement.rs/reductio";
+
+// crates/mitra-lang/src/model.mitra
+tie Path::Path at "crates/mitra-lang/src/model.rs/Path";
+tie Location::Location at "crates/mitra-lang/src/location.rs/Location";
+tie Tie::Tie at "crates/mitra-lang/src/model.rs/Tie";
+tie Model::Model at "crates/mitra-lang/src/model.rs/Model";
+tie Level::Level at "crates/mitra-lang/src/model.rs/Level";
+tie model::within at "crates/mitra-lang/src/location.rs/within";
+tie model::props at "crates/mitra-lang/src/model.rs/props";
+tie model::leaves at "crates/mitra-lang/src/model.rs/leaves";
+tie model::levels at "crates/mitra-lang/src/model.rs/levels";
+
+// crates/mitra-lang/src/numbers.mitra
+tie Belief::expected at "crates/mitra-lang/src/numbers.rs/Belief/expected";
+tie Belief::Belief at "crates/mitra-lang/src/numbers.rs/Belief";
+tie numbers::Settings::Settings at "crates/mitra-lang/src/numbers.rs/Settings";
+tie numbers::opinion at "crates/mitra-lang/src/numbers.rs/Belief/of";
+tie numbers::fused at "crates/mitra-lang/src/numbers.rs/fused";
+tie numbers::times at "crates/mitra-lang/src/numbers.rs/times";
+tie numbers::weight at "crates/mitra-lang/src/numbers.rs/weight";
+tie numbers::said at "crates/mitra-lang/src/numbers.rs/Numbers/said";
+tie numbers::rest at "crates/mitra-lang/src/numbers.rs/Numbers/rest";
+tie numbers::strongest at "crates/mitra-lang/src/numbers.rs/Numbers/strongest";
+tie numbers::prop at "crates/mitra-lang/src/numbers.rs/Numbers/prop";
+tie numbers::taking_doubt at "crates/mitra-lang/src/numbers.rs/Numbers/taking_doubt";
+tie numbers::doubt at "crates/mitra-lang/src/numbers.rs/Numbers/doubt";
+tie numbers::diagnosis_doubt at "crates/mitra-lang/src/numbers.rs/Numbers/diagnosis_doubt";
+
+// crates/mitra-lang/src/parse.mitra
+tie parse::Settings::Settings at "crates/mitra-lang/src/parse.rs/Settings";
+tie parse::parse_defaults at "crates/mitra-lang/src/parse.rs/Settings/default";
+
+// crates/mitra-lang/src/simulation.mitra
+tie Rational::Rational at "crates/mitra-lang/src/simulation.rs/Rational";
+tie Value::Value at "crates/mitra-lang/src/simulation.rs/Value";
+tie Calls::Calls at "crates/mitra-lang/src/simulation.rs/Calls";
+tie Budget::Budget at "crates/mitra-lang/src/simulation.rs/Budget";
+tie simulation::Type::Type at "crates/mitra-lang/src/simulation.rs/Type";
+tie simulation::Op::Op at "crates/mitra-lang/src/simulation.rs/Op";
+tie simulation::Undefined::Undefined at "crates/mitra-lang/src/simulation.rs/Undefined";
+tie simulation::Bounds::Bounds at "crates/mitra-lang/src/simulation.rs/Bounds";
+tie simulation::plus at "crates/mitra-lang/src/simulation.rs/Rational/plus";
+tie simulation::minus at "crates/mitra-lang/src/simulation.rs/Rational/minus";
+tie simulation::times at "crates/mitra-lang/src/simulation.rs/Rational/times";
+tie simulation::over at "crates/mitra-lang/src/simulation.rs/Rational/over";
+tie simulation::abs at "crates/mitra-lang/src/simulation.rs/Rational/abs";
+tie simulation::budget_defaults at "crates/mitra-lang/src/simulation.rs/Budget/default";
+tie Simulation::Simulation at "crates/mitra-lang/src/simulation.rs/Simulation";
+tie Simulation::binds at "crates/mitra-lang/src/simulation.rs/Simulation/binds";
+tie Simulation::gives at "crates/mitra-lang/src/simulation.rs/Simulation/gives";
+tie Exact::Exact at "crates/mitra-lang/src/simulation.rs/Exact";
+tie Exact::has_type at "crates/mitra-lang/src/simulation.rs/Exact/has_type";
+tie Exact::apply at "crates/mitra-lang/src/simulation.rs/Exact/apply";
+tie Exact::bind at "crates/mitra-lang/src/simulation.rs/Exact/bind";
+tie Ranges::Ranges at "crates/mitra-lang/src/simulation.rs/Ranges";
+tie Ranges::has_type at "crates/mitra-lang/src/simulation.rs/Ranges/has_type";
+tie Ranges::apply at "crates/mitra-lang/src/simulation.rs/Ranges/apply";
+tie Ranges::bind at "crates/mitra-lang/src/simulation.rs/Ranges/bind";
+tie Overflow::Overflow at "crates/mitra-lang/src/simulation.rs/Overflow";
+tie Division::Division at "crates/mitra-lang/src/simulation.rs/Division";
+tie Arithmetic::Arithmetic at "crates/mitra-lang/src/simulation.rs/Arithmetic";
+tie simulation::divide at "crates/mitra-lang/src/simulation.rs/Arithmetic/divide";
+tie simulation::kept at "crates/mitra-lang/src/simulation.rs/Arithmetic/kept";
+
+// crates/mitra-lang/tests/expression.mitra
+tie Ty::Ty at "crates/mitra-lang/tests/expression.rs/Ty";
+tie Op::Op at "crates/mitra-lang/tests/expression.rs/Op";
+tie Counting at "crates/mitra-lang/tests/expression.rs/Counting";
+
+// crates/mitra-store/src/settings.mitra
+tie settings::Settings::Settings at "crates/mitra-store/src/settings.rs/Settings";
+tie settings::Search::Search at "crates/mitra-lang/src/search.rs/Settings";
+tie settings::Test::Test at "crates/mitra-store/src/settings.rs/Test";
+tie settings::read at "crates/mitra-store/src/settings.rs/read";
+
+// crates/mitra-lang/src/generic.mitra
+tie generic::stand_ins at "crates/mitra-lang/src/generic.rs/STAND_INS";
+
+// crates/mitra-lang/src/search.mitra
+tie search::Settings::Settings at "crates/mitra-lang/src/search.rs/Settings";

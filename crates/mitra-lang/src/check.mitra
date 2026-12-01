@@ -8,7 +8,7 @@ subject record Errors;
 subject check {
     require codes: catalogue::never_reused;
 
-    fn check(m: Model) -> errors: Errors at "crates/mitra-lang/src/check.rs/check";
+    fn check(m: Model) -> errors: Errors;
     ensure sound: "a model check gives no error for has every path resolved, every type agreed, no support cycle, every proof checked by type and by one run, and one value for each function at each point of its examples"
         from (codes, one_value);
     ensure one_value: "two examples of a function at one point that give different values are the error M024";

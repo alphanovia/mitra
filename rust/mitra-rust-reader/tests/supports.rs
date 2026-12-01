@@ -14,7 +14,7 @@ use mitra_lang::model::Model;
 use mitra_lang::parse::parse;
 use mitra_rust_reader::reader::ledger;
 
-const MODEL: &str = "subject codes at \"src/lib.rs\" {
+const MODEL: &str = "subject codes {
     ensure documented: \"every code has a page that explains it\";
 }";
 
@@ -146,6 +146,7 @@ fn a_tie_out_of_place_is_said() {
         "{findings:?}"
     );
     let l = mitra_lang::evidence::Ledger {
+        ties: vec![],
         supports: vec![Support {
             prop: mitra_lang::model::Path::to(&["codes", "nothing"]),
             by: "test:t".to_string(),
@@ -187,6 +188,7 @@ fn the_tie_voice_is_mitras_own_and_weighs_as_a_link() {
     );
     let m = model();
     let by = |voice: &str| mitra_lang::evidence::Ledger {
+        ties: vec![],
         reviews: vec![mitra_lang::evidence::Review {
             prop: mitra_lang::model::Path::to(&["codes", "documented"]),
             from: None,
@@ -204,6 +206,7 @@ fn the_tie_voice_is_mitras_own_and_weighs_as_a_link() {
         "{errors:?}"
     );
     let l = mitra_lang::evidence::Ledger {
+        ties: vec![],
         supports: vec![Support {
             prop: mitra_lang::model::Path::to(&["codes", "documented"]),
             by: "human:ana".to_string(),

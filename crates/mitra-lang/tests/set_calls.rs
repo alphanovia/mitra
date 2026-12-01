@@ -4,6 +4,9 @@
 //! the condition does not read to its end leaves the all with nothing
 //! from its points.
 
+/// The ties of this file's models, as their store writes them.
+const TIES: &str = "tie s::g at \"src/lib.rs/g\";";
+
 use mitra_lang::check::check;
 use mitra_lang::evidence::Ledger;
 use mitra_lang::explain::{explain, Settings, Verdict};
@@ -13,7 +16,7 @@ use mitra_lang::simulation::Value;
 
 const MODEL: &str = "subject s {
     fn f(a: integer) -> b: integer { a + 1 }
-    fn g(a: integer) -> b: integer at \"src/lib.rs/g\" { a } where {
+    fn g(a: integer) -> b: integer { a } where {
         claim c: 0 <= b;
         rule r: g::c |- all p in (a: 0..10) where f(a) < 5: correct(g, p);
     }
@@ -43,6 +46,7 @@ fn the_set_is_read_by_the_model_function() {
 #[test]
 fn four_tests_explain_the_all_three_do_not() {
     let m = parse(MODEL).unwrap();
+    let m = mitra_lang::store::tied(&m, TIES).unwrap().0;
     let verdict = |n: i64| {
         let store: String = (0..n)
             .map(|a| format!("measure s::g ({a}) -> {a} by \"test:g{a}\";\n"))
@@ -88,6 +92,7 @@ fn a_function_with_no_body_is_refused() {
 fn a_point_not_decided_is_said() {
     let text = MODEL.replace("{ a + 1 }", ";");
     let m = parse(&text).unwrap();
+    let m = mitra_lang::store::tied(&m, TIES).unwrap().0;
     let Prop::All { over, .. } = the_all(&m) else {
         panic!("an all")
     };

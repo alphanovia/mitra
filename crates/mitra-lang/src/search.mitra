@@ -20,7 +20,7 @@
 
 subject search {
     // The settings, as Rust has them: `search::Settings`.
-    subject record Settings at "crates/mitra-lang/src/search.rs/Settings" { shown: integer, steps: integer, reach: integer, .. }
+    subject record Settings { shown: integer, steps: integer, reach: integer, .. }
     // Shown by tests/dry_run.rs.
     ensure exact_cases: "a symbolic run splits an unknown truth, enum, record or short sequence into every value it can be, and an unknown number or text into a few samples, marking each run that took one as sampled";
     ensure never_all_from_samples: "a claim is said to hold on every path only when no path was sampled and every path was read to its end; otherwise it is unknown, saying why";

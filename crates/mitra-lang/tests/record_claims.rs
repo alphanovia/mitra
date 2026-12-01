@@ -247,11 +247,11 @@ fn a_measured_value_is_checked() {
     use mitra_lang::model::Path;
     use mitra_lang::simulation::Value;
     let m = model(
-        "environment Ruler at \"src/ruler.rs\" {
+        "environment Ruler {
             use Span;
             fn measure() -> s: Span;
         }
-        subject Span at \"src/span.rs\" {
+        subject Span {
             use Ruler::measure;
             record { lo: integer, hi: integer } where { claim ordered: self.lo <= self.hi; }
             fn width_of(s: Span) -> w: integer { s.hi - s.lo }
@@ -259,6 +259,8 @@ fn a_measured_value_is_checked() {
             fn flip(s: Span) -> r: Span { Span { lo: s.hi, hi: s.lo } }
         }",
     );
+    let ties = "tie Ruler at \"src/ruler.rs\";\ntie Span at \"src/span.rs\";";
+    let m = mitra_lang::store::tied(&m, ties).unwrap().0;
     let span = |lo: i64, hi: i64| {
         let r = match &m.parts.iter().find(|p| p.name == "Span").unwrap().functions[2]
             .gives
@@ -279,6 +281,7 @@ fn a_measured_value_is_checked() {
         effects: Default::default(),
     };
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![
             measured(
                 vec![(p("Ruler::measure::s"), span(5, 0))],

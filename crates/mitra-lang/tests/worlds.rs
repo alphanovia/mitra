@@ -16,26 +16,32 @@ use mitra_lang::store::{print_store, read_store};
 use std::collections::BTreeMap;
 
 const MODEL: &str = "environment sun {
-    fn light() -> w: rational at \"lab/sun\";
-    fn hour(d: integer) -> h: integer at \"lab/clock\";
+    fn light() -> w: rational;
+    fn hour(d: integer) -> h: integer;
 }
 subject stone {
     use sun::light;
-    fn heat(h: rational) -> e: rational at \"src/lib.rs/heat\" { h * light() } where {
+    fn heat(h: rational) -> e: rational { h * light() } where {
         claim c: 0.0 <= h * h;
         rule r: heat::c |- all x in (h: 0.0..10.0): correct(heat, x);
     }
-    fn cool(h: rational) -> e: rational at \"src/lib.rs/cool\" { h }
+    fn cool(h: rational) -> e: rational { h }
 }";
 
 fn real(n: i64) -> V {
     V::Real(Rational::integer(n))
 }
 
+/// The ties of `MODEL`, as its store writes them.
+const TIES: &str = "tie sun::light at \"lab/sun\";
+tie sun::hour at \"lab/clock\";
+tie stone::heat at \"src/lib.rs/heat\";
+tie stone::cool at \"src/lib.rs/cool\";";
+
 fn model() -> Model {
     let m = parse(MODEL).unwrap();
     assert_eq!(check(&m), vec![]);
-    m
+    mitra_lang::store::tied(&m, TIES).unwrap().0
 }
 
 fn at(h: i64, light: i64) -> Prop {
@@ -177,8 +183,8 @@ fn a_given_the_store_refuses() {
 fn examples_in_a_world() {
     let with = |rows: &str| -> (Vec<String>, Vec<String>) {
         let text = MODEL.replace(
-            "fn cool(h: rational) -> e: rational at \"src/lib.rs/cool\" { h }",
-            &format!("fn cool(h: rational) -> e: rational at \"src/lib.rs/cool\" {{ h }}\n    fn warm(h: rational) -> e: rational {{ h * light() }} where {{\n        examples {{ {rows} }}\n    }}"),
+            "fn cool(h: rational) -> e: rational { h }",
+            &format!("fn cool(h: rational) -> e: rational {{ h }}\n    fn warm(h: rational) -> e: rational {{ h * light() }} where {{\n        examples {{ {rows} }}\n    }}"),
         );
         let m = parse(&text).unwrap();
         let errors = check(&m).iter().map(|e| e.to_string()).collect();
@@ -318,8 +324,8 @@ fn the_kernel_reads_a_world_as_an_instance_never_a_case() {
 #[test]
 fn an_example_in_a_world_is_no_row() {
     let text = MODEL.replace(
-        "fn cool(h: rational) -> e: rational at \"src/lib.rs/cool\" { h }",
-        "fn cool(h: rational) -> e: rational at \"src/lib.rs/cool\" { h }
+        "fn cool(h: rational) -> e: rational { h }",
+        "fn cool(h: rational) -> e: rational { h }
     fn lamp(h: rational) -> e: rational where {
         examples { given sun::light() -> 2.0 when (5.0) then 10.0 }
     }
@@ -343,8 +349,8 @@ fn an_example_in_a_world_is_no_row() {
 fn any_arguments() {
     let with = |rows: &str| -> (Vec<String>, Vec<String>) {
         let text = MODEL.replace(
-            "fn cool(h: rational) -> e: rational at \"src/lib.rs/cool\" { h }",
-            &format!("fn cool(h: rational) -> e: rational at \"src/lib.rs/cool\" {{ h }}\n    fn warm(h: integer) -> e: integer {{ h * sun::hour(1) + sun::hour(2) }} where {{\n        examples {{ {rows} }}\n    }}"),
+            "fn cool(h: rational) -> e: rational { h }",
+            &format!("fn cool(h: rational) -> e: rational {{ h }}\n    fn warm(h: integer) -> e: integer {{ h * sun::hour(1) + sun::hour(2) }} where {{\n        examples {{ {rows} }}\n    }}"),
         );
         let m = parse(&text).unwrap();
         let errors = check(&m).iter().map(|e| e.to_string()).collect();

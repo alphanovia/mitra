@@ -4,6 +4,9 @@
 //! closed: no point listed, no instance, no witness, no proof by cases,
 //! and never an all explained.
 
+/// The ties of this file's models, as their store writes them.
+const TIES: &str = "tie s::g at \"src/lib.rs/g\";";
+
 use mitra_lang::check::check;
 use mitra_lang::evidence::Ledger;
 use mitra_lang::explain::{explain, Settings, Verdict};
@@ -17,7 +20,7 @@ use std::collections::BTreeMap;
 const MODEL: &str = "subject s {
     fn k(a: integer) -> b: integer { a * a }
     fn f(a: integer) -> b: integer { k(a) + 1 }
-    fn g(a: integer) -> b: integer at \"src/lib.rs/g\" { a } where {
+    fn g(a: integer) -> b: integer { a } where {
         claim c: 0 <= b;
         rule r: g::c |- all p in (a: 0..10) where f(a) < 5: correct(g, p);
         rule w: g::c |- any p in (a: 0..10) where f(a) < 5: correct(g, p);
@@ -150,6 +153,7 @@ fn a_budget_reached_gives_nothing() {
         .collect();
     let verdict = |budget: Budget| {
         let mut m = parse(MODEL).unwrap();
+        let mut m = mitra_lang::store::tied(&m, TIES).unwrap().0;
         define_sets(&mut m, budget);
         let ledger = mitra_lang::store::read_store("s", &store, &m, &m.ties)
             .unwrap()
@@ -176,6 +180,7 @@ fn every_budget_is_sound() {
     for steps in 0..6 {
         for depth in 0..4 {
             let mut m = parse(MODEL).unwrap();
+            let mut m = mitra_lang::store::tied(&m, TIES).unwrap().0;
             define_sets(&mut m, Budget { steps, depth });
             let all = rule(&m, 0);
             let Prop::All { over, .. } = &all else {
@@ -204,7 +209,7 @@ fn every_budget_is_sound() {
 /// past check, which refuses it).
 const HALF: &str = "subject s {
     fn h(a: integer) -> b: integer;
-    fn g(a: integer) -> b: integer at \"src/lib.rs/g\" { a } where {
+    fn g(a: integer) -> b: integer { a } where {
         claim c: 0 <= b;
         rule r: g::c |- all p in (a: 0..4) where if a < 2 { true } else { h(a) < 5 }: correct(g, p);
         rule e: g::c |- all p in (a: 5..5) where h(a) < 5: correct(g, p);

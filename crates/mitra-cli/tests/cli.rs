@@ -536,7 +536,7 @@ fn a_tied_test_is_said_on_its_line() {
     std::fs::write(dir.join("mitra.toml"), "").unwrap();
     std::fs::write(
         dir.join("model.mitra"),
-        "subject codes at \"src/lib.rs\" {\n    ensure documented: \"every code has a page that explains it\";\n}\n",
+        "subject codes {\n    ensure documented: \"every code has a page that explains it\";\n}\n",
     )
     .unwrap();
     std::fs::write(

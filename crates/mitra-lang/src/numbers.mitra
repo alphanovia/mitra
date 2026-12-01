@@ -12,11 +12,11 @@ environment float {
 // what is expected when nothing is known. One record for what evidence
 // says of a proposition and for what multiplication reads.
 subject Belief {
-    record at "crates/mitra-lang/src/numbers.rs/Belief" { b: rational, d: rational, u: rational, a: rational }
+    record { b: rational, d: rational, u: rational, a: rational }
 
     // What the opinion expects: its belief, and its uncertainty read at
     // the base rate.
-    fn expected(self) -> e: rational at "crates/mitra-lang/src/numbers.rs/Belief/expected" {
+    fn expected(self) -> e: rational {
         self.b + self.a * self.u
     }
 }
@@ -26,7 +26,7 @@ subject record Voices;
 
 subject numbers {
     // The settings, as Rust has them: `numbers::Settings`.
-    subject record Settings at "crates/mitra-lang/src/numbers.rs/Settings" {
+    subject record Settings {
         base_rate: rational, prior_weight: rational, checker: rational, link: rational, voices: Voices
     }
     require explained: explain::verdicts;
@@ -35,7 +35,7 @@ subject numbers {
     // From a belief and a disbelief, with base rate a: a conflict (more
     // than 1 together) is read in proportion, with no uncertainty.
     fn opinion(belief: rational, disbelief: rational, a: rational) -> o: Belief
-        at "crates/mitra-lang/src/numbers.rs/Belief/of"
+       
     {
         let total = belief + disbelief;
         let b = if 1.0 < total { belief / total } else { belief };
@@ -52,7 +52,7 @@ subject numbers {
     // rate a. As Settings::sane does, a weight below 0 is read as 0 and
     // the base rate is clamped into [0, 1]. (Weights are also capped at
     // 1e300 and NaN read as 0 or 1/2: neither can be written here.)
-    fn fused(r: rational, s: rational, w: rational, a: rational) -> o: Belief at "crates/mitra-lang/src/numbers.rs/fused" {
+    fn fused(r: rational, s: rational, w: rational, a: rational) -> o: Belief {
         let r0 = if r < 0.0 { 0.0 } else { r };
         let s0 = if s < 0.0 { 0.0 } else { s };
         let w0 = if w < 0.0 { 0.0 } else { w };
@@ -66,7 +66,7 @@ subject numbers {
     }
 
     // Subjective Logic's binomial multiplication (Jøsang, McAnally).
-    fn times(x: Belief, y: Belief) -> z: Belief at "crates/mitra-lang/src/numbers.rs/times" {
+    fn times(x: Belief, y: Belief) -> z: Belief {
         let k = 1.0 - x.a * y.a;
         if 0.0 < k {
             Belief {
@@ -99,7 +99,7 @@ subject numbers {
     // here they are inputs, as a row can't write a value of the opaque
     // map `Voices` (finding 45 J7). Rust also caps a weight at 1e300,
     // which a rational never needs.
-    fn weight(checker: rational, link: rational, given: Option<rational>, by: [~char], count: rational) -> w: rational at "crates/mitra-lang/src/numbers.rs/weight" {
+    fn weight(checker: rational, link: rational, given: Option<rational>, by: [~char], count: rational) -> w: rational {
         match given {
             Some(x) => x * count,
             None => if by == "machine:mitra-check" { checker * count }
@@ -118,34 +118,34 @@ subject numbers {
 
     // What a taking says: its proposition's opinion, all its takings
     // fused, or, taken false, that of its negation.
-    fn said(o: Belief, value: bool) -> s: Belief at "crates/mitra-lang/src/numbers.rs/Numbers/said" {
+    fn said(o: Belief, value: bool) -> s: Belief {
         if value { o } else { Belief { b: o.d, d: o.b, u: o.u, a: 1.0 - o.a } }
     } where {
         claim twice: said(said(o, value), value) == o || value;
     }
     // How strong a rest is: the belief that all its takings hold, their
     // opinions multiplied, from certain truth.
-    fn rest(saids: [Belief]) -> strength: rational at "crates/mitra-lang/src/numbers.rs/Numbers/rest" {
+    fn rest(saids: [Belief]) -> strength: rational {
         saids.fold(both: Belief { b: 1.0, d: 0.0, u: 0.0, a: 1.0 }) { x -> times(both, x) }.b
     } where {
         examples { ([]) -> 1.0, ([Belief { b: 1/2, d: 1/4, u: 1/4, a: 1/2 }]) -> 1/2 }
     }
     // The strongest of these strengths; none, 0.
-    fn strongest(strengths: [rational]) -> s: rational at "crates/mitra-lang/src/numbers.rs/Numbers/strongest" {
+    fn strongest(strengths: [rational]) -> s: rational {
         strengths.fold(best: 0.0) { x -> if best < x { x } else { best } }
     } where {
         examples { ([]) -> 0.0, ([1/3, 2/3, 1/2]) -> 2/3 }
     }
     // A proposition's numbers: its strongest rest for is its belief, its
     // strongest rest against its disbelief. Nothing known: uncertainty 1.
-    fn prop(fors: [rational], againsts: [rational], a: rational) -> o: Belief at "crates/mitra-lang/src/numbers.rs/Numbers/prop" {
+    fn prop(fors: [rational], againsts: [rational], a: rational) -> o: Belief {
         opinion(strongest(fors), strongest(againsts), a)
     } where {
         claim nothing_known: fors.len() != 0 || againsts.len() != 0 || o.u == 1.0;
         examples { ([1/3], [], 1/2) -> Belief { b: 1/3, d: 0.0, u: 2/3, a: 1/2 } }
     }
     // The chance a taking is wrong: what its said opinion leaves of it.
-    fn taking_doubt(said: Belief) -> x: rational at "crates/mitra-lang/src/numbers.rs/Numbers/taking_doubt" {
+    fn taking_doubt(said: Belief) -> x: rational {
         let left = 1.0 - said.expected();
         if left < 0.0 { 0.0 } else { if 1.0 < left { 1.0 } else { left } }
     } where {
@@ -153,11 +153,11 @@ subject numbers {
     }
     // A suspect's doubt: its most doubtful taking (one run's takings are
     // not independent, so not multiplied).
-    fn doubt(doubts: [rational]) -> x: rational at "crates/mitra-lang/src/numbers.rs/Numbers/doubt" {
+    fn doubt(doubts: [rational]) -> x: rational {
         doubts.fold(most: 0.0) { d -> if most < d { d } else { most } }
     }
     // A diagnosis's doubt: the chance every one of its suspects is wrong.
-    fn diagnosis_doubt(doubts: [rational]) -> x: rational at "crates/mitra-lang/src/numbers.rs/Numbers/diagnosis_doubt" {
+    fn diagnosis_doubt(doubts: [rational]) -> x: rational {
         doubts.fold(each: 1.0) { d -> each * d }
     } where {
         examples { ([1/3, 1/2]) -> 1/6 }

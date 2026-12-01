@@ -19,7 +19,10 @@ fn div() -> Model {
         "{}/examples/div/tied.mitra",
         concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
     );
-    let model = parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let model = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    // Its ties are in its store: the model writes none.
+    let store = path.replace("div/tied.mitra", "div/tied.store.mitra").replace("fall/fall.mitra", "fall/evidence.mitra");
+    let model = mitra_lang::store::tied(&model, &std::fs::read_to_string(store).unwrap()).unwrap().0;
     assert_eq!(check(&model), vec![]);
     model
 }
@@ -72,6 +75,7 @@ fn voices(e: &Explanation, p: &Prop) -> Vec<String> {
 fn the_test_is_in_what_the_check_gives() {
     let m = div();
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(6, 2, 3, 1)],
         reviews: vec![tie_reviewed()],
         supports: vec![],
@@ -107,6 +111,7 @@ fn the_test_is_in_what_the_check_gives() {
 fn what_the_run_gave_is_the_tests() {
     let m = div();
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(6, 2, 3, 3)],
         reviews: vec![],
         supports: vec![],
@@ -143,13 +148,15 @@ fn what_the_run_gave_is_the_tests() {
 fn claims_alone_take_what_the_run_gave() {
     let m = parse(
         "subject s {
-            fn f(x: integer) -> y: integer at \"src/lib.rs/f\" where {
+            fn f(x: integer) -> y: integer where {
                 claim up: y > x;
             }
         }",
     )
     .unwrap();
+    let m = mitra_lang::store::tied(&m, "tie s::f at \"src/lib.rs/f\";").unwrap().0;
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![Measurement {
             inputs: vec![(path("s::f::x"), int(1))],
             outputs: vec![(path("s::f::y"), int(2))],
@@ -185,14 +192,16 @@ fn a_claim_undecided_still_takes_what_the_run_gave() {
     let m = parse(
         "subject s {
             fn g(x: integer) -> z: integer;
-            fn f(x: integer) -> y: integer at \"src/lib.rs/f\" where {
+            fn f(x: integer) -> y: integer where {
                 claim up: y > x;
                 claim odd: g(x) == y;
             }
         }",
     )
     .unwrap();
+    let m = mitra_lang::store::tied(&m, "tie s::f at \"src/lib.rs/f\";").unwrap().0;
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![Measurement {
             inputs: vec![(path("s::f::x"), int(1))],
             outputs: vec![(path("s::f::y"), int(2))],

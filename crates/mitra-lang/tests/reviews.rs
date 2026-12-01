@@ -244,6 +244,7 @@ fn the_evidence_checks_links() {
         seeing: vec![],
     };
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![],
         reviews: vec![
             review("calc::halves", Some("calc::light")),

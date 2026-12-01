@@ -4,7 +4,7 @@
 
 subject agree {
     // The settings, as Rust has them: `agree::Settings`.
-    subject record Settings at "crates/mitra-lang/src/agree.rs/Settings" { points: integer, splits: integer, budget: Budget, length: integer, height: integer }
+    subject record Settings { points: integer, splits: integer, budget: Budget, length: integer, height: integer }
     require checked: check::sound;
     // A value of the world an example of the model gives is read first.
     require given: simulation::given_first;
@@ -16,7 +16,7 @@ subject agree {
     // Each limit a setting, none fixed in the code.
     require stops: simulation::budgeted;
 
-    fn agree_defaults() -> s: Settings at "crates/mitra-lang/src/agree.rs/Settings/default" {
+    fn agree_defaults() -> s: Settings {
         Settings { points: 64, splits: 4, budget: Budget { steps: 100000, depth: 1000 }, length: 3, height: 3 }
     }
     require parametric: generic::checked_once;

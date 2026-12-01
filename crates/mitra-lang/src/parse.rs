@@ -14,7 +14,7 @@
 
 use crate::catalogue::{
     Code, P001, P002, P003, P004, P005, P006, P007, P008, P009, P010, P011, P012, P013, P014, P016,
-    P017, P018, P019, P020, P021, P022, P023, P024, P025,
+    P017, P018, P019, P020, P021, P022, P023, P024, P025, P026,
 };
 use crate::expression::{check as typed, Arg, Expression};
 use crate::judgement::{self, Prop, Set};
@@ -1534,17 +1534,10 @@ impl<'c> Parser<'c> {
                         add_part(&mut parts, part, at)?;
                     }
                 }
-                Tok::Word(w) if w == "tie" => {
-                    self.bump();
-                    let item = self.path()?;
-                    self.expect_word("at")?;
-                    let at = location(&self.string()?);
-                    self.expect(";")?;
-                    self.ties.push(Tie { item, at });
-                }
+                Tok::Word(w) if w == "tie" => return Err(self.tie_in_model()),
                 _ => {
                     return self
-                        .expected("`subject`, `environment`, `contract`, `examples` or `tie`")
+                        .expected("`subject`, `environment`, `contract` or `examples`")
                 }
             }
         }
@@ -1921,21 +1914,29 @@ impl<'c> Parser<'c> {
         })
     }
 
-    /// `at "a/b", "c"`, if there: each a tie of `item`.
+    /// `at "a/b"` after a name was a tie: the model writes none (P026).
     fn ties_of(&mut self, item: &Path) -> Result<()> {
-        if self.eat_word("at") {
-            loop {
-                let at = location(&self.string()?);
-                self.ties.push(Tie {
-                    item: item.clone(),
-                    at,
-                });
-                if !self.eat(",") {
-                    break;
-                }
-            }
+        if self.is_word("at") && matches!(self.peek_at(1), Tok::Str(_)) {
+            let place = match self.peek_at(1) {
+                Tok::Str(s) => s.clone(),
+                _ => unreachable!(),
+            };
+            return Err(error(
+                P026,
+                self.pos(),
+                format!("a tie is not written in the model: `{item} at \"{place}\"` goes in the store, `tie {item} at \"{place}\";`, or above the item in the code, `// mitra: implements {item}`"),
+            ));
         }
         Ok(())
+    }
+
+    /// A model's `tie a::b at "…";`: the model writes none (P026).
+    fn tie_in_model(&self) -> ParseError {
+        error(
+            P026,
+            self.pos(),
+            "a tie is not written in the model: `tie a::b at \"…\";` goes in the store, or above the item in the code, `// mitra: implements a::b`",
+        )
     }
 
     /// `subject Harness { … }`, then each part nested in it, each with

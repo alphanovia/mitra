@@ -12,11 +12,11 @@
 // greatest has no value ("too big"); the model's are integers, and the
 // tests' rows never come near it.
 
-subject enum Ty at "crates/mitra-lang/tests/expression.rs/Ty" { Nat }
+subject enum Ty { Nat }
 
-subject enum Op at "crates/mitra-lang/tests/expression.rs/Op" { Zero, Succ, Pred, IfZero, Let, Pair }
+subject enum Op { Zero, Succ, Pred, IfZero, Let, Pair }
 
-subject Counting at "crates/mitra-lang/tests/expression.rs/Counting" {
+subject Counting {
 
     record { }
 

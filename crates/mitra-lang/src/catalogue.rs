@@ -234,6 +234,7 @@ pub const P022: Code = parse(22);
 pub const P023: Code = parse(23);
 pub const P024: Code = parse(24);
 pub const P025: Code = parse(25);
+pub const P026: Code = parse(26);
 
 const fn reader(number: u16) -> Code {
     Code {
@@ -256,6 +257,7 @@ pub const R011: Code = reader(11);
 pub const R012: Code = reader(12);
 pub const R013: Code = reader(13);
 pub const R014: Code = reader(14);
+pub const R015: Code = reader(15);
 
 const fn entry(code: Code, title: &'static str) -> Entry {
     Entry {
@@ -287,7 +289,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(M007, "a name that names no proposition"),
     entry(M008, "a proposition of another part"),
     entry(M009, "a require from no ensure of another part"),
-    entry(M010, "a tie to no part, record or function"),
+    retired(M010, "a tie to no part, record or function"),
     entry(M011, "an empty list of an ensure"),
     entry(M012, "a proof that does not show its rule"),
     entry(M013, "a declaration that rests on itself"),
@@ -472,6 +474,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(P023, "a function used other than called or passed on"),
     entry(P024, "a call of an input that is no function"),
     entry(P025, "`all` outside a claim"),
+    entry(P026, "a tie written in the model"),
     entry(R001, "a `mitra:` comment the reader cannot read"),
     entry(R002, "a tie comment on no item, or to nothing of the model"),
     entry(R003, "a `measures` comment on no test"),
@@ -492,6 +495,7 @@ pub const CATALOGUE: &[Entry] = &[
     ),
     entry(R013, "a Rust form Mitra cannot write yet"),
     entry(R014, "a given no row follows"),
+    entry(R015, "a tie to nothing"),
 ];
 
 /// The entry of `code`, `None` when the catalogue has none.

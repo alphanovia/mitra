@@ -2,11 +2,11 @@
 // language, beside the code it models (the parts it uses are read by
 // `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
 
-subject record Explanation at "crates/mitra-lang/src/explain.rs/Explanation";
+subject record Explanation;
 
 subject explain {
     // The settings, as Rust has them: `explain::Settings`.
-    subject record Settings at "crates/mitra-lang/src/explain.rs/Settings" { rounds: integer, cases: integer, rests: integer, budget: Budget, points: integer }
+    subject record Settings { rounds: integer, cases: integer, rests: integer, budget: Budget, points: integer }
     require in_part: simulation::known_in_part;
     require checked: check::sound;
     // What a measurement saw an opaque function give is read first.
@@ -16,7 +16,7 @@ subject explain {
     require read: reader::nothing_dropped;
     require linked: evidence::links;
 
-    fn explain_defaults() -> s: Settings at "crates/mitra-lang/src/explain.rs/Settings/default" {
+    fn explain_defaults() -> s: Settings {
         Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64 }
     }
     ensure drift: "a value measured outside the range of its type is a taking against the function at that point, by its ties, and X011 says which value; a failed test there takes nothing" from (fits);
@@ -59,7 +59,7 @@ subject explain {
     }
     // The verdict of a proposition from its rests for and against, each
     // rest the voices of its takings.
-    fn verdict(fors: [[Voice]], againsts: [[Voice]]) -> v: Verdict at "crates/mitra-lang/src/explain.rs/verdict" {
+    fn verdict(fors: [[Voice]], againsts: [[Voice]]) -> v: Verdict {
         if againsts.len() != 0 { Contradicted }
         else { if fors.fold(e: false) { r -> e || evidenced(r) } { Explained }
         else {
@@ -104,7 +104,7 @@ subject explain {
     // seen when a test expected it and the system gave something else;
     // `unmade` when the system made a call (`then`) the model's run
     // doesn't. None: it says nothing of the point (X002, X009, X010).
-    fn correct(seen: bool, expected: Expected, unmade: bool) -> c: Option<bool> at "crates/mitra-lang/src/explain.rs/Given/measurement" {
+    fn correct(seen: bool, expected: Expected, unmade: bool) -> c: Option<bool> {
         let c = match expected {
             Same => Some(seen),
             Other => if seen { Some(false) } else { None },

@@ -3,11 +3,11 @@
 // `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
 
 // The suit is an enum of seven letters: opaque.
-subject record Suit at "crates/mitra-lang/src/catalogue.rs/Suit";
+subject record Suit;
 
-subject record Code at "crates/mitra-lang/src/catalogue.rs/Code" { suit: Suit, number: integer }
+subject record Code { suit: Suit, number: integer }
 
-subject record Entry at "crates/mitra-lang/src/catalogue.rs/Entry" { code: Code, title: [~char], retired: bool }
+subject record Entry { code: Code, title: [~char], retired: bool }
 
 subject catalogue {
     ensure never_reused: "a code is given to one meaning, never reused: a code no longer given is kept, retired";

@@ -19,7 +19,10 @@ fn div() -> Model {
         "{}/examples/div/tied.mitra",
         concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
     );
-    let model = parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let model = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    // Its ties are in its store: the model writes none.
+    let store = path.replace("div/tied.mitra", "div/tied.store.mitra").replace("fall/fall.mitra", "fall/evidence.mitra");
+    let model = mitra_lang::store::tied(&model, &std::fs::read_to_string(store).unwrap()).unwrap().0;
     assert_eq!(check(&model), vec![]);
     model
 }
@@ -72,6 +75,7 @@ fn sound(conflicts: &[BTreeSet<Suspect>], diagnoses: &[BTreeSet<Suspect>]) {
 fn a_failed_test_is_blamed_first() {
     let model = div();
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(7, 2, 4), divided(6, 2, 3)],
         reviews: vec![],
         supports: vec![],
@@ -113,6 +117,7 @@ fn a_failed_test_is_blamed_first() {
 fn where_nothing_conflicts_nothing_is_blamed() {
     let model = div();
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(7, 2, 3), divided(6, 2, 3)],
         reviews: vec![],
         supports: vec![],
@@ -130,6 +135,7 @@ fn where_nothing_conflicts_nothing_is_blamed() {
 fn a_review_against_a_claim() {
     let model = div();
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![],
         reviews: vec![Review {
             from: None,
@@ -152,6 +158,7 @@ fn each_finding_is_given() {
     let mut given = BTreeSet::new();
     // More than the budget: the first only, and said so.
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(7, 2, 4), divided(9, 3, 4)],
         reviews: vec![],
         supports: vec![],
@@ -191,7 +198,7 @@ fn each_finding_is_given() {
     let cased = parse(
         r#"
 subject calc {
-    fn div(a: integer, b: integer) -> q: integer at "src/lib.rs/div" where {
+    fn div(a: integer, b: integer) -> q: integer where {
         claim spec: if b == 0 { q == 0 } else { q * b <= a && a < (q + 1) * b };
         claim bounded: b == 0 || q <= a;
         rule r: all x in (a: 0..2, b: 1..2): correct(div, x) |- div::bounded;
@@ -200,10 +207,12 @@ subject calc {
 "#,
     )
     .unwrap();
+    let cased = mitra_lang::store::tied(&cased, "tie calc::div at \"src/lib.rs/div\";").unwrap().0;
     assert_eq!(check(&cased), vec![]);
     let mut again = divided(0, 1, 0);
     again.by = "test:again".to_string();
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(0, 1, 0), divided(1, 1, 1), again],
         reviews: vec![Review {
             from: None,

@@ -4,16 +4,16 @@
 
 subject settings {
     // The settings of every layer, each its part's: as Rust has them.
-    subject record Settings at "crates/mitra-store/src/settings.rs/Settings" {
+    subject record Settings {
         parse: parse::Settings, agree: agree::Settings, explain: explain::Settings, numbers: numbers::Settings, blame: blame::Settings, test: Test, search: Search, arithmetic: Arithmetic
     }
     // `mitra mc` and `mitra search`'s (dry run): the symbolic run's and
     // the budget not modelled yet.
-    subject record Search at "crates/mitra-lang/src/search.rs/Settings" { shown: integer, steps: integer, reach: integer, .. }
+    subject record Search { shown: integer, steps: integer, reach: integer, .. }
     // `[model]`: what the model's arithmetic does, `Arithmetic` of simulation.
     // The program run, and its arguments.
-    subject record Test at "crates/mitra-store/src/settings.rs/Test" { command: [[~char]] }
-    fn read(text: [~char]) -> s: Settings at "crates/mitra-store/src/settings.rs/read";
+    subject record Test { command: [[~char]] }
+    fn read(text: [~char]) -> s: Settings;
     ensure sections: "mitra.toml gives each layer's settings a section by the code's names, one `[budget]` for agree and explain, parse's depth twice budget's when not said, `[test] command` what explain runs with no report; an empty file changes nothing";
     ensure nothing_unread: "a section, a key or a value Mitra does not take is P015 where it is: a count a whole number, a weight written with its point, no number made another";
 }

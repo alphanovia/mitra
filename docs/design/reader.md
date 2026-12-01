@@ -17,7 +17,7 @@ pub fn div(a: u32, b: u32) -> u32 { if b == 0 { 0 } else { a / b } }
 
 The tie's location is the file, then the `mod` and `impl` around the
 item, then its name: `src/lib.rs/div`, `src/lib.rs/Calc/div`, as the
-model writes `at "src/lib.rs/div"` (flagged). The item must be a part,
+store writes `tie calc::div at "src/lib.rs/div";` (the model writes none, P026). The item must be a part,
 record or function of the model (R002). The reader counts braces line
 by line to know what is around an item: a brace in a string counts too.
 
@@ -41,7 +41,7 @@ passed saw its row (`seen`); one that failed saw something else at its
 inputs (not `seen`); one ignored or absent measured nothing (R005). A
 test that ran and that no comment names is listed (R004). Each is a
 `Measurement`, by `test:<name>` (flagged), count 1, always through a tie
-(R007): a tie in the model or in the code.
+(R007): a tie in the code or in the store (R015 when it names nothing).
 
 ## The store, written by hand (flagged)
 

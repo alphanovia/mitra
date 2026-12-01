@@ -3,6 +3,9 @@
 //! `xs[i]` with no value out of range, and `==`. Each guard has a test
 //! that fails when it is taken out.
 
+/// The ties of this file's models, as their store writes them.
+const TIES: &str = "tie list::first at \"src/lib.rs/first\";";
+
 use mitra_lang::agree::{agree, Agreement, Settings};
 use mitra_lang::check::check;
 use mitra_lang::evidence::check as check_evidence;
@@ -240,9 +243,10 @@ subject s {
 #[test]
 fn a_measured_sequence_is_evidence() {
     let text = "subject list {
-    fn first(xs: [integer]) -> f: integer at \"src/lib.rs/first\" { if xs.len() == 0 { 0 } else { xs[0] } }
+    fn first(xs: [integer]) -> f: integer { if xs.len() == 0 { 0 } else { xs[0] } }
 }";
     let model = parse(text).unwrap();
+    let model = mitra_lang::store::tied(&model, TIES).unwrap().0;
     assert_eq!(check(&model), vec![]);
     let store = "measure list::first ([]) -> 0 by \"test:empty\";\nmeasure list::first ([5, 6]) -> 6 by \"test:two\";";
     let ledger = read_store("s", store, &model, &model.ties).unwrap().0;

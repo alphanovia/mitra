@@ -18,7 +18,7 @@
 //! The text of a store and of rows is `mitra_lang::store`, re-exported
 //! here; nothing given is dropped quietly.
 
-use mitra_lang::catalogue::{R001, R002, R003, R004, R005, R007, R009, R010, R014};
+use mitra_lang::catalogue::{R001, R002, R003, R004, R005, R007, R009, R010, R014, R015};
 use mitra_lang::evidence::Support;
 use mitra_lang::location::Location;
 use mitra_lang::model::{Model, Path, Tie};
@@ -58,6 +58,10 @@ pub struct RustReading {
     pub points: Vec<TestPoint>,
     pub supports: Vec<TestSupport>,
     pub findings: Vec<ReaderFinding>,
+    /// The place of every `fn`, `struct`, `enum`, `trait`, `type`, `mod`,
+    /// `impl`, `const` and `static` of the file, so that a tie the store
+    /// writes is found there.
+    pub places: Vec<Location>,
 }
 
 /// A `mitra:` comment waiting for the item under it.
@@ -100,6 +104,12 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
         }
         let item = item(trimmed);
         let mut names: Vec<String> = around.iter().map(|(n, _)| n.clone()).collect();
+        if let Some(name) = item.as_ref().map(|(_, n)| n.clone()).or_else(|| value(trimmed)) {
+            let mut path = base.clone();
+            path.extend(names.iter().cloned());
+            path.push(name);
+            reading.places.push(Location { path });
+        }
         match &item {
             Some((Item::Fn, name)) => {
                 names.push(name.clone());
@@ -276,6 +286,25 @@ fn item(line: &str) -> Option<(Item, String)> {
                 .collect();
             (!name.is_empty()).then_some((Item::Scope, name))
         }
+        _ => None,
+    }
+}
+
+/// The name of a `const` or `static`: a place a store's tie may name,
+/// though no comment ties it.
+fn value(line: &str) -> Option<String> {
+    let words: Vec<&str> = line
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mut rest = words
+        .iter()
+        .skip_while(|w| ["pub", "crate", "super", "self", "in"].contains(w));
+    match (rest.next(), rest.next()) {
+        (Some(&"const" | &"static"), Some(name)) if *name != "fn" && *name != "mut" => {
+            Some(name.to_string())
+        }
+        (Some(&"static"), Some(&"mut")) => rest.next().map(|n| n.to_string()),
         _ => None,
     }
 }
@@ -872,13 +901,27 @@ pub fn ledger(
     store: Option<(&str, &str)>,
 ) -> Result<(Vec<Tie>, Ledger, Vec<ReaderFinding>), ParseError> {
     let (mut ties, mut points, mut findings) = (model.ties.clone(), vec![], vec![]);
+    // The store's ties, before what is read through them.
+    let mut written = vec![];
+    if let Some((file, source)) = store {
+        let (own, more) = mitra_lang::store::store_ties(file, source, model)?;
+        written = own.into_iter().filter(|(t, _)| !model.ties.contains(t)).collect();
+        ties.extend(written.iter().map(|(t, _)| t.clone()));
+        findings.extend(more);
+    }
     let mut tied = vec![];
+    let mut places = BTreeSet::new();
     for (file, source) in files {
         let reading = read_rust(file, source, model);
+        places.extend(reading.places);
         ties.extend(reading.ties);
         points.extend(reading.points);
         tied.extend(reading.supports);
         findings.extend(reading.findings);
+    }
+    // A tie the store writes at a place of Rust code: there in the code read.
+    if let Some((file, _)) = store {
+        findings.extend(placed(file, &written, files, &places));
     }
     let mut ledger = Ledger::default();
     // Each tied record or enum, against its struct or enum.
@@ -915,11 +958,46 @@ pub fn ledger(
         findings.extend(more);
     }
     if let Some((file, source)) = store {
-        let (read, more) = read_store_seeing(file, source, model, &ties, Some(&runs))?;
+        let (read, mut more) = read_store_seeing(file, source, model, &ties, Some(&runs))?;
+        // Its ties of nothing are said above, once.
+        more.retain(|f| f.code != R015);
         ledger.measurements.extend(read.measurements);
         ledger.reviews.extend(read.reviews);
         ledger.supports.extend(read.supports);
         findings.extend(more);
     }
     Ok((ties, ledger, findings))
+}
+
+/// R015 for each tie of `ties` at a place of a Rust file that the code
+/// read does not hold: a file not read, or no item of that name in it.
+/// A place that is no Rust file (`lab/tower/stone`) is not code: an
+/// actor checks it.
+fn placed(
+    store: &str,
+    ties: &[(Tie, usize)],
+    files: &[(String, String)],
+    places: &BTreeSet<Location>,
+) -> Vec<ReaderFinding> {
+    let mut findings = vec![];
+    for (tie, line) in ties {
+        let Some(k) = tie.at.path.iter().position(|p| p.ends_with(".rs")) else {
+            continue;
+        };
+        let file = tie.at.path[..=k].join("/");
+        let at = tie.at.path.join("/");
+        let message = match files.iter().any(|(f, _)| *f == file) {
+            false => format!(
+                "`{}` is tied to `{at}`, and `{file}` is in no code read (`--code`)",
+                tie.item
+            ),
+            true if k + 1 < tie.at.path.len() && !places.contains(&tie.at) => format!(
+                "`{}` is tied to `{at}`, and `{file}` has no item there",
+                tie.item
+            ),
+            true => continue,
+        };
+        findings.push(finding(R015, store, *line, message));
+    }
+    findings
 }

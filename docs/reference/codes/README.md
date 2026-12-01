@@ -30,6 +30,7 @@ example, and the fix. The letter says which step found it.
 - [P023](P023.md): a function used other than called or passed on
 - [P024](P024.md): a call of an input that is no function
 - [P025](P025.md): `all` outside a claim
+- [P026](P026.md): a tie written in the model
 
 ## M (model): names, types and structure (`check`, before agree)
 
@@ -42,7 +43,7 @@ example, and the fix. The letter says which step found it.
 - [M007](M007.md): a name that names no proposition
 - [M008](M008.md): a proposition of another part
 - [M009](M009.md): a require from no ensure of another part
-- [M010](M010.md): a tie to no part, record or function
+- [M010](M010.md): a tie to no part, record or function (retired)
 - [M011](M011.md): an empty list of an ensure
 - [M012](M012.md): a proof that does not show its rule
 - [M013](M013.md): a declaration that rests on itself
@@ -118,6 +119,7 @@ example, and the fix. The letter says which step found it.
 - [R012](R012.md): a field whose Rust type holds values its model type does not
 - [R013](R013.md): a Rust form Mitra cannot write yet
 - [R014](R014.md): a given no row follows
+- [R015](R015.md): a tie to nothing
 - [README](README.md): # Codes
 
 ## V (evidence): measurements and reviews

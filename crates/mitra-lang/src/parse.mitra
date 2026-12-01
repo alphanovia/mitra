@@ -4,10 +4,10 @@
 
 subject parse {
     // The settings, as Rust has them: `parse::Settings`.
-    subject record Settings at "crates/mitra-lang/src/parse.rs/Settings" { depth: integer }
+    subject record Settings { depth: integer }
     require printed: print::reads_back;
     use simulation::budget_defaults from "simulation";
-    fn parse_defaults() -> s: Settings at "crates/mitra-lang/src/parse.rs/Settings/default" {
+    fn parse_defaults() -> s: Settings {
         Settings { depth: 2 * budget_defaults().depth }
     }
     ensure round_trip: "parse(print(m)) is m, ties aside" from (printed);

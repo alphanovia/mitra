@@ -222,6 +222,7 @@ fn a_row_of_a_record_with_rest_is_read_in_part() {
     assert_eq!(shown, "Heater { target: 20, on: true, .. }");
     // Explained by the model: the update keeps what is known.
     let ledger = mitra_lang::evidence::Ledger {
+        ties: vec![],
         measurements: found,
         ..Default::default()
     };
@@ -269,9 +270,11 @@ fn comments_lifetimes_and_functions_are_read_as_written() {
 fn a_nested_data_part_is_tied_by_its_whole_path() {
     use mitra_lang::parse::parse;
     let model = parse(
-        "subject agree {\n    subject record Settings at \"src/lib.rs/Settings\" { points: integer }\n    fn defaults() -> s: Settings { Settings { points: 64 } }\n}\n",
+        "subject agree {\n    subject record Settings { points: integer }\n    fn defaults() -> s: Settings { Settings { points: 64 } }\n}\n",
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let tie = "tie agree::Settings::Settings at \"src/lib.rs/Settings\";";
+    let model = mitra_lang::store::tied(&model, tie).unwrap().0;
     let good = "pub struct Settings {\n    pub points: u32,\n}\n";
     let files = |code: &str| [("src/lib.rs".to_string(), code.to_string())];
     let (reviews, findings) = shapes(&model, &model.ties, &files(good));
@@ -302,9 +305,11 @@ fn a_nested_data_part_is_tied_by_its_whole_path() {
 fn a_nested_record_of_another_name_is_read_in_a_field() {
     use mitra_lang::parse::parse;
     let model = parse(
-        "subject agree {\n    subject record Settings at \"src/lib.rs/AgreeSettings\" { points: integer }\n    fn defaults() -> s: Settings { Settings { points: 64 } }\n}\nsubject record All at \"src/lib.rs/All\" { agree: agree::Settings }\n",
+        "subject agree {\n    subject record Settings { points: integer }\n    fn defaults() -> s: Settings { Settings { points: 64 } }\n}\nsubject record All { agree: agree::Settings }\n",
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let ties = "tie agree::Settings::Settings at \"src/lib.rs/AgreeSettings\";\ntie All::All at \"src/lib.rs/All\";";
+    let model = mitra_lang::store::tied(&model, ties).unwrap().0;
     let code = "pub struct AgreeSettings {\n    pub points: u32,\n}\npub struct All {\n    pub agree: AgreeSettings,\n}\n";
     let (reviews, findings) = shapes(
         &model,

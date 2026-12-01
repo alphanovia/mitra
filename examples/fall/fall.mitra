@@ -16,8 +16,8 @@ subject stone {
     require air: "still air";
 
     // How the stone falls: nature does it, how is not known. Tied to
-    // the drop in the tower.
-    fn drop(h: rational) -> v: rational at "lab/tower/stone" where {
+    // the drop in the tower, in evidence.mitra.
+    fn drop(h: rational) -> v: rational where {
         // v² = 2·g·h, within 2 m²/s².
         claim falls: within(v * v, 2.0 * 9.81 * h, 2.0);
         // From 20 m or less, under 21 m/s.

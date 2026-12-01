@@ -1,0 +1,3 @@
+// The fall's tie: what the model calls `stone::drop` is the drop of
+// the stone in the lab's tower, not code.
+tie stone::drop at "lab/tower/stone";

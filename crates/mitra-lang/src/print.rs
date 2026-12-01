@@ -1,17 +1,16 @@
 //! Model to text (`docs/design/syntax.md`): what `src/parse.rs` reads.
 //!
 //! One way to write each model: four spaces a level, a part's requires,
-//! then records, functions and ensures, each tie in the block of what it
-//! ties, a path as short as it reads back the same. Comments are not
-//! kept: they are not in the model.
+//! then records, functions and ensures, a path as short as it reads back
+//! the same. Comments are not kept: they are not in the model. Nor are
+//! ties: the store writes them (`store::print_store`), or the code.
 //!
 //! A model whose names are words (M001) and whose expressions are made
 //! as their operations take them is written so that `parse` gives it
-//! back, ties aside: a tie of a part, record or function is written in
-//! its block, any other at the end, `tie a::b at "…";`. A name a proof
-//! gives a proposition that is no path, as a tie's `stone::drop at
-//! lab/tower`, cannot be written; nor an operation applied to other
-//! arguments than it takes, written `__malformed__`.
+//! back, but for its ties. A name a proof gives a proposition that is
+//! no path, as a tie's `stone::drop at lab/tower`, cannot be written; nor
+//! an operation applied to other arguments than it takes, written
+//! `__malformed__`.
 
 use crate::expression::{Arg, Expression};
 use crate::judgement::{self, Prop, Set};
@@ -28,6 +27,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The text of a model.
 pub fn print(model: &Model) -> String {
+    let untied = Model {
+        ties: vec![],
+        ..model.clone()
+    };
+    let model = &untied;
     let items = items(model);
     let calling = Calling::of(model);
     let mut placed = vec![false; model.ties.len()];

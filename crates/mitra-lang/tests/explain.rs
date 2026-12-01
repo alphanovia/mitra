@@ -18,7 +18,10 @@ fn read(name: &str) -> Model {
         n => format!("examples/{n}/{n}.mitra"),
     };
     let path = format!("{}/{file}", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    let model = parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let model = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    // Its ties are in its store: the model writes none.
+    let store = path.replace("div/tied.mitra", "div/tied.store.mitra").replace("fall/fall.mitra", "fall/evidence.mitra");
+    let model = mitra_lang::store::tied(&model, &std::fs::read_to_string(store).unwrap()).unwrap().0;
     assert_eq!(check(&model), vec![]);
     model
 }
@@ -128,6 +131,7 @@ fn a_hundred_tests_explain_div_everywhere() {
 fn a_failed_test_contradicts_what_it_went_through() {
     let model = read("div");
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(7, 2, 4, true), divided(6, 2, 3, true)],
         reviews: vec![],
         supports: vec![],
@@ -188,6 +192,7 @@ fn a_failed_test_contradicts_what_it_went_through() {
 fn a_test_that_failed_where_the_model_gives_its_value() {
     let model = read("div");
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(7, 2, 3, false)],
         reviews: vec![],
         supports: vec![],
@@ -216,6 +221,7 @@ fn reviews_are_takings() {
         by: "human:ana".to_string(),
     };
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![],
         reviews: vec![review("calc::div::spec", true), review("calc::div", false)],
         supports: vec![],
@@ -241,27 +247,37 @@ fn reviews_are_takings() {
     );
 }
 
+/// The ties of `WORLD`, as its store writes them.
+const WORLD_TIES: &str = r#"
+tie sun::light at "sky/sun";
+tie stone::speed at "src/stone.rs/speed";
+tie stone::lit at "src/stone.rs/lit";
+tie stone::noise at "src/stone.rs/noise";
+tie stone::square at "src/stone.rs/square";
+"#;
+
 /// Each code of suit `X`, given.
 const WORLD: &str = r#"
 environment sun {
-    fn light() -> w: rational at "sky/sun";
+    fn light() -> w: rational;
 }
 subject stone {
     use sun::light;
-    fn speed(h: rational) -> v2: rational at "src/stone.rs/speed" { 2.0 * 9.81 * h * light() } where {
+    fn speed(h: rational) -> v2: rational { 2.0 * 9.81 * h * light() } where {
         claim slow: !(h <= 20.0) || v2 < 400.0;
     }
-    fn lit(h: rational) -> l: rational at "src/stone.rs/lit" where {
+    fn lit(h: rational) -> l: rational where {
         claim bright: l <= light();
     }
-    fn noise(a: integer) -> n: integer at "src/stone.rs/noise";
-    fn square(h: rational) -> s: rational at "src/stone.rs/square" { h * h }
+    fn noise(a: integer) -> n: integer;
+    fn square(h: rational) -> s: rational { h * h }
 }
 "#;
 
 #[test]
 fn each_finding_is_given() {
     let model = parse(WORLD).unwrap();
+    let model = mitra_lang::store::tied(&model, WORLD_TIES).unwrap().0;
     assert_eq!(check(&model), vec![]);
     let measured = |inputs: &[(&str, Value)], outputs: &[(&str, Value)], seen: bool| Measurement {
         inputs: ports(inputs),
@@ -353,6 +369,7 @@ fn each_finding_is_given() {
     let mut given = std::collections::BTreeSet::new();
     for (measurements, expected) in cases {
         let ledger = Ledger {
+            ties: vec![],
             measurements,
             reviews: vec![],
             supports: vec![],
@@ -386,6 +403,7 @@ fn each_finding_is_given() {
         ..Settings::default()
     };
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![measured(
             &[("stone::square::h", five.clone())],
             &[("stone::square::s", real(25, 1))],
@@ -427,12 +445,12 @@ environment std { }
 subject record Location { first: String, depth: integer }
 subject location {
 
-    fn first_is(l: Location, m: Location) -> same: bool at \"src/location.rs/first_is\" { l.first == m.first }
-    fn depth(l: Location) -> d: integer at \"src/location.rs/depth\" { l.depth }
+    fn first_is(l: Location, m: Location) -> same: bool { l.first == m.first }
+    fn depth(l: Location) -> d: integer { l.depth }
 }";
     let model = parse(text).unwrap();
     let known = |n: i64| {
-        let store = format!("measure location::depth (Location {{ depth: {n}, .. }}) -> {n} by \"test:depth\";\nmeasure location::first_is (Location {{ depth: {n}, .. }}, Location {{ depth: {n}, .. }}) -> true by \"test:first\";");
+        let store = format!("tie location::first_is at \"src/location.rs/first_is\";\ntie location::depth at \"src/location.rs/depth\";\nmeasure location::depth (Location {{ depth: {n}, .. }}) -> {n} by \"test:depth\";\nmeasure location::first_is (Location {{ depth: {n}, .. }}, Location {{ depth: {n}, .. }}) -> true by \"test:first\";");
         mitra_lang::store::read_store("s", &store, &model, &model.ties)
             .unwrap()
             .0
@@ -453,10 +471,10 @@ subject location {
     // A value the model gives, known in part, as the measured one.
     let keep = text.replace(
         "    fn depth(",
-        "    fn keep(l: Location) -> m: Location at \"src/location.rs/keep\" { l }\n    fn depth(",
+        "    fn keep(l: Location) -> m: Location { l }\n    fn depth(",
     );
     let model = parse(&keep).unwrap();
-    let store = "measure location::keep (Location { depth: 1, .. }) -> Location { depth: 1, .. } by \"test:keep\";";
+    let store = "tie location::keep at \"src/location.rs/keep\";\nmeasure location::keep (Location { depth: 1, .. }) -> Location { depth: 1, .. } by \"test:keep\";";
     let ledger = mitra_lang::store::read_store("s", store, &model, &model.ties)
         .unwrap()
         .0;
@@ -468,8 +486,8 @@ subject location {
     );
     given.insert("X010".to_string());
     // X011: a value outside its range, in tests/redteam_drift.rs too.
-    let ranged = parse("subject calc {\n    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 at \"src/lib.rs/div\" { a / b }\n}").unwrap();
-    let store = "measure calc::div (12, 2) -> 6 by \"test:big\";";
+    let ranged = parse("subject calc {\n    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 { a / b }\n}").unwrap();
+    let store = "tie calc::div at \"src/lib.rs/div\";\nmeasure calc::div (12, 2) -> 6 by \"test:big\";";
     let ledger = mitra_lang::store::read_store("s", store, &ranged, &ranged.ties)
         .unwrap()
         .0;
@@ -500,12 +518,13 @@ subject location {
     given.insert("X013".to_string());
     // X014: a measured value that breaks its record's claims, in
     // tests/record_claims.rs too.
-    let span = parse("subject S at \"src/s.rs\" {\n    record { lo: integer, hi: integer } where { claim ordered: self.lo <= self.hi; }\n    fn lo(s: S) -> l: integer { s.lo }\n}").unwrap();
+    let span = parse("subject S {\n    record { lo: integer, hi: integer } where { claim ordered: self.lo <= self.hi; }\n    fn lo(s: S) -> l: integer { s.lo }\n}").unwrap();
     let Type::Record(r) = &span.parts[0].functions[0].takes[0].1 else {
         panic!()
     };
     let bad = Value::Record(r.clone(), vec![int(3), int(1)]);
     let ledger = Ledger {
+        ties: vec![tie("S", "src/s.rs")],
         measurements: vec![measured(
             &[("S::lo::s", bad)],
             &[("S::lo::l", int(3))],
@@ -524,8 +543,9 @@ subject location {
     // X015, a tied test that failed: rust/mitra-rust-reader/tests/supports.rs.
     given.insert("X015".to_string());
     // X016: a measured point at which a loop never ends (tests/endless.rs).
-    let halve = parse("subject S at \"src/s.rs\" {\n    fn halve(n: integer) -> k: integer { until(k: n, k <= 1) { k } }\n}").unwrap();
+    let halve = parse("subject S {\n    fn halve(n: integer) -> k: integer { until(k: n, k <= 1) { k } }\n}").unwrap();
     let ledger = Ledger {
+        ties: vec![tie("S", "src/s.rs")],
         measurements: vec![measured(&[("S::halve::n", int(4))], &[("S::halve::k", int(1))], true)],
         reviews: vec![],
         supports: vec![],
@@ -582,4 +602,12 @@ fn what_the_model_alone_says() {
         .map(|v| &v.prop)
         .collect();
     assert_eq!(explained, vec![&named("stone::drop::lands"), &light]);
+}
+
+/// The tie of `item` at `place`, as the store writes it.
+fn tie(item: &str, place: &str) -> mitra_lang::model::Tie {
+    mitra_lang::model::Tie {
+        item: path(item),
+        at: mitra_lang::parse::location(place),
+    }
 }

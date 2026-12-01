@@ -5,6 +5,9 @@
 //! the measurement. A test that expected such a value and failed takes
 //! nothing. An example row outside a range stays the error M026.
 
+/// The ties of this file's models, as their store writes them.
+const TIES: &str = "tie calc::div at \"src/lib.rs/div\";\ntie sensor::read at \"src/sensor.rs/read\";\ntie calc::half at \"src/lib.rs/half\";\ntie calc::twice at \"src/lib.rs/twice\";";
+
 use mitra_lang::blame::{blame, Settings as BlameSettings, Suspect};
 use mitra_lang::check::check as check_model;
 use mitra_lang::evidence::{check as check_evidence, Ledger, Measurement};
@@ -16,11 +19,12 @@ use mitra_lang::simulation::Value;
 use mitra_lang::store::read_store;
 
 const DIV: &str = "subject calc {
-    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 at \"src/lib.rs/div\" { a / b }
+    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 { a / b }
 }";
 
 fn run(text: &str, store: &str) -> (Model, Explanation, Vec<String>) {
     let model = parse(text).unwrap();
+    let model = mitra_lang::store::tied(&model, TIES).unwrap().0;
     assert_eq!(check_model(&model), vec![]);
     let ledger = read_store("s", store, &model, &model.ties).unwrap().0;
     assert_eq!(check_evidence(&model, &ledger), vec![]);
@@ -120,6 +124,7 @@ fn both_sides_outside_are_said_together() {
 #[test]
 fn a_failed_test_outside_takes_nothing() {
     let model = parse(DIV).unwrap();
+    let model = mitra_lang::store::tied(&model, TIES).unwrap().0;
     // A test expected 12 and the system gave something else.
     let mut ledger = read_store(
         "s",
@@ -142,10 +147,10 @@ fn a_failed_test_outside_takes_nothing() {
 #[test]
 fn an_opaque_value_outside_its_range_counts_against_it() {
     let text = "environment sensor {
-    fn read() -> v: 0..=100 at \"src/sensor.rs/read\";
+    fn read() -> v: 0..=100;
 }
 subject calc {
-    fn half(x: integer) -> y: integer at \"src/lib.rs/half\" { x / 2 }
+    fn half(x: integer) -> y: integer { x / 2 }
 }";
     let (model, e, shown) = run(text, "measure sensor::read () -> 140 by \"test:hot\";");
     assert_eq!(shown.len(), 1, "{shown:?}");
@@ -164,16 +169,18 @@ fn an_opaque_row_outside_its_range_is_not_read_by_its_caller() {
     // What the sensor gave, as an input to what reads it: outside its
     // range it counts against the sensor, and is not a row for `twice`.
     let text = "environment sensor {
-    fn read() -> v: 0..=100 at \"src/sensor.rs/read\";
+    fn read() -> v: 0..=100;
 }
 subject calc {
     use sensor::read;
-    fn twice() -> y: integer at \"src/lib.rs/twice\" { read() * 2 }
+    fn twice() -> y: integer { read() * 2 }
 }";
     let model = parse(text).unwrap();
+    let model = mitra_lang::store::tied(&model, TIES).unwrap().0;
     assert_eq!(check_model(&model), vec![]);
     let at = |p: &str| Path::to(&p.split("::").collect::<Vec<_>>());
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![Measurement {
             inputs: vec![(at("sensor::read::v"), Value::Int(140.into()))],
             outputs: vec![(at("calc::twice::y"), Value::Int(280.into()))],

@@ -23,9 +23,29 @@ use std::time::Instant;
 
 // ------------------------------------------------------------------ helpers
 
+/// The model of `src`, each of its functions tied, as its store would:
+/// at `src/lib.rs/<name>`, or the place `places` gives it.
 fn model(src: &str) -> Model {
-    let m = parse(src).unwrap();
+    tied(src, &[])
+}
+fn tied(src: &str, places: &[(&str, &str)]) -> Model {
+    let mut m = parse(src).unwrap();
     assert_eq!(check(&m), vec![], "the model checks");
+    let mut store = String::new();
+    for part in &m.parts {
+        for f in &part.functions {
+            let item = format!("{}::{}", part.name, f.name);
+            let place = places
+                .iter()
+                .find(|(i, _)| *i == item)
+                .map(|(_, p)| p.to_string())
+                .unwrap_or(format!("src/lib.rs/{}", f.name));
+            store.push_str(&format!("tie {item} at \"{place}\";\n"));
+        }
+    }
+    let (with, findings) = mitra_lang::store::tied(&m, &store).unwrap();
+    assert_eq!(findings, vec![]);
+    m.ties = with.ties;
     m
 }
 fn div() -> Model {
@@ -102,6 +122,7 @@ fn codes(e: &Explanation) -> Vec<String> {
 }
 fn ledger(measurements: Vec<Measurement>) -> Ledger {
     Ledger {
+        ties: vec![],
         measurements,
         reviews: vec![],
         supports: vec![],
@@ -141,7 +162,7 @@ fn x1_a_negated_conclusion_is_never_set_against_its_proposition() {
     let model = model(
         r#"
 subject calc {
-    fn div(a: integer, b: integer) -> q: integer at "src/lib.rs/div" where {
+    fn div(a: integer, b: integer) -> q: integer where {
         claim spec: if b == 0 { q == 0 } else { q * b <= a && a < (q + 1) * b };
         examples { (6, 2) -> 3 }
         rule never: div::spec |- !correct(div, (6, 2));
@@ -164,16 +185,16 @@ subject calc {
 
 const WORLD: &str = r#"
 environment sun {
-    fn light() -> w: rational at "sky/sun";
-    fn ray(k: integer) -> r: rational at "sky/ray";
+    fn light() -> w: rational;
+    fn ray(k: integer) -> r: rational;
 }
 subject stone {
     use sun::{light, ray};
-    fn lit(h: rational) -> l: rational at "src/stone.rs/lit" where {
+    fn lit(h: rational) -> l: rational where {
         claim bright: l <= light();
     }
-    fn noise(a: integer) -> n: integer at "src/stone.rs/noise";
-    fn beam(k: integer) -> s: rational at "src/stone.rs/beam" { ray(k) * 2.0 }
+    fn noise(a: integer) -> n: integer;
+    fn beam(k: integer) -> s: rational { ray(k) * 2.0 }
 }
 "#;
 
@@ -278,15 +299,16 @@ fn x4_x005_on_the_arguments_of_an_input_row() {
 /// diagnosis, and contradicts it.
 #[test]
 fn x5_a_body_failure_blames_the_tie_of_a_function_only_a_claim_calls() {
-    let model = model(
+    let model = tied(
         r#"
 subject s {
-    fn f(a: integer) -> b: integer at "src/f.rs/f" { a + 1 } where {
+    fn f(a: integer) -> b: integer { a + 1 } where {
         claim c: b <= g(a) + 10;
     }
-    fn g(a: integer) -> b: integer at "src/g.rs/g" { a * 2 }
+    fn g(a: integer) -> b: integer { a * 2 }
 }
 "#,
+        &[("s::f", "src/f.rs/f"), ("s::g", "src/g.rs/g")],
     );
     let m = measured(
         &[("s::f::a", int(1))],
@@ -383,7 +405,7 @@ fn b2_a_case_diagnosis_does_not_resolve_when_a_point_is_measured_twice() {
     let model = model(
         r#"
 subject calc {
-    fn div(a: integer, b: integer) -> q: integer at "src/lib.rs/div" where {
+    fn div(a: integer, b: integer) -> q: integer where {
         claim spec: if b == 0 { q == 0 } else { q * b <= a && a < (q + 1) * b };
         claim bounded: b == 0 || q <= a;
         examples { (0, 1) -> 0, (1, 1) -> 1 }
@@ -393,6 +415,7 @@ subject calc {
 "#,
     );
     let given = Ledger {
+        ties: vec![],
         measurements: vec![
             divided(0, 1, 0, "test:a"),
             divided(1, 1, 1, "test:b"),
@@ -505,7 +528,7 @@ fn independent(k: usize) -> (Model, Ledger) {
     let mut src = String::from("subject s {\n");
     for i in 0..k {
         src.push_str(&format!(
-            "    fn f{i}(a: integer) -> b: integer at \"src/lib.rs/f{i}\" {{ a + 1 }}\n"
+            "    fn f{i}(a: integer) -> b: integer {{ a + 1 }}\n"
         ));
     }
     src.push_str("}\n");
@@ -705,7 +728,7 @@ fn mitra(cwd: &std::path::Path, args: &[&str]) -> (i32, String) {
     (out.status.code().unwrap_or(-1), text)
 }
 /// A project under `target/redteam8/<name>`: the example's code and
-/// report, the model with its tie written in it too.
+/// report, the model with its tie written in the store too.
 fn project(name: &str) -> std::path::PathBuf {
     let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let dir = root.join("target").join("redteam8").join(name);
@@ -714,18 +737,13 @@ fn project(name: &str) -> std::path::PathBuf {
     let ex = root.join("examples/div");
     std::fs::copy(ex.join("src/lib.rs"), dir.join("proj/src/lib.rs")).unwrap();
     std::fs::copy(ex.join("report.txt"), dir.join("proj/report.txt")).unwrap();
-    let text = std::fs::read_to_string(ex.join("model.mitra"))
-        .unwrap()
-        .replace(
-            "fn div(a: integer, b: integer) -> q: integer where {",
-            "fn div(a: integer, b: integer) -> q: integer at \"src/lib.rs/div\" where {",
-        );
+    let text = std::fs::read_to_string(ex.join("model.mitra")).unwrap();
     std::fs::write(dir.join("proj/model.mitra"), text).unwrap();
     // The project's root: tie paths are read from it.
     std::fs::write(dir.join("proj/mitra.toml"), "").unwrap();
     std::fs::write(
         dir.join("proj/store.mitra"),
-        "measure calc::div (7, 2) -> 4 by \"human:ana\";\n",
+        "measure calc::div (7, 2) -> 4 by \"human:ana\";\ntie calc::div at \"src/lib.rs/div\";\n",
     )
     .unwrap();
     dir
@@ -960,7 +978,7 @@ fn held_cli_exit_codes() {
     .unwrap();
     std::fs::write(
         p.join("zero.mitra"),
-        "measure calc::div (7, 2) -> 4 count 0 by \"human:a\";\n",
+        "tie calc::div at \"src/lib.rs/div\";\nmeasure calc::div (7, 2) -> 4 count 0 by \"human:a\";\n",
     )
     .unwrap();
     std::fs::write(
@@ -1014,7 +1032,7 @@ fn cost_ensure_from_reviewed_claims() {
     let mut src = String::from("subject s {\n");
     for i in 0..n {
         src.push_str(&format!(
-            "    fn f{i}(a: integer) -> b: integer at \"src/s.rs/f{i}\" {{ a + 1 }} where {{ claim c: a < b; }}\n"
+            "    fn f{i}(a: integer) -> b: integer {{ a + 1 }} where {{ claim c: a < b; }}\n"
         ));
     }
     let list: Vec<String> = (0..n).map(|i| format!("f{i}::c")).collect();
@@ -1067,7 +1085,7 @@ fn cost_deep_call_chain_with_failures() {
             format!("f{}(a) + 1", i - 1)
         };
         src.push_str(&format!(
-            "    fn f{i}(a: integer) -> b: integer at \"src/p.rs/f{i}\" {{ {body} }} where {{ claim c: a < b; }}\n"
+            "    fn f{i}(a: integer) -> b: integer {{ {body} }} where {{ claim c: a < b; }}\n"
         ));
     }
     src.push_str("}\n");
@@ -1104,7 +1122,7 @@ fn cost_a_sparse_set_with_no_evidence() {
     let src = format!(
         r#"
 subject calc {{
-    fn div(a: integer, b: integer) -> q: integer at "src/lib.rs/div" where {{
+    fn div(a: integer, b: integer) -> q: integer where {{
         claim spec: if b == 0 {{ q == 0 }} else {{ q * b <= a && a < (q + 1) * b }};
         rule diagonal: div::spec |- all x in (a: 0..{n}, b: 0..{n}) where a == b && a < 5: correct(div, x);
     }}
@@ -1140,7 +1158,7 @@ fn cost_blame_memory_on_independent_modules() {
                 format!("f{}(a) + 1", i - 1)
             };
             src.push_str(&format!(
-                "    fn f{i}(a: integer) -> b: integer at \"src/p{p}.rs/f{i}\" {{ {body} }} where {{ claim c: a < b; }}\n"
+                "    fn f{i}(a: integer) -> b: integer {{ {body} }} where {{ claim c: a < b; }}\n"
             ));
         }
         src.push_str("}\n");

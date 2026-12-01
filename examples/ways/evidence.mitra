@@ -1,2 +1,5 @@
 // What a test of `quarter` saw (examples/ways/model.mitra).
 measure s::quarter (-8.0) -> -2.0 by "test:quarter";
+// Their ties: the code is `src/lib.rs`.
+tie s::half at "src/lib.rs/half";
+tie s::quarter at "src/lib.rs/quarter";

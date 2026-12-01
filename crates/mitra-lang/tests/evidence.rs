@@ -1,6 +1,9 @@
 //! Evidence (`src/evidence.rs`): a ledger read against a model. Every
 //! code of suit `V` is given, each by one change to a ledger that reads.
 
+/// The ties of this file's models, as their store writes them.
+const TIES: &str = "tie calc::div at \"src/lib.rs/div\";";
+
 use mitra_lang::catalogue::{Suit, CATALOGUE};
 use mitra_lang::evidence::{check, Ledger, Measurement, Review};
 use mitra_lang::model::{Model, Path};
@@ -12,14 +15,18 @@ fn div() -> Model {
         "{}/examples/div/tied.mitra",
         concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
     );
-    parse(&std::fs::read_to_string(path).unwrap()).unwrap()
+    let m = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let store = std::fs::read_to_string(path.replace("tied.mitra", "tied.store.mitra")).unwrap();
+    mitra_lang::store::tied(&m, &store).unwrap().0
 }
 fn fall() -> Model {
     let path = format!(
         "{}/examples/fall/fall.mitra",
         concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
     );
-    parse(&std::fs::read_to_string(path).unwrap()).unwrap()
+    let m = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let store = std::fs::read_to_string(path.replace("fall.mitra", "evidence.mitra")).unwrap();
+    mitra_lang::store::tied(&m, &store).unwrap().0
 }
 fn path(p: &str) -> Path {
     Path::to(&p.split("::").collect::<Vec<_>>())
@@ -57,6 +64,7 @@ fn review(p: &str, by: &str) -> Review {
 /// require and of the tie.
 fn ledger() -> Ledger {
     Ledger {
+        ties: vec![],
         measurements: vec![divided(6, 2, 3), divided(7, 0, 0)],
         reviews: vec![
             review("calc::div::spec", "human:ana"),
@@ -156,6 +164,7 @@ fn a_measurement_is_through_a_tie() {
             effects: Default::default(),
         };
         let ledger = Ledger {
+            ties: vec![],
             measurements: vec![m],
             reviews: vec![],
             supports: vec![],
@@ -188,6 +197,7 @@ fn a_measurement_is_through_a_tie() {
         effects: Default::default(),
     };
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![drop],
         reviews: vec![
             review("stone::drop", "human:ana"),
@@ -214,10 +224,12 @@ fn a_measurement_is_through_a_tie() {
 #[test]
 fn a_measured_value_outside_its_range() {
     let model = mitra_lang::parse::parse(
-        "subject calc {\n    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 at \"src/lib.rs/div\" { a / b }\n}",
+        "subject calc {\n    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 { a / b }\n}",
     )
     .unwrap();
+    let model = mitra_lang::store::tied(&model, TIES).unwrap().0;
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(12, 2, 6), divided(6, 2, 3)],
         reviews: vec![],
         supports: vec![],

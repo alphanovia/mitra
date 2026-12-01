@@ -6,6 +6,9 @@
 //! made); in the store, a call the model's run does not make is against
 //! it.
 
+/// The ties of this file's models, as their store writes them.
+const TIES: &str = "tie Notes::save at \"src/lib.rs/save\";";
+
 use mitra_lang::agree::agree;
 use mitra_lang::check::check;
 use mitra_lang::explain::{explain, Settings, Verdict};
@@ -20,7 +23,7 @@ const MODEL: &str = "environment Disk {
 }
 subject Notes {
     use Disk::write;
-    fn save(n: [~char]) -> r: integer at \"src/lib.rs/save\" {
+    fn save(n: [~char]) -> r: integer {
         if n == \"\" { 0 } else { write(\"a.txt\", n); n.len() }
     } where {
         examples { ROWS }
@@ -127,6 +130,7 @@ subject Notes {
     }
 }";
     let m = parse(text).unwrap();
+    let m = mitra_lang::store::tied(&m, TIES).unwrap().0;
     let notes = m.parts.iter().find(|p| p.name == "Notes").unwrap();
     assert_eq!(notes.functions[0].examples.len(), 3);
     assert_eq!(shown(text), Vec::<String>::new());
@@ -134,6 +138,7 @@ subject Notes {
 
 fn verdicts(store: &str) -> (Vec<(String, Verdict)>, Vec<String>) {
     let m = parse(&with(GOOD_ROWS, GOOD_WHOLE)).unwrap();
+    let m = mitra_lang::store::tied(&m, TIES).unwrap().0;
     let (ledger, findings) = read_store("s", store, &m, &m.ties).unwrap();
     let e = explain(&m, &ledger, &Settings::default());
     (
@@ -183,6 +188,7 @@ measure when Notes::save(\"gh\") then 2, Disk::write(\"b.txt\", \"gh\") by \"tes
 #[test]
 fn the_store_reads_back_what_it_prints() {
     let m = parse(&with(GOOD_ROWS, GOOD_WHOLE)).unwrap();
+    let m = mitra_lang::store::tied(&m, TIES).unwrap().0;
     let text =
         "measure when Notes::save(\"cd\") then 2, Disk::write(\"a.txt\", _) by \"test:wrote\";\n";
     let (ledger, findings) = read_store("s", text, &m, &m.ties).unwrap();
@@ -207,6 +213,7 @@ fn the_store_reads_back_what_it_prints() {
 #[test]
 fn a_call_the_store_cannot_read() {
     let m = parse(&with(GOOD_ROWS, GOOD_WHOLE)).unwrap();
+    let m = mitra_lang::store::tied(&m, TIES).unwrap().0;
     for (call, starts) in [
         ("Notes::save(\"x\")", "has a body"),
         ("Disk::erase(\"x\")", "is no function of the model"),

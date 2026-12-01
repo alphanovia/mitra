@@ -32,38 +32,38 @@
 // the rules promise is in words.
 
 // A proposition is a tree: opaque.
-subject record Prop at "crates/mitra-lang/src/judgement.rs/Prop";
+subject record Prop;
 
 // A voice takes a proposition as true or false, count times (`by`, the
 // voice, is a keyword of the model: it is in `..`).
-subject record Taking at "crates/mitra-lang/src/judgement.rs/Taking" { prop: Prop, value: bool, count: integer, .. }
+subject record Taking { prop: Prop, value: bool, count: integer, .. }
 
 // Belnap's four states, as in Rust: nothing told, told true, told
 // false, told both.
-subject enum State at "crates/mitra-lang/src/judgement.rs/State" { Unknown, True, False, Conflict }
+subject enum State { Unknown, True, False, Conflict }
 
 subject judgement {
     require holds: simulation::exact_right;
 
     // Judgement's types (a proposition, a state, a point), its rules as
     // operations, and its values, as the code has them: opaque.
-    subject record Type at "crates/mitra-lang/src/judgement.rs/Type";
-    subject record Op at "crates/mitra-lang/src/judgement.rs/Op";
-    subject record Value at "crates/mitra-lang/src/judgement.rs/Value";
+    subject record Type;
+    subject record Op;
+    subject record Value;
     // A judgement never faults: Rust's `Infallible`, of which no value is
     // made (an enum of no variant is M027's, so an opaque record).
     subject record Never;
 
-    fn told(t: bool, f: bool) -> s: State at "crates/mitra-lang/src/judgement.rs/State/told" {
+    fn told(t: bool, f: bool) -> s: State {
         if t { if f { Conflict } else { True } } else { if f { False } else { Unknown } }
     } where {
         claim back: sides(s) == (t, f);
     }
     // Told true, told false.
-    fn sides(s: State) -> p: (bool, bool) at "crates/mitra-lang/src/judgement.rs/State/sides" {
+    fn sides(s: State) -> p: (bool, bool) {
         match s { Unknown => (false, false), True => (true, false), False => (false, true), Conflict => (true, true) }
     }
-    fn and(x: State, y: State) -> z: State at "crates/mitra-lang/src/judgement.rs/State/and" {
+    fn and(x: State, y: State) -> z: State {
         match x {
             Unknown => match y { False => False, Conflict => False, _ => Unknown },
             True => y,
@@ -75,7 +75,7 @@ subject judgement {
         claim false_wins: (sides(x).1 || sides(y).1) == sides(z).1;
         claim true_needs_both: !sides(z).0 || (sides(x).0 && sides(y).0);
     }
-    fn join(x: State, y: State) -> z: State at "crates/mitra-lang/src/judgement.rs/State/join" {
+    fn join(x: State, y: State) -> z: State {
         match x {
             Unknown => y,
             True => match y { False => Conflict, Conflict => Conflict, _ => True },
@@ -86,7 +86,7 @@ subject judgement {
         // Join forgets nothing either tells.
         claim keeps: (!sides(x).0 || sides(z).0) && (!sides(x).1 || sides(z).1) && (!sides(y).0 || sides(z).0) && (!sides(y).1 || sides(z).1);
     }
-    fn negate(x: State) -> z: State at "crates/mitra-lang/src/judgement.rs/State/not" {
+    fn negate(x: State) -> z: State {
         match x { Unknown => Unknown, True => False, False => True, Conflict => Conflict }
     } where {
         claim swaps: sides(z).0 == sides(x).1 && sides(z).1 == sides(x).0;
@@ -107,7 +107,7 @@ subject judgement {
     fn without(xs: [integer], x: integer) -> w: [integer] { xs.fold(acc: []) { y -> if y == x { acc } else { acc ++ [y] } } }
     // Only the smallest rests: every rest that holds another goes, and
     // a rest written twice is kept once.
-    fn smallest(rs: [[integer]]) -> kept: [[integer]] at "crates/mitra-lang/src/judgement.rs/smallest" {
+    fn smallest(rs: [[integer]]) -> kept: [[integer]] {
         rs.fold(acc: []) { r ->
             let bigger = rs.fold(b: false) { s -> b || (subset(s, r) && !subset(r, s)) };
             let seen = acc.fold(k: false) { s -> k || (subset(s, r) && subset(r, s)) };
@@ -118,7 +118,7 @@ subject judgement {
         examples { ([[1, 2], [1], [3], [3]]) -> [[1], [3]], ([[]]) -> [[]] }
     }
     // Every way to have all of these sides: one rest of each, together.
-    fn all_of(sides: [[[integer]]]) -> ways: [[integer]] at "crates/mitra-lang/src/judgement.rs/all_of" {
+    fn all_of(sides: [[[integer]]]) -> ways: [[integer]] {
         sides.fold(acc: [[]]) { side ->
             smallest(acc.fold(out: []) { w -> out ++ side.fold(o: []) { s -> o ++ [union(w, s)] } })
         }
@@ -152,7 +152,7 @@ subject judgement {
     // Down from `q`: an instance is true when an all is, false when an
     // any is. Up from one point: a witness makes an all false, an any
     // true. Up from every point: the cases tell all of both.
-    fn quantified(step: Step, of_all: bool, xs: [Judged]) -> o: Judged at "crates/mitra-lang/src/judgement.rs/quantified" {
+    fn quantified(step: Step, of_all: bool, xs: [Judged]) -> o: Judged {
         let one_for = joined(fors_of(xs));
         let one_against = joined(againsts_of(xs));
         match step {
@@ -171,7 +171,7 @@ subject judgement {
     // of takings that cannot all hold. For each taking of the
     // proposition doubted in it (`trues` taken true, `falses` taken
     // false), the rest of the set says that taking is wrong.
-    fn reductio(trues: [integer], falses: [integer], x: Judged) -> o: Judged at "crates/mitra-lang/src/judgement.rs/reductio" {
+    fn reductio(trues: [integer], falses: [integer], x: Judged) -> o: Judged {
         let cannot = x.fors.fold(acc: []) { yes -> acc ++ x.againsts.fold(c: []) { no -> c ++ [union(yes, no)] } };
         Judged {
             fors: smallest(cannot.fold(acc: []) { c -> acc ++ falses.fold(w: []) { t -> if has(c, t) { w ++ [without(c, t)] } else { w } } }),
@@ -195,17 +195,17 @@ subject judgement {
 // expression, a proof, is checked and run as any other. It is given its
 // rules, each by its name.
 subject Judgement {
-    record at "crates/mitra-lang/src/judgement.rs/Judgement" { .. }
+    record { .. }
     impl Standard { type Type = judgement::Type; type Op = judgement::Op; }
     impl Reading { type Op = judgement::Op; type Type = judgement::Type; type Value = judgement::Value; type Failure = judgement::Never; }
     fn binds(self, op: judgement::Op, i: integer, before: [judgement::Type]) -> ts: [judgement::Type]
-        at "crates/mitra-lang/src/judgement.rs/Judgement/binds";
+       ;
     fn gives(self, op: judgement::Op, takes: [judgement::Type]) -> t: Option<judgement::Type>
-        at "crates/mitra-lang/src/judgement.rs/Judgement/gives";
+       ;
     fn has_type(self, v: judgement::Value, t: judgement::Type) -> b: bool
-        at "crates/mitra-lang/src/judgement.rs/Judgement/has_type";
+       ;
     fn apply(self, op: judgement::Op, args: [Result<judgement::Value, Fault<judgement::Never>>]) -> r: Result<judgement::Value, Fault<judgement::Never>>
-        at "crates/mitra-lang/src/judgement.rs/Judgement/apply";
+       ;
     fn bind(self, op: judgement::Op, args: [Result<judgement::Value, Fault<judgement::Never>>], runs: [Result<judgement::Value, Fault<judgement::Never>>]) -> r: Result<judgement::Value, Fault<judgement::Never>>
-        at "crates/mitra-lang/src/judgement.rs/Judgement/bind";
+       ;
 }

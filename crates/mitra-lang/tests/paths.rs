@@ -238,10 +238,16 @@ fn outside_the_model_a_path_is_whole() {
 fn a_nested_record_is_at_its_own_name() {
     let m = model(
         "subject agree {
-            subject record Settings at \"src/agree.rs/Settings\" { points: integer }
+            subject record Settings { points: integer }
             fn defaults() -> s: Settings { Settings { points: 64 } }
         }",
     );
+    let (m, findings) = mitra_lang::store::tied(
+        &m,
+        "tie agree::Settings::Settings at \"src/agree.rs/Settings\";",
+    )
+    .unwrap();
+    assert!(findings.is_empty(), "{findings:?}");
     let tie = m.ties.iter().map(|t| t.item.clone()).next().unwrap();
     assert_eq!(tie, Path::to(&["agree::Settings", "Settings"]));
     let (ledger, findings) = read_store(
@@ -258,7 +264,7 @@ fn a_nested_record_is_at_its_own_name() {
 // Red team (finding 13): what a mutant left standing.
 
 const NESTED_DIV: &str = "subject home {
-    subject calc at \"src/lib.rs\" {
+    subject calc {
         fn div(a: integer, b: integer) -> q: integer where {
             claim spec: if b == 0 { q == 0 } else { q * b <= a && a < (q + 1) * b };
             examples { (6, 2) -> 3 }
@@ -287,7 +293,9 @@ use mitra_lang::simulation::Value;
 #[test]
 fn a_nested_part_is_explained_and_blamed_by_its_whole_path() {
     let m = model(NESTED_DIV);
+    let m = mitra_lang::store::tied(&m, "tie home::calc at \"src/lib.rs\";").unwrap().0;
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![divided(7, 2, 4), divided(6, 2, 3)],
         reviews: vec![],
         supports: vec![],
@@ -349,24 +357,25 @@ fn a_part_of_parts_is_not_data() {
     assert!(out.contains("error[M028]: `a` holds parts"), "{out}");
 }
 
-/// Three levels: the record is at the part's own, last, name; its tie
-/// prints back where it was.
+/// Three levels: the record is at the part's own, last, name, as the
+/// store's tie writes it whole.
 #[test]
 fn a_record_three_levels_down_is_at_its_own_name() {
     let text = "subject a {
     subject b {
-        subject record R at \"src/r.rs/R\" { x: integer }
+        subject record R { x: integer }
         fn f(r: R) -> x: integer { r.x }
     }
 }";
     let m = model(text);
-    assert_eq!(m.ties[0].item, Path::to(&["a::b::R", "R"]));
     let printed = print(&m);
-    assert!(printed.contains("record R at \"src/r.rs/R\""), "{printed}");
     assert_eq!(
         parse(&printed).unwrap_or_else(|e| panic!("{e}\n{printed}")),
         m
     );
+    let (m, findings) = mitra_lang::store::tied(&m, "tie a::b::R::R at \"src/r.rs/R\";").unwrap();
+    assert!(findings.is_empty(), "{findings:?}");
+    assert_eq!(m.ties[0].item, Path::to(&["a::b::R", "R"]));
     let (_, findings) = read_store(
         "s",
         "review a::b::R::R holds by \"human:ana\";",
@@ -383,7 +392,7 @@ fn a_world_call_is_named_by_its_whole_part() {
     let m = model(
         "subject home {
             environment Sensor { fn read() -> t: integer; }
-            subject Heater at \"src/heater.rs\" {
+            subject Heater {
                 use home::Sensor::read;
                 fn tick() -> on: bool { read() < 20 }
             }

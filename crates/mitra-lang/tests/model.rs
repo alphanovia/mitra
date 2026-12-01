@@ -215,6 +215,7 @@ fn errors(model: &Model) -> Vec<String> {
     errors.map(|e| format!("{} at {}", e.code, e.at)).collect()
 }
 
+// mitra: supports model::read_levels
 #[test]
 fn levels_are_read_not_declared() {
     let expected = vec![
@@ -241,6 +242,8 @@ fn named(p: &str) -> (Path, Prop) {
 /// Each proposition is named by its path, a rule too: what a rule says,
 /// judgement knows by that name.
 // mitra: supports model::rules
+// mitra: supports model::once
+// mitra: supports model::named
 #[test]
 fn each_proposition_is_about_its_path() {
     let expected = vec![
@@ -288,6 +291,8 @@ fn each_proposition_is_about_its_path() {
 /// sun and gives `lands_slow` from its list, and the tie. Not `light`,
 /// `lands_slow` or `drop::slow`, which follow, nor `lands`, which is
 /// shown.
+// mitra: supports model::leaf
+// mitra: supports model::tied
 #[test]
 fn leaves_are_what_only_a_taking_holds() {
     let expected = vec![
@@ -436,6 +441,7 @@ fn held(model: &Model) -> BTreeSet<Prop> {
 /// proved rule is a leaf, and what uses it is held: here `gentle`, given
 /// by `soft: lands, drop::slow |- drop::gentle` from the proved `lands`.
 /// And in the fall with a rule given by a rule.
+// mitra: supports model::held
 #[test]
 fn the_leaves_hold_everything() {
     let mut model = fall();
@@ -613,10 +619,7 @@ fn each_error_is_found() {
             "M009 at stone::light",
             Box::new(|m| m.parts[1].requires[0].from = Source::Ensure(path("sun::light"))),
         ),
-        (
-            "M010 at stone::drop::falls",
-            Box::new(|m| m.ties[0].item = path("stone::drop::falls")),
-        ),
+        // M010 is retired: a tie of nothing is the store's R015.
         (
             "M011 at stone::lands_slow",
             Box::new(|m| m.parts[1].ensures[0].from.push(vec![])),
@@ -1378,6 +1381,7 @@ fn parts_meet_only_through_requires() {
 
 /// A tie that names nothing gives no proposition, and a list given twice
 /// gives one.
+// mitra: supports model::once
 #[test]
 fn props_are_given_once_of_what_is_there() {
     let mut model = fall();

@@ -293,6 +293,7 @@ fn d9_a_voice_of_mitra_is_no_voice_of_evidence() {
     let spec = Prop::Named("calc::div::spec".to_string());
     let verdict = |by: &str| {
         let ledger = Ledger {
+            ties: vec![],
             measurements: vec![],
             reviews: vec![Review {
                 from: None,
@@ -335,6 +336,7 @@ fn d9_a_voice_of_mitra_is_no_voice_of_evidence() {
 fn n2_a_port_is_an_input_or_an_output() {
     let model = div();
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![Measurement {
             inputs: ports(&[
                 ("calc::div::a", int(6)),
@@ -361,7 +363,7 @@ fn n3_no_value_of_an_opaque_record_is_measured() {
     let text = r#"
 subject record Key;
 subject s {
-    fn mk(n: integer) -> k: Key at "src/lib.rs/mk";
+    fn mk(n: integer) -> k: Key;
 }
 "#;
     let model = model(text);
@@ -371,6 +373,7 @@ subject s {
         fields: vec![],
     };
     let ledger = Ledger {
+        ties: vec![],
         measurements: vec![Measurement {
             inputs: ports(&[("s::mk::n", int(1))]),
             outputs: vec![(path("s::mk::k"), Value::Record(key.clone(), vec![]))],
@@ -385,8 +388,8 @@ subject s {
     assert!(!evidence::check(&model, &ledger).is_empty());
     // The same value as an example of the model is refused.
     let example = text.replace(
-        "fn mk(n: integer) -> k: Key at \"src/lib.rs/mk\";",
-        "fn mk(n: integer) -> k: Key at \"src/lib.rs/mk\" where { examples { (1) -> Key {} } }",
+        "fn mk(n: integer) -> k: Key;",
+        "fn mk(n: integer) -> k: Key where { examples { (1) -> Key {} } }",
     );
     let errors: Vec<String> = check(&parse(&example).unwrap())
         .iter()
@@ -617,6 +620,7 @@ fn after_a_voice_is_of_a_kind() {
         ("test:tests::div_by_two", true),
     ] {
         let ledger = Ledger {
+            ties: vec![],
             measurements: vec![],
             reviews: vec![Review {
                 from: None,

@@ -8,8 +8,8 @@
 // `smaller` is false for negative numbers: check says so too (A001).
 
 subject s {
-    fn half(x: rational) -> y: rational at "src/lib.rs/half" { x / 2.0 } where {
+    fn half(x: rational) -> y: rational { x / 2.0 } where {
         claim smaller: y <= x;
     }
-    fn quarter(x: rational) -> y: rational at "src/lib.rs/quarter" { half(half(x)) }
+    fn quarter(x: rational) -> y: rational { half(half(x)) }
 }

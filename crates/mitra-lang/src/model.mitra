@@ -28,36 +28,36 @@
 // keeps them opaque, and what they promise is in the ensures.
 
 // A path: the names from the part down, joined by `::` when written.
-subject record Path at "crates/mitra-lang/src/model.rs/Path" { names: [[~char]] }
+subject record Path { names: [[~char]] }
 
 // A location: the names from the file, or the object, down.
-subject record Location at "crates/mitra-lang/src/location.rs/Location" { path: [[~char]] }
+subject record Location { path: [[~char]] }
 
 // A tie: the item at a path is what is at a location.
-subject record Tie at "crates/mitra-lang/src/model.rs/Tie" { item: Path, at: Location }
+subject record Tie { item: Path, at: Location }
 
 // A model holds parts, contracts and examples, kept opaque here, and
 // its ties.
-subject record Model at "crates/mitra-lang/src/model.rs/Model" { ties: [Tie], .. }
+subject record Model { ties: [Tie], .. }
 
 // How far a record or function is specified: only its name and types,
 // claims, rules or examples but no fields or body, or fields or a body.
-subject enum Level at "crates/mitra-lang/src/model.rs/Level" { Opaque, Partial, Total }
+subject enum Level { Opaque, Partial, Total }
 
 subject model {
     require kernel: judgement::sound;
 
     // `a` is within `b`: its names go on from `b`'s.
-    fn within(a: Location, b: Location) -> inside: bool at "crates/mitra-lang/src/location.rs/within" {
+    fn within(a: Location, b: Location) -> inside: bool {
         a.path.starts_with(b.path)
     } where {
         claim root: b.path.len() != 0 || inside;
     }
     claim itself: all a: Location { within(a, a) };
 
-    fn props(m: Model) -> ps: [(Path, Prop)] at "crates/mitra-lang/src/model.rs/props";
-    fn leaves(m: Model) -> ls: [(Path, Prop)] at "crates/mitra-lang/src/model.rs/leaves";
-    fn levels(m: Model) -> ls: [(Path, Level)] at "crates/mitra-lang/src/model.rs/levels";
+    fn props(m: Model) -> ps: [(Path, Prop)];
+    fn leaves(m: Model) -> ls: [(Path, Prop)];
+    fn levels(m: Model) -> ls: [(Path, Level)];
 
     ensure named: "props gives every proposition the model names, and only those";
     ensure once: "props gives each proposition once, with the path of what it is about";

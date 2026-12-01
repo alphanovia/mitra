@@ -195,10 +195,8 @@ fn fall() -> Model {
         parts: vec![sun(), stone()],
         contracts: vec![],
         examples: vec![],
-        ties: vec![Tie {
-            item: path("stone::drop"),
-            at: Location::at(&["lab", "tower", "stone"]),
-        }],
+        // Its tie is in its store, examples/fall/evidence.mitra.
+        ties: vec![],
         arithmetic: Default::default(),
         generics: Default::default(),
     }
@@ -255,8 +253,13 @@ fn div_reads_checks_and_comes_back() {
             effects: Default::default(),
         }
     );
+    // Its tie is in its store, not in the model.
+    assert_eq!(m.ties, vec![]);
+    let store = file("div/tied.store.mitra");
+    let (tied, findings) = mitra_lang::store::tied(&m, &store).unwrap();
+    assert_eq!(findings, vec![]);
     assert_eq!(
-        m.ties,
+        tied.ties,
         vec![Tie {
             item: path("calc::div"),
             at: Location::at(&["src", "lib.rs", "div"])
@@ -277,7 +280,7 @@ subject stone {
     require light: sun::shines;
     require air: "still air";
 
-    fn drop(h: rational) -> v: rational at "lab/tower/stone" where {
+    fn drop(h: rational) -> v: rational where {
         claim falls: within(v * v, 2.0 * 9.81 * h, 2.0);
         claim slow: !(h <= 20.0) || v < 21.0;
         rule slows: drop::falls, speed::slow |- drop::slow;
@@ -315,20 +318,20 @@ environment record Photon;
 environment record Beam where {
     claim lit: true;
 }
-environment lab at "lab", "lab/annex" {
+environment lab {
     fn clock() -> t: integer;
     fn dim() -> d: integer;
     fn shine(t: integer) -> w: rational;
     ensure lit: "the lamp is on" from ();
 }
 
-subject record Point at "src/geo.rs/Point" { x: rational, y: rational } where {
+subject record Point { x: rational, y: rational } where {
     claim right: 0.0 <= self.x && self.y >= -1/3;
     rule upper: Point::right, { self.x < 10.0 } |- Point::right;
 }
 subject record Empty {}
 subject record Pair { p: Point, n: (integer, bool) }
-subject geo at "src/geo.rs" {
+subject geo {
     use lab::{clock, dim};
     use lab::*;
     use lab::shine;
@@ -384,32 +387,12 @@ examples {
     (geo::later::d = 1, lab::clock::t = 5) -> geo::later::t = 6,
     (geo::rise::h = 1.0) -> (geo::rise::v = 2.0, geo::rise2::v = 1.0),
 }
-
-tie geo::flip::back at "src/geo.rs/flip_back";
-tie nowhere at "";
 "#;
 
 #[test]
 fn every_form_comes_back() {
     let m = read(EVERY_FORM);
     round_trip(&m);
-    // Ties: in the block of what they tie, in order, and at the end.
-    let ties: Vec<String> = m
-        .ties
-        .iter()
-        .map(|t| format!("{} at {}", t.item, t.at.path.join("/")))
-        .collect();
-    assert_eq!(
-        ties,
-        [
-            "lab at lab",
-            "lab at lab/annex",
-            "Point::Point at src/geo.rs/Point",
-            "geo at src/geo.rs",
-            "geo::flip::back at src/geo.rs/flip_back",
-            "nowhere at ",
-        ]
-    );
 }
 
 #[test]
@@ -492,7 +475,6 @@ fn the_text_keeps_what_check_finds() {
         .iter()
         .map(|e| format!("{} at {}", e.code, e.at))
         .collect();
-    assert!(codes.contains(&"M010 at nowhere".to_string()), "{codes:?}");
     assert!(codes.contains(&"M011 at lab::lit".to_string()), "{codes:?}");
 }
 
@@ -950,29 +932,39 @@ proptest! {
     }
 }
 
-/// Ties written apart come back in the blocks of what they tie: the
-/// same ties, in another order.
+/// A model writes no tie (P026): `at "…"` after a name, or `tie … at
+/// "…";`, is refused with where it goes. The store writes ties, and reads
+/// back what it prints; a model printed with ties writes none.
 #[test]
-fn ties_come_back_in_their_blocks() {
-    let mut m = fall();
-    m.ties.insert(
-        0,
-        Tie {
-            item: path("sun"),
-            at: Location::at(&["sky"]),
-        },
-    );
-    m.ties.push(Tie {
-        item: path("stone::air"),
-        at: Location::at(&["lab"]),
-    });
-    let again = read(&print(&m));
-    assert_eq!(again.ties.len(), m.ties.len());
-    for t in &m.ties {
-        assert!(again.ties.contains(t));
+fn ties_are_the_store_s() {
+    for (text, shown) in [
+        (
+            "subject calc {\n    fn div(a: integer) -> q: integer at \"src/lib.rs/div\";\n}",
+            "`calc::div at \"src/lib.rs/div\"` goes in the store, `tie calc::div at \"src/lib.rs/div\";`",
+        ),
+        (
+            "subject calc {\n    fn div(a: integer) -> q: integer;\n}\ntie calc::div at \"src/lib.rs/div\";",
+            "`tie a::b at \"…\";` goes in the store",
+        ),
+    ] {
+        let e = parse(text).unwrap_err();
+        assert_eq!(e.code.to_string(), "P026");
+        assert!(e.message.contains(shown), "{}", e.message);
     }
-    assert!(print(&m).contains("environment sun at \"sky\" {"));
-    assert!(print(&m).ends_with("tie stone::air at \"lab\";\n"));
+    let mut m = fall();
+    m.ties.push(Tie {
+        item: path("stone::drop"),
+        at: Location::at(&["lab", "tower", "stone"]),
+    });
+    assert!(!print(&m).contains(" at \""));
+    let ledger = mitra_lang::evidence::Ledger {
+        ties: m.ties.clone(),
+        ..Default::default()
+    };
+    let text = mitra_lang::store::print_store(&ledger);
+    assert_eq!(text, "tie stone::drop at \"lab/tower/stone\";\n");
+    let (tied, findings) = mitra_lang::store::tied(&fall(), &text).unwrap();
+    assert_eq!((tied.ties, findings), (m.ties.clone(), vec![]));
     let _ = (
         Set {
             ranges: vec![],
