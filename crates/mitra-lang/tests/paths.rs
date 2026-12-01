@@ -86,6 +86,7 @@ fn each_part_has_its_own_names() {
 
 /// A name alone: the part where it is written, then each around it, out
 /// to the model.
+// mitra: supports parse::lookup
 #[test]
 fn a_name_is_looked_up_outward() {
     let m = model(
@@ -117,6 +118,7 @@ fn a_name_is_looked_up_outward() {
 }
 
 /// Found at two levels: Mitra does not choose (nothing hides another).
+// mitra: supports parse::lookup
 #[test]
 fn a_name_at_two_levels_is_p017() {
     let out = refused(
@@ -189,6 +191,7 @@ fn data_parts_sit_beside_functions() {
 }
 
 /// A store names everything by its whole path (D2): what Mitra says, too.
+// mitra: supports parse::lookup
 #[test]
 fn outside_the_model_a_path_is_whole() {
     let m = model(
@@ -316,6 +319,7 @@ fn a_nested_part_is_explained_and_blamed_by_its_whole_path() {
 }
 
 /// `crate::` then a nested path: the part two names long.
+// mitra: supports parse::lookup
 #[test]
 fn crate_then_a_nested_path_is_one_part() {
     let m = model(

@@ -1195,6 +1195,7 @@ fn take(x: &Prop, value: bool, count: u64, by: &str) -> Taking {
 
 /// The proposition `t = {p} s {q}` walked through: each of `p`, `t` and `q`
 /// has a state and an opinion; ponens, tollens and reductio.
+// mitra: supports judgement::rules
 #[test]
 fn a_proposition_walked_through() {
     let (p, q) = (Prop::named("p"), Prop::named("q"));
@@ -1339,6 +1340,7 @@ fn rules_check_their_propositions() {
 
 /// foundation2's red team: `{} d {q}` gave `q` from nothing. Here `t`
 /// is a premise: untaken, it gives nothing; taken false, nothing either.
+// mitra: supports judgement::rules
 #[test]
 fn nothing_follows_from_nothing() {
     let q = Prop::named("q");
@@ -1556,6 +1558,7 @@ fn a_much_taken_leaf() {
 /// conclusion away. The inner reductio keeps only its smallest blame,
 /// and the outer one needed a larger one, which held a taking of `q`.
 /// What is lost rested on takings that cannot all hold.
+// mitra: supports judgement::rules
 #[test]
 fn a_reductio_below_another() {
     let (z, q, w) = (Prop::named("z"), Prop::named("q"), Prop::named("w"));
@@ -2113,6 +2116,7 @@ fn a_set_and_its_points() {
 
 /// `all x in 0..3: correct(f, x)` and its any, each rule on each side,
 /// by hand: down to a point, up from one point, up from every point.
+// mitra: supports judgement::rules
 #[test]
 fn quantifiers_walked_through() {
     let s = set("n", 0, 3, None);
@@ -2854,6 +2858,7 @@ fn the_generator_builds_intros_over_points() {
 
 /// The rests cap counts the sets once only the smallest are kept, not the
 /// product of the premises' counts (finding 25).
+// mitra: supports judgement::rules
 #[test]
 fn ways_within_counts_the_smallest() {
     use mitra_lang::judgement::{ways_within, Rests, Taking};

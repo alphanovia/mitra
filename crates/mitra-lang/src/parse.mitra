@@ -15,6 +15,10 @@ subject parse {
     ensure files: "a part used and not declared is read from every file of the one folder of the project that declares it, Mitra's standard model the folder `std` in the binary; `from` keeps the paths ending with it, by whole names; one found nowhere is P010, one two folders declare P014, at the use";
     ensure usable: "a proof's text writes only operations that give an opinion: `state(…)` and `&&` on states are no text";
     ensure parts: "a part given twice is one part, merged, and P012 when the kinds differ; `x.f(a)` calls the method `f` of x's part, P013 when it has none";
+    // Name lookup (review semantics-in-code, row 10; D2, D3, D4, M028,
+    // provisional). Shown by tests/paths.rs.
+    ensure lookup: "a name alone is looked up in the part where it is written, then in each part around it, out to the model; found at two of them it is P017, as nothing hides another; `crate::` reads from the model; outside the model, in a store or a tie, a path is always whole";
+    ensure calls: "a call by a name alone is of the part's own function, else of the one function by that name its uses read; with none or several, it names no function";
     ensure deep: "a text nested deeper than `parse::Settings::depth` levels is P011, at the place the parser stopped, never a crash";
     ensure exhaustive: "a match gives each variant of its enum one arm, or `_` for the rest (P006); a value whose type nothing around it tells is P009, never a guess";
     ensure rest: "a record that ends with `..` has fields the model does not state: a whole value of it written is P004, one known in part is read; what the code printed of it is read known in its stated fields";

@@ -92,6 +92,98 @@ subject judgement {
         claim swaps: sides(z).0 == sides(x).1 && sides(z).1 == sides(x).0;
     }
 
+    // The rules of judgement, with bodies (review semantics-in-code,
+    // row 3; the user's choice of local helpers, 2026-12-01). A taking is
+    // known here by a number; a rest, a set of takings, by the sequence
+    // of their numbers; a proposition's opinion by its rests for and its
+    // rests against. The code keeps sets (Rust's `BTreeSet`); here a
+    // sequence, read as a set: the helpers below never care for order or
+    // a number written twice.
+    subject record Judged { fors: [[integer]], againsts: [[integer]] }
+
+    fn has(xs: [integer], x: integer) -> h: bool { xs.fold(found: false) { y -> found || y == x } }
+    fn subset(a: [integer], b: [integer]) -> s: bool { a.fold(ok: true) { x -> ok && has(b, x) } }
+    fn union(a: [integer], b: [integer]) -> u: [integer] { b.fold(acc: a) { x -> if has(acc, x) { acc } else { acc ++ [x] } } }
+    fn without(xs: [integer], x: integer) -> w: [integer] { xs.fold(acc: []) { y -> if y == x { acc } else { acc ++ [y] } } }
+    // Only the smallest rests: every rest that holds another goes, and
+    // a rest written twice is kept once.
+    fn smallest(rs: [[integer]]) -> kept: [[integer]] at "crates/mitra-lang/src/judgement.rs/smallest" {
+        rs.fold(acc: []) { r ->
+            let bigger = rs.fold(b: false) { s -> b || (subset(s, r) && !subset(r, s)) };
+            let seen = acc.fold(k: false) { s -> k || (subset(s, r) && subset(r, s)) };
+            if bigger || seen { acc } else { acc ++ [r] }
+        }
+    } where {
+        claim fewer: kept.len() <= rs.len();
+        examples { ([[1, 2], [1], [3], [3]]) -> [[1], [3]], ([[]]) -> [[]] }
+    }
+    // Every way to have all of these sides: one rest of each, together.
+    fn all_of(sides: [[[integer]]]) -> ways: [[integer]] at "crates/mitra-lang/src/judgement.rs/all_of" {
+        sides.fold(acc: [[]]) { side ->
+            smallest(acc.fold(out: []) { w -> out ++ side.fold(o: []) { s -> o ++ [union(w, s)] } })
+        }
+    } where {
+        examples { ([[[1], [2]], [[3]]]) -> [[1, 3], [2, 3]], ([[[1]], []]) -> [] }
+    }
+    fn fors_of(xs: [Judged]) -> f: [[[integer]]] { xs.fold(acc: []) { x -> acc ++ [x.fors] } }
+    fn againsts_of(xs: [Judged]) -> a: [[[integer]]] { xs.fold(acc: []) { x -> acc ++ [x.againsts] } }
+    fn joined(sides: [[[integer]]]) -> j: [[integer]] { smallest(sides.fold(acc: []) { s -> acc ++ s }) }
+
+    // Modus ponens: the conclusion follows from one way of having every
+    // premise (the implication among them).
+    fn ponens(premises: [Judged]) -> o: Judged {
+        Judged { fors: all_of(fors_of(premises)), againsts: [] }
+    } where {
+        // Nothing true without a taking: a premise with no rest for gives
+        // a conclusion with none.
+        claim nothing_from_nothing: !premises.fold(e: false) { p -> e || p.fors.len() == 0 } || o.fors.len() == 0;
+        examples { ([Judged { fors: [[1]], againsts: [] }, Judged { fors: [[2], [3]], againsts: [[4]] }]) -> Judged { fors: [[1, 2], [1, 3]], againsts: [] } }
+    }
+    // Modus tollens: a premise is false where the conclusion is false and
+    // every other premise true.
+    fn tollens(conclusion: Judged, others: [Judged]) -> o: Judged {
+        Judged { fors: [], againsts: all_of([conclusion.againsts] ++ fors_of(others)) }
+    } where {
+        claim nothing_from_nothing: conclusion.againsts.len() != 0 || o.againsts.len() == 0;
+        examples { (Judged { fors: [], againsts: [[5]] }, [Judged { fors: [[1]], againsts: [] }]) -> Judged { fors: [], againsts: [[5, 1]] } }
+    }
+    // How a rule reads an `all` or an `any`.
+    subject enum Step { Instance, Witness, Cases }
+    // Down from `q`: an instance is true when an all is, false when an
+    // any is. Up from one point: a witness makes an all false, an any
+    // true. Up from every point: the cases tell all of both.
+    fn quantified(step: Step, of_all: bool, xs: [Judged]) -> o: Judged at "crates/mitra-lang/src/judgement.rs/quantified" {
+        let one_for = joined(fors_of(xs));
+        let one_against = joined(againsts_of(xs));
+        match step {
+            Instance => if of_all { Judged { fors: one_for, againsts: [] } } else { Judged { fors: [], againsts: one_against } },
+            Witness => if of_all { Judged { fors: [], againsts: one_against } } else { Judged { fors: one_for, againsts: [] } },
+            Cases => if of_all { Judged { fors: all_of(fors_of(xs)), againsts: one_against } } else { Judged { fors: one_for, againsts: all_of(againsts_of(xs)) } },
+        }
+    } where {
+        examples {
+            (Instance, true, [Judged { fors: [[1]], againsts: [[2]] }]) -> Judged { fors: [[1]], againsts: [] },
+            (Cases, true, [Judged { fors: [[1]], againsts: [] }, Judged { fors: [[2]], againsts: [[3]] }]) -> Judged { fors: [[1, 2]], againsts: [[3]] },
+            (Cases, false, [Judged { fors: [], againsts: [[1]] }, Judged { fors: [[2]], againsts: [[3]] }]) -> Judged { fors: [[2]], againsts: [[1, 3]] }
+        }
+    }
+    // Each way `x` follows true, with each way it follows false, is a set
+    // of takings that cannot all hold. For each taking of the
+    // proposition doubted in it (`trues` taken true, `falses` taken
+    // false), the rest of the set says that taking is wrong.
+    fn reductio(trues: [integer], falses: [integer], x: Judged) -> o: Judged at "crates/mitra-lang/src/judgement.rs/reductio" {
+        let cannot = x.fors.fold(acc: []) { yes -> acc ++ x.againsts.fold(c: []) { no -> c ++ [union(yes, no)] } };
+        Judged {
+            fors: smallest(cannot.fold(acc: []) { c -> acc ++ falses.fold(w: []) { t -> if has(c, t) { w ++ [without(c, t)] } else { w } } }),
+            againsts: smallest(cannot.fold(acc: []) { c -> acc ++ trues.fold(w: []) { t -> if has(c, t) { w ++ [without(c, t)] } else { w } } })
+        }
+    } where {
+        examples { ([1], [], Judged { fors: [[1, 2]], againsts: [[3]] }) -> Judged { fors: [], againsts: [[2, 3]] } }
+    }
+    // Shown by tests/judgement.rs.
+    ensure rules: "modus ponens gives a conclusion one rest for each way of having every premise; modus tollens a premise one rest against for each way of having the conclusion false and every other premise true; an instance or a witness reads one point, the cases every point; a reductio turns each conflict into a rest against each taking in it; only the smallest rests are kept"
+        from (ponens::nothing_from_nothing, tollens::nothing_from_nothing, smallest::fewer);
+
     ensure sound: "a proposition judged true follows from its rests by the rules of judgement"
         from (holds);
     ensure taken_only: "every rest is a set of takings, and nothing is true without one";
