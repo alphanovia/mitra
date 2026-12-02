@@ -1,0 +1,81 @@
+//! The build (see world.mitra): `cargo test` in the build's folder.
+
+use crate::run::{run, tail};
+use crate::vocabulary::{Folder, Log, Model, Tests, Tree};
+
+// mitra: implements Build
+pub struct Build;
+
+impl Build {
+    // mitra: implements Build::run
+    /// The build and every test, in the work folder. No Cargo.toml: no
+    /// build, one failure.
+    pub fn run(f: &Folder, _t: &Tree) -> Tests {
+        let dir = f.path.join(&f.build_root);
+        if !dir.join("Cargo.toml").exists() {
+            return Tests { run: 0, failed: 1, said: Log::of("there is no Cargo.toml to build"), output: String::new() };
+        }
+        let r = run(&dir, "cargo", &["test", "--no-fail-fast", "--", "--show-output"]);
+        let mut t = read(r.ok, &r.out, &r.err);
+        t.output = format!("{}\n{}", r.out, r.err);
+        t
+    }
+
+    // mitra: implements Build::size
+    /// Lines of the model and the code, blank lines and `//` comments aside.
+    pub fn size(m: &Model, t: &Tree) -> i64 {
+        m.files
+            .values()
+            .chain(t.files.values())
+            .map(|bytes| String::from_utf8_lossy(bytes).lines().filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with("//")).count() as i64)
+            .sum()
+    }
+}
+
+/// The counts of `cargo test`'s output. A build that fails, or a run that
+/// fails with no failing test to show for it, counts as one failure.
+pub fn read(ok: bool, out: &str, err: &str) -> Tests {
+    let (mut run, mut failed) = (0, 0);
+    for l in out.lines().filter(|l| l.starts_with("test result:")) {
+        let n = |word: &str| -> i64 {
+            l.split(';').find(|p| p.trim_end().ends_with(word)).and_then(|p| p.split_whitespace().rev().nth(1).and_then(|n| n.parse().ok())).unwrap_or(0)
+        };
+        run += n("passed") + n("failed");
+        failed += n("failed");
+    }
+    if !ok && failed == 0 {
+        failed = 1;
+    }
+    let said = if failed > 0 {
+        let failures: Vec<&str> = out.lines().filter(|l| l.contains("FAILED") || l.contains("panicked")).collect();
+        Log(vec![failures.join("\n"), tail(err, 30)])
+    } else {
+        Log::default()
+    };
+    Tests { run, failed, said, output: String::new() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // mitra: supports Build::tested
+    #[test]
+    fn tests_are_counted_and_a_broken_build_fails() {
+        let out = "running 2 tests\ntest a ... ok\ntest b ... FAILED\n\ntest result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n\nrunning 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored\n";
+        let t = read(false, out, "");
+        assert_eq!((t.run, t.failed), (3, 1));
+        assert!(t.said.text().contains("test b ... FAILED"));
+        let t = read(false, "", "error[E0425]: cannot find value `x`");
+        assert_eq!((t.run, t.failed), (0, 1));
+        assert!(t.said.text().contains("E0425"));
+        assert_eq!(read(true, "test result: ok. 4 passed; 0 failed; 0 ignored\n", "").failed, 0);
+    }
+
+    #[test]
+    fn size_counts_lines_of_model_and_code() {
+        let m = Model { files: [("m.mitra".to_string(), b"// c\nsubject A {\n\n}\n".to_vec())].into(), entry: "m.mitra".into() };
+        let t = Tree { files: [("src/lib.rs".to_string(), b"pub fn f() {}\n".to_vec())].into() };
+        assert_eq!(Build::size(&m, &t), 3);
+    }
+}

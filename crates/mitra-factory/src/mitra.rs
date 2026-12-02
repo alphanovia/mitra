@@ -1,0 +1,193 @@
+//! Mitra (see world.mitra), through the `mitra` program.
+
+use crate::run::{run, scratch, tail, write};
+use crate::vocabulary::{Folder, Log, Model, Promise, Tally, Tests, Tree};
+use std::collections::BTreeMap;
+
+/// The model's store: where reviews are written, at the model's root.
+pub const STORE: &str = "evidence.mitra";
+
+// mitra: implements Mitra
+/// The `mitra` program (a setting).
+#[derive(Clone, Debug)]
+pub struct Mitra {
+    pub program: String,
+}
+
+impl Mitra {
+    // mitra: implements Mitra::check
+    /// The model alone, written to a folder of its own first.
+    pub fn check(&self, m: &Model) -> Result<Model, Log> {
+        let dir = scratch("check");
+        if let Err(e) = write(&dir, &m.files) {
+            return Err(Log::of(format!("the model could not be written to be checked: {e}")));
+        }
+        let r = run(&dir, &self.program, &["check", &m.entry]);
+        let _ = std::fs::remove_dir_all(&dir);
+        if r.ok {
+            Ok(m.clone())
+        } else {
+            Err(Log::of(format!("{}{}", r.out, r.err)))
+        }
+    }
+
+    // mitra: implements Mitra::explain
+    /// The model in the work folder, against the code there (the build's
+    /// `src` and `tests`), the test run `r` and the store. A model Mitra
+    /// cannot read explains nothing: one promise unsupported, and why.
+    pub fn explain(&self, f: &Folder, m: &Model, _t: &Tree, r: &Tests) -> Tally {
+        let report = scratch("report");
+        if let Err(e) = std::fs::write(&report, &r.output) {
+            return unread(format!("cannot write the test report: {e}"));
+        }
+        let mut args: Vec<String> = vec!["explain".into(), m.entry.clone()];
+        let build = f.path.join(&f.build_root);
+        let build = std::fs::canonicalize(&build).unwrap_or(build);
+        for d in ["src", "tests"] {
+            if build.join(d).exists() {
+                args.extend(["--code".into(), build.join(d).to_string_lossy().into_owned()]);
+            }
+        }
+        args.extend(["--report".into(), report.to_string_lossy().into_owned()]);
+        if m.files.contains_key(STORE) {
+            args.extend(["--store".into(), STORE.into()]);
+        }
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let out = run(&f.path.join(&f.model_root), &self.program, &refs);
+        let _ = std::fs::remove_file(&report);
+        match read(&out.out) {
+            Some(t) => {
+                let said: Vec<String> = out
+                    .out
+                    .lines()
+                    .filter(|l| ["unsupported", "contradicted", "assumed", "ask[", "finding[", " -->", "  = help"].iter().any(|w| l.starts_with(w)))
+                    .map(String::from)
+                    .collect();
+                Tally { said: Log(said), ..t }
+            }
+            None => unread(format!("mitra explain gave no verdict: {}", tail(&format!("{}{}", out.out, out.err), 30))),
+        }
+    }
+
+    // mitra: implements Mitra::lost
+    /// The promises of `old` (each claim, ensure and require, whitespace
+    /// and comments aside) that `new` no longer states, or states fewer
+    /// times.
+    pub fn lost(old: &Model, new: &Model) -> Vec<Promise> {
+        let have = promises(new);
+        let mut gone = vec![];
+        for (p, n) in promises(old) {
+            for _ in have.get(&p).copied().unwrap_or(0)..n {
+                gone.push(Promise(p.clone()));
+            }
+        }
+        gone
+    }
+}
+
+fn unread(why: String) -> Tally {
+    Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, said: Log::of(why) }
+}
+
+/// The tally of `explain`'s last line: `explain: N propositions, E
+/// explained, A assumed (...), C contradicted, U unsupported; ...`.
+pub fn read(out: &str) -> Option<Tally> {
+    let line = out.lines().rev().find(|l| l.starts_with("explain:"))?;
+    let head = line.split(';').next()?;
+    let n = |word: &str| -> Option<i64> { head.split(',').find(|p| p.split_whitespace().nth(1) == Some(word))?.split_whitespace().next()?.parse().ok() };
+    Some(Tally { explained: n("explained")?, assumed: n("assumed")?, contradicted: n("contradicted")?, unsupported: n("unsupported")?, said: Log::default() })
+}
+
+/// Every claim, ensure and require of a model, as written from its keyword
+/// to its `;`, comments out and whitespace made single, counted.
+pub fn promises(m: &Model) -> BTreeMap<String, usize> {
+    let mut out = BTreeMap::new();
+    for (p, bytes) in &m.files {
+        if p.ends_with(".mitra") {
+            for s in statements(&String::from_utf8_lossy(bytes)) {
+                *out.entry(s).or_insert(0) += 1;
+            }
+        }
+    }
+    out
+}
+
+/// The statements of one file that start with a promise's keyword.
+fn statements(text: &str) -> Vec<String> {
+    // The text with comments out, and which characters are in a string.
+    let (mut code, mut quoted) = (vec![], vec![]);
+    let mut chars = text.chars().peekable();
+    let mut string = false;
+    while let Some(c) = chars.next() {
+        if !string && c == '/' && chars.peek() == Some(&'/') {
+            for c in chars.by_ref() {
+                if c == '\n' {
+                    break;
+                }
+            }
+            code.push('\n');
+            quoted.push(false);
+            continue;
+        }
+        if string && c == '\\' {
+            code.push(c);
+            quoted.push(true);
+            if let Some(n) = chars.next() {
+                code.push(n);
+                quoted.push(true);
+            }
+            continue;
+        }
+        if c == '"' {
+            string = !string;
+        }
+        code.push(c);
+        quoted.push(string || c == '"');
+    }
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = vec![];
+    let mut i = 0;
+    while i < code.len() {
+        let starts = !quoted[i] && (i == 0 || !word(code[i - 1]));
+        let kw = ["claim", "ensure", "require"].iter().any(|k| {
+            let k: Vec<char> = k.chars().collect();
+            starts && code[i..].starts_with(&k) && code.get(i + k.len()).is_some_and(|c| c.is_whitespace())
+        });
+        if kw {
+            let mut j = i;
+            while j < code.len() && !(code[j] == ';' && !quoted[j]) {
+                j += 1;
+            }
+            let s: String = code[i..j].iter().collect();
+            out.push(s.split_whitespace().collect::<Vec<_>>().join(" "));
+            i = j + 1;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // mitra: supports Mitra::judges
+    #[test]
+    fn the_tally_is_read_from_explains_last_line() {
+        let out = "explained x\nexplain: 8 propositions, 1 explained, 2 assumed (1 waiting on a review), 3 contradicted, 2 unsupported; 0 findings\n";
+        let t = read(out).unwrap();
+        assert_eq!((t.explained, t.assumed, t.contradicted, t.unsupported), (1, 2, 3, 2));
+        assert!(read("nothing").is_none());
+    }
+
+    // mitra: supports Mitra::compares
+    #[test]
+    fn a_reworded_or_dropped_promise_is_lost() {
+        let m = |text: &str| Model { files: [("m.mitra".to_string(), text.as_bytes().to_vec())].into(), entry: "m.mitra".into() };
+        let old = m("subject A {\n  // a comment; with a semicolon\n  ensure up: \"goes up\";\n  fn f(x: integer) -> y: integer { x } where { claim same: y == x; }\n}\n");
+        let new = m("subject A {\n  ensure up:   \"goes up\";\n  fn f(x: integer) -> y: integer { x } where { claim same: y >= x; }\n}\n");
+        assert_eq!(Mitra::lost(&old, &new), vec![Promise("claim same: y == x".into())]);
+        assert!(Mitra::lost(&old, &old).is_empty());
+    }
+}

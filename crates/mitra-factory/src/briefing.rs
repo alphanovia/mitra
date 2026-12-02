@@ -1,0 +1,85 @@
+//! What each session is told (see world.mitra).
+
+use crate::coder::{FOCUS, SUMMARY, VERDICT};
+use crate::mitra::STORE;
+use crate::run::{join, tail};
+use crate::vocabulary::{Brief, Diff, Focus, Folder, Prompt, Run};
+
+// mitra: implements Briefing
+pub struct Briefing;
+
+/// How many lines of each long text a brief keeps.
+const KEEP: usize = 80;
+
+/// What every session is told: the role, the ask, where things are, and
+/// that the factory checks after it.
+fn head(p: &Prompt, role: &str, ask: &Prompt, f: &Folder, w: &Run) -> String {
+    let store = join(&f.model_root, STORE);
+    format!(
+        "{}\n\n# Your role: {role}\n\n## The ask\n{}\n\n## Where things are\nYou work in a git repository, at its root. The Mitra model starts at `{}`, its store of reviews is `{store}`. The build goes in `{}`. Read the git log: each session before yours is a commit, its summary in the message. You remember nothing else.\n\nAfter you, the factory itself builds, runs the tests (`cargo test`), asks Mitra (`mitra explain`) and commits what you left: do not commit. The run is done only when every test passes and Mitra explains everything it judges: every ensure, require, claim, rule, link and tie.\n\n## The state\nTests: {} run, {} failed.\nMitra: {} explained, {} assumed, {} contradicted, {} unsupported.\n",
+        p.0,
+        ask.0,
+        join(&f.model_root, &w.model.entry),
+        if f.build_root.is_empty() { "the root" } else { &f.build_root },
+        w.tests.run,
+        w.tests.failed,
+        w.tally.explained,
+        w.tally.assumed,
+        w.tally.contradicted,
+        w.tally.unsupported,
+    ) + &details(w)
+}
+
+fn details(w: &Run) -> String {
+    let mut s = String::new();
+    if w.tests.failed > 0 {
+        s.push_str(&format!("\n### What the tests said\n{}\n", tail(&w.tests.said.text(), KEEP)));
+    }
+    if !w.tally.said.0.is_empty() {
+        s.push_str(&format!("\n### What Mitra says is not explained\n{}\n", tail(&w.tally.said.text(), KEEP)));
+    }
+    s
+}
+
+fn end(intuition: bool) -> String {
+    let mut s = format!("\n## How to end\nEnd your answer with a line `{SUMMARY} ` and what you did, in a few words: it names the commit.");
+    if intuition {
+        s.push_str(&format!(" Then a line `{VERDICT} done` if the run is done, else `{VERDICT} go on`; then a line `{FOCUS} ` and where the next search should look: the one increment to build or fix to make."));
+    }
+    s.push('\n');
+    s
+}
+
+impl Briefing {
+    // mitra: implements Briefing::intuition
+    pub fn intuition(p: &Prompt, ask: &Prompt, f: &Folder, w: &Run) -> Brief {
+        let store = join(&f.model_root, STORE);
+        let log = tail(&w.log.text(), 6);
+        Brief(format!(
+            "{}\n## The last cycle\n{}\n\n## What you do\nRead the model, the code and the state. You may review, in `{store}` and in the voice `agent:factory/intuition`, what you checked yourself: a tie against its code (`review Part::f holds by \"…\";`), a link against what it rests on (`review Part::ensure from holds by \"…\";`), a claim or an ensure against the code and the test that shows it (`… holds by \"…\" seeing \"test:name\";`), or `fails` where it does not hold. Change nothing else. Then judge: is the run done, and if not, where should the next search look?\n{}",
+            head(p, "Intuition", ask, f, w),
+            if log.is_empty() { "(none yet: the run starts)".to_string() } else { log },
+            end(true)
+        ))
+    }
+
+    // mitra: implements Briefing::search
+    pub fn search(p: &Prompt, ask: &Prompt, focus: &Focus, f: &Folder, w: &Run) -> Brief {
+        Brief(format!(
+            "{}\n## Your focus\n{}\n\n## What you do\nWork on that focus: the code, its tests, and the model where it is wrong or unclear (say why in your summary). Tie the code to the model (`// mitra: implements Part::f` above an item, `// mitra: supports Part::ensure` above a test) and let the tests print what they saw (`mitra: row Part::f (args) -> value`). Write no review: Intuition does.\n{}",
+            head(p, "Search", ask, f, w),
+            if focus.0.trim().is_empty() { "None given: start where the model starts." } else { &focus.0 },
+            end(false)
+        ))
+    }
+
+    // mitra: implements Briefing::compress
+    pub fn compress(p: &Prompt, ask: &Prompt, last: &Diff, f: &Folder, w: &Run) -> Brief {
+        Brief(format!(
+            "{}\n## What the last search changed\n{}\n\n## What you do\nMake the code and the model simpler: factor the code, say in the model only what matters (partial bodies, fewer and more general promises). A change that adds lines now to pay off later is welcome. Keep the tests passing and nothing less explained.\n{}",
+            head(p, "Compress", ask, f, w),
+            if last.0.trim().is_empty() { "(nothing)".to_string() } else { tail(&last.0, KEEP * 2) },
+            end(false)
+        ))
+    }
+}

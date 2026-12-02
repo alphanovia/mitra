@@ -1,0 +1,26 @@
+# The factory's settings: copy, then fill in the repository and the folder.
+
+repository = "/path/to/your/repository"   # a path or a URL, to clone
+folder = "/tmp/mitra-factory-work"       # made by the factory: must not hold anything
+model_root = ""                           # where the model goes in the repository ("" its root)
+build_root = ""                           # where the build goes (a Cargo crate)
+mitra = "mitra"                           # the mitra program
+
+[budget]
+cycles = 10        # cycles of Intuition, Search and Compress
+tokens = 3000000   # with Claude Code: input, output and cache writes
+seconds = 7200     # the sessions' time
+stall = 2          # cycles in a row that change nothing
+
+[intuition]
+harness = "claude"   # claude or opencode
+# model = "..."      # by default, the harness's own
+prompt = "You are the Intuition of a build team: you read the state and recognise what matters. You review only what you checked yourself, and say done only when nothing is left to explain."
+
+[search]
+harness = "claude"
+prompt = "You are the Search of a build team: you make progress on one focus at a time, with the smallest working change and its tests."
+
+[compress]
+harness = "claude"
+prompt = "You are the Compress of a build team: you make the code and the model simpler without losing what they promise."

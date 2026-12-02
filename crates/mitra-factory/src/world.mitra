@@ -5,8 +5,9 @@
 environment Git {
 
     // The request's state, committed on its revision before any session:
-    // a fresh clone at the revision, the build's sources cleared (a build
-    // from scratch), the requested model written.
+    // a fresh clone at the revision (the work folder holds nothing yet),
+    // the build's sources cleared (a build from scratch), the requested
+    // model written.
     fn start(f: Folder, q: Request) -> r: Result<Revision, Log>;
     // A commit of the folder as it is, on `tip`. A folder unchanged since
     // `tip` makes none: `tip` is returned.
@@ -57,7 +58,7 @@ environment Coder {
     // One session, fresh: the agent works in the folder from its brief
     // alone, with a shell, the build tool and `mitra`. An Err: the
     // harness failed.
-    fn work(self, b: Brief, f: Folder) -> r: Result<Session, Log>;
+    fn work(self, b: Brief, f: Folder) -> r: Result<Session, Fault>;
 
     ensure works: "a session starts with no memory but its brief, the git history and the folder, and gives back its verdict and focus if asked, its summary and its cost";
 }
@@ -67,16 +68,19 @@ environment Machine {
 
     // Before any session: git and `mitra` are there, the build tool
     // builds and tests a crate of one test, and each harness, asked to,
-    // runs a shell command in the folder. A harness runs bare: none of
-    // the user's own instructions, memory, hooks or tools.
+    // runs a shell command in a folder of its own. A harness runs bare: none of
+    // the user's own instructions, memory, hooks or tools. From then
+    // until the run ends, the machine is kept from sleeping.
     fn probe(f: Folder, cs: [Coder]) -> r: Result<Folder, Log>;
 
-    ensure ready: "a run starts only where git, the build, the tests, mitra and each harness's shell work, and each harness runs with nothing of the user's own";
+    ensure ready: "a run starts only where git, the build, the tests, mitra and each harness's shell work, and each harness runs with nothing of the user's own, on a machine kept awake until the run ends";
 }
 
 // What each session is told. Opaque: text.
 subject Briefing {
 
+    // Each brief says where the model, its store and the build are in
+    // the folder.
     // Intuition: the role's prompt, the ask, and the state (the tests and
     // what they said, Mitra's verdicts and what it says is not
     // explained, the last cycle's log). It may review in the store, in
@@ -84,11 +88,11 @@ subject Briefing {
     // link against what it rests on, a claim against the code. It ends
     // with `VERDICT: done` or `VERDICT: go on`, then `FOCUS:` and where
     // to look.
-    fn intuition(p: Prompt, ask: Prompt, w: Run) -> b: Brief;
+    fn intuition(p: Prompt, ask: Prompt, f: Folder, w: Run) -> b: Brief;
     // Search: the focus, the failing tests and what Mitra says.
-    fn search(p: Prompt, ask: Prompt, focus: Focus, w: Run) -> b: Brief;
+    fn search(p: Prompt, ask: Prompt, focus: Focus, f: Folder, w: Run) -> b: Brief;
     // Compress: what the last search changed.
-    fn compress(p: Prompt, ask: Prompt, last: Diff, w: Run) -> b: Brief;
+    fn compress(p: Prompt, ask: Prompt, last: Diff, f: Folder, w: Run) -> b: Brief;
 
     ensure told: "each session is told its role, the ask and the state it starts from: Intuition the whole state, Search its focus, Compress what the search changed";
 }

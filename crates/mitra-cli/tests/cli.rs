@@ -265,11 +265,16 @@ fn the_dogfood_model_is_whole_and_checks() {
     );
     // Its ties (`src/simulation.rs/…`) are read from the root, not from
     // `crates/mitra-cli/src/`: each once, none twice by two spellings.
+    // Mitra's own crates only: crates/mitra-factory has a model of its own.
     let (code, out) = mitra(&[
         "explain",
         "crates/mitra-cli/src/main.mitra",
         "--code",
-        "crates",
+        "crates/mitra-cli",
+        "--code",
+        "crates/mitra-lang",
+        "--code",
+        "crates/mitra-store",
         "--code",
         "rust",
         "--store",

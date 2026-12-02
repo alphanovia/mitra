@@ -76,6 +76,9 @@ subject record Spent { tokens: integer, seconds: integer }
 // Intuition, whether it judges the run done and its focus; its summary;
 // what it cost.
 subject record Session { model: Model, tree: Tree, done: bool, focus: Focus, summary: Log, spent: Spent }
+// A harness that failed: what it said, and what it cost (its time at
+// least, its tokens if it told them).
+subject record Fault { said: Log, spent: Spent }
 
 // ---- How a run ends.
 

@@ -5,6 +5,7 @@ members = [
     "crates/mitra-store",
     "rust/mitra-rust-reader",
     "crates/mitra-cli",
+    "crates/mitra-factory",
     "rust/mitra-rust-test",
     "rust/mitra-rust-derive",
 ]

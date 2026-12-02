@@ -56,29 +56,47 @@ subject Factory {
         }
     }
 
-    // One cycle: Intuition, then Search on its focus, then Compress. A
-    // cycle that changed nothing counts towards the stall.
+    // One cycle, unless the budget stops the run first: Intuition, then
+    // Search on its focus, then Compress. Only a cycle that started is
+    // counted. A cycle that changed nothing counts towards the stall.
     fn cycle(self, q: Request, w: Run) -> next: Run {
-        let i = self.session(q, Role::Intuition, w);
-        let s = if i.stop != Option::None { i } else { self.session(q, Role::Search, i) };
-        let c = if s.stop != Option::None { s } else { self.session(q, Role::Compress, s) };
-        Run { cycles: w.cycles + 1, stall: if c.tip == w.tip { w.stall + 1 } else { 0 }, ..c }
+        match Judge::over(self.budget, w.cycles, w.stall, w.spent) {
+            Option::Some(s) => ended(w, s),
+            Option::None => {
+                let i = self.session(q, Role::Intuition, w);
+                let s = if i.stop != Option::None { i } else { self.session(q, Role::Search, i) };
+                let c = if s.stop != Option::None { s } else { self.session(q, Role::Compress, s) };
+                Run { cycles: w.cycles + 1, stall: if c.tip == w.tip { w.stall + 1 } else { 0 }, ..c }
+            }
+        }
     } where {
-        claim counted: next.cycles == w.cycles + 1;
-        claim stall_counted: next.tip != w.tip || next.stall == w.stall + 1;
+        claim counted: next.cycles == w.cycles + 1 || (next.cycles == w.cycles && next.stop != Option::None);
+        claim stall_counted: next.tip != w.tip || next.stall == w.stall + 1 || next.stop != Option::None;
     }
 
-    // One session, unless the budget stops the run first. Whatever it
-    // did is built, tested, judged by Mitra and committed. After
-    // Intuition, its verdict.
+    // One session, unless the budget stops the run first. A harness that
+    // fails is tried once more (a machine asleep, a network lost), its
+    // cost counted each time. Whatever the session did is built, tested,
+    // judged by Mitra and committed. After Intuition, its verdict.
     fn session(self, q: Request, k: Role, w: Run) -> next: Run {
         match Judge::over(self.budget, w.cycles, w.stall, w.spent) {
             Option::Some(s) => ended(w, s),
             Option::None => match self.coder(k).work(self.brief(q, k, w), self.folder) {
-                Err(l) => ended(noted_run(w, l), Stop::Failed(Failure::Harness)),
-                Ok(x) => if k == Role::Intuition { verdict(self.judged(k, w, x), x.done) } else { self.judged(k, w, x) }
+                Ok(x) => self.worked(k, w, x),
+                Err(e) => match self.coder(k).work(self.brief(q, k, faulted(w, e)), self.folder) {
+                    Ok(x) => self.worked(k, faulted(w, e), x),
+                    Err(e2) => ended(faulted(faulted(w, e), e2), Stop::Failed(Failure::Harness))
+                }
             }
         }
+    }
+    fn worked(self, k: Role, w: Run, x: Session) -> next: Run {
+        if k == Role::Intuition { verdict(self.judged(k, w, x), x.done) } else { self.judged(k, w, x) }
+    }
+    fn faulted(w: Run, e: Fault) -> next: Run {
+        Run { spent: add(w.spent, e.spent), log: noted(w.log, e.said), ..w }
+    } where {
+        claim paid: next.spent == add(w.spent, e.spent);
     }
 
     // The factory builds, tests and asks Mitra itself, and commits what
@@ -111,9 +129,9 @@ subject Factory {
     }
     fn brief(self, q: Request, k: Role, w: Run) -> b: Brief {
         match k {
-            Role::Intuition => Briefing::intuition(self.agents.intuition.prompt, q.ask, w),
-            Role::Search => Briefing::search(self.agents.search.prompt, q.ask, w.focus, w),
-            Role::Compress => Briefing::compress(self.agents.compress.prompt, q.ask, w.last, w)
+            Role::Intuition => Briefing::intuition(self.agents.intuition.prompt, q.ask, self.folder, w),
+            Role::Search => Briefing::search(self.agents.search.prompt, q.ask, w.focus, self.folder, w),
+            Role::Compress => Briefing::compress(self.agents.compress.prompt, q.ask, w.last, self.folder, w)
         }
     }
     fn ended(w: Run, s: Stop) -> next: Run {
