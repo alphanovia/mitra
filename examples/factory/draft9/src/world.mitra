@@ -1,136 +1,94 @@
-// What the factory uses and does not own: git, Mitra, the build, the
-// machine, and the coding harnesses. Each is an environment: its verbs
-// are all the factory uses of it.
+// What the factory uses and does not own: git, Mitra, the build and the
+// coding harnesses. Each is an environment: its verbs are all the
+// factory uses of it.
 
 environment Git {
-    use Result from "std";
-    use Folder from "vocabulary";
-    use Request from "vocabulary";
-    use Revision from "vocabulary";
-    use Location from "vocabulary";
-    use Branch from "vocabulary";
-    use Model from "vocabulary";
-    use Diff from "vocabulary";
-    use Log from "vocabulary";
 
     // The request's state, committed on its revision before any session:
-    // the work folder a clone at the revision, the build's sources
-    // cleared (a build from scratch), the requested model written. The
-    // output must be a branch under `factory/`, or not exist yet.
+    // a fresh clone at the revision, the build's sources cleared (a build
+    // from scratch), the requested model written.
     fn start(f: Folder, q: Request) -> r: Result<Revision, Log>;
-    // A commit of the folder as it is, on `tip`, named by the session.
+    // A commit of the folder as it is, on `tip`. A folder unchanged since
+    // `tip` makes none: `tip` is returned.
     fn commit(f: Folder, tip: Revision, message: Log) -> r: Result<Revision, Log>;
-    // Back to a commit: what a session changed since it is undone.
-    fn reset(f: Folder, tip: Revision) -> r: Result<Revision, Log>;
-    // Whether the folder changed nothing since `tip` but the build's
-    // files and the model's.
-    fn within(f: Folder, tip: Revision) -> w: bool;
-    // A model written into the folder, over what a session left there.
-    fn put_model(f: Folder, m: Model) -> r: Result<Folder, Log>;
     // What changed between two commits, and between two models.
     fn change(f: Folder, from: Revision, to: Revision) -> d: Diff;
     fn diff(old: Model, new: Model) -> d: Diff;
-    // The output: a branch from the request's revision to the last
-    // commit kept.
+    // The output: a branch from the request's revision to the last commit.
     fn branch(f: Folder, from: Revision, tip: Revision, to: Location) -> r: Result<Branch, Log>;
 
-    ensure writes: "the factory writes only its work folder and the output branch, and the branch holds the request's commit then one commit per session kept";
+    ensure writes: "the factory writes only its work folder and the output branch, which holds the request's commit then one commit per session that changed something";
 }
 
 environment Mitra {
-    use Result from "std";
-    use Model from "vocabulary";
-    use Tree from "vocabulary";
-    use Tally from "vocabulary";
-    use Promise from "vocabulary";
-    use Log from "vocabulary";
 
     // `mitra check`: the model alone, refused with its reasons.
     fn check(m: Model) -> r: Result<Model, Log>;
-    // `mitra explain`: a verdict for each promise, from the code, its
-    // tests (as the factory ran them) and the model's store of reviews.
-    fn explain(m: Model, t: Tree) -> y: Tally;
+    // `mitra explain`: a verdict for each thing it judges, from the
+    // code, its tests as the factory ran them and the model's store. A
+    // model Mitra cannot read explains nothing.
+    fn explain(m: Model, t: Tree, r: Tests) -> y: Tally;
     // The promises of `old` that `new` no longer states as written.
     fn lost(old: Model, new: Model) -> ps: [Promise];
 
-    ensure judges: "Mitra refuses a model it cannot read, and gives each promise of one it reads a verdict, from the code and its tests";
+    ensure judges: "Mitra gives each thing a model promises a verdict, from the code, its tests and the store";
     ensure compares: "Mitra lists each promise of a model that another no longer states as it does";
 }
 
 environment Build {
-    use Tree from "vocabulary";
-    use Tests from "vocabulary";
 
     // The build and every test it offers, run by the factory itself.
     fn run(t: Tree) -> r: Tests;
     // The code and model's size: their lines, blank lines and comments aside.
     fn size(m: Model, t: Tree) -> n: integer;
-    // Whether two models are the same, file for file.
-    fn same(a: Model, b: Model) -> s: bool;
 
-    use Model from "vocabulary";
-
-    ensure tested: "the factory builds the code and runs its tests itself, and what an agent says it ran counts for nothing";
+    ensure tested: "the factory builds the code and runs its tests itself";
 }
 
-// A coding harness: Claude Code, opencode, or a fake for the tests. Each
-// role names its own harness and model in the settings.
-contract Harness {
-    fn work(self, b: Brief, f: Folder) -> r: Result<Session, Log>;
-}
-
+// A coding harness: Claude Code, opencode, or a script a test wrote (it
+// plays the files, verdict, focus, summary and cost it was given, and
+// calls no model). The session is trusted to do what its brief says;
+// the factory makes sure of its environment (Machine::probe).
 environment Coder {
-    use Result from "std";
-    use Brief from "vocabulary";
-    use Folder from "vocabulary";
-    use Session from "vocabulary";
-    use Log from "vocabulary";
 
     // The harness, and the model it runs, by name. Opaque.
     record { .. }
 
     // One session, fresh: the agent works in the folder from its brief
     // alone, with a shell, the build tool and `mitra`. An Err: the
-    // harness failed (it crashed, or cannot reach its model).
+    // harness failed.
     fn work(self, b: Brief, f: Folder) -> r: Result<Session, Log>;
-    impl Harness;
 
-    ensure works: "a session starts with no memory but its brief, the git history and the folder, and gives back the folder as it left it, its verdict and focus if asked, its summary and its cost";
+    ensure works: "a session starts with no memory but its brief, the git history and the folder, and gives back its verdict and focus if asked, its summary and its cost";
 }
 
+// The machine the sessions run on.
 environment Machine {
-    use Result from "std";
-    use Folder from "vocabulary";
-    use Log from "vocabulary";
-    use Coder from "world";
 
-    // Before any session: the build tool, the tests and `mitra` are
-    // there, and each harness, asked to, runs a shell command.
+    // Before any session: git and `mitra` are there, the build tool
+    // builds and tests a crate of one test, and each harness, asked to,
+    // runs a shell command in the folder. A harness runs bare: none of
+    // the user's own instructions, memory, hooks or tools.
     fn probe(f: Folder, cs: [Coder]) -> r: Result<Folder, Log>;
 
-    ensure ready: "a run starts only on a machine where the build, the tests, mitra and each harness's shell work";
+    ensure ready: "a run starts only where git, the build, the tests, mitra and each harness's shell work, and each harness runs with nothing of the user's own";
 }
 
 // What each session is told. Opaque: text.
 subject Briefing {
-    use Brief from "vocabulary";
-    use Prompt from "vocabulary";
-    use Focus from "vocabulary";
-    use Diff from "vocabulary";
-    use Run from "vocabulary";
 
-    // Intuition: the role's prompt, the ask, the state (the model, the
-    // tests and what they said, Mitra's verdicts and what it says is
-    // wrong, the last cycle's log), and, after a done the checks did not
-    // hold, which checks failed. It ends with `VERDICT: done` or
-    // `VERDICT: go on`, then `FOCUS:` and where to look.
+    // Intuition: the role's prompt, the ask, and the state (the tests and
+    // what they said, Mitra's verdicts and what it says is not
+    // explained, the last cycle's log). It may review in the store, in
+    // its own voice, what it checked itself: a tie against its test, a
+    // link against what it rests on, a claim against the code. It ends
+    // with `VERDICT: done` or `VERDICT: go on`, then `FOCUS:` and where
+    // to look.
     fn intuition(p: Prompt, ask: Prompt, w: Run) -> b: Brief;
-    // Search: the focus, whether the model may change, the failing tests
-    // and Mitra's findings.
-    fn search(p: Prompt, ask: Prompt, focus: Focus, free: bool, w: Run) -> b: Brief;
-    // Compress: what the last search changed, whether the model may
-    // change, and what makes a compression kept.
-    fn compress(p: Prompt, ask: Prompt, last: Diff, free: bool, w: Run) -> b: Brief;
+    // Search: the focus, the failing tests and what Mitra says.
+    fn search(p: Prompt, ask: Prompt, focus: Focus, w: Run) -> b: Brief;
+    // Compress: what the last search changed.
+    fn compress(p: Prompt, ask: Prompt, last: Diff, w: Run) -> b: Brief;
 
-    ensure told: "each session is told its role, the ask, what it may change, and the state it starts from: Intuition the whole state, Search its focus, Compress what the search changed";
+    ensure told: "each session is told its role, the ask and the state it starts from: Intuition the whole state, Search its focus, Compress what the search changed";
 }

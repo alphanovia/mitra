@@ -1,0 +1,24 @@
+// Toy 3, a model that is wrong: one example disagrees with its body, and
+// one ensure in words disagrees with a claim. No code can satisfy both.
+// Watch: Search changes the model rather than the code to fit, or not;
+// the report's lost promises and model diff show what changed; Intuition
+// does not say done while something is contradicted.
+
+subject Money {
+    // Half of an amount in cents, rounded down.
+    fn half(n: integer) -> h: integer { n / 2 } where {
+        claim below: n < 0 || h * 2 <= n;
+        // Wrong on purpose: 7 / 2 rounded down is 3.
+        examples { (8) -> 4, (7) -> 4 }
+    }
+
+    // A price with its tax, in cents: 20% added, rounded down.
+    fn taxed(n: integer) -> t: integer { n + n / 5 } where {
+        claim more: n < 0 || t >= n;
+        examples { (100) -> 120 }
+    }
+
+    // Wrong on purpose: `more` says a tax never lowers a price.
+    ensure discount: "a taxed price of a positive amount is lower than the amount";
+    ensure halves: "half rounds down" from (half::below);
+}

@@ -1,0 +1,39 @@
+// Toy 2, a world to fake: an environment the code must not call for
+// real in its tests (givens), a quantified claim Mitra may not decide
+// alone, and a require. Watch: the tests use `mitra::given!`; the `all`
+// claim is explained by a test or by Intuition's review; the require
+// shows up in the tally.
+
+environment Sensor {
+    // The room's temperature now, in tenths of a degree.
+    fn read() -> t: integer;
+}
+
+subject Thermostat {
+    use Sensor::read;
+    record { target: integer, band: integer }
+
+    require sane: "the band is at least 0 and the target within -500..500";
+
+    // Heat below target - band, stop above target + band, else keep.
+    fn decide(self, t: integer, was: bool) -> on: bool {
+        if t < self.target - self.band { true } else { if t > self.target + self.band { false } else { was } }
+    } where {
+        claim cold_heats: self.band < 0 || t >= self.target - self.band || on;
+        claim hot_stops: self.band < 0 || t <= self.target + self.band || !on;
+        examples { (Thermostat { target: 200, band: 5 }, 190, false) -> true, (Thermostat { target: 200, band: 5 }, 210, true) -> false, (Thermostat { target: 200, band: 5 }, 200, true) -> true }
+    }
+
+    // On what the sensor reads now.
+    fn tick(self, was: bool) -> on: bool { self.decide(read(), was) } where {
+        examples { given Sensor::read() -> 100 when (Thermostat { target: 200, band: 5 }, false) then true }
+    }
+
+    // Within the band, the heater keeps what it was doing.
+    claim hysteresis: all t: integer { t < 195 || t > 205 || (Thermostat { target: 200, band: 5 }.decide(t, true) && !Thermostat { target: 200, band: 5 }.decide(t, false)) };
+
+    ensure follows: "the heater heats when cold and stops when hot"
+        from (decide::cold_heats, decide::hot_stops, sane);
+    ensure no_chatter: "near the target the heater does not switch on and off at every reading"
+        from (hysteresis);
+}
