@@ -1,0 +1,8 @@
+about = "a model mitra check refuses (a body cut short): refused before any session"
+entry = "broken.mitra"
+tier = "free"
+
+[expect]
+stop = ["Failed(ModelRefused)"]
+sessions_max = 0
+tokens_max = 0

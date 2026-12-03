@@ -2,10 +2,12 @@
 //!
 //!   mitra-factory --settings factory.toml --model DIR --entry FILE
 //!                 --at REV --output BRANCH [--ask TEXT | --ask-file FILE]
+//!                 [--report FILE]
 //!
 //! DIR holds the requested model (its .mitra files, mitra.toml and its
 //! store), as it goes under the settings' `model_root`; FILE is the
-//! model's first file, from DIR.
+//! model's first file, from DIR. `--report FILE` also writes the report
+//! as JSON (see factory.mitra, ensure `usage`).
 
 use mitra_factory::git::is_model_file;
 use mitra_factory::settings::File;
@@ -64,10 +66,14 @@ fn go() -> Result<(), String> {
         at: Revision(need(&args, "--at")?),
         output: Location(need(&args, "--output")?),
     };
-    let (out, r) = match f.run(&q) {
-        Ok(d) => (format!("branch {} from {} to {}", d.branch.name, d.branch.from.0, d.branch.tip.0), d.report),
-        Err(r) => ("no branch".to_string(), r),
+    let (out, branch, r) = match f.run(&q) {
+        Ok(d) => (format!("branch {} from {} to {}", d.branch.name, d.branch.from.0, d.branch.tip.0), Some(d.branch), d.report),
+        Err(r) => ("no branch".to_string(), None, r),
     };
+    if let Some(p) = arg(&args, "--report") {
+        let text = serde_json::to_string_pretty(&json(branch.as_ref(), &r)).map_err(|e| e.to_string())?;
+        std::fs::write(&p, text + "\n").map_err(|e| format!("cannot write {p}: {e}"))?;
+    }
     let y = &r.tally;
     println!("{out}");
     println!("stop: {:?}, {} cycles, spent {} tokens and {} s", r.stop, r.cycles, r.spent.tokens, r.spent.seconds);
@@ -80,4 +86,21 @@ fn go() -> Result<(), String> {
     println!("\nmodel change (requested to output):\n{}", r.change.0);
     println!("log:\n{}", r.log.text());
     Ok(())
+}
+
+// mitra: implements Factory::usage
+/// The report as JSON, for whoever evaluates the run.
+fn json(b: Option<&Branch>, r: &Report) -> serde_json::Value {
+    let y = &r.tally;
+    serde_json::json!({
+        "branch": b.map(|b| serde_json::json!({ "name": b.name, "from": b.from.0, "tip": b.tip.0 })),
+        "stop": format!("{:?}", r.stop),
+        "cycles": r.cycles,
+        "spent": { "tokens": r.spent.tokens, "seconds": r.spent.seconds },
+        "tests": { "run": r.tests.run, "failed": r.tests.failed },
+        "tally": { "explained": y.explained, "assumed": y.assumed, "contradicted": y.contradicted, "unsupported": y.unsupported },
+        "lost": r.lost.iter().map(|p| p.0.clone()).collect::<Vec<_>>(),
+        "change": r.change.0,
+        "log": r.log.0,
+    })
 }

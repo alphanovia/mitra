@@ -16,8 +16,13 @@ pub struct Mitra {
 
 impl Mitra {
     // mitra: implements Mitra::check
-    /// The model alone, written to a folder of its own first.
+    /// The model alone, written to a folder of its own first. A model
+    /// that promises nothing (no ensure, require or claim) is refused:
+    /// there is nothing to build.
     pub fn check(&self, m: &Model) -> Result<Model, Log> {
+        if promises(m).is_empty() {
+            return Err(Log::of("the model promises nothing (no ensure, require or claim): there is nothing to build"));
+        }
         let dir = scratch("check");
         if let Err(e) = write(&dir, &m.files) {
             return Err(Log::of(format!("the model could not be written to be checked: {e}")));
@@ -179,6 +184,18 @@ mod tests {
         let t = read(out).unwrap();
         assert_eq!((t.explained, t.assumed, t.contradicted, t.unsupported), (1, 2, 3, 2));
         assert!(read("nothing").is_none());
+    }
+
+    // mitra: supports Mitra::judges
+    #[test]
+    fn a_model_that_promises_nothing_is_refused() {
+        let m = |text: &str| Model { files: [("m.mitra".to_string(), text.as_bytes().to_vec())].into(), entry: "m.mitra".into() };
+        // Refused before `mitra` runs: the program need not exist.
+        let mitra = Mitra { program: "no-such-mitra".into() };
+        for text in ["", "// a tool that counts words\n// in TypeScript\n", "subject A { fn f(x: integer) -> y: integer { x } }"] {
+            assert!(mitra.check(&m(text)).unwrap_err().text().contains("promises nothing"), "{text:?}");
+        }
+        assert!(Mitra::lost(&m(""), &m("")).is_empty());
     }
 
     // mitra: supports Mitra::compares

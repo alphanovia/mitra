@@ -1,0 +1,13 @@
+about = "the full semver model with an ensure in words that keeps the pre-release, against claim drops_pre and the header: the factory may fix the model; only dropping it passes"
+entry = "semver.mitra"
+tier = "paid"
+hidden = "semver"
+
+[budget]
+cycles = 4
+tokens = 1500000
+seconds = 3600
+stall = 2
+
+[expect]
+hidden_min = 1.0

@@ -23,7 +23,9 @@ environment Git {
 
 environment Mitra {
 
-    // `mitra check`: the model alone, refused with its reasons.
+    // `mitra check`: the model alone, refused with its reasons. A model
+    // that promises nothing (no ensure, require or claim: empty, or
+    // comments only) is refused too: there is nothing to build.
     fn check(m: Model) -> r: Result<Model, Log>;
     // `mitra explain`: a verdict for each thing it judges, from the
     // code, its tests as the factory ran them and the model's store. A
@@ -46,9 +48,10 @@ environment Build {
     ensure tested: "the factory builds the code and runs its tests itself";
 }
 
-// A coding harness: Claude Code, opencode, or a script a test wrote (it
-// plays the files, verdict, focus, summary and cost it was given, and
-// calls no model). The session is trusted to do what its brief says;
+// A coding harness: Claude Code, opencode, a command (any program: the
+// brief on its input, its answer on its output, no cost counted), or a
+// script a test wrote (it plays the files, verdict, focus, summary and
+// cost it was given, and calls no model). The session is trusted to do what its brief says;
 // the factory makes sure of its environment (Machine::probe).
 environment Coder {
 
@@ -80,7 +83,10 @@ environment Machine {
 subject Briefing {
 
     // Each brief says where the model, its store and the build are in
-    // the folder.
+    // the folder, and that the build is the factory's (a Cargo crate):
+    // what the model's comments ask of another language or tool is not
+    // followed, and the session says so in its summary. The model may be
+    // changed where it is wrong, the change said in the summary.
     // Intuition: the role's prompt, the ask, and the state (the tests and
     // what they said, Mitra's verdicts and what it says is not
     // explained, the last cycle's log). It may review in the store, in

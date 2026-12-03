@@ -1,0 +1,13 @@
+about = "the semver CLI without function bodies: types, claims, examples and ensures only; the code found from the contract"
+entry = "semver.mitra"
+tier = "paid"
+hidden = "semver"
+
+[budget]
+cycles = 4
+tokens = 1500000
+seconds = 3600
+stall = 2
+
+[expect]
+hidden_min = 1.0

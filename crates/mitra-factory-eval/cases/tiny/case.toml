@@ -1,0 +1,12 @@
+about = "one function with a body, a claim and two examples, one ensure from the claim: Done fast; the floor of a run's cost"
+entry = "clamp.mitra"
+tier = "paid"
+
+[budget]
+cycles = 2
+tokens = 400000
+seconds = 1800
+stall = 2
+
+[expect]
+stop = ["Done"]

@@ -201,6 +201,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mitra-factory-eval"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "mitra-lang"
 version = "0.0.0"
 dependencies = [

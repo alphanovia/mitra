@@ -1,0 +1,13 @@
+about = "the semver CLI in words only: no functions, claims or examples; how much the words alone pin down"
+entry = "semver.mitra"
+tier = "paid"
+hidden = "semver"
+
+[budget]
+cycles = 4
+tokens = 1500000
+seconds = 3600
+stall = 2
+
+[expect]
+hidden_min = 0.8

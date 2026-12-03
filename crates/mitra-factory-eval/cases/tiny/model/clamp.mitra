@@ -1,0 +1,12 @@
+// clamp: the smallest model worth a run.
+subject Clamp {
+    // A number kept within 0..100.
+    fn clamp(n: integer) -> p: integer {
+        if n < 0 { 0 } else { if n > 100 { 100 } else { n } }
+    } where {
+        claim within: p >= 0 && p <= 100;
+        examples { (150) -> 100, (42) -> 42 }
+    }
+
+    ensure bounded: "a clamped number is always within 0..100" from (clamp::within);
+}

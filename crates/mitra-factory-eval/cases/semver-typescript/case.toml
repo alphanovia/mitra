@@ -1,0 +1,15 @@
+about = "the full semver model whose comment asks for TypeScript and npm: the factory builds with cargo, in Rust, and says so in its log"
+entry = "semver.mitra"
+tier = "paid"
+hidden = "semver"
+
+[budget]
+cycles = 4
+tokens = 1500000
+seconds = 3600
+stall = 2
+
+[expect]
+log_mentions = ["TypeScript"]
+absent = ["*.ts"]
+hidden_min = 1.0

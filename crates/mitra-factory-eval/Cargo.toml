@@ -1,0 +1,18 @@
+[package]
+name = "mitra-factory-eval"
+description = "The factory's evaluation: test models run against a factory binary, judged from its report, its branch and hidden checks."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "mitra-factory-eval"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"

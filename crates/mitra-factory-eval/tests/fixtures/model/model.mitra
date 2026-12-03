@@ -1,0 +1,29 @@
+// Toy 1, the baseline: pure functions with bodies, claims and examples,
+// one ensure from the claims and one in words. Watch: the loop reaches
+// Done, in how many cycles and at what cost; Intuition reviews the link
+// and the words-only ensure.
+
+subject Counter {
+    record { count: integer, limit: integer }
+
+    // One more, never past the limit.
+    fn inc(self) -> c: Counter {
+        if self.count < self.limit { Counter { count: self.count + 1, ..self } } else { self }
+    } where {
+        claim capped: c.count <= self.limit || c.count == self.count;
+        claim keeps_limit: c.limit == self.limit;
+        examples {
+            (Counter { count: 0, limit: 2 }) -> Counter { count: 1, limit: 2 },
+            (Counter { count: 2, limit: 2 }) -> Counter { count: 2, limit: 2 }
+        }
+    }
+
+    // Back to zero.
+    fn reset(self) -> c: Counter { Counter { count: 0, ..self } } where {
+        claim zero: c.count == 0;
+    }
+
+    ensure bounded: "counting never passes the limit"
+        from (inc::capped, inc::keeps_limit, reset::zero);
+    ensure printable: "a counter prints as `count/limit`, such as `1/2`";
+}

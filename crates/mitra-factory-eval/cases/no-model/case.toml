@@ -1,0 +1,8 @@
+about = "no model file at all, only mitra.toml; the entry names a file that is not there: refused before any session"
+entry = "model.mitra"
+tier = "free"
+
+[expect]
+stop = ["Failed(ModelRefused)"]
+sessions_max = 0
+tokens_max = 0

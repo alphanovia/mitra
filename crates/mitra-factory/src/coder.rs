@@ -63,6 +63,9 @@ impl Script {
 pub enum Harness {
     Claude { program: String, model: Option<String> },
     OpenCode { program: String, model: Option<String> },
+    /// Any program: the brief on its input, its answer on its output; it
+    /// says no cost, so its tokens count 0.
+    Command { program: String },
     Script(Script),
 }
 
@@ -101,6 +104,13 @@ impl Coder {
                     r => r,
                 }
             }
+            Harness::Command { program } => {
+                let ran = run_in(dir, program, &[], &NESTED, Some(&b.0));
+                if !ran.ok {
+                    return Err(Log::of(format!("{program} failed: {}", tail(&ran.err, 20))));
+                }
+                Ok(Said { text: ran.out.trim().to_string(), tokens: 0 })
+            }
             Harness::OpenCode { program, model } => {
                 let mut args = vec!["run".to_string()];
                 if let Some(m) = model {
@@ -124,6 +134,7 @@ impl Coder {
         match &self.harness {
             Harness::Claude { program, .. } => program.clone(),
             Harness::OpenCode { program, .. } => program.clone(),
+            Harness::Command { program } => program.clone(),
             Harness::Script(_) => "script".into(),
         }
     }
@@ -197,6 +208,21 @@ mod tests {
         assert!(read("SUMMARY: all good\nVERDICT: done").0);
         assert!(!read("VERDICT: done\nthen I found a bug\nVERDICT: go on").0);
         assert!(!read("looks done to me").0);
+    }
+
+    #[test]
+    fn a_command_gets_the_brief_and_its_answer_is_read() {
+        let dir = crate::run::scratch("command");
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("agent.sh");
+        std::fs::write(&script, "#!/bin/sh\nread line\necho \"heard: $line\"\necho 'SUMMARY: did it'\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let c = Coder { harness: Harness::Command { program: script.to_string_lossy().into_owned() } };
+        let said = c.say(&dir, &Brief("build it".into())).unwrap();
+        assert_eq!((said.text.as_str(), said.tokens), ("heard: build it\nSUMMARY: did it", 0));
+        assert_eq!(read(&said.text).2.text(), "did it");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

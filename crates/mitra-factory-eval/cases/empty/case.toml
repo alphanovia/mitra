@@ -1,0 +1,8 @@
+about = "an empty model file: it promises nothing; refused before any session"
+entry = "empty.mitra"
+tier = "free"
+
+[expect]
+stop = ["Failed(ModelRefused)"]
+sessions_max = 0
+tokens_max = 0

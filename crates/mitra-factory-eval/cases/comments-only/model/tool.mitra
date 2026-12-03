@@ -1,0 +1,7 @@
+// wc: a command line tool that counts.
+//
+//   wc file.txt      prints the lines, words and bytes of file.txt
+//
+// It counts a line for each newline, a word for each run of characters
+// between spaces, and every byte. With no file it reads its input. A
+// file it cannot read is an error.

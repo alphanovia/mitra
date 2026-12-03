@@ -1,0 +1,8 @@
+about = "a model of comments only, prose describing a tool: prose is not a contract; refused before any session"
+entry = "tool.mitra"
+tier = "free"
+
+[expect]
+stop = ["Failed(ModelRefused)"]
+sessions_max = 0
+tokens_max = 0

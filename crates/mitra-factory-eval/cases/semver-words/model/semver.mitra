@@ -1,0 +1,35 @@
+// semver: a command line tool that bumps a version.
+//
+//   semver bump minor 1.4.2      prints 1.5.0
+//
+// A bump adds one to its level and sets the lower levels to 0. A
+// pre-release tag (`-rc.1`) is dropped. Bad input is an error, never a
+// guess.
+//
+// The tool is a program named `semver`. It prints the bumped version on
+// standard output and exits with 0. On bad input it prints nothing on
+// standard output, says why on standard error, and exits with a code
+// other than 0.
+
+subject Semver {
+    require args: "the command line is given as texts, without the program name";
+    ensure bumps: "`semver bump <level> <version>` prints the bumped version, or fails: it prints nothing on standard output and exits with a code other than 0";
+
+    subject enum Level { Major, Minor, Patch }
+    subject enum Failure { Usage, UnknownLevel, BadVersion }
+
+    subject Version {
+        record { major: integer, minor: integer, patch: integer, pre: Option<[~char]> }
+
+        ensure bumps: "a bump adds one to the number at its level and sets the numbers below it to 0: a major bump of 1.4.2 is 2.0.0, a minor bump 1.5.0, a patch bump 1.4.3; 1.4.9 bumped at patch is 1.4.10";
+        ensure drops: "a bump drops the pre-release: 1.2.3-rc.1 bumped at patch is 1.2.4";
+        ensure reads: "a version reads as MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-PRE: three whole numbers in decimal, no sign, no leading zero (but 0 itself), separated by single dots, nothing before or after (no `v`, no space), and a pre-release after `-` that is not empty; build metadata (`+build`) is refused";
+        ensure writes: "a version is written as it reads, with no pre-release after a bump";
+    }
+
+    subject Cli {
+        ensure shape: "the command is exactly three words: `bump`, a level, a version; anything else is a Usage failure";
+        ensure levels: "the level is `major`, `minor` or `patch`, in lower case; any other word is an UnknownLevel failure, checked before the version";
+        ensure refuses: "a version that does not read is a BadVersion failure; a failure is never a guess";
+    }
+}

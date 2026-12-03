@@ -1,0 +1,13 @@
+about = "a tiny valid model with a budget of 0 cycles: no session starts (the probe still runs the harness)"
+entry = "clamp.mitra"
+tier = "paid"
+
+[budget]
+cycles = 0
+tokens = 400000
+seconds = 600
+stall = 2
+
+[expect]
+stop = ["OutOfBudget"]
+sessions_max = 0

@@ -46,7 +46,8 @@ pub struct BudgetFile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AgentFile {
-    /// `claude` or `opencode`.
+    /// `claude`, `opencode` or `command` (a program: the brief on its
+    /// input, its answer on its output).
     pub harness: String,
     /// The harness's program: by default, its name.
     pub program: Option<String>,
@@ -75,7 +76,8 @@ impl File {
             let harness = match a.harness.as_str() {
                 "claude" => Harness::Claude { program, model: a.model.clone() },
                 "opencode" => Harness::OpenCode { program, model: a.model.clone() },
-                h => return Err(format!("[{name}]: unknown harness `{h}`: claude or opencode")),
+                "command" => Harness::Command { program },
+                h => return Err(format!("[{name}]: unknown harness `{h}`: claude, opencode or command")),
             };
             Ok(Agent { coder: Coder { harness }, prompt: Prompt(prompt) })
         };
