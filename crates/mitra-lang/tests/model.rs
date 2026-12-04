@@ -796,6 +796,8 @@ fn each_error_is_found() {
     given.push("M036".to_string());
     // M037, a contract it extends: in tests/quantifier.rs.
     given.push("M037".to_string());
+    // M038, a named value of a type whose values are written: in tests/named_values.rs.
+    given.push("M038".to_string());
     let listed = CATALOGUE
         .iter()
         .filter(|e| e.code.suit == Suit::Model && !e.retired);

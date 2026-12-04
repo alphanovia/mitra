@@ -79,6 +79,52 @@ subject Thermostat {
 - `..` comes last. It is Rust's struct pattern, `Point { x, .. }`, used
   in a type.
 
+## Named values: `#a`
+
+In an example or a row, `#a` is **one value known only by its name**.
+The same name in one row is the same value; two names are two different
+values. Nothing else of it is known. TLA+ calls these model values,
+Alloy atoms; Rust has nothing like it (a test builds two real values).
+
+```mitra
+subject record Tree { .. }
+
+environment Coder {
+    fn code() -> t: Tree;
+    fn fix(t: Tree) -> u: Tree;
+    fn score(t: Tree) -> n: integer;
+}
+
+subject Factory {
+    fn run() -> n: integer { Coder::score(Coder::fix(Coder::code())) } where {
+        examples {
+            given Coder::code() -> #before,
+                  Coder::fix(#before) -> #after,
+                  Coder::score(#after) -> 3
+            when () then 3
+        }
+    }
+    fn same(a: Tree, b: Tree) -> s: bool { a == b } where {
+        examples { (#a, #a) -> true, (#a, #b) -> false }
+    }
+}
+```
+
+- Its type is the one of the place it goes to, as `None`'s is.
+  `Tree::#a` writes it, where the place does not tell.
+- `#a == #a` is true, `#a == #b` false; `#a == Tree { .. }` is not known.
+  A field of `#a` is not known.
+- A given is read at its arguments, as any: `Coder::score(#after)`
+  answers a call on `#after`, not one on `#before` (A014 then).
+- A name holds in one row or one example; the same name in two rows is
+  two unrelated values.
+- Only of a type whose values are not all written: a record with `..`,
+  an opaque record (`record Model;`), a type parameter (`([#a, #b]) ->
+  Some(#a)` of `fn first<T>`). Of any other, and one name of two types
+  in a row, M038.
+- Not in a body or a claim, which read the values given (P003); not in
+  the store, where a test builds real values.
+
 ## Blocks, `let` and `if`
 
 ```mitra

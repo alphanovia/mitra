@@ -71,6 +71,7 @@ example, and the fix. The letter says which step found it.
 - [M035](M035.md): a route claim of a function with no body
 - [M036](M036.md): a route naming no function of the model
 - [M037](M037.md): an impl of a contract without one of the contracts it extends
+- [M038](M038.md): a named value `#a` of a type whose values are written, or of two types
 
 ## A (agree): the model compared with itself (`check`)
 

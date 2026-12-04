@@ -197,7 +197,7 @@ pub(crate) enum Tok {
 /// Longest first.
 const SYMBOLS: &[&str] = &[
     "::", "->", "=>", "|-", "==", "!=", "<=", ">=", "&&", "||", "..", "{", "}", "(", ")", "[", "]",
-    "++", ",", ";", ":", "=", "<", ">", "+", "-", "*", "/", "%", "!", ".", "|", "~",
+    "++", ",", ";", ":", "=", "<", ">", "+", "-", "*", "/", "%", "!", ".", "|", "~", "#",
 ];
 
 fn describe(t: &Tok) -> String {
@@ -859,6 +859,10 @@ pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
     match (v, want) {
         // `_`: any value of the type it goes to.
         (Value::Any(t), want) if holed(&t) => Value::Any(want.clone()),
+        // `#a`: one value of the type it goes to.
+        (Value::Named(t, n), want) if holed(&t) && named_as(&t, want) => {
+            Value::Named(want.clone(), n)
+        }
         // Inside an enum that holds itself, the inner one is written with
         // no variant (`enum_of`): its arguments tell the value's own
         // parameters.
@@ -933,6 +937,22 @@ pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
     }
 }
 
+/// Whether `#a`, of the type `t` written before it (`T::#a`) or none,
+/// goes where `want` is.
+fn named_as(t: &Type, want: &Type) -> bool {
+    let Type::Param { name, .. } = t else {
+        return true;
+    };
+    match name.strip_prefix("?#") {
+        Some("") | None => true,
+        Some(written) => match want {
+            Type::Param { name, .. } => name == written,
+            Type::Record(r) => r.name == written,
+            _ => false,
+        },
+    }
+}
+
 /// The first variant in `v` whose type is not told, by its name.
 fn untold(v: &Value) -> Option<String> {
     match v {
@@ -943,6 +963,7 @@ fn untold(v: &Value) -> Option<String> {
         Value::Record(r, _) if r.args.iter().any(holed) => Some(r.name.clone()),
         Value::Record(_, vs) => vs.iter().find_map(untold),
         Value::Partial(_, vs) => vs.iter().flatten().find_map(untold),
+        Value::Named(t, n) if holed(t) => Some(format!("#{n}")),
         Value::Seq(t, vs) => vs
             .iter()
             .find_map(untold)
@@ -1122,6 +1143,7 @@ pub(crate) fn type_of(v: &Value) -> Type {
             bound: simulation::Bound::Any,
         },
         Value::Any(t) => t.clone(),
+        Value::Named(t, _) => t.clone(),
     }
 }
 
@@ -1382,7 +1404,7 @@ impl<'c> Parser<'c> {
             false => self.name()?,
         }];
         // `f::<integer>`: the types after `::<` are the call's.
-        while self.is("::") && *self.peek_at(1) != Tok::Sym("<") {
+        while self.is("::") && !matches!(self.peek_at(1), Tok::Sym("<") | Tok::Sym("#")) {
             self.bump();
             names.push(self.name()?);
         }
@@ -2884,6 +2906,16 @@ impl<'c> Parser<'c> {
 
     /// The type of the record `name`, as declared; with no field when
     /// nothing declares it.
+    /// The type `Tree::#a` names, `Tree`: a record of the model; else,
+    /// as a type parameter, the one it goes to, if of that name.
+    fn named_type(&self, names: &[String]) -> Type {
+        let name = names.iter().filter(|n| *n != "crate").cloned().collect::<Vec<_>>().join("::");
+        match self.context.is_some_and(|c| c.records.contains_key(&name)) {
+            true => Type::Record(self.record_type(&name)),
+            false => Type::Param { name: format!("?#{name}"), bound: simulation::Bound::Any },
+        }
+    }
+
     fn record_type(&self, name: &str) -> simulation::Record {
         match self.context.and_then(|c| c.records.get(name)) {
             Some(r) => r.clone(),
@@ -3234,8 +3266,23 @@ impl<'c> Parser<'c> {
                 self.bump();
                 Ok(Value::Any(Type::Param { name: "?_".to_string(), bound: simulation::Bound::Any }))
             }
+            // `#a`: one value known only by its name (distinct opaque
+            // values, the user's A to D, 2026-12-04): its type is the
+            // one it goes to.
+            Tok::Sym("#") => {
+                self.bump();
+                let n = self.name()?;
+                Ok(Value::Named(Type::Param { name: "?#".to_string(), bound: simulation::Bound::Any }, n))
+            }
             Tok::Word(_) | Tok::Raw(_) => {
                 let names = self.raw_path()?;
+                // `Tree::#a`: the same, its type written.
+                if self.is("::") && *self.peek_at(1) == Tok::Sym("#") {
+                    self.bump();
+                    self.bump();
+                    let n = self.name()?;
+                    return Ok(Value::Named(self.named_type(&names), n));
+                }
                 // `Prices::with_tax`: a function, in a row of one that takes one.
                 if !self.is("{") && !self.is("(") {
                     let path = self.call_path(names.clone());
@@ -4185,6 +4232,11 @@ impl<'c> Parser<'c> {
                 }
                 Ok(Expression::Name(name))
             }
+            Tok::Sym("#") => Err(error(
+                P003,
+                self.pos(),
+                "a named value, `#a`, is written only in an example or a row: a body or a claim reads the values it is given",
+            )),
             _ => self.expected("an expression"),
         }
     }

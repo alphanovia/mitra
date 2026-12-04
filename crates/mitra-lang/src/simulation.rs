@@ -505,6 +505,13 @@ pub enum Value {
     /// A named function, by its path, in a row of a function that takes
     /// one: `(Prices::with_tax, 2.0) -> 2.88`.
     Fn(String),
+    /// `#a` in a row or an example (distinct opaque values, the user's
+    /// A to D, 2026-12-04): one value of its type known only by its
+    /// name. The same name in one row is the same value, two names are
+    /// two values; nothing else of it is known. Only of a type whose
+    /// values are not all written: a record with `..`, an opaque record,
+    /// a type parameter.
+    Named(Type, String),
 }
 
 impl Value {
@@ -554,6 +561,13 @@ fn alike(a: &Value, b: &Value, rest_free: bool) -> Result<bool, String> {
     match (a, b) {
         (_, Value::Any(_)) if rest_free => return Ok(true),
         (Value::Any(_), _) | (_, Value::Any(_)) => return Err("_".to_string()),
+        _ => {}
+    }
+    // `#a`: the same name is the same value, two names two values; a
+    // value written otherwise may be either.
+    match (a, b) {
+        (Value::Named(_, x), Value::Named(_, y)) => return Ok(x == y),
+        (Value::Named(_, x), _) | (_, Value::Named(_, x)) => return Err(format!("#{x}")),
         _ => {}
     }
     let fields = |v: &Value| -> Option<(Record, Vec<Option<Value>>)> {
@@ -2235,6 +2249,7 @@ impl Reading for Exact {
                 r == t && fits_fields(values, t, |v, f| self.has_type(v, f))
             }
             (Value::Any(t), of) => t == of,
+            (Value::Named(t, _), of) => t == of,
             // Known in part: each field it knows of its type, one not.
             (Value::Partial(r, values), Type::Record(t)) => {
                 r == t
@@ -2573,6 +2588,10 @@ impl Exact {
                     Some(v) => v.clone(),
                     None => return Err(Fault::Stuck),
                 }
+            }
+            // `#a`: nothing of it is known but its name.
+            (Op::Field(name), [Value::Named(_, n)]) => {
+                return Err(Fault::Op(Undefined::Unknown(format!("#{n}.{name}"))))
             }
             (Op::Field(name), [Value::Partial(r, values)]) => {
                 match r.field(name).and_then(|(place, _)| values.get(place)) {
@@ -3089,7 +3108,7 @@ impl Bounds {
                 Value::Byte(b) => Span::Byte(Some(*b)),
                 Value::Seq(t, holds) => held(t, holds.iter().map(span).collect())
                     .unwrap_or_else(|| Bounds::any(&Type::Seq(Box::new(t.clone()))).span),
-                Value::Any(t) => Bounds::any(t).span,
+                Value::Any(t) | Value::Named(t, _) => Bounds::any(t).span,
                 // A field not known: any value of its type.
                 Value::Partial(r, values) => Span::Record(
                     r.clone(),

@@ -114,6 +114,7 @@ subject simulation {
     ensure variants: "a match computes the arm of its value's variant only; by bounds, it joins the arms of each variant that may be";
     ensure kept_sound: "a value at which the comparisons an expression joins by && all hold lies in the bounds Ranges::kept gives, and Ranges::kept gives none only when no value does";
     ensure known_in_part: "what Exact gives of a record known in part, it gives of every record that fills in the fields not known; else Undefined::Unknown; its bounds hold every such record";
+    ensure named_values: "a value an example names, #a, equals itself and differs from every other name, so a row's given answers only the value it names; nothing else of it is known";
     ensure whole_division: "/ and % on whole numbers round as the model's arithmetic setting says, toward zero unless told down, and give none at zero; by bounds, they hold every value Exact gives"
         from (divide::back, divide::smaller, divide::rounded);
     // Rust's `Arithmetic::divide` takes a divisor that is not zero; here

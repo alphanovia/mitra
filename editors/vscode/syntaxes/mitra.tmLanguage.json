@@ -11,6 +11,7 @@
     { "include": "#proof-form" },
     { "include": "#store" },
     { "include": "#raw-name" },
+    { "include": "#named-value" },
     { "include": "#keyword-reserved" },
     { "include": "#keyword-declaration" },
     { "include": "#keyword-clause" },
@@ -107,6 +108,11 @@
     "raw-name": {
       "name": "variable.other.raw.mitra",
       "match": "\\br#[A-Za-z_][A-Za-z0-9_]*"
+    },
+    "named-value": {
+      "comment": "`#a`, `Tree::#a` in a row: one value known only by its name (M038). Not `r#x`, a raw name.",
+      "name": "constant.other.named.mitra",
+      "match": "(?<![A-Za-z0-9_])#[A-Za-z_][A-Za-z0-9_]*"
     },
     "keyword-constant": {
       "name": "constant.language.boolean.mitra",

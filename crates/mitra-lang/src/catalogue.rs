@@ -113,6 +113,7 @@ pub const M034: Code = model(34);
 pub const M035: Code = model(35);
 pub const M036: Code = model(36);
 pub const M037: Code = model(37);
+pub const M038: Code = model(38);
 
 const fn agree(number: u16) -> Code {
     Code {
@@ -353,6 +354,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(M035, "a route claim of a function with no body"),
     entry(M036, "a route naming no function of the model"),
     entry(M037, "an impl of a contract without one of the contracts it extends"),
+    entry(M038, "a named value `#a` of a type whose values are written, or of two types"),
     entry(A001, "a body that breaks a claim"),
     entry(A002, "a body that disagrees with an example"),
     entry(A003, "an example that breaks a claim"),

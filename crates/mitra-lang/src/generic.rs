@@ -800,6 +800,7 @@ fn fit_value(v: &Value, given: &BTreeMap<String, Type>) -> Value {
         Value::Variant(e, i, vs) => Value::Variant(enum_(e, given), *i, all(vs)),
         Value::Seq(t, vs) => Value::Seq(t.given(given), all(vs)),
         Value::Any(t) => Value::Any(t.given(given)),
+        Value::Named(t, n) => Value::Named(t.given(given), n.clone()),
         other => other.clone(),
     }
 }

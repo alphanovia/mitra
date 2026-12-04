@@ -717,7 +717,7 @@ fn errors_say_where() {
         e.to_string(),
         "error[P003]: expected `;`, found `}`\n --> 2:31"
     );
-    assert_eq!(fails("subject s { # }").0, P001.to_string());
+    assert_eq!(fails("subject s { @ }").0, P001.to_string());
     assert_eq!(
         fails("subject s { require a: \"open; }").0,
         P002.to_string()

@@ -6,7 +6,7 @@
 use crate::catalogue::{
     Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M011, M012, M013,
     M014, M015, M016, M017, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
-    M030, M031, M032, M033, M034, M035, M036, M037,
+    M030, M031, M032, M033, M034, M035, M036, M037, M038,
 };
 use crate::expression::Reading;
 use crate::expression::{check as typed, Expression};
@@ -138,6 +138,13 @@ pub fn check(model: &Model) -> Vec<Error> {
                 if known && !fits {
                     let message = format!("example {i} is not of the types of `{}`", function.name);
                     errors.push(error(M015, &here, message));
+                }
+                let given = example.given.0.iter().flat_map(|(_, args, v)| args.iter().flatten().chain([v]));
+                let effects = example.effects.0.iter().flat_map(|(_, args)| args.iter().flatten());
+                let routes = example.effects.1.iter().flat_map(|r| &r.values);
+                let all = example.takes.iter().chain(&example.gives).chain(given).chain(effects).chain(routes);
+                for message in named_wrong(&index, all) {
+                    errors.push(error(M038, &here, format!("example {i}: {message}")));
                 }
                 let row = example.takes.iter().chain(&example.gives);
                 if !row.into_iter().all(|v| value_made(&index, v)) {
@@ -816,7 +823,60 @@ Value::Fn(_) => true,
         Value::Unknown(_) => false,
         // `_`: any value of a type the model has.
         Value::Any(t) => untold(t) || known(index, t),
+        // `#a`: of a type the model has; which types take a name is M038.
+        Value::Named(t, _) => untold(t) || known(index, t) || matches!(t, Type::Param { .. }),
     }
+}
+
+/// What is wrong with the named values `#a` of one row (M038): each of
+/// a type whose values are not all written, and one type to a name.
+fn named_wrong<'v>(index: &Index, row: impl Iterator<Item = &'v Value>) -> Vec<String> {
+    fn each<'v>(v: &'v Value, out: &mut Vec<(&'v String, &'v Type)>) {
+        match v {
+            Value::Named(t, n) => out.push((n, t)),
+            Value::Record(_, vs) | Value::Variant(_, _, vs) | Value::Seq(_, vs) => {
+                vs.iter().for_each(|v| each(v, out))
+            }
+            Value::Partial(_, vs) => vs.iter().flatten().for_each(|v| each(v, out)),
+            _ => {}
+        }
+    }
+    let mut named = Vec::new();
+    row.for_each(|v| each(v, &mut named));
+    let nameable = |t: &Type| match t {
+        Type::Record(r) => index
+            .records
+            .get(r.name.as_str())
+            .is_some_and(|d| d.fields.is_none() || d.open()),
+        Type::Enum(e) => crate::generic::is_stand_in(e),
+        Type::Param { .. } => true,
+        _ => false,
+    };
+    let mut messages = Vec::new();
+    let mut types: BTreeMap<&String, &Type> = BTreeMap::new();
+    for (n, t) in named {
+        if untold(t) {
+            continue;
+        }
+        if !nameable(t) {
+            messages.push(format!(
+                "`#{n}` is a value of `{}`, whose values are written: write the value itself; a name is only for a record with `..`, an opaque record or a type parameter",
+                crate::print::type_(t)
+            ));
+        }
+        match types.get(n) {
+            Some(u) if *u != t => messages.push(format!(
+                "`#{n}` is a `{}` and a `{}`: one name is one value, of one type",
+                crate::print::type_(u),
+                crate::print::type_(t)
+            )),
+            Some(_) => {}
+            None => _ = types.insert(n, t),
+        }
+    }
+    messages.sort();
+    messages.dedup();
+    messages
 }
 
 /// `t` names a parameter the parser could not tell, `?T`.
@@ -1608,6 +1668,17 @@ fn model_example(index: &Index, i: usize, example: &crate::model::ModelExample) 
     }
     for message in given_wrong(index, &example.given) {
         errors.push(error(M022, &at, message));
+    }
+    {
+        let given = example.given.0.iter().flat_map(|(_, args, v)| args.iter().flatten().chain([v]));
+        let effects = example.effects.0.iter().flat_map(|(_, args)| args.iter().flatten());
+        let routes = example.effects.1.iter().flat_map(|r| &r.values);
+        let ports = example.inputs.iter().chain(&example.outputs).map(|(_, v)| v);
+        let when = example.when.iter().flat_map(|(_, args, out)| args.iter().chain(out));
+        let all = ports.chain(when).chain(given).chain(effects).chain(routes);
+        for message in named_wrong(index, all) {
+            errors.push(error(M038, &at, message));
+        }
     }
     for message in effects_wrong(index, &example.effects) {
         errors.push(error(M022, &at, message));
