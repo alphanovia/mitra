@@ -467,6 +467,7 @@ impl Fitter<'_> {
                 false => vec![],
             },
             ranges: f.ranges.clone(),
+            steps: f.steps.clone(),
         }
     }
 
@@ -577,6 +578,7 @@ impl Fitter<'_> {
                 claims: vec![],
                 rules: vec![],
                 ranges: Default::default(),
+                steps: None,
             },
         );
         // The contract's claims on one call of it, each other function

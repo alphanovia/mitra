@@ -297,7 +297,7 @@ fn d9_a_voice_of_mitra_is_no_voice_of_evidence() {
             measurements: vec![],
             reviews: vec![Review {
                 from: None,
-                seeing: vec![],
+                seeing: vec!["test:read".to_string()],
                 prop: path("calc::div::spec"),
                 holds: true,
                 by: by.to_string(),

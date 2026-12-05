@@ -194,6 +194,40 @@ to the environment, so most are unknown (A007). `mitra mc` runs the
 function with the environment's answers left open, one path for each
 way they can go, and says which claims hold ([chapter 8](8-commands.md#mc)).
 
+## Steps from a start
+
+Some promises are about a system called again and again: "a yes works
+once", "a message is kept once, even when it is sent twice". A **step
+function** says one step, `step(state, event) -> state`, and
+`steps from start;` in its `where` names the function that gives the
+first state:
+
+```mitra
+subject Counter {
+    fn start() -> s: integer { 0 }
+    fn step(s: integer, up: bool) -> t: integer {
+        if up && s < 2 { s + 1 } else { s }
+    } where {
+        steps from start;
+        claim capped: t <= 2;
+    }
+}
+```
+
+Its claims hold of every state the steps reach from the start, not of
+any one call: `capped` is false of `step(5, false)`, and true of each
+state from 0. `check` (and `mc`) run the step function over every
+sequence of `[symbolic] depth` free events, 3 by default, and read its
+claims after each step. A claim false at some step is
+[A024](codes/A024.md), with the events as a row.
+
+A step takes two inputs and gives the type of the first; it has a body;
+its start takes nothing and gives the state; `steps from` is written
+once. Otherwise [M039](codes/M039.md). The events can be an enum of what
+the world may do (a message lost, sent again, a restart): that enum and
+the step are model code, in a part with a comment saying how the world
+behaves.
+
 ## Type parameters
 
 A function may take **type parameters**, as in Rust: each stands for a

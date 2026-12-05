@@ -704,12 +704,102 @@ fn explain_out(e: &Explanation, n: &Numbers) {
     for a in &e.asks {
         out!("{a}\n");
     }
+    model_out(e);
     out!(
         "explain: {} propositions, {explained} explained, {assumed_n} assumed ({waiting} waiting on a review), {contradicted} contradicted, {unsupported} unsupported; {} findings, {} hints, {} reviews asked",
         e.verdicts.len(),
         e.findings.len(),
         e.hints.len(),
         e.asks.len()
+    );
+}
+
+/// The model column (the user's rules, 2026-12-05): what Mitra's runs
+/// on the model say of each statement, beside what the system was
+/// measured to do, and the tests the model asks for.
+fn model_out(e: &Explanation) {
+    use mitra_lang::columns::Said;
+    let side = &e.model;
+    if side.columns.is_empty() && e.model_reviews.is_empty() {
+        return;
+    }
+    let system: std::collections::BTreeMap<String, &'static str> = e
+        .verdicts
+        .iter()
+        .map(|v| {
+            let word = match v.verdict {
+                Verdict::Explained => "explained",
+                Verdict::Assumed { .. } => "assumed",
+                Verdict::Contradicted { .. } => "contradicted",
+                Verdict::Unsupported => "unsupported",
+            };
+            (print::print_prop(&v.prop), word)
+        })
+        .collect();
+    let (mut proved, mut read, mut broken, mut reviewed, mut unknown, mut lent) = (0, 0, 0, 0, 0, 0);
+    out!("model column: what Mitra's runs on the model say, apart from the system");
+    for c in &side.columns {
+        let (word, why) = match &c.said {
+            Said::Proved => {
+                proved += 1;
+                ("proved", None)
+            }
+            Said::Read { paths, why } => {
+                read += 1;
+                ("read", Some(format!("true on the {paths} paths read, not all: {why}")))
+            }
+            Said::Contradicted { why } => {
+                broken += 1;
+                ("contradicted", Some(why.clone()))
+            }
+            Said::Reviewed => {
+                reviewed += 1;
+                ("reviewed", None)
+            }
+            Said::Unknown { why } => {
+                unknown += 1;
+                ("unknown", Some(why.clone()).filter(|w| !w.is_empty()))
+            }
+        };
+        let mut said = vec![c.by.join(", ")];
+        if let Some(cases) = &c.cases {
+            let all = match cases.whole {
+                true => "",
+                false => " read",
+            };
+            said.push(format!("{} of {} cases{all} measured on the system", cases.measured, cases.read));
+        }
+        if c.lent {
+            lent += 1;
+            said.push("lent to the system".to_string());
+        }
+        let at = c.at.to_string();
+        let sys = system.get(&at).copied().unwrap_or("-");
+        out!("{word:<12} {at} (system: {sys}; {})", said.join("; "));
+        if let Some(why) = why {
+            out!("             {why}");
+        }
+    }
+    out!();
+    if !e.model_reviews.is_empty() {
+        let places: Vec<String> = e.model_reviews.iter().map(|i| format!("reviews::{i}")).collect();
+        out!(
+            "note: {} reviews name no test and no tie: they count for the model only. Add `seeing \"test:…\"` to one that read the code: {}\n",
+            places.len(),
+            places.join(", ")
+        );
+    }
+    for a in &side.asks {
+        out!("{a}\n");
+    }
+    out!(
+        "model: {} statements, {proved} proved, {read} true on the paths read, {broken} contradicted, {reviewed} reviewed, {unknown} unknown; {lent} lent to the system; {} tests asked{}",
+        side.columns.len(),
+        side.asks.len() + side.more,
+        match side.more {
+            0 => String::new(),
+            n => format!(" ({n} not shown, `[explain] asks`)"),
+        }
     );
 }
 
@@ -754,6 +844,9 @@ fn suspect_text(ledger: &evidence::Ledger, e: &Explanation, s: &Suspect) -> Stri
                     "a test tied to an ensure, assumed to show it: no one reviewed"
                 }
                 Some(Source::Support(_)) => "the run of a test tied to an ensure",
+                Some(Source::Lent) => {
+                    "the model proves it on every case and a measured run took each: the code assumed to decide as the model does"
+                }
                 Some(Source::Written) => "a rule explain wrote, the checker took",
                 Some(Source::Measurement(_) | Source::Review(_)) => "evidence",
             };

@@ -94,7 +94,7 @@
     },
     "keyword-clause": {
       "name": "keyword.other.clause.mitra",
-      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(require|ensure|claim|rule|examples|where|at|from|by)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
+      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(require|ensure|claim|rule|examples|steps|where|at|from|by)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
     },
     "keyword-control": {
       "name": "keyword.control.mitra",

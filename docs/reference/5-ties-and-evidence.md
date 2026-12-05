@@ -249,7 +249,7 @@ reviews and ties, from [examples/div/evidence.mitra](../../examples/div/evidence
 
 ```text
 measure calc::div (7, 2) -> 4 by "human:ana";
-review calc::div::spec holds by "human:bo";
+review calc::div::spec holds by "human:bo" seeing "test:tests::div_by_two";
 ```
 
 - `measure f (inputs) -> result by "voice";` is one run seen by hand.
@@ -293,6 +293,66 @@ A **voice** says who: `human:name`, `agent:vendor/model/session`,
 `machine:tool`. Tests are `test:name`, and only measure: a review by a
 test is refused (V007). One voice reviews one statement, or one link,
 once.
+
+## The model and the system
+
+Explain keeps two questions apart:
+
+1. **Is the model right?** Its bodies keep its claims, its claims give
+   its ensures. Mitra's own runs answer this: `check` and `mc`.
+2. **Does the system do it?** Only the system answers: tests,
+   measurements, ties, reviews of the code.
+
+So each statement gets two verdicts. The system's is the one above. The
+**model column** comes from runs on the model alone:
+
+| Model verdict | Means |
+|---|---|
+| proved | true on every value and every path: by bounds, every point, or every path `mc` reads |
+| read | true on the paths `mc` read, but a budget cut it short |
+| contradicted | false in the model, with the row where |
+| reviewed | no run decides it, and a person who read it agrees |
+| unknown | no run decides it |
+
+An ensure with `from` is read through what it is from, as the link is
+written. A step claim is read over its steps.
+
+```text
+proved       Sign::sign::bounded (system: assumed; check, mc; 3 of 3 cases measured on the system; lent to the system)
+contradicted Store::record::once (system: unsupported; mc)
+             claim `once` is false on 1 of 4 paths; the first: given … when Store::record(…) then …
+model: 40 statements, 31 proved, 2 true on the paths read, 1 contradicted, 3 reviewed, 3 unknown; 1 lent to the system; 12 tests asked
+```
+
+A run on the model never moves the system's verdict, up or down, with
+one exception, case by case. A **case** of a function is a way through
+its own `if`s and `match`es. A claim the model proves lends itself to
+the system once a measured run of the system took **each** case of its
+function, giving what the model gives there. What is lent is taken by
+`assumed:path`: that the code decides as the model does is assumed,
+weighed as a link, until a review of the tie says so. A run that took a
+case and disagreed is a contradiction of the system, as always; a case
+no run took lends nothing.
+
+The model also says which tests to run on the system, after the reviews
+it asks for:
+
+| Ask | A test for |
+|---|---|
+| [X017](codes/X017.md) | a case of a function the model holds its claims on, which no measured run took, with a row that takes it |
+| [X018](codes/X018.md) | a case the model breaks: once the model is fixed, keep the row as a test |
+| [X019](codes/X019.md) | a promise the model needs of a function with no body that nothing makes (`mitra search`) |
+| [X020](codes/X020.md) | a claim kept at every step or turn: a property to test over many inputs of the code |
+
+At most `[explain] asks` of them are shown (20), the others counted.
+`[explain] runs = false` turns the model column off.
+
+**Which column a review counts in.** A review that names a test
+(`seeing "test:…"`), a tie (a review of a tied item), or a link (`from`)
+is of the system. Any other review is of the model: someone read the
+claim and agrees. It counts in the model column only, and explain lists
+those reviews once, so that one written after reading the code can name
+the test it saw.
 
 ## What explain asks you to review
 

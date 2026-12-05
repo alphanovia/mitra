@@ -1835,6 +1835,13 @@ pub struct Log(Option<Arc<std::sync::Mutex<Trace>>>);
 struct Trace {
     calls: Vec<Logged>,
     sealed: Option<usize>,
+    /// Calls with a body begun and not ended: how deep the run is.
+    open: usize,
+    /// Each `if` and `match` decided, in order, with how deep: an `if`
+    /// 0 (then) or 1 (else), a `match` 2 + its arm. Those at depth 1 are
+    /// the decisions of the function first called: its path (the user's
+    /// D, 2026-12-05).
+    branches: Vec<(usize, u32)>,
 }
 
 /// One call of a log: the call, whether the function has a body, what
@@ -1937,6 +1944,7 @@ impl Log {
     fn push(&self, f: &str, args: &[Value], body: bool, site: Site) -> Option<usize> {
         let l = self.0.as_ref()?;
         let mut t = l.lock().unwrap_or_else(|e| e.into_inner());
+        t.open += usize::from(body);
         t.calls.push(Logged {
             made: (f.to_string(), args.to_vec()),
             body,
@@ -1952,6 +1960,9 @@ impl Log {
         if let (Some(l), Some(at)) = (&self.0, at) {
             let mut t = l.lock().unwrap_or_else(|e| e.into_inner());
             let ended = t.calls.len();
+            if t.calls.get(at).is_some_and(|c| c.body && c.ended.is_none()) {
+                t.open = t.open.saturating_sub(1);
+            }
             if let Some(c) = t.calls.get_mut(at) {
                 c.ended = Some(ended);
                 match gives {
@@ -1959,6 +1970,29 @@ impl Log {
                     Err(e) => c.fault = Some(fault_said(e)),
                 }
             }
+        }
+    }
+    /// An `if` or a `match` decided here: `choice` as `Trace::branches`.
+    fn branch(&self, choice: u32) {
+        if let Some(l) = &self.0 {
+            let mut t = l.lock().unwrap_or_else(|e| e.into_inner());
+            let depth = t.open;
+            t.branches.push((depth, choice));
+        }
+    }
+    /// The decisions of the function first called, in order: its path
+    /// through its own `if`s and `match`es.
+    pub fn own_path(&self) -> Vec<u32> {
+        match &self.0 {
+            Some(l) => l
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .branches
+                .iter()
+                .filter(|(d, _)| *d == 1)
+                .map(|(_, c)| *c)
+                .collect(),
+            None => vec![],
         }
     }
     /// From now on, the trace route forms read ends here.
@@ -2310,6 +2344,15 @@ impl Reading for Exact {
             Some(Ok(Value::Truth(b))) => Some(b),
             _ => None,
         };
+        // The side an `if` or a `match` takes, noted once, before it runs:
+        // the function's own way, in the order it is written.
+        if i == 1 {
+            match (op, before.first().map(|v| self.run.resolved(v))) {
+                (Op::If, Some(Ok(Value::Truth(b)))) => self.log.branch(u32::from(!b)),
+                (Op::Match(_), Some(Ok(Value::Variant(_, k, _)))) => self.log.branch(2 + k as u32),
+                _ => {}
+            }
+        }
         match (op, i) {
             (Op::If, 1) | (Op::And, 1) => test() == Some(true),
             (Op::If, 2) | (Op::Or, 1) => test() == Some(false),

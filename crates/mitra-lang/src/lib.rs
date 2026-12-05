@@ -18,6 +18,7 @@
 pub mod agree;
 pub mod blame;
 pub mod catalogue;
+pub mod columns;
 pub mod check;
 pub mod evidence;
 pub mod explain;

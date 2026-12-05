@@ -87,6 +87,7 @@ pub fn settle_holes(model: &mut Model) {
                     claims: vec![],
                     rules: vec![],
                     ranges: Default::default(),
+                    steps: None,
                 });
             }
         }

@@ -276,6 +276,7 @@ fn pending_rows<'a>(made: &'a mut BTreeMap<(String, Vec<String>), Function>, pat
             claims: vec![],
             rules: vec![],
             ranges: Default::default(),
+            steps: None,
         })
         .examples
 }
@@ -329,6 +330,7 @@ fn stub(model: &Model, f: &Function, n: &str, t: &Type) -> Function {
         claims,
         rules: vec![],
         ranges: Default::default(),
+        steps: None,
     }
 }
 
@@ -369,6 +371,7 @@ impl Maker<'_> {
                 .collect(),
             rules: f.rules.clone(),
             ranges: f.ranges.clone(),
+            steps: f.steps.clone(),
         }
     }
 

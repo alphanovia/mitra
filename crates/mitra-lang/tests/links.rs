@@ -69,7 +69,7 @@ fn takings_of<'e>(e: &'e Explanation, p: &Prop) -> Vec<(&'e str, u64, Source)> {
         .map(|(t, s)| (t.by.as_str(), t.count, *s))
         .collect()
 }
-const SOUND: &str = r#"review low::sound holds by "human:ana";"#;
+const SOUND: &str = r#"review low::sound holds by "human:ana" seeing "test:sound";"#;
 
 /// An unreviewed link is taken by `assumed:link`, once; a require that
 /// names an ensure, by the checker; a require in words, by `model`.
@@ -274,7 +274,7 @@ fn a_link_weighs_little() {
 #[test]
 fn blame_doubts_an_unreviewed_link_first() {
     let m = model();
-    let text = format!("{SOUND}\nreview high::uses fails by \"human:bo\";");
+    let text = format!("{SOUND}\nreview high::uses fails by \"human:bo\" seeing \"test:uses\";");
     let e = explain(&m, &ledger(&m, &text), &Settings::default());
     let b = blame(&m, &e, &BlameSettings::default());
     assert!(!b.conflicts.is_empty());

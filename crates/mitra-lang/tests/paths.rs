@@ -205,7 +205,7 @@ fn outside_the_model_a_path_is_whole() {
     );
     let (ledger, findings) = read_store(
         "s",
-        "review a::F::f::up holds by \"human:ana\";",
+        "review a::F::f::up holds by \"human:ana\" seeing \"test:up\";",
         &m,
         &m.ties,
     )
@@ -214,7 +214,7 @@ fn outside_the_model_a_path_is_whole() {
     assert_eq!(ledger.reviews[0].prop.to_string(), "a::F::f::up");
     // The short form names nothing from the top.
     let (_, findings) =
-        read_store("s", "review F::f::up holds by \"human:ana\";", &m, &m.ties).unwrap();
+        read_store("s", "review F::f::up holds by \"human:ana\" seeing \"test:up\";", &m, &m.ties).unwrap();
     let said: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
     assert!(
         said.iter()

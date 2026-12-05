@@ -124,11 +124,13 @@ each test is a run. Put the code back.
 ## 6. Evidence written by hand
 
 Not all evidence is a Rust test. [evidence.mitra](../examples/div/evidence.mitra)
-holds a review and a measurement someone took by hand, and took wrong:
+holds a review and a measurement someone took by hand, and took wrong.
+Bo read the spec seeing a test pass, so the review is of the system; a
+review that names no test and no tie counts for the model only:
 
 ```text
 measure calc::div (7, 2) -> 4 by "human:ana";
-review calc::div::spec holds by "human:bo";
+review calc::div::spec holds by "human:bo" seeing "test:tests::div_by_two";
 ```
 
 ```text

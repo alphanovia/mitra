@@ -142,6 +142,7 @@ pub const KEYWORDS: &[&str] = &[
     "require",
     "ensure",
     "claim",
+    "steps",
     "rule",
     "examples",
     "where",
@@ -1195,6 +1196,8 @@ pub(crate) struct Parser<'c> {
     pub(crate) printed: bool,
     /// Reading a claim: `all x: T { p }` is written only there.
     quantified: bool,
+    /// `steps from start;` read in a `where`, until its function takes it.
+    steps_from: Option<(Vec<String>, Pos)>,
     /// The built-ins this text names a function of its own after
     /// (`fn within`, `use location::within`): there, the model's wins.
     shadowed: BTreeSet<String>,
@@ -1250,6 +1253,7 @@ impl<'c> Parser<'c> {
             examples: vec![],
             printed: false,
             quantified: false,
+            steps_from: None,
         }
     }
 
@@ -2189,6 +2193,9 @@ impl<'c> Parser<'c> {
             };
             let env = vec![("self".to_string(), Some(self_type))];
             let (claims, rules, examples) = self.where_(&env)?;
+            if let Some((_, at)) = self.steps_from.take() {
+                return Err(error(P003, at, "a record is no step: `steps from` is written in a function's `where`"));
+            }
             if let Some((_, at)) = examples.first() {
                 return Err(error(
                     P003,
@@ -2333,9 +2340,11 @@ impl<'c> Parser<'c> {
             claims: vec![],
             rules: vec![],
             ranges,
+            steps: None,
         };
         if self.is_word("where") {
             let (mut claims, rules, examples) = self.where_(&env)?;
+            function.steps = self.steps_from.take().map(|(names, _)| self.call_path(names));
             // `by invariant n`: of what the function gives, `n` is the
             // length of what the body folds. Any other body: check says
             // why (M033).
@@ -2431,6 +2440,17 @@ impl<'c> Parser<'c> {
                     induction,
                     invariant,
                 });
+            } else if self.is_word("steps") && matches!(self.peek_at(1), Tok::Word(w) if w == "from") {
+                // `steps from start;`: the function is a step, run from
+                // what `start` gives.
+                let at = self.pos();
+                self.bump();
+                self.bump();
+                let names = self.raw_path()?;
+                self.expect(";")?;
+                if self.steps_from.replace((names, at)).is_some() {
+                    return Err(error(P003, at, "`steps from` is written once"));
+                }
             } else if self.eat_word("rule") {
                 rules.push(self.rule(env)?);
             } else if self.is_word("examples") {
@@ -2440,7 +2460,7 @@ impl<'c> Parser<'c> {
                 let rows = self.list("}", |p| p.example_row())?;
                 examples.extend(rows.into_iter().map(|e| (e, at)));
             } else {
-                return self.expected("`claim`, `rule`, `examples` or `}`");
+                return self.expected("`claim`, `steps from`, `rule`, `examples` or `}`");
             }
         }
         Ok((claims, rules, examples))

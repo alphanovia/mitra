@@ -72,6 +72,7 @@ example, and the fix. The letter says which step found it.
 - [M036](M036.md): a route naming no function of the model
 - [M037](M037.md): an impl of a contract without one of the contracts it extends
 - [M038](M038.md): a named value `#a` of a type whose values are written, or of two types
+- [M039](M039.md): a step whose shape or start does not fit
 
 ## A (agree): the model compared with itself (`check`)
 
@@ -153,6 +154,10 @@ example, and the fix. The letter says which step found it.
 - [X014](X014.md): a measured value that breaks, or may break, its record's claims
 - [X015](X015.md): a test tied to an ensure that failed
 - [X016](X016.md): a measured point at which a loop never ends
+- [X017](X017.md): a case the model holds its claims on that no measured run took
+- [X018](X018.md): a case the model breaks: a test to keep once the model is fixed
+- [X019](X019.md): a promise the model needs that nothing makes: claim it, test it
+- [X020](X020.md): an invariant of the model: a property to test over the code
 
 ## B (blame): diagnoses
 

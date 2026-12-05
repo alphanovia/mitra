@@ -60,6 +60,7 @@ fn function(name: &str, takes: &str, gives: (&str, Type)) -> Function {
         claims: vec![],
         rules: vec![],
         ranges: Default::default(),
+        steps: None,
     }
 }
 
@@ -798,6 +799,8 @@ fn each_error_is_found() {
     given.push("M037".to_string());
     // M038, a named value of a type whose values are written: in tests/named_values.rs.
     given.push("M038".to_string());
+    // M039, a step that does not fit: in tests/model_column.rs.
+    given.push("M039".to_string());
     let listed = CATALOGUE
         .iter()
         .filter(|e| e.code.suit == Suit::Model && !e.retired);

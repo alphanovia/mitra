@@ -423,7 +423,7 @@ subject calc {
         ],
         reviews: vec![Review {
             from: None,
-            seeing: vec![],
+            seeing: vec!["test:a".to_string()],
             prop: path("calc::div::bounded"),
             holds: false,
             by: "human:z".to_string(),

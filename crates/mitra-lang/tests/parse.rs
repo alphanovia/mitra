@@ -60,6 +60,7 @@ fn function(name: &str, takes: &str, gives: (&str, Type)) -> Function {
         claims: vec![],
         rules: vec![],
         ranges: Default::default(),
+        steps: None,
     }
 }
 
@@ -896,6 +897,7 @@ fn in_a_model(holds: E) -> Model {
         claims: vec![claim("c", holds)],
         rules: vec![],
         ranges: Default::default(),
+        steps: None,
     };
     Model {
         parts: vec![Part {

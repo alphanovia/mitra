@@ -273,7 +273,8 @@ fn eval_in<'e, R: Reading>(
         Expression::Apply(op, args) => {
             let mut outcomes = Vec::with_capacity(args.len());
             for (i, arg) in args.iter().enumerate() {
-                let needed = arg.binds.is_empty() && reading.needed(op, i, &outcomes);
+                // Asked first: a reading may note the side an `if` takes.
+                let needed = reading.needed(op, i, &outcomes) && arg.binds.is_empty();
                 outcomes.push(match needed {
                     true => eval_in(reading, values, scope, &arg.body),
                     false => Err(Fault::Stuck),

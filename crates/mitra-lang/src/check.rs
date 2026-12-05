@@ -6,7 +6,7 @@
 use crate::catalogue::{
     Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M011, M012, M013,
     M014, M015, M016, M017, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
-    M030, M031, M032, M033, M034, M035, M036, M037, M038,
+    M030, M031, M032, M033, M034, M035, M036, M037, M038, M039,
 };
 use crate::expression::Reading;
 use crate::expression::{check as typed, Expression};
@@ -80,6 +80,9 @@ pub fn check(model: &Model) -> Vec<Error> {
         }
         for function in &part.functions {
             let here = at.then(&function.name);
+            if let Some(message) = step_wrong(&index, function) {
+                errors.push(error(M039, &here, message));
+            }
             let names = function.takes.iter().chain([&function.gives]);
             let known = types(&index, &here, names, &mut errors);
             if let Some(body) = &function.body {
@@ -826,6 +829,41 @@ Value::Fn(_) => true,
         // `#a`: of a type the model has; which types take a name is M038.
         Value::Named(t, _) => untold(t) || known(index, t) || matches!(t, Type::Param { .. }),
     }
+}
+
+/// What is wrong with `steps from start;` on `f` (M039): a step takes a
+/// state and an event, gives a state, has a body; `start` takes nothing
+/// and gives a state.
+fn step_wrong(index: &Index, f: &Function) -> Option<String> {
+    let start = f.steps.as_ref()?;
+    let [(_, state), _] = f.takes.as_slice() else {
+        return Some(format!(
+            "a step takes a state and an event, two inputs: `{}` takes {}",
+            f.name,
+            f.takes.len()
+        ));
+    };
+    if f.gives.1 != *state {
+        return Some(format!(
+            "a step gives the state it takes: `{}` takes a `{}` and gives a `{}`",
+            f.name,
+            crate::print::type_(state),
+            crate::print::type_(&f.gives.1)
+        ));
+    }
+    if f.body.is_none() {
+        return Some(format!("a step is run: `{}` needs a body", f.name));
+    }
+    let Some(g) = index.functions.get(start.as_str()) else {
+        return Some(format!("`steps from {start}`: `{start}` is no function of the model"));
+    };
+    if !g.takes.is_empty() || g.gives.1 != *state {
+        return Some(format!(
+            "`steps from {start}`: `{start}` takes nothing and gives the state, a `{}`",
+            crate::print::type_(state)
+        ));
+    }
+    None
 }
 
 /// What is wrong with the named values `#a` of one row (M038): each of

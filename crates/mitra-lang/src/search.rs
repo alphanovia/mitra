@@ -85,6 +85,23 @@ pub struct Report {
     pub findings: Vec<Finding>,
     /// Runs made, splits included; paths ended.
     pub runs: usize,
+    /// Each case of a function read: a way through its own `if`s and
+    /// `match`es, with a row that takes it.
+    pub cases: Vec<Case>,
+    /// For each function read, whether its cases are all of them (no
+    /// budget cut), and whether some path took a sample number, text or
+    /// length: a case its other values would take may not be read.
+    pub whole: BTreeMap<Path, (bool, bool)>,
+}
+
+/// A case of a function: the way it took through its own `if`s and
+/// `match`es (an `if` 0 then, 1 else; a `match` 2 + its arm), and an
+/// example row that takes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Case {
+    pub at: Path,
+    pub way: Vec<u32>,
+    pub row: String,
 }
 
 /// Evaluate `holds` of `f` at a run, the body traced when it reads calls.
@@ -157,6 +174,25 @@ pub fn mc(model: &Model, settings: &Settings, only: Option<&str>) -> Report {
             }
             let Some(body) = &f.body else { continue };
             if f.claims.is_empty() {
+                continue;
+            }
+            // A step function: its claims are read over steps from its
+            // start, not on one call.
+            if let Some(start) = &f.steps {
+                match mc_steps(model, settings, &at.to_string(), Some(start)) {
+                    Ok(r) => {
+                        report.outcomes.extend(r.outcomes);
+                        report.findings.extend(r.findings);
+                        report.runs += r.runs;
+                    }
+                    Err(why) => report.outcomes.extend(f.claims.iter().map(|c| Outcome {
+                        at: at.clone(),
+                        claim: c.name.clone(),
+                        verdict: Verdict::Unknown { why: why.clone() },
+                        paths: 0,
+                        excluded: 0,
+                    })),
+                }
                 continue;
             }
             let free: Free = f.takes.clone();
@@ -310,6 +346,9 @@ fn check_claims(
             },
             None => None,
         };
+        // The way the function took through its own `if`s and `match`es:
+        // the case this path is of (the user's D).
+        let own = exact.log.own_path();
         let mut here = Vec::new();
         for (_, e) in claims {
             // Each claim a run of its own, its calls kept.
@@ -323,9 +362,25 @@ fn check_claims(
                 Err(id) => return Err(Fault::Op(Undefined::Split(id))),
             }
         }
-        Ok((here, gave))
+        Ok((here, gave, own))
     });
     report.runs += explored.paths.len();
+    // Each case the function took, once, with the first row that took it.
+    if call.is_some() {
+        let mut seen: BTreeSet<Vec<u32>> = BTreeSet::new();
+        for p in &explored.paths {
+            let Ok((_, _, own)) = &p.outcome else { continue };
+            if p.excluded.is_some() || !seen.insert(own.clone()) {
+                continue;
+            }
+            report.cases.push(Case {
+                at: at.clone(),
+                way: own.clone(),
+                row: row(&BTreeMap::new(), p, &explored),
+            });
+        }
+        report.whole.insert(at.clone(), (!explored.cut, explored.paths.iter().any(|p| p.sampled)));
+    }
     let ended: Vec<(&crate::symbolic::Path<Reads>, &Vec<Read>)> = explored
         .paths
         .iter()
@@ -425,14 +480,14 @@ fn row_for(ex: &Explored<Reads>, path: &crate::symbolic::Path<Reads>, at: &Path,
         false => format!("given {} ", given.join(", ")),
     };
     let then = match &path.outcome {
-        Ok((_, Some(v))) => format!(" then {}", witness_text(&ex.filled(path, v))),
+        Ok((_, Some(v), _)) => format!(" then {}", witness_text(&ex.filled(path, v))),
         _ => " (it gives no value)".to_string(),
     };
     format!("{given}when {at}({}){then}", args.join(", "))
 }
 
 /// What a path read of each claim, and what the run gave.
-pub type Reads = (Vec<Read>, Option<Value>);
+pub type Reads = (Vec<Read>, Option<Value>, Vec<u32>);
 
 /// A value of a row: what the path did not read written as `_`, which a
 /// row reads as any value.

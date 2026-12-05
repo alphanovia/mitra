@@ -27,7 +27,9 @@ mitra ties MODEL [--code DIR]... [--store FILE] [--all]
 Reads the model alone. First whether it is **well formed** (it parses,
 names resolve, types fit): the first problem is an error, and nothing
 else runs. Then **agree** compares what the model says twice (bodies,
-claims, examples, contracts) and gives findings.
+claims, examples, contracts) and gives findings. The claims of a step
+function (`steps from`, [chapter 3](3-functions.md#steps-from-a-start))
+are read over its steps, as `mc` reads them.
 
 ```text
 check: well formed; agree: 9 comparisons, 9 hold, 0 findings
@@ -48,6 +50,15 @@ explained. The others assume only requires said in words.
 
 Before the summary, the reviews the model asks for, the links that the
 most assumed statements rest on first ([chapter 5](5-ties-and-evidence.md#what-explain-asks-you-to-review)).
+
+Then the **model column**: what `check` and `mc`, run by explain each
+time, and the reviews of the model say of each claim, rule and ensure,
+beside its system verdict, and the tests the model asks for, with a
+summary of its own ([chapter 5](5-ties-and-evidence.md#the-model-and-the-system)):
+
+```text
+model: 40 statements, 31 proved, 2 true on the paths read, 1 contradicted, 3 reviewed, 3 unknown; 1 lent to the system; 12 tests asked
+```
 
 ## blame
 
@@ -78,7 +89,10 @@ finding[A024]: claim `wrote` is false on 1 of 3 paths; the first: given Disk::ex
 of runs was reached: not shown. A failing path is written as an example
 row, ready to paste. `--fn` reads one function. `--step F` runs
 `F(state, event) -> state` over `--depth` free events from `--init G`
-(or a free state): the interleavings of the events.
+(or a free state): the interleavings of the events. A step function
+the model names (`steps from`) is read so with no flag. Each path also
+records its **case**: the way the function went through its own `if`s
+and `match`es, which explain matches with measured runs.
 
 ## search
 
@@ -182,6 +196,8 @@ depth = 1000
 rounds = 64            # rounds of judging
 cases = 1024           # the most points an `all` or `any` is decided on
 rests = 1024           # the most sets of evidence a rule combines, duplicates removed
+runs = true            # run check and mc on the model for the model column; false turns it off
+asks = 20              # the most tests the model asks for that are shown; the others are counted
 [numbers]
 base_rate = 0.5        # what a statement is expected to be with no evidence
 prior_weight = 2.0     # how many runs uncertainty weighs as
@@ -192,11 +208,11 @@ link = 0.5             # how many runs a link no one reviewed is (`assumed:link`
 [blame]
 diagnoses = 10         # the most diagnoses given
 tries = 100000         # the most sets of suspects tried
-[symbolic]             # mitra mc and mitra search
+[symbolic]             # mitra mc and mitra search, and step claims in check and explain
 runs = 512             # the most runs, splits included
 length = 2             # the longest sequence a path tries
 shown = 3              # the most conditions a finding lists
-depth = 3              # the events of mc --step (`--depth` overrides it)
+depth = 3              # the events of a step function, and of mc --step (`--depth` overrides it)
 spread = 0             # paths this many cases off the first run first; 0, depth first
 reach = 64             # search tries ±4, ±8… up to ±2^reach for a value a claim holds at
 order = "depth"        # which path runs next: "depth" or "breadth"

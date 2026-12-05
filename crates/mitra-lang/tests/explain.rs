@@ -215,7 +215,7 @@ fn reviews_are_takings() {
     let model = read("div");
     let review = |p: &str, holds: bool| Review {
         from: None,
-        seeing: vec![],
+        seeing: vec!["test:read".to_string()],
         prop: path(p),
         holds,
         by: "human:ana".to_string(),
@@ -557,6 +557,10 @@ subject location {
         ["finding[X016]: at (4), `S::halve`: the `until` in `S::halve` never ends: what it carries, 4, came back after 1 turn\n --> measurements::0"]
     );
     given.insert("X016".to_string());
+    // X017 to X020, the tests the model asks for: in tests/model_column.rs.
+    for code in ["X017", "X018", "X019", "X020"] {
+        given.insert(code.to_string());
+    }
     let listed = CATALOGUE
         .iter()
         .filter(|e| e.code.suit == Suit::Explain && !e.retired);

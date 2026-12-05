@@ -114,6 +114,7 @@ pub const M035: Code = model(35);
 pub const M036: Code = model(36);
 pub const M037: Code = model(37);
 pub const M038: Code = model(38);
+pub const M039: Code = model(39);
 
 const fn agree(number: u16) -> Code {
     Code {
@@ -191,6 +192,10 @@ pub const X013: Code = explain(13);
 pub const X014: Code = explain(14);
 pub const X015: Code = explain(15);
 pub const X016: Code = explain(16);
+pub const X017: Code = explain(17);
+pub const X018: Code = explain(18);
+pub const X019: Code = explain(19);
+pub const X020: Code = explain(20);
 
 const fn blame(number: u16) -> Code {
     Code {
@@ -355,6 +360,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(M036, "a route naming no function of the model"),
     entry(M037, "an impl of a contract without one of the contracts it extends"),
     entry(M038, "a named value `#a` of a type whose values are written, or of two types"),
+    entry(M039, "a step whose shape or start does not fit"),
     entry(A001, "a body that breaks a claim"),
     entry(A002, "a body that disagrees with an example"),
     entry(A003, "an example that breaks a claim"),
@@ -442,6 +448,10 @@ pub const CATALOGUE: &[Entry] = &[
     ),
     entry(X015, "a test tied to an ensure that failed"),
     entry(X016, "a measured point at which a loop never ends"),
+    entry(X017, "a case the model holds its claims on that no measured run took"),
+    entry(X018, "a case the model breaks: a test to keep once the model is fixed"),
+    entry(X019, "a promise the model needs that nothing makes: claim it, test it"),
+    entry(X020, "an invariant of the model: a property to test over the code"),
     entry(B001, "a conflict the model's claims alone hold"),
     entry(B002, "more diagnoses than blame looked for"),
     entry(B003, "a diagnosis a proof by cases may outlive"),
@@ -542,11 +552,13 @@ pub struct Ask {
 
 impl std::fmt::Display for Ask {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(
-            f,
-            "ask[{}]: {}\n --> {}\n  = help: once reviewed, write in the store `{}`",
-            self.code, self.message, self.at, self.line
-        )
+        // The tests the model says to run (X017 to X020): the row or
+        // the property to test; the others, a review to write.
+        let help = match self.code.suit == Suit::Explain && (17..=20).contains(&self.code.number) {
+            true => format!("a test of the system: {}", self.line),
+            false => format!("once reviewed, write in the store `{}`", self.line),
+        };
+        write!(f, "ask[{}]: {}\n --> {}\n  = help: {help}", self.code, self.message, self.at)
     }
 }
 

@@ -78,6 +78,14 @@ pub struct Settings {
     /// The most points an `all` in a claim is drawn at, read at a row:
     /// agree's `points` (`[agree] points`), default 64.
     pub points: usize,
+    /// Whether explain runs `check` and `mc` on the model for the model
+    /// column (`[explain] runs`, default true).
+    pub runs: bool,
+    /// The most tests the model asks for, shown (`[explain] asks`,
+    /// default 20); the others are counted.
+    pub asks: usize,
+    /// How check and mc read the model: `[agree]`, `[symbolic]`.
+    pub agree: crate::agree::Settings,
 }
 
 impl Default for Settings {
@@ -88,6 +96,9 @@ impl Default for Settings {
             rests: 1024,
             budget: crate::simulation::Budget::default(),
             points: crate::agree::Settings::default().points,
+            runs: true,
+            asks: 20,
+            agree: crate::agree::Settings::default(),
         }
     }
 }
@@ -155,6 +166,10 @@ pub enum Source {
     /// That a test shows the ensure it is tied to, no one reviewed
     /// (`SHOWS`).
     Shows,
+    /// A claim the model proves on every case of its function, each case
+    /// taken by a measured run agreeing with the model (`PATH`): lent to
+    /// the system (the user's D).
+    Lent,
 }
 
 /// What explain gives.
@@ -178,6 +193,12 @@ pub struct Explanation {
     /// The reviews the model needs and no voice gave: of each link, and
     /// of each ensure said only in words.
     pub asks: Vec<Ask>,
+    /// The model column: what Mitra's runs on the model and the reviews
+    /// of the model say, apart from the system; the tests it asks for.
+    pub model: crate::columns::Side,
+    /// The reviews of the model, by place in the ledger: they name no
+    /// test and no tie, so they count in the model column only.
+    pub model_reviews: Vec<usize>,
 }
 
 /// Explain the system: the model, assuming the evidence.
@@ -206,6 +227,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         observed: BTreeMap::new(),
         measured: measured_points(&index, ledger),
         points: settings.points,
+        ways: Vec::new(),
     };
     // The links a review answers: those are not taken as written.
     let reviewed: BTreeSet<Prop> = ledger
@@ -241,8 +263,19 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         };
         given.take(prop, true, count, by, source);
     }
+    // A review names a test (`seeing`), a tie (of an item with ties) or
+    // a link (`from`): of the system. Any other is of the model (the
+    // user's I): it counts in the model column only.
+    let model_reviews: Vec<usize> = ledger
+        .reviews
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !refused.contains(&Path::to(&["reviews", &i.to_string()])))
+        .filter(|(_, r)| r.from.is_none() && r.seeing.is_empty() && index.prop_at(&r.prop).is_some())
+        .map(|(i, _)| i)
+        .collect();
     for (i, r) in ledger.reviews.iter().enumerate() {
-        if refused.contains(&Path::to(&["reviews", &i.to_string()])) {
+        if refused.contains(&Path::to(&["reviews", &i.to_string()])) || model_reviews.contains(&i) {
             continue;
         }
         let props = match (&r.from, index.prop_at(&r.prop)) {
@@ -315,6 +348,15 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     }
     for (i, m) in &read {
         given.measurement(*i, m);
+    }
+    // The model column, and what it lends the system: a claim the model
+    // proves on every case, each case measured agreeing.
+    let side = match settings.runs {
+        true => crate::columns::side(model, &index, ledger, &model_reviews, &given.ways, settings),
+        false => crate::columns::Side::default(),
+    };
+    for c in side.columns.iter().filter(|c| c.lent) {
+        given.take(Prop::Named(c.at.to_string()), true, 1, PATH, Source::Lent);
     }
     let Given {
         takings,
@@ -464,6 +506,8 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         findings,
         hints,
         asks,
+        model: side,
+        model_reviews,
     }
 }
 
@@ -691,6 +735,10 @@ struct Given<'a, 'm> {
     /// Each function and point a test saw it give at: there, what its
     /// claims say is read from what it gave, not from a caller's run.
     measured: BTreeSet<(String, Vec<Value>)>,
+    /// Each measured run of a function with a body: the function, the
+    /// way its own `if`s and `match`es went in the model's replay, and
+    /// whether the system gave what the model does there.
+    ways: Vec<(String, Vec<u32>, bool)>,
     /// How many points an `all` of a claim is drawn at (`Settings::points`).
     points: usize,
 }
@@ -1070,6 +1118,19 @@ impl Given<'_, '_> {
             // What the model expects: the value it computes.
             let (call, args) = call_at(&path, &x);
             let expected = eval(&exact, &args, &call);
+            // The way the model's run took through the function's own
+            // `if`s and `match`es: the case of it this run measured.
+            let way = match (m.seen, function.body.is_some()) {
+                (true, true) => {
+                    let logged = Exact {
+                        log: crate::simulation::Log::kept(),
+                        ..exact.clone()
+                    };
+                    let _ = eval(&logged, &args, &call);
+                    Some(logged.log.own_path())
+                }
+                _ => None,
+            };
             let shown = |v: &Value| format!("`{o} = {}`", print::value(v));
             let mut correct: Option<bool> = None;
             let mut opaque = false;
@@ -1124,6 +1185,9 @@ impl Given<'_, '_> {
                     );
                     self.finding(X002, &at, message);
                 }
+            }
+            if let (Some(way), Some(c)) = (way, correct) {
+                self.ways.push((path.clone(), way, c));
             }
             // Each call the system made, as `then` lists it: one the
             // model's run does not make is against it (BDD step 2).

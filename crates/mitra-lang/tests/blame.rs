@@ -139,7 +139,7 @@ fn a_review_against_a_claim() {
         measurements: vec![],
         reviews: vec![Review {
             from: None,
-            seeing: vec![],
+            seeing: vec!["test:read".to_string()],
             prop: path("calc::div::spec"),
             holds: false,
             by: "human:ana".to_string(),
@@ -216,7 +216,7 @@ subject calc {
         measurements: vec![divided(0, 1, 0), divided(1, 1, 1), again],
         reviews: vec![Review {
             from: None,
-            seeing: vec![],
+            seeing: vec!["test:read".to_string()],
             prop: path("calc::div::bounded"),
             holds: false,
             by: "human:zoe".to_string(),

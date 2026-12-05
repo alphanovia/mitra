@@ -410,6 +410,11 @@ pub struct Function {
     /// The range types among what it takes and gives (`a: 0..=9`): each
     /// an `Int` that is checked (finding 11).
     pub ranges: simulation::Ranged,
+    /// `steps from start;` (the user's B', 2026-12-05): it is a step,
+    /// `step(state, event) -> state`, run from what the function `start`
+    /// gives over sequences of free events; its claims are read after
+    /// each step, not of any state. The path of `start`.
+    pub steps: Option<String>,
 }
 
 /// A row of a function's examples, `(6, 2) -> 3`: at what it takes, in
@@ -1515,6 +1520,7 @@ pub fn invariants(model: &Model) -> Vec<(String, Calls)> {
                     rules: vec![],
                     examples: vec![],
                     ranges: f.ranges.clone(),
+                    steps: None,
                 };
                 let mut hypothesis = model.clone();
                 hypothesis.parts[i].functions.push(carrier);

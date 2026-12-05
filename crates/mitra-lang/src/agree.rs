@@ -32,7 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// How far agree looks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// The most points `Exact` tries for one comparison, after bounds
     /// leave it open: the examples' points first, then small numbers and
@@ -51,6 +51,9 @@ pub struct Settings {
     /// The tallest tree tried as a point: a tree in itself at most this
     /// many levels deep (trees, the user's go 12:33).
     pub height: usize,
+    /// How a step function's claims are read over its steps (`steps
+    /// from`): `[symbolic]`'s settings, as `mitra mc` reads them.
+    pub symbolic: crate::search::Settings,
 }
 
 /// What the expressions write, worth trying as points.
@@ -72,6 +75,7 @@ impl Default for Settings {
             budget: Budget::default(),
             length: 3,
             height: 3,
+            symbolic: crate::search::Settings::default(),
         }
     }
 }
@@ -156,7 +160,7 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
     };
     let index = Index::of(model);
     let library = library.budget(settings.budget);
-    let mut reading = Reading::new(&index, Arc::new(library), *settings);
+    let mut reading = Reading::new(&index, Arc::new(library), settings.clone());
     for (claim, calls) in crate::model::hypotheses(model) {
         reading
             .induction
@@ -172,6 +176,15 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
         for f in &part.functions {
             let at = Path::to(&[&part.name, &f.name]);
             let before = agreed.len();
+            // A step function's claims hold of each state its steps
+            // reach from its start, not of any one call: read over steps.
+            if f.steps.is_some() {
+                let mut alone = f.clone();
+                alone.claims.clear();
+                reading.function(&at, &alone, &mut agreed);
+                agreed.extend(over_steps(model, &settings.symbolic, &at));
+                continue;
+            }
             reading.function(&at, f, &mut agreed);
             // A function made of a generic one for its rows at some types
             // (`size<integer>`) keeps the claims for the rows: one it does
@@ -276,6 +289,41 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
     );
     findings.sort_by(|a, b| (&a.at, a.code, &a.message).cmp(&(&b.at, b.code, &b.message)));
     (agreed, findings)
+}
+
+/// The claims of the step function at `at`, each read over the steps
+/// from its start, every sequence of free events `[symbolic] depth`
+/// long (`mitra mc`): holds on every path, or the row it fails on.
+fn over_steps(model: &Model, settings: &crate::search::Settings, at: &Path) -> Vec<Agreed> {
+    use crate::search::Verdict;
+    let report = crate::search::mc(model, settings, Some(&at.to_string()));
+    report
+        .outcomes
+        .into_iter()
+        .map(|o| {
+            let agreement = match o.verdict {
+                Verdict::Holds => Agreement::Holds,
+                Verdict::HoldsOnRead { paths, why } => Agreement::Unknown {
+                    why: format!("true over {} steps on the {paths} paths read, not on every one: {why}", settings.steps),
+                },
+                Verdict::Unknown { why } => Agreement::Unknown { why: format!("over {} steps: {why}", settings.steps) },
+                Verdict::Fails => Agreement::Wrong {
+                    code: crate::catalogue::A024,
+                    why: report
+                        .findings
+                        .iter()
+                        .find(|f| f.message.starts_with(&format!("claim `{}`", o.claim)))
+                        .map_or_else(|| "it is false over some steps".to_string(), |f| f.message.clone()),
+                },
+            };
+            Agreed {
+                at: at.clone(),
+                against: format!("claim `{}` over {} steps", o.claim, settings.steps),
+                agreement,
+                given: vec![],
+            }
+        })
+        .collect()
 }
 
 /// How agree reads the model: exactly and by bounds, through its calls,
