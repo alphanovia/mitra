@@ -9,9 +9,10 @@ environment Git {
     // the build's sources cleared (a build from scratch), the requested
     // model written.
     fn start(f: Folder, q: Request) -> r: Result<Revision, Log>;
-    // A commit of the folder as it is, on `tip`. A folder unchanged since
-    // `tip` makes none: `tip` is returned.
-    fn commit(f: Folder, tip: Revision, message: Log) -> r: Result<Revision, Log>;
+    // A commit of the folder as it is, on `tip`, its message the role and
+    // the summary. A folder unchanged since `tip` makes none: `tip` is
+    // returned.
+    fn commit(f: Folder, tip: Revision, k: Role, summary: Log) -> r: Result<Revision, Log>;
     // What changed between two commits, and between two models.
     fn change(f: Folder, from: Revision, to: Revision) -> d: Diff;
     fn diff(old: Model, new: Model) -> d: Diff;

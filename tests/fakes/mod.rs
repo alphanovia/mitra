@@ -31,7 +31,7 @@ impl Git for FakeGit {
     fn start(&self, _f: &Folder, _q: &Request) -> Result<Revision, Log> {
         if self.0.borrow().start_fails { Err(Log::new("git: clone failed")) } else { Ok(Revision::new("r0")) }
     }
-    fn commit(&self, _f: &Folder, tip: &Revision, _m: &Log) -> Result<Revision, Log> {
+    fn commit(&self, _f: &Folder, tip: &Revision, _k: Role, _s: &Log) -> Result<Revision, Log> {
         let mut s = self.0.borrow_mut();
         match s.commits.pop_front().unwrap_or(Commit::New) {
             Commit::Same => Ok(tip.clone()),

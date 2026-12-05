@@ -8,7 +8,6 @@ fn tally(explained: u64, assumed: u64, contradicted: u64, unsupported: u64) -> T
     Tally { explained, assumed, contradicted, unsupported, said: Log::default() }
 }
 
-// mitra: supports Judge::holds
 #[test]
 fn holds_examples() {
     let rows = [
@@ -43,7 +42,6 @@ fn grid() -> Vec<(Tests, Tally)> {
     v
 }
 
-// mitra: supports Judge::holds::tested
 #[test]
 fn holds_only_when_tested() {
     for (t, y) in grid() {
@@ -53,7 +51,6 @@ fn holds_only_when_tested() {
     }
 }
 
-// mitra: supports Judge::holds::explained
 #[test]
 fn holds_only_when_explained() {
     for (t, y) in grid() {
@@ -66,7 +63,6 @@ fn holds_only_when_explained() {
     }
 }
 
-// mitra: supports Judge::over::within
 #[test]
 fn over_within_budget() {
     let b = Budget { cycles: 2, tokens: 100, seconds: 60, stall: 2 };

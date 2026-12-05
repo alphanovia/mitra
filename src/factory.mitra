@@ -106,7 +106,7 @@ subject Factory {
         let t = Build::run(x.tree);
         let y = Mitra::explain(x.model, x.tree, t);
         let n = Build::size(x.model, x.tree);
-        match Git::commit(self.folder, w.tip, message(k, x)) {
+        match Git::commit(self.folder, w.tip, k, x.summary) {
             Err(l) => ended(Run { log: noted(w.log, l), ..w }, Stop::Failed(Failure::Git)),
             Ok(tip) => Run { model: x.model, tree: x.tree, tip: tip, tests: t, tally: y, size: n,
                              spent: add(w.spent, x.spent),
@@ -141,15 +141,14 @@ subject Factory {
     }
     fn add(a: Spent, b: Spent) -> s: Spent { Spent { tokens: a.tokens + b.tokens, seconds: a.seconds + b.seconds } }
 
-    // Opaque: empty values, the log's lines, a commit's message (its role
-    // and the agent's own summary), and the report of a run with no branch.
+    // Opaque: empty values, the log's lines, and the report of a run with
+    // no branch.
     fn no_code() -> t: Tree;
     fn no_focus() -> f: Focus;
     fn no_diff() -> d: Diff;
     fn empty_log() -> l: Log;
     fn noted(l: Log, more: Log) -> next: Log;
     fn line(cycle: integer, k: Role, x: Session, t: Tests, y: Tally, n: integer) -> l: Log;
-    fn message(k: Role, x: Session) -> l: Log;
     fn stopped(q: Request, f: Failure, l: Log) -> r: Report;
 
 

@@ -93,14 +93,14 @@ fn git_starts_commits_and_branches_in_its_folder() {
     // Started again on a folder that holds something: refused.
     assert!(g.start(&w.folder, &q).is_err());
 
-    let same = g.commit(&w.folder, &tip, &Log::new("search: nothing")).unwrap();
+    let same = g.commit(&w.folder, &tip, Role::Search, &Log::new("nothing")).unwrap();
     println!("mitra: row Git::commit (unchanged) -> same tip {}", same == tip);
     assert_eq!(same, tip);
 
     // The build's output is never committed.
     write(&p.join("target/debug/x"), "binary");
     write(&p.join("src/lib.rs"), "pub fn f() {}\n");
-    let next = g.commit(&w.folder, &tip, &Log::new("search: a lib")).unwrap();
+    let next = g.commit(&w.folder, &tip, Role::Search, &Log::new("a lib")).unwrap();
     println!("mitra: row Git::commit (a file added) -> new tip {}", next != tip);
     assert_ne!(next, tip);
     assert_eq!(git(p, &["log", "-1", "--format=%s"]), "factory: search: a lib");

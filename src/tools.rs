@@ -162,12 +162,12 @@ impl Git for ProcGit {
         git(&f.path, &["rev-parse", "HEAD"]).map(Revision)
     }
 
-    fn commit(&self, f: &Folder, tip: &Revision, message: &Log) -> Result<Revision, Log> {
+    fn commit(&self, f: &Folder, tip: &Revision, k: Role, summary: &Log) -> Result<Revision, Log> {
         git(&f.path, &["add", "-A"])?;
         if git(&f.path, &["status", "--porcelain"])?.is_empty() {
             return Ok(tip.clone());
         }
-        commit_all(&f.path, &format!("factory: {}", message.0), false)?;
+        commit_all(&f.path, &format!("factory: {}: {}", format!("{k:?}").to_lowercase(), summary.0), false)?;
         git(&f.path, &["rev-parse", "HEAD"]).map(Revision)
     }
 

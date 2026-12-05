@@ -47,7 +47,7 @@ impl Factory {
 
     // mitra: implements Factory::cycles
     pub fn cycles(&self, q: &Request, tip: Revision) -> Result<Delivery, Report> {
-        let tree = Self::no_code();
+        let tree = Tree::default();
         let t = self.build.run(&tree);
         let mut w = Run {
             model: q.model.clone(),
@@ -59,10 +59,10 @@ impl Factory {
             cycles: 0,
             stall: 0,
             spent: Spent::default(),
-            focus: Self::no_focus(),
-            last: Self::no_diff(),
+            focus: Focus::default(),
+            last: Diff::default(),
             stop: None,
-            log: Self::empty_log(),
+            log: Log::default(),
         };
         while w.stop.is_none() {
             w = self.cycle(q, w);
@@ -136,7 +136,7 @@ impl Factory {
         let t = self.build.run(&x.tree);
         let y = self.mitra.explain(&x.model, &x.tree, &t);
         let n = self.build.size(&x.model, &x.tree);
-        match self.git.commit(&self.folder, &w.tip, &Self::message(k, &x)) {
+        match self.git.commit(&self.folder, &w.tip, k, &x.summary) {
             Err(l) => Self::ended(Run { log: w.log.noted(&l), ..w }, Stop::Failed(Failure::Git)),
             Ok(tip) => {
                 let line = Self::line(w.cycles + 1, k, &x, &t, &y, n);
@@ -192,15 +192,6 @@ impl Factory {
         Spent { tokens: a.tokens + b.tokens, seconds: a.seconds + b.seconds }
     }
 
-    // mitra: implements Factory::no_code
-    pub fn no_code() -> Tree { Tree::default() }
-    // mitra: implements Factory::no_focus
-    pub fn no_focus() -> Focus { Focus::default() }
-    // mitra: implements Factory::no_diff
-    pub fn no_diff() -> Diff { Diff::default() }
-    // mitra: implements Factory::empty_log
-    pub fn empty_log() -> Log { Log::default() }
-
     /// A line per session: `cycle N Role: T tokens, S s; ...`.
     // mitra: implements Factory::line
     pub fn line(cycle: u64, k: Role, x: &Session, t: &Tests, y: &Tally, n: u64) -> Log {
@@ -210,12 +201,6 @@ impl Factory {
             y.explained, y.assumed, y.contradicted, y.unsupported,
             x.summary.0.replace('\n', " ")
         ))
-    }
-
-    /// A commit's message: its role and the agent's summary.
-    // mitra: implements Factory::message
-    pub fn message(k: Role, x: &Session) -> Log {
-        Log(format!("{}: {}", format!("{k:?}").to_lowercase(), x.summary.0))
     }
 
     /// The report of a run with no branch.

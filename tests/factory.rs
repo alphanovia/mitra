@@ -13,7 +13,6 @@ fn stop_of(r: &Result<Delivery, Report>) -> Stop {
 
 // ---- The flow, end to end, with fake tools.
 
-// mitra: supports Factory::run
 #[test]
 fn run_done_when_intuition_says_so_and_all_holds() {
     let git = FakeGit::default();
@@ -37,7 +36,6 @@ fn run_done_when_intuition_says_so_and_all_holds() {
     assert_eq!(git.0.borrow().made, 4);
 }
 
-// mitra: supports Factory::run
 #[test]
 fn run_stops_before_any_session_on_refused_model_environment_or_git() {
     let r = plain(FakeGit::default(), budget()).run(&request(""));
@@ -58,7 +56,6 @@ fn run_stops_before_any_session_on_refused_model_environment_or_git() {
     assert_eq!(rep.log, Log::new("git: clone failed"));
 }
 
-// mitra: supports Factory::cycles
 #[test]
 fn branch_failure_is_a_git_failure() {
     let git = FakeGit::default();
@@ -70,7 +67,6 @@ fn branch_failure_is_a_git_failure() {
     assert!(rep.log.0.ends_with("git: branch failed"));
 }
 
-// mitra: supports Factory::verdict
 #[test]
 fn done_said_on_failing_tests_goes_on() {
     // Intuition always says done, but nobody writes the good tree.
@@ -88,7 +84,6 @@ fn done_said_on_failing_tests_goes_on() {
     assert_eq!(r.report.cycles, 3);
 }
 
-// mitra: supports Factory::session
 #[test]
 fn harness_failing_twice_stops_the_run_and_both_are_paid() {
     let f = factory(
@@ -106,7 +101,6 @@ fn harness_failing_twice_stops_the_run_and_both_are_paid() {
     assert_eq!(d.report.log.lines(), vec!["harness: lost", "harness: lost"]);
 }
 
-// mitra: supports Factory::session
 #[test]
 fn harness_failing_once_is_tried_again() {
     let f = factory(
@@ -123,7 +117,6 @@ fn harness_failing_once_is_tried_again() {
     assert_eq!(d.report.spent.tokens, 8);
 }
 
-// mitra: supports Factory::judged
 #[test]
 fn commit_failure_stops_the_run_as_git() {
     let git = FakeGit::default();
@@ -134,7 +127,6 @@ fn commit_failure_stops_the_run_as_git() {
     assert_eq!(d.report.cycles, 1);
 }
 
-// mitra: supports Factory::cycle
 #[test]
 fn cycles_that_change_nothing_stall() {
     let git = FakeGit::default();
@@ -154,7 +146,6 @@ fn cycles_that_change_nothing_stall() {
     assert_eq!(d.report.cycles, 2);
 }
 
-// mitra: supports Factory::session
 #[test]
 fn tokens_pass_the_budget_by_one_session_at_most() {
     let f = alike(session("", false, 30), FakeGit::default(), Budget { tokens: 100, ..budget() }, true);
@@ -165,7 +156,6 @@ fn tokens_pass_the_budget_by_one_session_at_most() {
     assert_eq!(d.report.cycles, 2);
 }
 
-// mitra: supports Factory::brief
 #[test]
 fn search_is_told_intuitions_focus() {
     let f = plain(FakeGit::default(), budget());
@@ -227,7 +217,6 @@ fn varied(g: &mut Gen) -> Factory {
     factory(FakeCoder::new(i, ti), FakeCoder::new(s, ts), FakeCoder::new(c, tc), git, b, true)
 }
 
-// mitra: supports Factory::cycle::counted
 #[test]
 fn cycle_counted() {
     let mut g = Gen(0x9e3779b97f4a7c15);
@@ -240,7 +229,6 @@ fn cycle_counted() {
     }
 }
 
-// mitra: supports Factory::cycle::stall_counted
 #[test]
 fn cycle_stall_counted() {
     let mut g = Gen(0x2545f4914f6cdd1d);
@@ -256,7 +244,6 @@ fn cycle_stall_counted() {
     }
 }
 
-// mitra: supports Factory::faulted::paid
 #[test]
 fn faulted_paid() {
     let mut g = Gen(0xdeadbeefcafef00d);
@@ -269,7 +256,6 @@ fn faulted_paid() {
     }
 }
 
-// mitra: supports Factory::verdict::done_only_held
 #[test]
 fn verdict_done_only_held() {
     let mut g = Gen(0x0123456789abcdef);
@@ -283,7 +269,6 @@ fn verdict_done_only_held() {
     }
 }
 
-// mitra: supports Factory::ended::told
 #[test]
 fn ended_told() {
     let mut g = Gen(0xfeedface12345678);

@@ -7,7 +7,8 @@ use crate::model::*;
 pub trait Git {
     fn start(&self, f: &Folder, q: &Request) -> Result<Revision, Log>;
     /// A folder unchanged since `tip` makes no commit: `tip` is returned.
-    fn commit(&self, f: &Folder, tip: &Revision, message: &Log) -> Result<Revision, Log>;
+    /// The message: the role and the summary.
+    fn commit(&self, f: &Folder, tip: &Revision, k: Role, summary: &Log) -> Result<Revision, Log>;
     fn change(&self, f: &Folder, from: &Revision, to: &Revision) -> Diff;
     fn diff(&self, old: &Model, new: &Model) -> Diff;
     fn branch(&self, f: &Folder, from: &Revision, tip: &Revision, to: &Location) -> Result<Branch, Log>;
