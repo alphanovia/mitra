@@ -50,8 +50,21 @@ review Factory::only_checked from holds by "agent:factory/intuition";
 // Test ties, each checked against its test (tests/tools.rs).
 review Git::writes holds by "agent:factory/intuition" seeing "test:git_starts_commits_and_branches_in_its_folder";
 review Mitra::compares holds by "agent:factory/intuition" seeing "test:lost_promises_and_the_models_diff";
-review Mitra::judges holds by "agent:factory/intuition" seeing "test:mitra_checks_and_explains_through_its_program";
+review Mitra::judges holds by "agent:factory/intuition" seeing "test:mitra_checks_and_explains_through_its_program", "test:real_mitra_where_there_is_one";
 review Build::tested holds by "agent:factory/intuition" seeing "test:the_build_runs_cargo_test_itself";
 review Coder::works holds by "agent:factory/intuition" seeing "test:a_command_harness_works_from_its_brief";
 review Factory::usage holds by "agent:factory/intuition" seeing "test:the_program_reads_its_command_line_and_settings", "test:the_program_runs_a_request_end_to_end";
 review Briefing::told holds by "agent:factory/intuition" seeing "test:the_program_runs_a_request_end_to_end";
+
+// Cycle 4, Intuition: the report and failure claims, the links resting
+// on them, and the remaining test ties, each checked here.
+review Factory::reported holds by "agent:factory/intuition";
+review Factory::failed holds by "agent:factory/intuition";
+review Factory::reported::shows holds by "agent:factory/intuition" seeing "test:reported_shows";
+review Factory::failed::told holds by "agent:factory/intuition" seeing "test:failed_told";
+review Factory::faithful from holds by "agent:factory/intuition";
+review Factory::robust from holds by "agent:factory/intuition";
+review Factory::traced from holds by "agent:factory/intuition";
+review Factory::traced holds by "agent:factory/intuition" seeing "test:the_report_traces_the_run";
+review Git::diffs holds by "agent:factory/intuition" seeing "test:lost_promises_and_the_models_diff";
+review Machine::ready holds by "agent:factory/intuition" seeing "test:the_machine_is_probed_before_any_session", "test:the_harnesses_run_bare", "test:the_machine_is_kept_awake_until_the_run_ends";
