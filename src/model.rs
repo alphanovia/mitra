@@ -191,12 +191,10 @@ pub enum Stop {
     Failed(Failure),
 }
 
+/// As written in the report: `Done`, `Failed(Git)`.
 impl fmt::Display for Stop {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Stop::Failed(c) => write!(f, "Failed({c:?})"),
-            s => write!(f, "{s:?}"),
-        }
+        write!(f, "{self:?}")
     }
 }
 

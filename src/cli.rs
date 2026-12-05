@@ -140,15 +140,12 @@ pub fn report_json(branch: Option<&Branch>, r: &Report) -> Value {
 /// The program: 0 when a branch is delivered, 1 when not, 2 on a bad
 /// command line or settings.
 pub fn main_with(args: &[String]) -> i32 {
-    let a = match parse_args(args) {
-        Ok(a) => a,
-        Err(e) => {
-            eprintln!("{e}");
-            return 2;
-        }
+    let read = |a: Args| {
+        let t = std::fs::read_to_string(&a.settings).map_err(|e| format!("cannot read {}: {e}", a.settings.display()))?;
+        Ok::<_, String>((read_settings(&t)?, a))
     };
-    let s = match std::fs::read_to_string(&a.settings).map_err(|e| format!("cannot read {}: {e}", a.settings.display())).and_then(|t| read_settings(&t)) {
-        Ok(s) => s,
+    let (s, a) = match parse_args(args).and_then(read) {
+        Ok(x) => x,
         Err(e) => {
             eprintln!("{e}");
             return 2;

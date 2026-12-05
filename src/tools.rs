@@ -59,6 +59,22 @@ pub fn scratch(what: &str) -> PathBuf {
     p
 }
 
+/// The number just before ` word` in a line: `3 passed` gives 3.
+fn number_before(l: &str, word: &str) -> Option<i64> {
+    let i = l.find(&format!(" {word}"))?;
+    l[..i].rsplit(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+
+/// Writes each file under `dir`, its folders made.
+fn write_files(dir: &Path, files: &Files) -> Result<(), Log> {
+    for (name, text) in files {
+        let p = dir.join(name);
+        let _ = std::fs::create_dir_all(p.parent().unwrap_or(dir));
+        std::fs::write(&p, text).map_err(|e| Log::of(format!("cannot write {name}: {e}")))?;
+    }
+    Ok(())
+}
+
 /// The last `n` lines of a text.
 fn tail(text: &str, n: usize) -> String {
     let ls: Vec<&str> = text.lines().collect();
@@ -121,13 +137,7 @@ impl Git for RealGit {
         self.git(f, &["checkout", "-q", "--detach", &q.at.hash])?;
         let _ = std::fs::write(f.path.join(".git/info/exclude"), "target/\n");
         clear(&f.path, &f.path, &|n| is_build_source(n) || world::is_model_file(n));
-        for (name, text) in &q.model.files {
-            let p = f.path.join(name);
-            if let Some(d) = p.parent() {
-                let _ = std::fs::create_dir_all(d);
-            }
-            std::fs::write(&p, text).map_err(|e| Log::of(format!("cannot write {name}: {e}")))?;
-        }
+        write_files(&f.path, &q.model.files)?;
         self.git(f, &["add", "-A"])?;
         self.git(f, &["commit", "-q", "--allow-empty", "-m", "factory: the request"])?;
         Ok(Revision { hash: self.git(f, &["rev-parse", "HEAD"])? })
@@ -166,10 +176,7 @@ pub struct RealMitra {
 /// (...), C contradicted, U unsupported; ...`.
 pub fn read_tally(out: &str) -> Option<Tally> {
     let l = out.lines().rev().find(|l| l.starts_with("explain:"))?;
-    let num = |word: &str| -> Option<i64> {
-        let i = l.find(&format!(" {word}"))?;
-        l[..i].rsplit(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
-    };
+    let num = |word| number_before(l, word);
     let said = out
         .lines()
         .filter(|l| ["unsupported", "contradicted", "assumed", "ask[", "finding[", " -->", "  = help"].iter().any(|w| l.starts_with(w)))
@@ -187,11 +194,7 @@ pub fn read_tally(out: &str) -> Option<Tally> {
 impl Mitra for RealMitra {
     fn check(&self, m: &Model) -> Result<Model, Log> {
         let dir = scratch("check");
-        for (name, text) in &m.files {
-            let p = dir.join(name);
-            let _ = std::fs::create_dir_all(p.parent().unwrap_or(&dir));
-            let _ = std::fs::write(p, text);
-        }
+        let _ = write_files(&dir, &m.files);
         let o = run(&dir, &self.program, &["check", &m.entry], None, &[]);
         let _ = std::fs::remove_dir_all(&dir);
         if !o.ok {
@@ -241,11 +244,7 @@ pub struct Cargo {
 pub fn read_tests(ok: bool, out: &str) -> Tests {
     let (mut run, mut failed) = (0, 0);
     for l in out.lines().filter(|l| l.starts_with("test result:")) {
-        let num = |word: &str| -> i64 {
-            l.find(&format!(" {word}"))
-                .and_then(|i| l[..i].rsplit(|c: char| !c.is_ascii_digit()).next()?.parse().ok())
-                .unwrap_or(0)
-        };
+        let num = |word| number_before(l, word).unwrap_or(0);
         run += num("passed") + num("failed");
         failed += num("failed");
     }
