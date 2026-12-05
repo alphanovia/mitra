@@ -9,7 +9,7 @@ mod rows;
 
 use fakes::*;
 use rows::row;
-use mitra_factory::factory::{add, ended, failed, verdict};
+use mitra_factory::factory::{add, ended, failed, noted, verdict};
 use mitra_factory::model::*;
 
 /// The roles of the sessions that ran, in order.
@@ -202,6 +202,7 @@ fn failed_told() {
         let next = failed(w.clone(), f, &e);
         row("Factory::failed", &[&w, &f, &e], &next);
         row("Factory::add", &[&w.spent, &e.spent], &add(w.spent, e.spent));
+        row("Factory::noted", &[&w.log, &e.said], &noted(&w.log, &e.said));
         assert_eq!(next.stop, Some(Stop::Failed(f)));
         assert_eq!(next.spent, Spent { tokens: 6, seconds: 8 });
         assert_eq!(next.log.lines, ["before", "it broke"]);

@@ -26,9 +26,19 @@ pub fn run(dir: &Path, program: &str, args: &[&str], input: Option<&str>, envs: 
     let mut c = Command::new(program);
     c.args(args).current_dir(dir).envs(envs.iter().copied()).stdout(Stdio::piped()).stderr(Stdio::piped());
     c.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
-    let mut child = match c.spawn() {
-        Ok(c) => c,
-        Err(e) => return Out { ok: false, out: String::new(), err: format!("cannot run `{program}`: {e}\n") },
+    // A program just written (a script a test made) may still be open for
+    // writing in a child another thread is forking: "Text file busy"
+    // (ETXTBSY, os error 26) passes once that child has exec'd, so try again.
+    let mut tries = 0;
+    let mut child = loop {
+        match c.spawn() {
+            Ok(c) => break c,
+            Err(e) if e.raw_os_error() == Some(26) && tries < 50 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(e) => return Out { ok: false, out: String::new(), err: format!("cannot run `{program}`: {e}\n") },
+        }
     };
     if let (Some(text), Some(mut i)) = (input, child.stdin.take()) {
         let text = text.to_string();

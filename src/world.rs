@@ -8,14 +8,19 @@ use std::path::Path;
 
 // mitra: implements Git
 pub trait Git {
+    // mitra: implements Git::start
     /// The request's state, committed on its revision before any session.
     fn start(&self, f: &Folder, q: &Request) -> Result<Revision, Log>;
+    // mitra: implements Git::commit
     /// A commit of the folder on `tip`; none (`tip` back) if unchanged.
     fn commit(&self, f: &Folder, tip: &Revision, k: Role, summary: &Log) -> Result<Revision, Log>;
+    // mitra: implements Git::change
     /// What changed between two commits.
     fn change(&self, f: &Folder, from: &Revision, to: &Revision) -> Diff;
+    // mitra: implements Git::branch
     /// The output: a branch from the request's revision to the last commit.
     fn branch(&self, f: &Folder, from: &Revision, tip: &Revision, to: &Location) -> Result<Branch, Log>;
+    // mitra: implements Git::diff
     /// Each line that differs between two models, file by file.
     fn diff(&self, old: &Model, new: &Model) -> Diff {
         diff(old, new)
@@ -24,10 +29,13 @@ pub trait Git {
 
 // mitra: implements Mitra
 pub trait Mitra {
+    // mitra: implements Mitra::check
     /// `mitra check`: the model alone, refused with its reasons.
     fn check(&self, m: &Model) -> Result<Model, Log>;
+    // mitra: implements Mitra::explain
     /// `mitra explain`: a verdict for each thing it judges.
     fn explain(&self, m: &Model, t: &Tree, r: &Tests) -> Tally;
+    // mitra: implements Mitra::lost
     /// The promises of `old` that `new` no longer states as written.
     fn lost(&self, old: &Model, new: &Model) -> Vec<Promise> {
         lost(old, new)
@@ -36,8 +44,10 @@ pub trait Mitra {
 
 // mitra: implements Build
 pub trait Build {
+    // mitra: implements Build::run
     /// The build and every test it offers, run by the factory itself.
     fn run(&self, t: &Tree) -> Tests;
+    // mitra: implements Build::size
     /// The code and model's lines, blank lines and comments aside.
     fn size(&self, m: &Model, t: &Tree) -> i64 {
         size(m, t)
@@ -46,12 +56,14 @@ pub trait Build {
 
 // mitra: implements Coder
 pub trait Coder {
+    // mitra: implements Coder::work
     /// One fresh session: the agent works in the folder from its brief.
     fn work(&self, b: &Brief, f: &Folder) -> Result<Session, Fault>;
 }
 
 // mitra: implements Machine
 pub trait Machine {
+    // mitra: implements Machine::probe
     /// Before any session: the tools are there and each harness runs a
     /// shell command, bare; from then on the machine is kept awake.
     fn probe(&self, f: &Folder, cs: &[&dyn Coder]) -> Result<Folder, Log>;
