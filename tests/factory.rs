@@ -171,18 +171,35 @@ fn search_is_told_intuitions_focus() {
     let f = plain(FakeGit::default(), budget());
     let _ = f.run(&request("model")).unwrap();
     let w = Run {
-        model: Model::new("m"), tree: Tree::default(), tip: Revision::new("r"), tests: Tests::default(),
-        tally: Tally::default(), size: 0, cycles: 0, stall: 0, spent: Spent::default(),
-        focus: Focus::new("the parser"), last: Diff::new("+fn parse"), stop: None, log: Log::default(),
+        model: Model::new("m"), tree: Tree::default(), tip: Revision::new("r"),
+        tests: Tests { run: 4, failed: 1, said: Log::new("test parse_fails ... FAILED") },
+        tally: Tally { explained: 6, assumed: 2, contradicted: 1, unsupported: 3, said: Log::new("unsupported  P::parse") },
+        size: 0, cycles: 0, stall: 0, spent: Spent::default(),
+        focus: Focus::new("the parser"), last: Diff::new("+fn parse"), stop: None,
+        log: Log::new("cycle 1 Search: 9 tokens, 1 s; the lexer"),
     };
     let q = request("model");
     let s = f.brief(&q, Role::Search, &w);
     let c = f.brief(&q, Role::Compress, &w);
     let i = f.brief(&q, Role::Intuition, &w);
+    for (k, b) in [(Role::Intuition, &i), (Role::Search, &s), (Role::Compress, &c)] {
+        let role = format!("# Your role: {k:?}");
+        let own = b.0.contains(&role) && b.0.contains(f.agent(k).prompt.as_str()) && b.0.contains("in Rust");
+        let others = Role::ALL.iter().filter(|o| **o != k).any(|o| b.0.contains(&format!("# Your role: {o:?}")));
+        println!("mitra: row Factory::brief ({k:?}) -> its role, prompt and ask: {own}; another role: {others}");
+        assert!(own && !others && b.0.contains("SUMMARY:"));
+    }
     println!("mitra: row Factory::brief (Search, focus \"the parser\") -> mentions focus: {}", s.0.contains("the parser"));
-    assert!(s.0.contains("the parser") && s.0.contains("in Rust"));
+    assert!(s.0.contains("the parser"));
     assert!(c.0.contains("+fn parse"));
-    assert!(i.0.contains("VERDICT"));
+    // Intuition: the whole state, and how to end.
+    let whole = ["Tests: 4 run, 1 failed", "test parse_fails ... FAILED", "6 explained, 2 assumed, 1 contradicted, 3 unsupported",
+                 "unsupported  P::parse", "cycle 1 Search: 9 tokens, 1 s; the lexer"];
+    for part in whole {
+        println!("mitra: row Factory::brief (Intuition, {part:?}) -> told {}", i.0.contains(part));
+        assert!(i.0.contains(part));
+    }
+    assert!(i.0.contains("VERDICT: done") && i.0.contains("FOCUS:") && i.0.contains("evidence.mitra"));
 }
 
 // ---- The claims, over generated cases.

@@ -49,7 +49,7 @@ environment Build {
 }
 
 // A coding harness: Claude Code, opencode, a command (any program: the
-// brief on its input, its answer on its output, no cost counted), or a
+// brief on its input, its answer on its output, its time counted, no tokens), or a
 // script a test wrote (it plays the files, verdict, focus, summary and
 // cost it was given, and calls no model). The session is trusted to do what its brief says;
 // the factory makes sure of its environment (Machine::probe).

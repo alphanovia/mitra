@@ -1,0 +1,28 @@
+# Settings for `mitra-factory --settings factory.example.toml ...`.
+
+# The repository the run clones and pushes its output branch to.
+repository = "/path/to/repo.git"
+# The work folder: it must not exist yet, or be empty.
+folder = "/path/to/work"
+# The `mitra` program.
+mitra = "/path/to/mitra"
+
+# The run stops before a session once one of these is spent.
+[budget]
+cycles = 8
+tokens = 2000000
+seconds = 5400
+stall = 2      # cycles in a row that changed nothing
+
+[intuition]
+harness = "claude"   # claude, opencode, or command (with program = a path: the brief on its input, its answer on its output)
+# model = "..."      # by default, the harness's own
+prompt = "You are the Intuition of a build team: you read the state and recognise what matters. You review only what you checked yourself, and say done only when nothing is left to explain."
+
+[search]
+harness = "claude"
+prompt = "You are the Search of a build team: you make progress on one focus at a time, with the smallest working change and its tests."
+
+[compress]
+harness = "claude"
+prompt = "You are the Compress of a build team: you make the code and the model simpler without losing what they promise."

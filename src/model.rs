@@ -52,10 +52,20 @@ impl Log {
     }
 }
 
+/// The work folder, and where the model starts in it (relative), with its
+/// store `evidence.mitra` at the folder's root.
 // mitra: implements Folder
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Folder {
     pub path: PathBuf,
+    pub entry: PathBuf,
+}
+
+impl Folder {
+    /// The model as it stands in the folder.
+    pub fn model(&self) -> Model {
+        Model(self.path.join(&self.entry).display().to_string())
+    }
 }
 
 // mitra: implements Branch

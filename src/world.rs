@@ -38,13 +38,12 @@ pub trait Machine {
 }
 
 /// What each session is told: text.
-// mitra: implements Briefing
 pub mod briefing {
     use crate::model::*;
 
     fn state(w: &Run) -> String {
         format!(
-            "Tests: {} run, {} failed.\n{}\nMitra: {} explained, {} assumed, {} contradicted, {} unsupported.\n{}\nLast log:\n{}",
+            "Tests: {} run, {} failed.\n{}\nMitra: {} explained, {} assumed, {} contradicted, {} unsupported.\n{}\n\n### The last cycle's log\n{}",
             w.tests.run, w.tests.failed, w.tests.said.0,
             w.tally.explained, w.tally.assumed, w.tally.contradicted, w.tally.unsupported,
             w.tally.said.0, w.log.0
@@ -53,15 +52,17 @@ pub mod briefing {
 
     fn common(role: &str, p: &Prompt, ask: &Prompt, f: &Folder) -> String {
         format!(
-            "# Your role: {role}\n{}\n\n## The ask\n{}\n\n## Where things are\nThe work folder is {}. The build is the factory's: a Cargo crate at its root. What the model's comments ask of another language or tool is not followed; say so in your summary. Change the model where it is wrong and say so in your summary.\n",
-            p.0, ask.0, f.path.display()
+            "# Your role: {role}\n{}\n\n## The ask\n{}\n\n## Where things are\nYou work in the folder {}, a git repository, at its root. The Mitra model starts at `{}`, its store of reviews is `evidence.mitra`. The build goes at the root: a Cargo crate, the factory's build. If the model's comments ask for another language or tool, build in Rust all the same and say so in your summary. Read the git log: each session before yours is a commit, its summary in the message. You remember nothing else.\n\nAfter you, the factory itself builds, runs the tests (`cargo test`), asks Mitra (`mitra explain`) and commits what you left: do not commit. Change the model where it is wrong or unclear, and say why in your summary.\n",
+            p.0, ask.0, f.path.display(), f.entry.display()
         )
     }
+
+    const SUMMARY: &str = "End your answer with a line `SUMMARY: ` and what you did, in a few words: it names the commit.";
 
     // mitra: implements Briefing::intuition
     pub fn intuition(p: &Prompt, ask: &Prompt, f: &Folder, w: &Run) -> Brief {
         Brief(format!(
-            "{}\n## The state\n{}\n\nEnd with `VERDICT: done` or `VERDICT: go on`, then `FOCUS:` and where to look.\n",
+            "{}\n## The state\n{}\n\n## What you do\nRead the model, the code and the state. You may review in the store, as `agent:factory/intuition`, only what you checked yourself: a tie against its test, a link against what it rests on, a claim against the code.\n\n## How to end\nEnd with `VERDICT: done` or `VERDICT: go on`, then a line `FOCUS:` and where to look next: the increment to build or the fix to make. {SUMMARY}\n",
             common("Intuition", p, ask, f), state(w)
         ))
     }
@@ -69,7 +70,7 @@ pub mod briefing {
     // mitra: implements Briefing::search
     pub fn search(p: &Prompt, ask: &Prompt, focus: &Focus, f: &Folder, w: &Run) -> Brief {
         Brief(format!(
-            "{}\n## The state\n{}\n\n## Your focus\n{}\n",
+            "{}\n## The state\n{}\n\n## Your focus\n{}\n\n## What you do\nWork on that focus: the code, its tests, and the model where it is wrong or unclear. Tie the code to the model (`// mitra: implements Part::f` above an item, `// mitra: supports Part::ensure` above a test) and let the tests print what they saw (`mitra: row Part::f (args) -> value`). Write no review: Intuition does.\n\n## How to end\n{SUMMARY}\n",
             common("Search", p, ask, f), state(w), focus.0
         ))
     }
@@ -77,7 +78,7 @@ pub mod briefing {
     // mitra: implements Briefing::compress
     pub fn compress(p: &Prompt, ask: &Prompt, last: &Diff, f: &Folder, _w: &Run) -> Brief {
         Brief(format!(
-            "{}\n## What the last search changed\n{}\n",
+            "{}\n## What the last search changed\n{}\n\n## What you do\nMake the code and the model simpler without losing what they promise, nudged by what the search changed; keep the tests passing. Write no review.\n\n## How to end\n{SUMMARY}\n",
             common("Compress", p, ask, f), last.0
         ))
     }
