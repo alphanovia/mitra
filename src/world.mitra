@@ -1,0 +1,104 @@
+// What the factory uses and does not own: git, Mitra, the build and the
+// coding harnesses. Each is an environment: its verbs are all the
+// factory uses of it.
+
+environment Git {
+
+    // The request's state, committed on its revision before any session:
+    // a fresh clone at the revision (the work folder holds nothing yet),
+    // the build's sources cleared (a build from scratch), the requested
+    // model written.
+    fn start(f: Folder, q: Request) -> r: Result<Revision, Log>;
+    // A commit of the folder as it is, on `tip`. A folder unchanged since
+    // `tip` makes none: `tip` is returned.
+    fn commit(f: Folder, tip: Revision, message: Log) -> r: Result<Revision, Log>;
+    // What changed between two commits, and between two models.
+    fn change(f: Folder, from: Revision, to: Revision) -> d: Diff;
+    fn diff(old: Model, new: Model) -> d: Diff;
+    // The output: a branch from the request's revision to the last commit.
+    fn branch(f: Folder, from: Revision, tip: Revision, to: Location) -> r: Result<Branch, Log>;
+
+    ensure writes: "the factory writes only its work folder and the output branch, which holds the request's commit then one commit per session that changed something";
+}
+
+environment Mitra {
+
+    // `mitra check`: the model alone, refused with its reasons. A model
+    // that promises nothing (no ensure, require or claim: empty, or
+    // comments only) is refused too: there is nothing to build.
+    fn check(m: Model) -> r: Result<Model, Log>;
+    // `mitra explain`: a verdict for each thing it judges, from the
+    // code, its tests as the factory ran them and the model's store. A
+    // model Mitra cannot read explains nothing.
+    fn explain(m: Model, t: Tree, r: Tests) -> y: Tally;
+    // The promises of `old` that `new` no longer states as written.
+    fn lost(old: Model, new: Model) -> ps: [Promise];
+
+    ensure judges: "Mitra gives each thing a model promises a verdict, from the code, its tests and the store";
+    ensure compares: "Mitra lists each promise of a model that another no longer states as it does";
+}
+
+environment Build {
+
+    // The build and every test it offers, run by the factory itself.
+    fn run(t: Tree) -> r: Tests;
+    // The code and model's size: their lines, blank lines and comments aside.
+    fn size(m: Model, t: Tree) -> n: integer;
+
+    ensure tested: "the factory builds the code and runs its tests itself";
+}
+
+// A coding harness: Claude Code, opencode, a command (any program: the
+// brief on its input, its answer on its output, no cost counted), or a
+// script a test wrote (it plays the files, verdict, focus, summary and
+// cost it was given, and calls no model). The session is trusted to do what its brief says;
+// the factory makes sure of its environment (Machine::probe).
+environment Coder {
+
+    // The harness, and the model it runs, by name. Opaque.
+    record { .. }
+
+    // One session, fresh: the agent works in the folder from its brief
+    // alone, with a shell, the build tool and `mitra`. An Err: the
+    // harness failed.
+    fn work(self, b: Brief, f: Folder) -> r: Result<Session, Fault>;
+
+    ensure works: "a session starts with no memory but its brief, the git history and the folder, and gives back its verdict and focus if asked, its summary and its cost";
+}
+
+// The machine the sessions run on.
+environment Machine {
+
+    // Before any session: git and `mitra` are there, the build tool
+    // builds and tests a crate of one test, and each harness, asked to,
+    // runs a shell command in a folder of its own. A harness runs bare: none of
+    // the user's own instructions, memory, hooks or tools. From then
+    // until the run ends, the machine is kept from sleeping.
+    fn probe(f: Folder, cs: [Coder]) -> r: Result<Folder, Log>;
+
+    ensure ready: "a run starts only where git, the build, the tests, mitra and each harness's shell work, and each harness runs with nothing of the user's own, on a machine kept awake until the run ends";
+}
+
+// What each session is told. Opaque: text.
+subject Briefing {
+
+    // Each brief says where the model, its store and the build are in
+    // the folder, and that the build is the factory's (a Cargo crate):
+    // what the model's comments ask of another language or tool is not
+    // followed, and the session says so in its summary. The model may be
+    // changed where it is wrong, the change said in the summary.
+    // Intuition: the role's prompt, the ask, and the state (the tests and
+    // what they said, Mitra's verdicts and what it says is not
+    // explained, the last cycle's log). It may review in the store, in
+    // its own voice, what it checked itself: a tie against its test, a
+    // link against what it rests on, a claim against the code. It ends
+    // with `VERDICT: done` or `VERDICT: go on`, then `FOCUS:` and where
+    // to look.
+    fn intuition(p: Prompt, ask: Prompt, f: Folder, w: Run) -> b: Brief;
+    // Search: the focus, the failing tests and what Mitra says.
+    fn search(p: Prompt, ask: Prompt, focus: Focus, f: Folder, w: Run) -> b: Brief;
+    // Compress: what the last search changed.
+    fn compress(p: Prompt, ask: Prompt, last: Diff, f: Folder, w: Run) -> b: Brief;
+
+    ensure told: "each session is told its role, the ask and the state it starts from: Intuition the whole state, Search its focus, Compress what the search changed";
+}

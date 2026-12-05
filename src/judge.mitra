@@ -1,0 +1,34 @@
+// How the factory judges, from numbers alone: no agent's word.
+
+subject Judge {
+
+    // Some test ran and none failed (a failed build is a failed test),
+    // and Mitra explains everything it judges: nothing assumed,
+    // contradicted or unsupported.
+    fn holds(t: Tests, y: Tally) -> h: bool {
+        t.run > 0 && t.failed == 0 && y.assumed == 0 && y.contradicted == 0 && y.unsupported == 0
+    } where {
+        claim tested: !h || (t.run > 0 && t.failed == 0);
+        claim explained: !h || (y.assumed == 0 && y.contradicted == 0 && y.unsupported == 0);
+        examples {
+            (Tests { run: 3, failed: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, said: Log { .. } }) -> true,
+            (Tests { run: 0, failed: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, said: Log { .. } }) -> false,
+            (Tests { run: 3, failed: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 0, said: Log { .. } }) -> false,
+            (Tests { run: 3, failed: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 1, said: Log { .. } }) -> false
+        }
+    }
+
+    // Whether the budget stops the run before another session. A session
+    // is not cut short: tokens and time may go past by one session.
+    fn over(b: Budget, cycles: integer, stall: integer, s: Spent) -> o: Option<Stop> {
+        if stall >= b.stall { Option::Some(Stop::Stalled) }
+        else { if cycles >= b.cycles || s.tokens >= b.tokens || s.seconds >= b.seconds { Option::Some(Stop::OutOfBudget) } else { Option::None } }
+    } where {
+        claim within: o != Option::None || (cycles < b.cycles && s.tokens < b.tokens && s.seconds < b.seconds && stall < b.stall);
+    }
+
+    ensure strict: "the run is done only when some test ran, none failed, and Mitra explains everything it judges: every ensure, require, claim, rule, link and tie"
+        from (holds::tested, holds::explained);
+    ensure bounded: "no session starts once the cycles, tokens or time are spent, or once too many cycles in a row changed nothing"
+        from (over::within);
+}

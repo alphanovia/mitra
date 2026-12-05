@@ -1,0 +1,118 @@
+// The factory, DRAFT 9 (2026-12-01): a one-shot build from scratch of a
+// model that the run may change.
+//
+// The design guide (user, 2026-12-01):
+//
+//   Understanding is compression.
+//   Problem-solving is search.
+//   Intuition is pattern-matching.
+//
+// A run is cycles of three sessions. Each is a fresh session of a coding
+// harness that remembers nothing: it knows only its brief, the git
+// history and the folder it works in.
+//
+//   Intuition reads the state (the model, the code, what the build, the
+//     tests and Mitra said), may review in the model's store what it
+//     checked, and says whether the run is done and, if not, where to
+//     look next: the increment to build or the fix to make.
+//   Search works on that focus: the code, its tests and the model.
+//   Compress makes the code and the model simpler, nudged by what the
+//     search just changed.
+//
+// The factory, not an agent, builds, tests and asks Mitra after every
+// session. Done is hard on purpose: Mitra explains everything it judges.
+//
+// Lean, YAGNI, KISS (user): a session is trusted to do what the
+// factory's brief says, and the factory makes sure it has the right
+// environment; nothing a session does is undone or refused. Guards are added
+// when a toy model reproduces a fault, not before.
+
+// ---- What goes in and comes out.
+
+// A Mitra model: its .mitra files, mitra.toml, and its store (the
+// reviews and measurements Mitra reads beside the tests).
+subject record Model { .. }
+// The code: the build's files, its tests among them.
+subject record Tree { .. }
+// A commit. Opaque: in code, its hash.
+subject record Revision { .. }
+// A branch name: where the output goes.
+subject record Location { .. }
+// The work folder: a clone of the repository, with where the model and
+// the build go in it.
+subject record Folder { .. }
+subject record Branch { .. }
+// Text for an agent: the ask of a request, or a role's own instructions.
+subject record Prompt { .. }
+
+// A request: the model to build, what the person asks beside it (the
+// language, the libraries, the style: what the model does not say), the
+// revision to build on, and where the output goes.
+subject record Request { model: Model, ask: Prompt, at: Revision, output: Location }
+
+// ---- What the factory reads after a session.
+
+// The build and its tests, as the factory ran them. A build that fails
+// is a failed test. Beside these, the run's whole output, for Mitra.
+subject record Tests { run: integer, failed: integer, said: Log, .. }
+// Mitra's verdicts, one for each thing it judges: an ensure, a require,
+// a claim, a rule, a link and a tie; and what it says is not explained.
+subject record Tally { explained: integer, assumed: integer, contradicted: integer, unsupported: integer, said: Log }
+// One promise of a model, as written.
+subject record Promise { .. }
+// Git's diff: between two models, or what a session changed.
+subject record Diff { .. }
+
+// ---- Sessions.
+
+subject enum Role { Intuition, Search, Compress }
+// Where Intuition says to look next, in its words.
+subject record Focus { .. }
+// Text the factory and the agents leave: summaries, logs.
+subject record Log { .. }
+subject record Brief { .. }
+subject record Spent { tokens: integer, seconds: integer }
+// What a session leaves: the model and code in the folder; from
+// Intuition, whether it judges the run done and its focus; its summary;
+// what it cost.
+subject record Session { model: Model, tree: Tree, done: bool, focus: Focus, summary: Log, spent: Spent }
+// A harness that failed: what it said, and what it cost (its time at
+// least, its tokens if it told them).
+subject record Fault { said: Log, spent: Spent }
+
+// ---- How a run ends.
+
+subject record Budget { cycles: integer, tokens: integer, seconds: integer, stall: integer }
+// What no agent can fix: the harness failed, the machine lacks what the
+// sessions need, git failed, or Mitra refused the requested model.
+subject enum Failure { Harness, Environment, Git, ModelRefused }
+subject enum Stop {
+    Done,          // Intuition said done, and Mitra explains everything
+    OutOfBudget,   // cycles, tokens or time used up
+    Stalled,       // too many cycles in a row changed nothing
+    Failed(Failure)
+}
+
+// The state a run carries from session to session. `last`: what the
+// last search changed, for the compression after it. `size`: the code
+// and model's lines, measured and logged, never a gate. `stop`: set once
+// the run is over.
+subject Run {
+    record {
+        model: Model, tree: Tree, tip: Revision,
+        tests: Tests, tally: Tally, size: integer,
+        cycles: integer, stall: integer, spent: Spent,
+        focus: Focus, last: Diff, stop: Option<Stop>, log: Log
+    }
+}
+
+// The report: how the run stopped, what it cost, the last verdicts, the
+// requested and output models, the change between them and the
+// requested promises the output no longer states, and the log (a line
+// per session: its role, cost, tests, verdicts, size, and the agent's
+// summary).
+subject record Report {
+    stop: Stop, cycles: integer, spent: Spent, tests: Tests, tally: Tally,
+    input: Model, output: Model, change: Diff, lost: [Promise], log: Log
+}
+subject record Delivery { branch: Branch, report: Report }

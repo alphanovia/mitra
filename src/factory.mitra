@@ -1,0 +1,191 @@
+// The factory: a request in, a branch and a report out, by cycles of
+// Intuition, Search and Compress (the guide is in vocabulary.mitra).
+
+// A role: its harness and model, and its own instructions.
+subject record Agent { coder: Coder, prompt: Prompt }
+subject record Agents { intuition: Agent, search: Agent, compress: Agent }
+
+subject Factory {
+
+    // The settings: the work folder, the three roles, the budget; and,
+    // as `..`, the Mitra and the build it runs.
+    record { folder: Folder, agents: Agents, budget: Budget, .. }
+
+    require writes: Git::writes;
+    require judges: Mitra::judges;
+    require compares: Mitra::compares;
+    require tested: Build::tested;
+    require works: Coder::works;
+    require told: Briefing::told;
+    require ready: Machine::ready;
+    require strict: Judge::strict;
+    require bounded: Judge::bounded;
+
+    // ---- A request. An Err is a run with no branch; its report says why.
+    fn run(self, q: Request) -> r: Result<Delivery, Report> {
+        match Mitra::check(q.model) {
+            Err(l) => Err(stopped(q, Failure::ModelRefused, l)),
+            Ok(_m) => match Machine::probe(self.folder, [self.agents.intuition.coder, self.agents.search.coder, self.agents.compress.coder]) {
+                Err(l) => Err(stopped(q, Failure::Environment, l)),
+                Ok(_f) => match Git::start(self.folder, q) {
+                    Err(l) => Err(stopped(q, Failure::Git, l)),
+                    Ok(tip) => self.cycles(q, tip)
+                }
+            }
+        }
+    }
+
+    // ---- The cycles, from no code, until the run stops.
+    fn cycles(self, q: Request, tip: Revision) -> r: Result<Delivery, Report> {
+        let t = Build::run(no_code());
+        let last = until(w: Run { model: q.model, tree: no_code(), tip: tip,
+                                  tests: t, tally: Mitra::explain(q.model, no_code(), t), size: Build::size(q.model, no_code()),
+                                  cycles: 0, stall: 0, spent: Spent { tokens: 0, seconds: 0 },
+                                  focus: no_focus(), last: no_diff(), stop: Option::None, log: empty_log() },
+                         w.stop != Option::None) {
+            self.cycle(q, w)
+        };
+        let report = Report {
+            stop: stop_of(last), cycles: last.cycles, spent: last.spent, tests: last.tests, tally: last.tally,
+            input: q.model, output: last.model, change: Git::diff(q.model, last.model), lost: Mitra::lost(q.model, last.model),
+            log: last.log
+        };
+        match Git::branch(self.folder, q.at, last.tip, q.output) {
+            Err(l) => Err(Report { stop: Stop::Failed(Failure::Git), log: noted(report.log, l), ..report }),
+            Ok(b) => Ok(Delivery { branch: b, report: report })
+        }
+    }
+
+    // One cycle, unless the budget stops the run first: Intuition, then
+    // Search on its focus, then Compress. Only a cycle that started is
+    // counted. A cycle that changed nothing counts towards the stall.
+    fn cycle(self, q: Request, w: Run) -> next: Run {
+        match Judge::over(self.budget, w.cycles, w.stall, w.spent) {
+            Option::Some(s) => ended(w, s),
+            Option::None => {
+                let i = self.session(q, Role::Intuition, w);
+                let s = if i.stop != Option::None { i } else { self.session(q, Role::Search, i) };
+                let c = if s.stop != Option::None { s } else { self.session(q, Role::Compress, s) };
+                Run { cycles: w.cycles + 1, stall: if c.tip == w.tip { w.stall + 1 } else { 0 }, ..c }
+            }
+        }
+    } where {
+        claim counted: next.cycles == w.cycles + 1 || (next.cycles == w.cycles && next.stop != Option::None);
+        claim stall_counted: next.tip != w.tip || next.stall == w.stall + 1 || next.stop != Option::None;
+    }
+
+    // One session, unless the budget stops the run first. A harness that
+    // fails is tried once more (a machine asleep, a network lost), its
+    // cost counted each time. Whatever the session did is built, tested,
+    // judged by Mitra and committed. After Intuition, its verdict.
+    fn session(self, q: Request, k: Role, w: Run) -> next: Run {
+        match Judge::over(self.budget, w.cycles, w.stall, w.spent) {
+            Option::Some(s) => ended(w, s),
+            Option::None => match self.coder(k).work(self.brief(q, k, w), self.folder) {
+                Ok(x) => self.worked(k, w, x),
+                Err(e) => match self.coder(k).work(self.brief(q, k, faulted(w, e)), self.folder) {
+                    Ok(x) => self.worked(k, faulted(w, e), x),
+                    Err(e2) => ended(faulted(faulted(w, e), e2), Stop::Failed(Failure::Harness))
+                }
+            }
+        }
+    }
+    fn worked(self, k: Role, w: Run, x: Session) -> next: Run {
+        if k == Role::Intuition { verdict(self.judged(k, w, x), x.done) } else { self.judged(k, w, x) }
+    }
+    fn faulted(w: Run, e: Fault) -> next: Run {
+        Run { spent: add(w.spent, e.spent), log: noted(w.log, e.said), ..w }
+    } where {
+        claim paid: next.spent == add(w.spent, e.spent);
+    }
+
+    // The factory builds, tests and asks Mitra itself, and commits what
+    // the session left. The log line gives the role, the cost, the
+    // tests, the verdicts, the size and the agent's summary.
+    fn judged(self, k: Role, w: Run, x: Session) -> next: Run {
+        let t = Build::run(x.tree);
+        let y = Mitra::explain(x.model, x.tree, t);
+        let n = Build::size(x.model, x.tree);
+        match Git::commit(self.folder, w.tip, message(k, x)) {
+            Err(l) => ended(noted_run(w, l), Stop::Failed(Failure::Git)),
+            Ok(tip) => Run { model: x.model, tree: x.tree, tip: tip, tests: t, tally: y, size: n,
+                             spent: add(w.spent, x.spent),
+                             focus: if k == Role::Intuition { x.focus } else { w.focus },
+                             last: if k == Role::Search { Git::change(self.folder, w.tip, tip) } else { w.last },
+                             log: noted(w.log, line(k, x, t, y, n)), ..w }
+        }
+    }
+
+    // Done when Intuition says so and every check holds on what is
+    // committed; otherwise the run goes on.
+    fn verdict(w: Run, done: bool) -> next: Run {
+        if done && Judge::holds(w.tests, w.tally) { ended(w, Stop::Done) } else { w }
+    } where {
+        claim done_only_held: next.stop == w.stop || (done && Judge::holds(w.tests, w.tally));
+    }
+
+    fn coder(self, k: Role) -> c: Coder {
+        match k { Role::Intuition => self.agents.intuition.coder, Role::Search => self.agents.search.coder, Role::Compress => self.agents.compress.coder }
+    }
+    fn brief(self, q: Request, k: Role, w: Run) -> b: Brief {
+        match k {
+            Role::Intuition => Briefing::intuition(self.agents.intuition.prompt, q.ask, self.folder, w),
+            Role::Search => Briefing::search(self.agents.search.prompt, q.ask, w.focus, self.folder, w),
+            Role::Compress => Briefing::compress(self.agents.compress.prompt, q.ask, w.last, self.folder, w)
+        }
+    }
+    fn ended(w: Run, s: Stop) -> next: Run {
+        Run { stop: Option::Some(s), ..w }
+    } where {
+        claim told: next.stop == Option::Some(s) && next.tip == w.tip;
+    }
+    fn stop_of(w: Run) -> s: Stop {
+        match w.stop { Option::Some(s) => s, Option::None => Stop::OutOfBudget }
+    }
+    fn add(a: Spent, b: Spent) -> s: Spent { Spent { tokens: a.tokens + b.tokens, seconds: a.seconds + b.seconds } }
+    fn noted_run(w: Run, l: Log) -> next: Run { Run { log: noted(w.log, l), ..w } }
+
+    // Opaque: empty values, the log's lines, a commit's message (its role
+    // and the agent's own summary), and the report of a run with no branch.
+    fn no_code() -> t: Tree;
+    fn no_focus() -> f: Focus;
+    fn no_diff() -> d: Diff;
+    fn empty_log() -> l: Log;
+    fn noted(l: Log, more: Log) -> next: Log;
+    fn line(k: Role, x: Session, t: Tests, y: Tally, n: integer) -> l: Log;
+    fn message(k: Role, x: Session) -> l: Log;
+    fn stopped(q: Request, f: Failure, l: Log) -> r: Report;
+
+
+    // ---- The promises, by property.
+
+    // Completeness: the model in, explained as much as it can be.
+    ensure explained: "the report gives Mitra's verdicts on the output model, against the code and tests the factory ran"
+        from (judges, tested);
+    ensure focused: "each search works on where Intuition said to look, and Intuition sees the whole state"
+        from (told);
+
+    // Correctness: done means everything explained, and the model's
+    // changes shown.
+    ensure only_checked: "the run is done only when Intuition says so and, on what is committed, the code builds, some test ran and all pass, and Mitra explains everything it judges"
+        from (verdict::done_only_held, strict);
+    ensure faithful: "the report lists every promise of the requested model the output no longer states, and the diff between them"
+        from (compares);
+
+    // Interface: how a run is asked for and read, kept so that any
+    // factory built from this model can be evaluated the same way.
+    ensure usage: "the factory runs as `mitra-factory --settings FILE --model DIR --entry FILE --at REV --output BRANCH [--ask TEXT | --ask-file FILE] [--report FILE]`, with settings as factory.example.toml shows (harness claude, opencode or command); --report writes the report as JSON: branch (name, from, tip, or null), stop (Done, OutOfBudget, Stalled or Failed(cause)), cycles, spent (tokens, seconds), tests (run, failed), tally (explained, assumed, contradicted, unsupported), lost, change, and log, a line per session that starts `cycle N Role: T tokens, S s;`"
+        from (traced);
+
+    // Observability: the input and output, and a line per session.
+    ensure traced: "the report holds the requested and output models, their diff, the lost promises, and a line per session with its role, cost, tests, verdicts, size and summary; each session that changed something is a commit"
+        from (writes);
+
+    // Test: the environment, ready before any session.
+    ensure equipped: "every session works where git, the build, the tests, mitra and a shell are there, with nothing of the user's own, checked before the first session"
+        from (ready, works);
+
+    // Robustness: faults told, budgets kept.
+    ensure robust: "every stop names its cause; a harness or git that fails stops the run as that failure; no session starts past the budget, which is passed by one session at most"
+        from (ended::told, bounded, cycle::stall_counted);
+}
