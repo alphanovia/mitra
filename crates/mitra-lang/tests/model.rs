@@ -1275,7 +1275,7 @@ fn examples_are_of_their_function() {
         let opaque = simulation::Record {
             args: vec![],
             name: "Calm".to_string(),
-            fields: vec![],
+            fields: vec![].into(),
         };
         let mut still = function("still", "h", ("v", Type::Real));
         still.takes[0].1 = Type::Record(opaque.clone());
@@ -1302,13 +1302,13 @@ fn records_are_made_as_declared() {
     let drop = simulation::Record {
         args: vec![],
         name: "Drop".to_string(),
-        fields: vec![("h".to_string(), Type::Real), ("v".to_string(), Type::Real)],
+        fields: vec![("h".to_string(), Type::Real), ("v".to_string(), Type::Real)].into(),
     };
     let declared = vec![
         Record {
             params: vec![],
             name: "Drop".to_string(),
-            fields: Some(drop.fields.clone()),
+            fields: Some(drop.fields.to_vec()),
             claims: vec![],
             rules: vec![],
         },
@@ -1535,7 +1535,7 @@ fn parts_read_each_other_through_uses() {
     let ray_type = Type::Record(simulation::Record {
         args: vec![],
         name: "Ray".to_string(),
-        fields: vec![("w".to_string(), Type::Real)],
+        fields: vec![("w".to_string(), Type::Real)].into(),
     });
     let read = |m: &mut Model| {
         m.parts[0].records.push(ray.clone());

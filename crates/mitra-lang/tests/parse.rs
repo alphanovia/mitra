@@ -443,7 +443,7 @@ fn short_paths_are_from_their_part() {
     let point = simulation::Record {
         args: vec![],
         name: "Point".to_string(),
-        fields: vec![("x".to_string(), Type::Real), ("y".to_string(), Type::Real)],
+        fields: vec![("x".to_string(), Type::Real), ("y".to_string(), Type::Real)].into(),
     };
     assert_eq!(
         pair.fields,

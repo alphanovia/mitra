@@ -2215,7 +2215,7 @@ impl Mistyped<'_> {
     /// operation.
     fn wanted(&self, op: &simulation::Op) -> Option<Vec<(String, Type)>> {
         match op {
-            simulation::Op::Make(r) => Some(r.fields.clone()),
+            simulation::Op::Make(r) => Some(r.fields.to_vec()),
             simulation::Op::Variant(e, i) => e.variants.get(*i).map(|(_, ts)| {
                 ts.iter()
                     .enumerate()

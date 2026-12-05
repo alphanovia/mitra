@@ -370,7 +370,7 @@ subject s {
     let key = simulation::Record {
         args: vec![],
         name: "Key".to_string(),
-        fields: vec![],
+        fields: vec![].into(),
     };
     let ledger = Ledger {
         ties: vec![],

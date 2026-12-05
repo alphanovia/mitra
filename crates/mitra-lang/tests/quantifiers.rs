@@ -309,7 +309,7 @@ fn any_point(rng: &mut Rng) -> Vec<V> {
     let rec = simulation::Record {
         args: vec![],
         name: "R".to_string(),
-        fields: vec![("x".to_string(), simulation::Type::Int)],
+        fields: vec![("x".to_string(), simulation::Type::Int)].into(),
     };
     (0..rng.below(4))
         .map(|_| match rng.below(10) {

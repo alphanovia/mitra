@@ -739,7 +739,7 @@ fn record_of(name: &str, shapes: &Shapes, on: On) -> simulation::Record {
     simulation::Record {
         name: name.to_string(),
         args: shapes.open(name),
-        fields,
+        fields: fields.into(),
     }
 }
 
@@ -762,7 +762,7 @@ fn enum_of(name: &str, shapes: &Shapes, on: On) -> simulation::Enum {
     simulation::Enum {
         name: name.to_string(),
         args: shapes.open(name),
-        variants,
+        variants: variants.into(),
     }
 }
 
@@ -2188,7 +2188,7 @@ impl<'c> Parser<'c> {
                 None => Type::Record(simulation::Record {
                     name,
                     args: vec![],
-                    fields: vec![],
+                    fields: vec![].into(),
                 }),
             };
             let env = vec![("self".to_string(), Some(self_type))];
@@ -2728,7 +2728,7 @@ impl<'c> Parser<'c> {
             return Ok(Type::Record(simulation::Record {
                 name: name.to_string(),
                 args,
-                fields: vec![],
+                fields: vec![].into(),
             }));
         };
         let open = match context.enums.get(name) {
@@ -2942,7 +2942,7 @@ impl<'c> Parser<'c> {
             None => simulation::Record {
                 name: name.to_string(),
                 args: vec![],
-                fields: vec![],
+                fields: vec![].into(),
             },
         }
     }
@@ -3374,7 +3374,7 @@ impl<'c> Parser<'c> {
             let e = simulation::Enum {
                 name: String::new(),
                 args: vec![],
-                variants: vec![(shown, holds.iter().map(type_of).collect())],
+                variants: vec![(shown, holds.iter().map(type_of).collect())].into(),
             };
             return Ok(Value::Variant(e, 0, holds));
         }
@@ -3407,7 +3407,7 @@ impl<'c> Parser<'c> {
             let r = simulation::Record {
                 name: name.to_string(),
                 args: vec![],
-                fields: known,
+                fields: known.into(),
             };
             let mut values: Vec<Option<Value>> = fields.into_iter().map(|(_, v)| Some(v)).collect();
             values.push(None);
@@ -3506,7 +3506,7 @@ impl<'c> Parser<'c> {
         let r = simulation::Record {
             name: name.to_string(),
             args: vec![],
-            fields: types,
+            fields: types.into(),
         };
         Ok((r, fields.into_iter().map(|(_, x)| x).collect()))
     }

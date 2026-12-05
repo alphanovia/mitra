@@ -969,7 +969,7 @@ pub fn unit() -> Value {
         Record {
             name: String::new(),
             args: vec![],
-            fields: vec![],
+            fields: vec![].into(),
         },
         vec![],
     )

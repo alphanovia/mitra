@@ -109,6 +109,63 @@ impl Rational {
     }
 }
 
+/// A list that copies share: a clone counts one more holder, it copies
+/// nothing. The fields of a record and the variants of an enum are one,
+/// since every record or enum value carries its type, and a value is
+/// cloned often: copied, the whole type tree was copied with it, about
+/// 70% of `mc`'s time (thread "Check the symbolic run budget and speed",
+/// 2026-12-05). Read as a `Vec`; changed in place, it is copied first if
+/// another holds it.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Shared<T>(std::sync::Arc<Vec<T>>);
+
+impl<T> Clone for Shared<T> {
+    fn clone(&self) -> Self {
+        Shared(self.0.clone())
+    }
+}
+
+impl<T> std::ops::Deref for Shared<T> {
+    type Target = Vec<T>;
+    fn deref(&self) -> &Vec<T> {
+        &self.0
+    }
+}
+
+impl<T: Clone> std::ops::DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut Vec<T> {
+        std::sync::Arc::make_mut(&mut self.0)
+    }
+}
+
+impl<T> From<Vec<T>> for Shared<T> {
+    fn from(v: Vec<T>) -> Self {
+        Shared(std::sync::Arc::new(v))
+    }
+}
+
+impl<T> FromIterator<T> for Shared<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(i: I) -> Self {
+        Shared(std::sync::Arc::new(i.into_iter().collect()))
+    }
+}
+
+impl<'a, T> IntoIterator for &'a Shared<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl<T: Clone> IntoIterator for Shared<T> {
+    type Item = T;
+    type IntoIter = std::vec::IntoIter<T>;
+    fn into_iter(self) -> Self::IntoIter {
+        std::sync::Arc::unwrap_or_clone(self.0).into_iter()
+    }
+}
+
 /// A record: its name and its fields, each a name and a type. Known by
 /// all of it: two records of one name and other fields are two types.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -117,7 +174,7 @@ pub struct Record {
     /// The types its parameters are given, `Pair<Int, Real>`: already
     /// written in its fields. Empty for a record with none.
     pub args: Vec<Type>,
-    pub fields: Vec<(String, Type)>,
+    pub fields: Shared<(String, Type)>,
 }
 
 /// An enum, Rust's: a value that is one of its variants, each with the
@@ -133,7 +190,7 @@ pub struct Enum {
     /// variants.
     pub args: Vec<Type>,
     /// Each variant: its name and the types of what it holds, in order.
-    pub variants: Vec<(String, Vec<Type>)>,
+    pub variants: Shared<(String, Vec<Type>)>,
 }
 
 impl PartialEq for Enum {
@@ -1199,7 +1256,7 @@ pub fn calls_type(callee: &Callee) -> Option<Type> {
     if !callee.takes.iter().all(|(n, _)| seen.insert(n.clone())) {
         return None;
     }
-    let takes = Type::Record(Record { name: String::new(), args: vec![], fields: callee.takes.clone() });
+    let takes = Type::Record(Record { name: String::new(), args: vec![], fields: callee.takes.clone().into() });
     let fields = vec![
         ("at".to_string(), Type::Int),
         ("ended".to_string(), Type::Int),
@@ -1209,7 +1266,7 @@ pub fn calls_type(callee: &Callee) -> Option<Type> {
     Some(Type::Seq(Box::new(Type::Record(Record {
         name: String::new(),
         args: vec![],
-        fields,
+        fields: fields.into(),
     }))))
 }
 
@@ -2109,7 +2166,7 @@ impl Exact {
                 Record {
                     name: String::new(),
                     args: vec![],
-                    fields: vec![],
+                    fields: vec![].into(),
                 },
                 vec![],
             )),

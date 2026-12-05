@@ -321,7 +321,7 @@ pub fn rest_type() -> Type {
     Type::Record(crate::simulation::Record {
         name: REST.to_string(),
         args: vec![],
-        fields: vec![],
+        fields: vec![].into(),
     })
 }
 
@@ -359,7 +359,7 @@ impl Enum {
                     bound: *b,
                 })
                 .collect(),
-            variants: self.variants.clone(),
+            variants: self.variants.clone().into(),
         })
     }
 }
@@ -378,7 +378,7 @@ impl Record {
                     bound: *b,
                 })
                 .collect(),
-            fields: self.fields.clone().unwrap_or_default(),
+            fields: self.fields.clone().unwrap_or_default().into(),
         })
     }
 }
