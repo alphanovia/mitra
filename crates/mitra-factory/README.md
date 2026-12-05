@@ -45,3 +45,13 @@ claim), `flawed` (a model no code can satisfy).
 `cargo test -p mitra-factory` runs the factory end to end on
 `toys/counter` with the script harness (real git, cargo and mitra; the
 sessions scripted). `-- --ignored` runs real Claude Code on it.
+
+## In a cloud session
+
+Claude Code is installed and logged in there: nothing to set up.
+`cargo build --release -p mitra-cli -p mitra-factory`, then
+`cargo test --release -p mitra-factory -- --ignored --nocapture` builds
+`toys/counter` with real Claude Code (2026-12-05: Done in 4 cycles,
+71k tokens, 3 minutes). Leave `caffeinate` aside: it is macOS's, and
+skipped where it is missing.
+

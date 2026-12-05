@@ -15,9 +15,14 @@ impl Build {
         if !dir.join("Cargo.toml").exists() {
             return Tests { run: 0, failed: 1, said: Log::of("there is no Cargo.toml to build"), output: String::new() };
         }
-        let r = run(&dir, "cargo", &["test", "--no-fail-fast", "--", "--show-output"]);
-        let mut t = read(r.ok, &r.out, &r.err);
-        t.output = format!("{}\n{}", r.out, r.err);
+        // One stream, in the order cargo wrote it: `mitra explain --report`
+        // reads each `Running` header (stderr) before its tests' results
+        // (stdout). Kept apart, every header came after every result, and
+        // Mitra could not tell whose tests they were (R009, found by the
+        // first run in the cloud, 2026-12-05).
+        let r = run(&dir, "sh", &["-c", "exec cargo test --no-fail-fast -- --show-output 2>&1"]);
+        let mut t = read(r.ok, &r.out, &r.out);
+        t.output = r.out;
         t
     }
 
