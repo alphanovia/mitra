@@ -1,7 +1,10 @@
 //! The factory's loop, on fake tools (tests/fakes).
 //! Most measure no row Mitra reads: the reviews in `evidence.mitra` cite
 //! them by name, and Mitra lists them (R004) only so they are not lost.
-//! `// mitra: supports` goes above a test of an ensure only (else V009).
+//! R004 is a listing, not a fault: it counts in no verdict. Do not tie
+//! these tests with `// mitra: supports` to an ensure: each such tie is
+//! assumed until a human reviews it (X012), while the ensures already
+//! rest, by their `from`, on the claims and reviews that cite the tests.
 
 mod fakes;
 
@@ -33,7 +36,6 @@ fn done_run() -> (Shared, Factory) {
     (w, f)
 }
 
-// mitra: supports Factory::only_checked
 #[test]
 fn run_done_when_intuition_says_so_and_all_holds() {
     let (w, f) = done_run();
@@ -48,7 +50,6 @@ fn run_done_when_intuition_says_so_and_all_holds() {
     assert!(Judge::holds(&d.report.tests, &d.report.tally));
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn run_stops_before_any_session_on_refused_model_environment_or_git() {
     for (which, failure) in [("check", Failure::ModelRefused), ("probe", Failure::Environment), ("start", Failure::Git)] {
@@ -72,7 +73,6 @@ fn run_stops_before_any_session_on_refused_model_environment_or_git() {
     }
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn branch_failure_is_a_git_failure() {
     let (w, f) = done_run();
@@ -84,7 +84,6 @@ fn branch_failure_is_a_git_failure() {
     assert_eq!(r.cycles, 2);
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn cycles_that_change_nothing_stall() {
     let w = world();
@@ -126,7 +125,6 @@ fn cycles_seen() -> Vec<(Run, Run)> {
     seen
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn cycle_counted() {
     for (w, next) in cycles_seen() {
@@ -134,7 +132,6 @@ fn cycle_counted() {
     }
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn cycle_stall_counted() {
     let seen = cycles_seen();
@@ -145,7 +142,6 @@ fn cycle_stall_counted() {
     }
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn harness_failing_twice_stops_the_run_and_both_are_paid() {
     let w = world();
@@ -159,7 +155,6 @@ fn harness_failing_twice_stops_the_run_and_both_are_paid() {
     assert_eq!(d.branch.tip, Revision { hash: "r0".into() });
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn harness_failing_once_is_tried_again() {
     let w = world();
@@ -175,7 +170,6 @@ fn harness_failing_once_is_tried_again() {
     assert!(w.borrow().briefs[1].1.contains("machine asleep"));
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn tokens_pass_the_budget_by_one_session_at_most() {
     let w = world();
@@ -189,7 +183,6 @@ fn tokens_pass_the_budget_by_one_session_at_most() {
     assert_eq!(d.report.cycles, 1);
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn faulted_paid() {
     for (before, cost) in [(spent(0, 0), spent(5, 2)), (spent(10, 3), spent(0, 7)), (spent(1, 1), spent(1, 1))] {
@@ -207,7 +200,6 @@ fn faulted_paid() {
     }
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn commit_failure_stops_the_run_as_git() {
     let w = world();
@@ -220,7 +212,6 @@ fn commit_failure_stops_the_run_as_git() {
     assert_eq!(d.report.log.lines.last().map(String::as_str), Some("git commit failed"));
 }
 
-// mitra: supports Factory::only_checked
 #[test]
 fn done_said_on_failing_tests_goes_on() {
     let w = world();
@@ -237,7 +228,6 @@ fn done_said_on_failing_tests_goes_on() {
     assert_eq!(d.report.stop, Stop::Stalled);
 }
 
-// mitra: supports Factory::only_checked
 #[test]
 fn verdict_done_only_held() {
     for files in ["", "code", "code broken explained", "code explained"] {
@@ -251,7 +241,6 @@ fn verdict_done_only_held() {
     }
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn ended_told() {
     for s in [Stop::Done, Stop::OutOfBudget, Stop::Stalled, Stop::Failed(Failure::Harness), Stop::Failed(Failure::Git)] {
@@ -264,7 +253,6 @@ fn ended_told() {
     }
 }
 
-// mitra: supports Factory::focused
 #[test]
 fn search_is_told_intuitions_focus() {
     let (w, f) = done_run();
@@ -288,8 +276,6 @@ fn search_is_told_intuitions_focus() {
     assert!(second.contains("cycle 1 Search: 10 tokens, 1 s;"));
 }
 
-// mitra: supports Factory::faithful
-// mitra: supports Factory::traced
 #[test]
 fn reported_shows() {
     let w = seeded("");
@@ -311,7 +297,6 @@ fn reported_shows() {
     }
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn failed_told() {
     for f in [Failure::Harness, Failure::Git, Failure::Environment, Failure::ModelRefused] {
@@ -328,7 +313,6 @@ fn failed_told() {
     }
 }
 
-// mitra: supports Factory::traced
 #[test]
 fn the_report_traces_the_run() {
     let (w, f) = done_run();
