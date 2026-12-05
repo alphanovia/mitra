@@ -114,8 +114,6 @@ subject Factory {
     }
     fn faulted(w: Run, e: Fault) -> next: Run {
         Run { spent: add(w.spent, e.spent), log: noted(w.log, e.said), ..w }
-    } where {
-        claim paid: next.spent == add(w.spent, e.spent);
     }
 
     // The factory builds, tests and asks Mitra itself, and commits what

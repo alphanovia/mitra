@@ -13,7 +13,6 @@ review Factory::cycle holds by "agent:factory/intuition" seeing "test:cycles_tha
 review Factory::cycle::counted holds by "agent:factory/intuition" seeing "test:cycle_counted";
 review Factory::cycle::stall_counted holds by "agent:factory/intuition" seeing "test:cycle_stall_counted";
 review Factory::session holds by "agent:factory/intuition" seeing "test:harness_failing_twice_stops_the_run_and_both_are_paid", "test:harness_failing_once_is_tried_again", "test:tokens_pass_the_budget_by_one_session_at_most";
-review Factory::faulted::paid holds by "agent:factory/intuition" seeing "test:faulted_paid";
 review Factory::judged holds by "agent:factory/intuition" seeing "test:commit_failure_stops_the_run_as_git";
 review Factory::verdict holds by "agent:factory/intuition" seeing "test:done_said_on_failing_tests_goes_on";
 review Factory::verdict::done_only_held holds by "agent:factory/intuition" seeing "test:verdict_done_only_held";

@@ -454,7 +454,9 @@ impl Coder for HarnessCoder {
         let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);
-            let tail: String = format!("{stdout}\n{stderr}").lines().rev().take(20).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
+            let all = format!("{stdout}\n{stderr}");
+            let lines: Vec<&str> = all.lines().collect();
+            let tail = lines[lines.len().saturating_sub(20)..].join("\n");
             return Err(fault(format!("the harness {} failed ({}): {}", program.display(), out.status, tail.trim())));
         }
         let (answer, tokens) = match self.harness {
