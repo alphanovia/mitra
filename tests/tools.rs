@@ -202,7 +202,7 @@ fn the_build_runs_cargo_test_itself() {
     let f = Folder { path: d.clone(), entry: "m.mitra".into() };
     let b = Cargo { program: "cargo".into(), folder: f };
     let built = |b: &Cargo| {
-        let t = b.run(&Tree::default());
+        let t = Build::run(b, &Tree::default());
         row("Build::run", &[&Tree::default()], &t);
         t
     };

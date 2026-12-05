@@ -72,7 +72,7 @@ impl<T: Shown, E: Shown> Shown for Result<T, E> {
 
 impl<T: Shown> Shown for Vec<T> {
     fn shown(&self) -> String {
-        format!("[{}]", self.iter().map(Shown::shown).collect::<Vec<_>>().join(", "))
+        self[..].shown()
     }
 }
 
