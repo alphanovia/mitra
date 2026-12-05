@@ -99,7 +99,7 @@ impl Factory {
     /// One cycle, unless the budget stops the run first: Intuition, then
     /// Search, then Compress; a cycle that changed nothing stalls.
     pub fn cycle(&self, q: &Request, w: Run) -> Run {
-        if let Some(s) = judge::over(&self.budget, w.cycles, w.stall, &w.spent) {
+        if let Some(s) = self.over(&w) {
             return ended(w, s);
         }
         let i = self.session(q, Role::Intuition, w.clone());
@@ -112,7 +112,7 @@ impl Factory {
     /// One session, unless the budget stops the run first; a harness that
     /// fails is tried once more, its cost counted each time.
     pub fn session(&self, q: &Request, k: Role, w: Run) -> Run {
-        if let Some(s) = judge::over(&self.budget, w.cycles, w.stall, &w.spent) {
+        if let Some(s) = self.over(&w) {
             return ended(w, s);
         }
         let coder = &self.agent(k).coder.harness;
@@ -163,6 +163,11 @@ impl Factory {
                 ..w
             },
         }
+    }
+
+    /// How the budget stops the run before the next step, if it does.
+    fn over(&self, w: &Run) -> Option<Stop> {
+        judge::over(&self.budget, w.cycles, w.stall, &w.spent)
     }
 
     // mitra: implements Factory::agent

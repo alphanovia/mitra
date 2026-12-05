@@ -54,6 +54,11 @@ pub fn run(dir: &Path, program: &str, args: &[&str], input: Option<&str>, envs: 
     }
 }
 
+/// Runs `program` in `dir`, with nothing on its input.
+pub fn exec(dir: &Path, program: &str, args: &[&str]) -> Out {
+    run(dir, program, args, None, &[])
+}
+
 /// A fresh, empty folder under the system's temporary one.
 pub fn scratch(what: &str) -> PathBuf {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -94,10 +99,11 @@ pub struct RealGit {
 }
 
 impl RealGit {
+    /// Git in `f` (or, for the clone, the folder it goes in): its output.
     fn git(&self, f: &Folder, args: &[&str]) -> Result<String, Log> {
         let mut all = vec!["-c", "user.name=mitra-factory", "-c", "user.email=factory@localhost", "-c", "commit.gpgsign=false"];
         all.extend_from_slice(args);
-        let o = run(&f.path, "git", &all, None, &[]);
+        let o = exec(&f.path, "git", &all);
         if o.ok {
             Ok(o.out.trim().to_string())
         } else {
@@ -132,12 +138,9 @@ impl Git for RealGit {
         if std::fs::read_dir(&f.path).is_ok_and(|mut d| d.next().is_some()) {
             return Err(Log::of(format!("the work folder {} is not empty", f.path.display())));
         }
-        let parent = f.path.parent().unwrap_or(Path::new("."));
-        let _ = std::fs::create_dir_all(parent);
-        let o = run(parent, "git", &["clone", "-q", &self.repository, &f.path.to_string_lossy()], None, &[]);
-        if !o.ok {
-            return Err(Log::of(format!("git clone {}: {}", self.repository, o.both().trim())));
-        }
+        let parent = Folder { path: f.path.parent().unwrap_or(Path::new(".")).to_path_buf(), ..f.clone() };
+        let _ = std::fs::create_dir_all(&parent.path);
+        self.git(&parent, &["clone", "-q", &self.repository, &f.path.to_string_lossy()])?;
         self.git(f, &["checkout", "-q", "--detach", &q.at.hash])?;
         let _ = std::fs::write(f.path.join(".git/info/exclude"), "target/\n");
         clear(&f.path, &f.path, &cleared_at_start);
@@ -198,7 +201,7 @@ impl Mitra for RealMitra {
     fn check(&self, m: &Model) -> Result<Model, Log> {
         let dir = scratch("check");
         let _ = write_files(&dir, &m.files);
-        let o = run(&dir, &self.program, &["check", &m.entry], None, &[]);
+        let o = exec(&dir, &self.program, &["check", &m.entry]);
         let _ = std::fs::remove_dir_all(&dir);
         if !o.ok {
             Err(Log::of(o.both()))
@@ -222,7 +225,7 @@ impl Mitra for RealMitra {
             args.extend(["--store".into(), "evidence.mitra".into()]);
         }
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let o = run(&self.folder.path, &self.program, &refs, None, &[]);
+        let o = exec(&self.folder.path, &self.program, &refs);
         let _ = std::fs::remove_dir_all(&dir);
         read_tally(&o.out).unwrap_or_else(|| Tally {
             unsupported: 1,
@@ -260,7 +263,7 @@ impl Build for Cargo {
         if !self.folder.path.join("Cargo.toml").exists() {
             return Tests { run: 0, failed: 1, said: Log::of("there is no Cargo.toml to build") };
         }
-        let o = run(&self.folder.path, &self.program, &["test", "--no-fail-fast", "--", "--show-output"], None, &[]);
+        let o = exec(&self.folder.path, &self.program, &["test", "--no-fail-fast", "--", "--show-output"]);
         read_tests(o.ok, &format!("{}\n{}", o.err, o.out))
     }
 }
@@ -383,7 +386,7 @@ pub struct RealMachine {
 
 impl RealMachine {
     pub fn new(cargo: &str, mitra: &str) -> RealMachine {
-        let has = |p: &str| run(Path::new("."), "sh", &["-c", &format!("command -v {p}")], None, &[]).ok;
+        let has = |p: &str| exec(Path::new("."), "sh", &["-c", &format!("command -v {p}")]).ok;
         let awake = if has("systemd-inhibit") {
             Some(vec!["systemd-inhibit".into(), "--what=idle:sleep".into(), "--why=mitra-factory run".into(), "sleep".into(), "infinity".into()])
         } else if has("caffeinate") {
@@ -408,7 +411,7 @@ impl RealMachine {
     }
 
     fn check(&self, here: &Path, f: &Folder, cs: &[&dyn Coder]) -> Result<(), String> {
-        let g = run(here, "git", &["--version"], None, &[]);
+        let g = exec(here, "git", &["--version"]);
         if !g.ok {
             return Err(format!("git is not there: {}", g.both().trim()));
         }
@@ -422,7 +425,7 @@ impl RealMachine {
         let _ = std::fs::create_dir_all(krate.join("src"));
         let _ = std::fs::write(krate.join("Cargo.toml"), "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
         let _ = std::fs::write(krate.join("src/lib.rs"), "#[test]\nfn probe() {\n    assert_eq!(1 + 1, 2);\n}\n");
-        let t = run(&krate, &self.cargo, &["test"], None, &[]);
+        let t = exec(&krate, &self.cargo, &["test"]);
         if !(t.ok && read_tests(true, &t.both()).run == 1) {
             return Err(format!("the build does not test a crate of one test: {}", tail(&t.both(), 20)));
         }
