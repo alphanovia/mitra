@@ -42,6 +42,24 @@ pub trait Coder {
     fn work(&self, b: &Brief, f: &Folder) -> Result<Session, Fault>;
 }
 
+// mitra: implements Coder
+/// The coder an agent holds: any harness behind the trait, as one type.
+pub struct AnyCoder {
+    pub coder: Box<dyn Coder>,
+}
+
+impl AnyCoder {
+    pub fn new(c: impl Coder + 'static) -> AnyCoder {
+        AnyCoder { coder: Box::new(c) }
+    }
+}
+
+impl Coder for AnyCoder {
+    fn work(&self, b: &Brief, f: &Folder) -> Result<Session, Fault> {
+        self.coder.work(b, f)
+    }
+}
+
 // mitra: implements Machine
 pub trait Machine {
     /// Before any session: git, the build, mitra and each harness's shell

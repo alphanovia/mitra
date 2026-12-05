@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 
 use crate::factory::{Agent, Agents, Factory};
 use crate::model::*;
+use crate::world::AnyCoder;
 use crate::tools::{CargoBuild, Harness, HarnessCoder, RealGit, RealMachine, RealMitra};
 
 pub const USAGE: &str = "usage: mitra-factory --settings FILE --model DIR --entry FILE --at REV --output BRANCH [--ask TEXT | --ask-file FILE] [--report FILE]";
@@ -112,7 +113,7 @@ fn absolute(p: &Path) -> PathBuf {
 /// The factory the settings describe, with the real tools.
 pub fn factory(s: &Settings, entry: &Path) -> Factory {
     let agent = |r: &RoleSettings| Agent {
-        coder: Box::new(HarnessCoder { harness: r.harness.clone(), model: r.model.clone() }),
+        coder: AnyCoder::new(HarnessCoder { harness: r.harness.clone(), model: r.model.clone() }),
         prompt: Prompt { text: r.prompt.clone() },
     };
     Factory {

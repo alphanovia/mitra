@@ -203,7 +203,7 @@ pub fn request() -> Request {
 /// A factory of fakes, each role playing its script.
 pub fn factory(w: &Shared, b: Budget, intuition: Vec<Step>, search: Vec<Step>, compress: Vec<Step>) -> Factory {
     let agent = |role: Role, steps: Vec<Step>| Agent {
-        coder: Box::new(FakeCoder { world: w.clone(), role, script: RefCell::new(steps.into()) }),
+        coder: AnyCoder::new(FakeCoder { world: w.clone(), role, script: RefCell::new(steps.into()) }),
         prompt: Prompt { text: format!("You are the {}.", role.name()) },
     };
     Factory {

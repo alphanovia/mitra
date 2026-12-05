@@ -39,6 +39,7 @@ fn over(b: &Budget, cycles: i64, stall: i64, s: &Spent) -> Option<Stop> {
     o
 }
 
+// mitra: supports Judge::strict
 #[test]
 fn holds_examples() {
     assert!(holds(&tests(3, 0), &tally(2, 0, 0, 0)));
@@ -47,6 +48,7 @@ fn holds_examples() {
     assert!(!holds(&tests(3, 0), &tally(2, 0, 0, 1)));
 }
 
+// mitra: supports Judge::strict
 #[test]
 fn holds_only_when_tested() {
     for run in 0..4 {
@@ -59,6 +61,7 @@ fn holds_only_when_tested() {
     assert!(!holds(&tests(0, 1), &tally(5, 0, 0, 0)));
 }
 
+// mitra: supports Judge::strict
 #[test]
 fn holds_only_when_explained() {
     for a in 0..2 {
@@ -71,6 +74,7 @@ fn holds_only_when_explained() {
     }
 }
 
+// mitra: supports Judge::bounded
 #[test]
 fn over_within_budget() {
     let b = Budget { cycles: 3, tokens: 100, seconds: 60, stall: 2 };

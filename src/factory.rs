@@ -3,12 +3,12 @@
 
 use crate::judge::Judge;
 use crate::model::*;
-use crate::world::{Briefing, Build, Coder, Git, Machine, Mitra};
+use crate::world::{Briefing, Build, AnyCoder, Coder, Git, Machine, Mitra};
 
 // mitra: implements Agent
 /// A role: its harness and model, and its own instructions.
 pub struct Agent {
-    pub coder: Box<dyn Coder>,
+    pub coder: AnyCoder,
     pub prompt: Prompt,
 }
 
@@ -39,7 +39,7 @@ impl Factory {
             return Err(Factory::stopped(q, Failure::ModelRefused, &l));
         }
         let coders: [&dyn Coder; 3] =
-            [&*self.agents.intuition.coder, &*self.agents.search.coder, &*self.agents.compress.coder];
+            [&self.agents.intuition.coder, &self.agents.search.coder, &self.agents.compress.coder];
         if let Err(l) = self.machine.probe(&self.folder, &coders) {
             return Err(Factory::stopped(q, Failure::Environment, &l));
         }

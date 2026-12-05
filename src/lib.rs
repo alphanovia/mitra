@@ -11,4 +11,4 @@ pub mod world;
 pub use factory::{Agent, Agents, Factory};
 pub use judge::Judge;
 pub use model::*;
-pub use world::{Briefing, Build, Coder, Git, Machine, Mitra};
+pub use world::{AnyCoder, Briefing, Build, Coder, Git, Machine, Mitra};
