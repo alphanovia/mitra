@@ -167,26 +167,6 @@ impl Shown for Run {
     }
 }
 
-impl Shown for Report {
-    fn shown(&self) -> String {
-        format!(
-            "Report {{ stop: {}, cycles: {}, spent: {}, tests: {}, tally: {}, input: Model {{ .. }}, output: Model {{ .. }}, change: Diff {{ .. }}, lost: {}, log: Log {{ .. }} }}",
-            self.stop.shown(),
-            self.cycles,
-            self.spent.shown(),
-            self.tests.shown(),
-            self.tally.shown(),
-            self.lost.shown()
-        )
-    }
-}
-
-impl Shown for Delivery {
-    fn shown(&self) -> String {
-        format!("Delivery {{ branch: Branch {{ .. }}, report: {} }}", self.report.shown())
-    }
-}
-
 impl Shown for Agent {
     fn shown(&self) -> String {
         "Agent { coder: Coder { .. }, prompt: Prompt { .. } }".into()

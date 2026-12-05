@@ -1,21 +1,16 @@
 //! Factory (src/factory.mitra), on fake tools (tests/fakes). Each test
 //! here is seen by a review in evidence.mitra.
-//! Each prints the rows it saw (tests/rows).
+//! Rows (tests/rows) are printed only where Mitra can judge them: not for
+//! the run, its cycles, `ended` or `reported`, whose claims compare
+//! opaque values (revisions, models) or call tools a row cannot show.
 
 mod fakes;
 mod rows;
 
 use fakes::*;
 use rows::row;
-use mitra_factory::factory::{add, ended, failed, verdict, Factory};
+use mitra_factory::factory::{add, ended, failed, verdict};
 use mitra_factory::model::*;
-
-/// A run of `f` on `q`, its row printed.
-fn run(f: &Factory, q: &Request) -> Result<Delivery, Report> {
-    let r = f.run(q);
-    row("Factory::run", &[f, q], &r);
-    r
-}
 
 /// The roles of the sessions that ran, in order.
 fn roles(w: &Shared) -> Vec<Role> {
@@ -30,7 +25,7 @@ fn run_done_when_intuition_says_so_and_all_holds() {
         vec![session(false, 2, 0, 0, true)],
         vec![session(false, 2, 0, 0, true)],
     );
-    let d = run(&f, &request()).expect("a branch");
+    let d = f.run(&request()).expect("a branch");
     assert_eq!(d.report.stop, Stop::Done);
     assert_eq!(d.report.cycles, 2, "done in the second cycle's Intuition: that cycle started, so it counts");
     assert_eq!(roles(&w), [Role::Intuition, Role::Search, Role::Compress, Role::Intuition]);
@@ -50,7 +45,7 @@ fn run_stops_before_any_session_on_refused_model_environment_or_git() {
     for (set, want) in cases {
         let (f, w) = factory(budget(5, 10_000, 3), vec![], vec![], vec![]);
         set(&mut w.borrow_mut());
-        let r = run(&f, &request()).expect_err("no branch");
+        let r = f.run(&request()).expect_err("no branch");
         assert_eq!(r.stop, Stop::Failed(want));
         assert!(!r.log.lines.is_empty(), "the report says why");
         assert_eq!(r.cycles, 0);
@@ -64,9 +59,7 @@ fn branch_failure_is_a_git_failure() {
     let (f, w) = factory(budget(1, 10_000, 3), vec![], vec![], vec![]);
     w.borrow_mut().fail_branch = true;
     let (q, tip) = (request(), Revision { hash: "r1".into() });
-    let r = f.cycles(&q, tip.clone());
-    row("Factory::cycles", &[&f, &q, &tip], &r);
-    let r = r.expect_err("no branch");
+    let r = f.cycles(&q, tip).expect_err("no branch");
     assert_eq!(r.stop, Stop::Failed(Failure::Git));
     assert_eq!(r.log.lines.last().unwrap(), "cannot push");
     assert_eq!(r.cycles, 1);
@@ -75,14 +68,13 @@ fn branch_failure_is_a_git_failure() {
 #[test]
 fn cycles_that_change_nothing_stall() {
     let (f, w) = factory(budget(10, 1_000_000, 2), vec![], vec![session(false, 1, 0, 0, true)], vec![]);
-    let d = run(&f, &request()).expect("a branch");
+    let d = f.run(&request()).expect("a branch");
     assert_eq!(d.report.stop, Stop::Stalled);
     assert_eq!(d.report.cycles, 3, "one cycle that changed something, then two that did not");
     assert_eq!(w.borrow().commits.len(), 1);
 }
 
 /// Each cycle a run went through: the state before and after.
-/// Each is printed as a row of `Factory::cycle`.
 fn cycles_seen() -> Vec<(Run, Run)> {
     let mut out = vec![];
     for (b, i, s) in [
@@ -96,7 +88,6 @@ fn cycles_seen() -> Vec<(Run, Run)> {
         let mut w = Run { model: q.model.clone(), tip: Revision { hash: "r1".into() }, ..Run::default() };
         while w.stop.is_none() {
             let next = f.cycle(&q, w.clone());
-            row("Factory::cycle", &[&f, &q, &w], &next);
             out.push((w, next.clone()));
             w = next;
         }
@@ -121,7 +112,7 @@ fn cycle_stall_counted() {
 #[test]
 fn harness_failing_twice_stops_the_run_and_both_are_paid() {
     let (f, w) = factory(budget(5, 10_000, 3), vec![fault("asleep", 3, 7), fault("still asleep", 4, 8)], vec![], vec![]);
-    let d = run(&f, &request()).expect("a branch on the last commit");
+    let d = f.run(&request()).expect("a branch on the last commit");
     assert_eq!(d.report.stop, Stop::Failed(Failure::Harness));
     assert_eq!(d.report.spent, Spent { tokens: 7, seconds: 15 });
     assert_eq!(d.report.log.lines, ["asleep", "still asleep"]);
@@ -132,7 +123,7 @@ fn harness_failing_twice_stops_the_run_and_both_are_paid() {
 #[test]
 fn harness_failing_once_is_tried_again() {
     let (f, w) = factory(budget(5, 10_000, 3), vec![fault("asleep", 3, 7), session(true, 1, 0, 0, false)], vec![], vec![]);
-    let d = run(&f, &request()).expect("a branch");
+    let d = f.run(&request()).expect("a branch");
     assert_eq!(d.report.stop, Stop::Done);
     assert_eq!(d.report.spent, Spent { tokens: 13, seconds: 8 });
     assert_eq!(d.report.log.lines[0], "asleep");
@@ -144,7 +135,7 @@ fn harness_failing_once_is_tried_again() {
 fn tokens_pass_the_budget_by_one_session_at_most() {
     // Each session spends 10 tokens: past 25 after the third, none starts.
     let (f, w) = factory(budget(10, 25, 9), vec![], vec![], vec![]);
-    let d = run(&f, &request()).expect("a branch");
+    let d = f.run(&request()).expect("a branch");
     assert_eq!(d.report.stop, Stop::OutOfBudget);
     assert_eq!(roles(&w).len(), 3);
     assert_eq!(d.report.spent.tokens, 30);
@@ -155,7 +146,7 @@ fn tokens_pass_the_budget_by_one_session_at_most() {
 fn commit_failure_stops_the_run_as_git() {
     let (f, w) = factory(budget(5, 10_000, 3), vec![session(false, 1, 0, 0, true)], vec![], vec![]);
     w.borrow_mut().fail_commit = true;
-    let d = run(&f, &request()).expect("a branch on the request's commit");
+    let d = f.run(&request()).expect("a branch on the request's commit");
     assert_eq!(d.report.stop, Stop::Failed(Failure::Git));
     assert_eq!(d.report.log.lines, ["cannot commit"]);
     assert_eq!(d.branch.tip, Revision { hash: "r1".into() });
@@ -170,7 +161,7 @@ fn done_said_on_failing_tests_goes_on() {
         vec![],
         vec![],
     );
-    let d = run(&f, &request()).expect("a branch");
+    let d = f.run(&request()).expect("a branch");
     assert_eq!(d.report.stop, Stop::OutOfBudget, "done said, but tests failed then Mitra left items unsupported");
     assert_eq!(roles(&w).len(), 6);
     assert!(d.report.log.lines[0].contains("says done"));
@@ -199,7 +190,6 @@ fn ended_told() {
     for s in [Stop::Done, Stop::OutOfBudget, Stop::Stalled, Stop::Failed(Failure::Harness), Stop::Failed(Failure::Git)] {
         let w = Run { tip: Revision { hash: "t".into() }, ..Run::default() };
         let next = ended(w.clone(), s);
-        row("Factory::ended", &[&w, &s], &next);
         assert!(next.stop == Some(s) && next.tip == w.tip);
     }
 }
@@ -226,7 +216,7 @@ fn search_is_told_intuitions_focus() {
         x.focus = Focus { text: "build the Judge".into() };
     }
     let (f, w) = factory(budget(1, 10_000, 3), vec![i], vec![session(false, 1, 0, 0, true)], vec![]);
-    run(&f, &request()).expect("a branch");
+    f.run(&request()).expect("a branch");
     let briefs = w.borrow().briefs.clone();
     let [(_, intuition), (_, search), (_, compress)] = &briefs[..] else { panic!("three sessions: {briefs:?}") };
     for (b, role) in [(intuition, "Intuition"), (search, "Search"), (compress, "Compress")] {
@@ -246,7 +236,6 @@ fn reported_shows() {
     for stop in [None, Some(Stop::Done), Some(Stop::Stalled)] {
         let last = Run { model: model("ensure other: \"y\";"), cycles: 2, log: Log::of("a\nb"), stop, ..Run::default() };
         let p = f.reported(&q, &last);
-        row("Factory::reported", &[&q, &last], &p);
         assert_eq!(p.input, q.model);
         assert_eq!(p.output, last.model);
         assert_eq!(p.change, mitra_factory::world::diff(&q.model, &last.model));
@@ -266,7 +255,7 @@ fn the_report_traces_the_run() {
         vec![session(false, 3, 0, 0, true)],
         vec![session(false, 3, 0, 0, false)],
     );
-    let d = run(&f, &request()).expect("a branch");
+    let d = f.run(&request()).expect("a branch");
     let lines = &d.report.log.lines;
     assert_eq!(lines.len(), 4, "a line per session: {lines:?}");
     for (l, role) in lines.iter().zip(["Intuition", "Search", "Compress", "Intuition"]) {

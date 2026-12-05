@@ -324,10 +324,7 @@ fn the_machine_is_probed_before_any_session() {
     s.budget.cycles = 1;
     let factory = cli::factory(&s, "m.mitra");
     let factory = Factory { mitra: Box::new(Agreeing), ..factory };
-    let q = Request { model: model("subject A { ensure a: \"a\"; }"), ..Request::default() };
-    let r = factory.run(&q);
-    row("Factory::run", &[&factory, &q], &r);
-    let r = r.expect_err("no run");
+    let r = factory.run(&Request { model: model("subject A { ensure a: \"a\"; }"), ..Request::default() }).expect_err("no run");
     assert_eq!(r.stop, Stop::Failed(Failure::Environment));
     assert!(!d.join("w").exists(), "nothing cloned");
 }
@@ -419,36 +416,6 @@ fn the_program_reads_its_command_line_and_settings() {
     assert!(cli::read_settings("folder = \"x\"").unwrap_err().contains("repository"));
 }
 
-/// The report the program wrote, back from its JSON (the opaque parts
-/// left empty).
-fn read_report(r: &serde_json::Value) -> Report {
-    let n = |v: &serde_json::Value| v.as_i64().unwrap();
-    let stop = match r["stop"].as_str().unwrap() {
-        "Done" => Stop::Done,
-        "OutOfBudget" => Stop::OutOfBudget,
-        "Stalled" => Stop::Stalled,
-        s => panic!("not a stop this test makes: {s}"),
-    };
-    Report {
-        stop,
-        cycles: n(&r["cycles"]),
-        spent: Spent { tokens: n(&r["spent"]["tokens"]), seconds: n(&r["spent"]["seconds"]) },
-        tests: Tests { run: n(&r["tests"]["run"]), failed: n(&r["tests"]["failed"]), said: Log::default() },
-        tally: Tally {
-            explained: n(&r["tally"]["explained"]),
-            assumed: n(&r["tally"]["assumed"]),
-            contradicted: n(&r["tally"]["contradicted"]),
-            unsupported: n(&r["tally"]["unsupported"]),
-            said: Log::default(),
-        },
-        input: Model::default(),
-        output: Model::default(),
-        change: Diff::default(),
-        lost: r["lost"].as_array().unwrap().iter().map(|p| Promise { text: p.as_str().unwrap().into() }).collect(),
-        log: Log::default(),
-    }
-}
-
 #[test]
 fn the_program_runs_a_request_end_to_end() {
     let (origin, rev) = repo();
@@ -496,9 +463,6 @@ fn the_program_runs_a_request_end_to_end() {
     .to_vec();
     assert_eq!(cli::main_with(&args), 0, "a branch delivered");
     let r: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
-    let factory = cli::factory(&cli::read_settings(&std::fs::read_to_string(&settings).unwrap()).unwrap(), "m.mitra");
-    let q = Request { model: cli::read_model(&model_dir, "m.mitra"), ask: Prompt { text: "in Rust".into() }, at: Revision { hash: rev.clone() }, output: Location { name: "built".into() } };
-    row("Factory::run", &[&factory, &q], &Ok::<_, Report>(Delivery { branch: Branch::default(), report: read_report(&r) }));
     assert_eq!(r["branch"]["name"], "built");
     assert_eq!(r["branch"]["from"], rev.as_str());
     assert_eq!(r["stop"], "OutOfBudget");
