@@ -51,6 +51,7 @@ fn model(text: &str) -> Model {
     Model { dir, entry: PathBuf::from("src/m.mitra") }
 }
 
+// mitra: supports Git::writes
 #[test]
 fn git_starts_commits_and_branches_in_its_folder() {
     let (repo, rev) = repository();
@@ -82,6 +83,8 @@ fn git_starts_commits_and_branches_in_its_folder() {
     assert_eq!(pushed, next.hash);
 }
 
+// mitra: supports Mitra::compares
+// mitra: supports Git::diffs
 #[test]
 fn lost_promises_and_the_models_diff() {
     let old = model(&format!("{MODEL}// ensure in a comment: \"none\";\nsubject B {{ ensure gone: \"it goes; now\"; require kept_too: A::kept; }}\n"));
@@ -111,6 +114,7 @@ fn fake_mitra(dir: &Path) -> PathBuf {
     )
 }
 
+// mitra: supports Mitra::judges
 #[test]
 fn mitra_checks_and_explains_through_its_program() {
     let m = RealMitra { program: fake_mitra(&scratch("bin")) };
@@ -150,6 +154,7 @@ fn real_mitra() -> Option<PathBuf> {
     o.status.success().then(|| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()))
 }
 
+// mitra: supports Mitra::judges
 #[test]
 fn real_mitra_where_there_is_one() {
     let Some(program) = real_mitra() else {
@@ -172,6 +177,7 @@ fn krate(lib: &str) -> Tree {
     Tree { dir }
 }
 
+// mitra: supports Build::tested
 #[test]
 fn the_build_runs_cargo_test_itself() {
     let b = CargoBuild;
@@ -198,6 +204,7 @@ fn the_build_runs_cargo_test_itself() {
     });
 }
 
+// mitra: supports Coder::works
 #[test]
 fn a_command_harness_works_from_its_brief() {
     let bin = scratch("bin");
@@ -240,6 +247,7 @@ fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
 }
 
+// mitra: supports Factory::usage
 #[test]
 fn the_program_reads_its_command_line_and_settings() {
     let a = parse_args(&args(&["--settings", "s.toml", "--model", "m", "--entry", "src/factory.mitra", "--at", "abc", "--output", "out", "--ask", "Rust", "--report", "r.json"]));
@@ -291,6 +299,8 @@ fn harness(bin: &Path) -> PathBuf {
     )
 }
 
+// mitra: supports Factory::usage
+// mitra: supports Briefing::told
 #[test]
 fn the_program_runs_a_request_end_to_end() {
     let (repo, rev) = repository();
@@ -348,6 +358,7 @@ fn the_program_runs_a_request_end_to_end() {
     assert!(String::from_utf8_lossy(&o.stderr).contains("usage: mitra-factory"));
 }
 
+// mitra: supports Machine::ready
 #[test]
 fn the_machine_is_probed_before_any_session() {
     let bin = scratch("bin");
@@ -368,6 +379,7 @@ fn the_machine_is_probed_before_any_session() {
     assert!(no_shell.unwrap_err().text().contains("did not run a shell command"));
 }
 
+// mitra: supports Machine::ready
 #[test]
 fn the_harnesses_run_bare() {
     let claude = HarnessCoder { harness: Harness::Claude, model: Some("claude-x".into()) };
@@ -390,6 +402,7 @@ fn the_harnesses_run_bare() {
     assert_eq!((program, a.len(), env.len()), (PathBuf::from("/bin/agent"), 0, 0));
 }
 
+// mitra: supports Machine::ready
 #[test]
 fn the_machine_is_kept_awake_until_the_run_ends() {
     let bin = scratch("bin");
