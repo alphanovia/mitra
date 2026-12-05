@@ -7,18 +7,51 @@ review Judge::holds::explained holds by "agent:factory/intuition" seeing "test:h
 review Judge::over::within holds by "agent:factory/intuition" seeing "test:over_within_budget";
 
 // Factory (src/factory.rs, tests/factory.rs, with fake tools)
-review Factory::run holds by "agent:factory/intuition" seeing "test:run_done_when_intuition_says_so_and_all_holds";
-review Factory::run holds by "agent:factory/intuition" seeing "test:run_stops_before_any_session_on_refused_model_environment_or_git";
+review Factory::run holds by "agent:factory/intuition" seeing "test:run_done_when_intuition_says_so_and_all_holds", "test:run_stops_before_any_session_on_refused_model_environment_or_git";
 review Factory::cycles holds by "agent:factory/intuition" seeing "test:branch_failure_is_a_git_failure";
 review Factory::cycle holds by "agent:factory/intuition" seeing "test:cycles_that_change_nothing_stall";
 review Factory::cycle::counted holds by "agent:factory/intuition" seeing "test:cycle_counted";
 review Factory::cycle::stall_counted holds by "agent:factory/intuition" seeing "test:cycle_stall_counted";
-review Factory::session holds by "agent:factory/intuition" seeing "test:harness_failing_twice_stops_the_run_and_both_are_paid";
-review Factory::session holds by "agent:factory/intuition" seeing "test:harness_failing_once_is_tried_again";
-review Factory::session holds by "agent:factory/intuition" seeing "test:tokens_pass_the_budget_by_one_session_at_most";
+review Factory::session holds by "agent:factory/intuition" seeing "test:harness_failing_twice_stops_the_run_and_both_are_paid", "test:harness_failing_once_is_tried_again", "test:tokens_pass_the_budget_by_one_session_at_most";
 review Factory::faulted::paid holds by "agent:factory/intuition" seeing "test:faulted_paid";
 review Factory::judged holds by "agent:factory/intuition" seeing "test:commit_failure_stops_the_run_as_git";
 review Factory::verdict holds by "agent:factory/intuition" seeing "test:done_said_on_failing_tests_goes_on";
 review Factory::verdict::done_only_held holds by "agent:factory/intuition" seeing "test:verdict_done_only_held";
 review Factory::ended::told holds by "agent:factory/intuition" seeing "test:ended_told";
 review Factory::brief holds by "agent:factory/intuition" seeing "test:search_is_told_intuitions_focus";
+
+// Ties, each checked against its code (cycle 3, Intuition).
+review Agent holds by "agent:factory/intuition";
+review Factory::worked holds by "agent:factory/intuition";
+review Factory::faulted holds by "agent:factory/intuition";
+review Factory::agent holds by "agent:factory/intuition";
+review Factory::ended holds by "agent:factory/intuition";
+review Factory::add holds by "agent:factory/intuition";
+review Factory::line holds by "agent:factory/intuition";
+review Factory::stopped holds by "agent:factory/intuition";
+review Factory::noted holds by "agent:factory/intuition";
+review Judge::over holds by "agent:factory/intuition";
+review Git holds by "agent:factory/intuition";
+review Mitra holds by "agent:factory/intuition";
+review Build holds by "agent:factory/intuition";
+review Machine holds by "agent:factory/intuition";
+review Briefing::intuition holds by "agent:factory/intuition";
+review Briefing::search holds by "agent:factory/intuition";
+review Briefing::compress holds by "agent:factory/intuition";
+
+// Links, each checked against what it rests on.
+review Judge::bounded from holds by "agent:factory/intuition";
+review Judge::strict from holds by "agent:factory/intuition";
+review Factory::equipped from holds by "agent:factory/intuition";
+review Factory::explained from holds by "agent:factory/intuition";
+review Factory::focused from holds by "agent:factory/intuition";
+review Factory::only_checked from holds by "agent:factory/intuition";
+
+// Test ties, each checked against its test (tests/tools.rs).
+review Git::writes holds by "agent:factory/intuition" seeing "test:git_starts_commits_and_branches_in_its_folder";
+review Mitra::compares holds by "agent:factory/intuition" seeing "test:lost_promises_and_the_models_diff";
+review Mitra::judges holds by "agent:factory/intuition" seeing "test:mitra_checks_and_explains_through_its_program";
+review Build::tested holds by "agent:factory/intuition" seeing "test:the_build_runs_cargo_test_itself";
+review Coder::works holds by "agent:factory/intuition" seeing "test:a_command_harness_works_from_its_brief";
+review Factory::usage holds by "agent:factory/intuition" seeing "test:the_program_reads_its_command_line_and_settings", "test:the_program_runs_a_request_end_to_end";
+review Briefing::told holds by "agent:factory/intuition" seeing "test:the_program_runs_a_request_end_to_end";
