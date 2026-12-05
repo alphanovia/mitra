@@ -2,7 +2,8 @@
 //! temporary git repositories, with command harnesses and a scripted
 //! `mitra` where the real one is not needed. Each test here is seen by a
 //! review in evidence.mitra.
-//! Each prints the rows it saw (tests/rows).
+//! The tools are opaque in the model: rows are printed only for what it
+//! says (`Factory::agent`).
 
 mod rows;
 
@@ -61,47 +62,34 @@ fn git_starts_commits_and_branches_in_its_folder() {
     let git = RealGit { repository: origin.to_string_lossy().into() };
     let f = Folder { path: scratch("work").join("w"), entry: "m.mitra".into() };
     let q = request(&rev, "subject A { ensure a: \"a\"; }\n");
-    let start = git.start(&f, &q);
-    row("Git::start", &[&f, &q], &start);
-    let start = start.expect("started");
+    let start = git.start(&f, &q).expect("started");
     let p = &f.path;
     assert!(!p.join("src/lib.rs").exists() && !p.join("Cargo.toml").exists() && !p.join("old.mitra").exists(), "a build from scratch");
     assert!(p.join("README.md").exists());
     assert_eq!(std::fs::read_to_string(p.join("m.mitra")).unwrap(), q.model.files["m.mitra"]);
     assert_eq!(sh(p, "git log -1 --format=%s"), "factory: the request");
     let same = git.commit(&f, &start, Role::Intuition, &Log::of("nothing"));
-    row("Git::commit", &[&f, &start, &Role::Intuition, &Log::of("nothing")], &same);
     assert_eq!(same.unwrap(), start, "unchanged: no commit");
     std::fs::write(p.join("new.rs"), "fn n() {}\n").unwrap();
-    let tip = git.commit(&f, &start, Role::Search, &Log::of("added n"));
-    row("Git::commit", &[&f, &start, &Role::Search, &Log::of("added n")], &tip);
-    let tip = tip.unwrap();
+    let tip = git.commit(&f, &start, Role::Search, &Log::of("added n")).unwrap();
     assert_ne!(tip, start);
     assert_eq!(sh(p, "git log -1 --format=%s"), "factory: Search: added n");
     let change = git.change(&f, &start, &tip);
-    row("Git::change", &[&f, &start, &tip], &change);
     assert!(change.text.contains("+fn n() {}"));
-    let b = git.branch(&f, &q.at, &tip, &q.output);
-    row("Git::branch", &[&f, &q.at, &tip, &q.output], &b);
-    let b = b.expect("pushed");
+    let b = git.branch(&f, &q.at, &tip, &q.output).expect("pushed");
     assert_eq!(b, Branch { name: "out".into(), from: Revision { hash: rev.clone() }, tip: tip.clone() });
     assert_eq!(sh(&origin, "git rev-parse out"), tip.hash);
     assert_eq!(sh(&origin, &format!("git rev-list --count {rev}..out")), "2", "the request's commit, then one per session that changed something");
-    let again = git.start(&f, &q);
-    row("Git::start", &[&f, &q], &again);
-    assert!(again.is_err(), "a folder not empty is refused");
+    assert!(git.start(&f, &q).is_err(), "a folder not empty is refused");
 }
 
 #[test]
 fn lost_promises_and_the_models_diff() {
     let old = model("// a comment: ensure nothing;\nsubject A {\n    ensure kept: \"k\";\n    ensure gone: \"g\";\n    fn f(x: integer) -> y: integer { x } where {\n        claim same: y == x;\n    }\n}\n");
     let new = model("subject A {\n    ensure kept:   \"k\";\n    fn f(x: integer) -> y: integer { x } where {\n        claim same: y >= x;\n    }\n}\n");
-    let ps = world::lost(&old, &new);
-    row("Mitra::lost", &[&old, &new], &ps);
-    let lost: Vec<String> = ps.into_iter().map(|p| p.text).collect();
+    let lost: Vec<String> = world::lost(&old, &new).into_iter().map(|p| p.text).collect();
     assert_eq!(lost, ["claim same: y == x;", "ensure gone: \"g\";"]);
     let d = world::diff(&old, &new);
-    row("Git::diff", &[&old, &new], &d);
     assert!(d.text.starts_with("--- m.mitra\n+++ m.mitra\n"));
     for l in ["-// a comment: ensure nothing;", "-    ensure gone: \"g\";", "-        claim same: y == x;", "+        claim same: y >= x;"] {
         assert!(d.text.lines().any(|x| x == l), "{l}");
@@ -143,11 +131,7 @@ fn mitra_checks_and_explains_through_its_program() {
     std::fs::create_dir_all(work.join("src")).unwrap();
     std::fs::create_dir_all(work.join("tests")).unwrap();
     let m = RealMitra { program, folder: Folder { path: work, entry: "m.mitra".into() } };
-    let check = |text: &str| {
-        let (q, r) = (model(text), m.check(&model(text)));
-        row("Mitra::check", &[&q], &r);
-        r
-    };
+    let check = |text: &str| m.check(&model(text));
     assert!(check("subject A { ensure e: \"e\"; }").is_ok());
     assert!(check("subject A { ensure bad: \"e\"; }").unwrap_err().text().contains("bad model"));
     assert!(check("// only words\nsubject A { }").unwrap_err().text().contains("promises nothing"));
@@ -155,14 +139,12 @@ fn mitra_checks_and_explains_through_its_program() {
     with_store.files.insert("evidence.mitra".into(), "".into());
     let t = Tests { run: 1, failed: 0, said: Log::of("test e ... ok") };
     let y = m.explain(&with_store, &Tree::default(), &t);
-    row("Mitra::explain", &[&with_store, &Tree::default(), &t], &y);
     assert_eq!((y.explained, y.assumed, y.contradicted, y.unsupported), (3, 1, 0, 1));
     assert_eq!(y.said.lines, ["unsupported  A::e 0.50"]);
     let unread = read_tally("nothing here");
     assert!(unread.is_none());
     let none = RealMitra { program: "/nonexistent/mitra".into(), folder: m.folder.clone() };
     let y = none.explain(&with_store, &Tree::default(), &Tests::default());
-    row("Mitra::explain", &[&with_store, &Tree::default(), &Tests::default()], &y);
     assert!(y.unsupported > 0 && y.explained == 0, "a model Mitra cannot read explains nothing");
 }
 
@@ -183,17 +165,12 @@ fn real_mitra_where_there_is_one() {
     let m = RealMitra { program, folder: Folder { path: work.clone(), entry: "m.mitra".into() } };
     let text = "subject calc {\n    fn double(x: integer) -> y: integer { x + x } where {\n        claim even: y == x + x;\n    }\n    ensure fast: \"doubling is quick\";\n}\n";
     std::fs::write(work.join("m.mitra"), text).unwrap();
-    let c = m.check(&model(text));
-    row("Mitra::check", &[&model(text)], &c);
-    assert!(c.is_ok());
+    assert!(m.check(&model(text)).is_ok());
     let y = m.explain(&model(text), &Tree::default(), &Tests::default());
-    row("Mitra::explain", &[&model(text), &Tree::default(), &Tests::default()], &y);
     assert!(y.explained + y.assumed + y.contradicted + y.unsupported > 0);
     let mut bad = model("");
     bad.files.insert("m.mitra".into(), "subject x { fn f( }".into());
-    let c = m.check(&bad);
-    row("Mitra::check", &[&bad], &c);
-    assert!(c.is_err());
+    assert!(m.check(&bad).is_err());
 }
 
 #[test]
@@ -215,9 +192,7 @@ fn the_build_runs_cargo_test_itself() {
     assert_eq!((t.run, t.failed), (0, 1), "a build that fails is a failed test");
     let m = model("subject A {\n\n  // c\n  ensure e: \"e\";\n}\n");
     let tree = Tree { files: [("src/lib.rs".to_string(), "fn a() {}\n// c\n".to_string()), ("README.md".to_string(), "x\n".to_string())].into() };
-    let n = b.size(&m, &tree);
-    row("Build::size", &[&m, &tree], &n);
-    assert_eq!(n, 4);
+    assert_eq!(b.size(&m, &tree), 4);
 }
 
 fn harness(program: &Path) -> Harness {
@@ -236,9 +211,7 @@ fn a_command_harness_works_from_its_brief() {
          echo 'I looked.'\necho 'VERDICT: go on'\necho 'FOCUS: the Judge'\necho 'and its tests'\necho 'SUMMARY: wrote b'\n",
     ));
     let f = Folder { path: work.clone(), entry: "src/m.mitra".into() };
-    let x = h.work(&Brief { text: "do b".into() }, &f);
-    row("Coder::work", &[&rows::Coder, &Brief::default(), &f], &x);
-    let x = x.expect("a session");
+    let x = h.work(&Brief { text: "do b".into() }, &f).expect("a session");
     assert_eq!(std::fs::read_to_string(work.join("brief.txt")).unwrap().trim(), "do b", "the brief on its input");
     assert!(!x.done);
     assert_eq!(x.focus.text, "the Judge\nand its tests");
@@ -249,9 +222,7 @@ fn a_command_harness_works_from_its_brief() {
     assert!(answer("**VERDICT: done**\nSUMMARY: all good").0);
     assert_eq!(answer("no tags\nlast line").2.lines, ["last line"]);
     let broken = harness(&script(&d, "broken", "echo 'out of credit' >&2\nexit 3\n"));
-    let e = broken.work(&Brief::default(), &f);
-    row("Coder::work", &[&rows::Coder, &Brief::default(), &f], &e);
-    let e = e.expect_err("a fault");
+    let e = broken.work(&Brief::default(), &f).expect_err("a fault");
     assert!(e.said.text().contains("out of credit"));
 }
 
@@ -266,9 +237,7 @@ fn the_harnesses_run_bare() {
     );
     let h = Harness { kind: Kind::Claude, program: fake.to_string_lossy().into(), model: Some("m1".into()) };
     let f = Folder { path: d.clone(), entry: "m.mitra".into() };
-    let x = h.work(&Brief { text: "b".into() }, &f);
-    row("Coder::work", &[&rows::Coder, &Brief::default(), &f], &x);
-    let x = x.expect("a session");
+    let x = h.work(&Brief { text: "b".into() }, &f).expect("a session");
     let args = std::fs::read_to_string(d.join("args.txt")).unwrap();
     let env = std::fs::read_to_string(d.join("env.txt")).unwrap();
     for a in ["-p", "--setting-sources project", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--model m1"] {
@@ -289,13 +258,6 @@ fn obliging(d: &Path) -> PathBuf {
     script(d, "obliging", "cmd=$(sed -n 's/.*`\\(echo [^`]*\\)`.*/\\1/p' | head -1)\nsh -c \"$cmd\"\necho 'SUMMARY: done'\n")
 }
 
-/// A probe of `m` with `cs`, its row printed.
-fn probe(m: &RealMachine, f: &Folder, cs: &[&dyn Coder]) -> Result<Folder, Log> {
-    let r = m.probe(f, cs);
-    row("Machine::probe", &[f, &vec![rows::Coder; cs.len()]], &r);
-    r
-}
-
 fn machine(mitra: &str, awake: Option<Vec<String>>) -> RealMachine {
     RealMachine { cargo: "cargo".into(), mitra: mitra.into(), awake, held: RefCell::new(None) }
 }
@@ -307,12 +269,12 @@ fn the_machine_is_probed_before_any_session() {
     let f = Folder { path: d.join("work"), entry: "m.mitra".into() };
     let good = harness(&obliging(&d));
     let lazy = harness(&script(&d, "lazy", "cat > /dev/null\necho 'SUMMARY: did nothing'\n"));
-    assert_eq!(probe(&machine(&mitra, None), &f, &[&good, &good]).expect("ready"), f);
-    let e = probe(&machine(&mitra, None), &f, &[&good, &lazy]).expect_err("harness 2 runs no shell");
+    assert_eq!(machine(&mitra, None).probe(&f, &[&good, &good]).expect("ready"), f);
+    let e = machine(&mitra, None).probe(&f, &[&good, &lazy]).expect_err("harness 2 runs no shell");
     assert!(e.text().contains("harness 2"), "{}", e.text());
-    let e = probe(&machine("/nonexistent/mitra", None), &f, &[&good]).expect_err("no mitra");
+    let e = machine("/nonexistent/mitra", None).probe(&f, &[&good]).expect_err("no mitra");
     assert!(e.text().contains("mitra"));
-    let e = probe(&RealMachine::new("/nonexistent/cargo", &mitra), &f, &[]).expect_err("no build");
+    let e = RealMachine::new("/nonexistent/cargo", &mitra).probe(&f, &[]).expect_err("no build");
     assert!(e.text().contains("build"));
 
     // A factory whose machine is not ready runs no session.
@@ -343,13 +305,13 @@ fn the_machine_is_kept_awake_until_the_run_ends() {
     let f = Folder { path: d.join("work"), entry: "m.mitra".into() };
     let m = machine(&mitra, Some(vec!["sleep".into(), "300".into()]));
     assert!(!m.awake_now());
-    probe(&m, &f, &[]).expect("ready");
+    m.probe(&f, &[]).expect("ready");
     assert!(m.awake_now(), "kept awake from the probe on");
-    probe(&m, &f, &[]).expect("ready");
+    m.probe(&f, &[]).expect("ready");
     m.release();
     assert!(!m.awake_now(), "the run ended: it may sleep");
     let unready = machine("/nonexistent/mitra", Some(vec!["sleep".into(), "300".into()]));
-    assert!(probe(&unready, &f, &[]).is_err());
+    assert!(unready.probe(&f, &[]).is_err());
     assert!(!unready.awake_now(), "not kept awake when not ready");
 }
 
