@@ -35,6 +35,7 @@ review Git holds by "agent:factory/intuition";
 review Mitra holds by "agent:factory/intuition";
 review Build holds by "agent:factory/intuition";
 review Machine holds by "agent:factory/intuition";
+review Coder holds by "agent:factory/intuition";
 review Briefing::intuition holds by "agent:factory/intuition";
 review Briefing::search holds by "agent:factory/intuition";
 review Briefing::compress holds by "agent:factory/intuition";
