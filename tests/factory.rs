@@ -282,3 +282,100 @@ fn ended_told() {
         }
     }
 }
+
+#[test]
+fn reported_shows() {
+    let mut g = Gen(0x5bd1e9955bd1e995);
+    let f = plain(FakeGit::default(), budget());
+    for _ in 0..100 {
+        let mut last = run_state(&mut g);
+        last.model = Model::new(if g.coin() { "model" } else { "changed" });
+        last.log = Log::new(format!("cycle {} Search: 1 tokens, 1 s;", last.cycles));
+        let q = request("model");
+        let p = f.reported(&q, &last);
+        println!("mitra: row Factory::reported (model, {}) -> change {:?}, lost {:?}, stop {:?}", last.model.0, p.change.0, p.lost, p.stop);
+        assert!(p.input == q.model && p.output == last.model && p.log == last.log);
+        assert_eq!(p.change, f.git.diff(&q.model, &last.model));
+        assert_eq!(p.lost, f.mitra.lost(&q.model, &last.model));
+        assert_eq!(p.stop, last.stop.unwrap_or(Stop::OutOfBudget));
+    }
+}
+
+#[test]
+fn gave_up_harness_told() {
+    let mut g = Gen(0x94d049bb133111eb);
+    for _ in 0..100 {
+        let w = run_state(&mut g);
+        let e = Fault { said: Log::new("harness: lost"), spent: Spent { tokens: g.below(100), seconds: g.below(100) } };
+        let next = Factory::gave_up(w.clone(), &e);
+        println!("mitra: row Factory::gave_up ({:?}, {:?}) -> {:?}, {:?}", w.stop, e.spent, next.stop, next.spent);
+        assert_eq!(next.stop, Some(Stop::Failed(Failure::Harness)));
+        assert_eq!(next.spent, Factory::add(w.spent, e.spent));
+        assert!(next.log == w.log.noted(&e.said) && next.tip == w.tip);
+    }
+}
+
+#[test]
+fn unwritten_git_told() {
+    let mut g = Gen(0xbf58476d1ce4e5b9);
+    for _ in 0..100 {
+        let w = run_state(&mut g);
+        let l = Log::new("git: commit failed");
+        let next = Factory::unwritten(w.clone(), &l);
+        println!("mitra: row Factory::unwritten (tip {}, {:?}) -> {:?}, tip {}", w.tip.0, w.stop, next.stop, next.tip.0);
+        assert!(next.stop == Some(Stop::Failed(Failure::Git)) && next.tip == w.tip && next.log == w.log.noted(&l));
+    }
+}
+
+/// The report of a run whose search changes the model: both models,
+/// their diff, the lost promise, and a line per session with its role,
+/// cost, tests, verdicts, size and summary; a commit per session that
+/// changed something.
+// mitra: supports Factory::traced
+#[test]
+fn the_report_traces_the_run() {
+    let changed = Ok(Session {
+        model: Model::new("changed"),
+        tree: Tree::new(GOOD),
+        done: false,
+        focus: Focus::new("build it"),
+        summary: Log::new("the crate"),
+        spent: Spent { tokens: 7, seconds: 3 },
+    });
+    let mut done = session(GOOD, true, 5);
+    if let Ok(s) = &mut done {
+        s.model = Model::new("changed");
+    }
+    let git = FakeGit::default();
+    // Intuition's first session and Compress change nothing.
+    git.0.borrow_mut().commits = vec![Commit::Same, Commit::New, Commit::Same, Commit::Same].into();
+    let f = factory(
+        FakeCoder::new(vec![session("", false, 2)], done),
+        FakeCoder::new(vec![], changed),
+        FakeCoder::new(vec![], session(GOOD, false, 1).map(|s| Session { model: Model::new("changed"), ..s })),
+        git.clone(),
+        budget(),
+        true,
+    );
+    let d = f.run(&request("model")).expect("a branch");
+    let r = &d.report;
+    println!("mitra: row Factory::run (search changes the model) -> input {}, output {}, change {:?}, lost {:?}", r.input.0, r.output.0, r.change.0, r.lost);
+    assert_eq!(r.stop, Stop::Done);
+    assert_eq!((r.input.0.as_str(), r.output.0.as_str()), ("model", "changed"));
+    assert_eq!(r.change, Diff::new("model -> changed"));
+    assert_eq!(r.lost, vec![Promise::new("model lost in changed")]);
+    let lines = r.log.lines();
+    for l in &lines {
+        println!("log line: {l}");
+    }
+    assert_eq!(lines.len(), 4);
+    assert_eq!(
+        lines[1],
+        "cycle 1 Search: 7 tokens, 3 s; tests 3 run, 0 failed; mitra 3 explained, 0 assumed, 0 contradicted, 0 unsupported; size 4; the crate"
+    );
+    assert!(lines[0].starts_with("cycle 1 Intuition: 2 tokens, 1 s; tests 0 run, 1 failed; mitra 0 explained, 0 assumed, 0 contradicted, 3 unsupported; size 0;"));
+    assert!(lines[2].starts_with("cycle 1 Compress:") && lines[3].starts_with("cycle 2 Intuition: 5 tokens"));
+    // One session changed something: one commit, the branch's tip.
+    assert_eq!(git.0.borrow().made, 1);
+    assert_eq!(d.branch.tip, Revision::new("r1"));
+}

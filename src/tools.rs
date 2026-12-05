@@ -372,22 +372,82 @@ pub fn answer(text: &str) -> (bool, Focus, Log) {
     (done, Focus(focus), Log(summary))
 }
 
+/// How a harness is run: its program and arguments, the brief on its
+/// input or not, and its environment: each variable set, or removed (None).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Call {
+    pub program: String,
+    pub args: Vec<String>,
+    pub input: Option<String>,
+    pub env: Vec<(String, Option<String>)>,
+}
+
+impl Call {
+    /// Runs the call in `dir`.
+    pub fn run(&self, dir: &Path) -> Ran {
+        let mut c = Command::new(&self.program);
+        c.args(&self.args).current_dir(dir).stdout(Stdio::piped()).stderr(Stdio::piped());
+        c.stdin(if self.input.is_some() { Stdio::piped() } else { Stdio::null() });
+        for (k, v) in &self.env {
+            match v {
+                Some(v) => c.env(k, v),
+                None => c.env_remove(k),
+            };
+        }
+        match c.spawn() {
+            Ok(ch) => run_child(ch, self.input.as_deref()),
+            Err(e) => Ran { ok: false, out: String::new(), err: format!("{}: {e}\n", self.program) },
+        }
+    }
+}
+
+/// opencode's own settings, which a bare run hides: its config folder is
+/// an empty one (`XDG_CONFIG_HOME`), these variables removed.
+pub const OPENCODE_OWN: [&str; 3] = ["OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT"];
+
 impl ProcCoder {
+    /// The harness's command line, bare: Claude Code with the project's
+    /// settings only (no user settings, hooks or memory), no MCP servers
+    /// but those given (none), no session kept; opencode with an empty
+    /// config folder (`bare`) and none of its config variables.
+    pub fn call(&self, b: &Brief, bare: &Path) -> Call {
+        let own = |v: &[&str]| v.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        match &self.harness {
+            Harness::Command(p) => Call { program: p.display().to_string(), args: vec![], input: Some(b.0.clone()), env: vec![] },
+            Harness::Claude => {
+                let mut args = own(&[
+                    "-p", "--output-format", "json", "--dangerously-skip-permissions", "--setting-sources", "project",
+                    "--strict-mcp-config", "--no-session-persistence",
+                ]);
+                if let Some(m) = &self.model {
+                    args.extend(["--model".to_string(), m.clone()]);
+                }
+                Call { program: "claude".into(), args, input: Some(b.0.clone()), env: vec![] }
+            }
+            Harness::Opencode => {
+                let mut args = own(&["run"]);
+                if let Some(m) = &self.model {
+                    args.extend(["-m".to_string(), m.clone()]);
+                }
+                args.push(b.0.clone());
+                let mut env = vec![("XDG_CONFIG_HOME".to_string(), Some(bare.display().to_string()))];
+                env.extend(OPENCODE_OWN.iter().map(|k| (k.to_string(), None)));
+                Call { program: "opencode".into(), args, input: None, env }
+            }
+        }
+    }
+
     /// The harness's answer and the tokens it told.
     fn ask(&self, b: &Brief, f: &Folder) -> Result<(String, u64), String> {
-        let model: Vec<&str> = self.model.as_deref().map(|m| vec!["--model", m]).unwrap_or_default();
+        let bare = scratch("bare");
+        let _ = fs::create_dir_all(&bare);
+        let r = self.call(b, &bare).run(&f.path);
+        let _ = fs::remove_dir_all(&bare);
         match &self.harness {
-            Harness::Command(p) => {
-                let r = sh(&f.path, &p.display().to_string(), &[], Some(&b.0));
+            Harness::Command(_) | Harness::Opencode => {
                 if r.ok { Ok((r.out, 0)) } else { Err(r.said()) }
             }
             Harness::Claude => {
-                let mut args = vec![
-                    "-p", "--output-format", "json", "--dangerously-skip-permissions", "--setting-sources", "project",
-                    "--strict-mcp-config", "--no-session-persistence",
-                ];
-                args.extend(model);
-                let r = sh(&f.path, "claude", &args, Some(&b.0));
                 let v: serde_json::Value = serde_json::from_str(r.out.trim()).map_err(|_| r.said())?;
                 let u = &v["usage"];
                 let tokens = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
@@ -398,15 +458,6 @@ impl ProcCoder {
                     return Err(r.said());
                 }
                 Ok((v["result"].as_str().unwrap_or("").to_string(), tokens))
-            }
-            Harness::Opencode => {
-                let mut args = vec!["run"];
-                if let Some(m) = &self.model {
-                    args.extend(["-m", m]);
-                }
-                args.push(&b.0);
-                let r = sh(&f.path, "opencode", &args, None);
-                if r.ok { Ok((r.out, 0)) } else { Err(r.said()) }
             }
         }
     }
@@ -436,12 +487,31 @@ impl Coder for ProcCoder {
 /// run a shell command, the machine then kept awake while it lives.
 pub struct ProcMachine {
     pub mitra: PathBuf,
+    /// What keeps the machine awake, tried in order: the first that starts
+    /// runs until the run ends.
+    pub keep: Vec<Vec<String>>,
     awake: Mutex<Option<Child>>,
+}
+
+/// Linux's `systemd-inhibit`, else macOS's `caffeinate`.
+pub fn keep_awake() -> Vec<Vec<String>> {
+    [
+        &["systemd-inhibit", "--what=idle:sleep", "--who=mitra-factory", "--why=a run", "sleep", "infinity"][..],
+        &["caffeinate", "-i"][..],
+    ]
+    .iter()
+    .map(|l| l.iter().map(|a| a.to_string()).collect())
+    .collect()
 }
 
 impl ProcMachine {
     pub fn new(mitra: PathBuf) -> Self {
-        ProcMachine { mitra, awake: Mutex::new(None) }
+        ProcMachine { mitra, keep: keep_awake(), awake: Mutex::new(None) }
+    }
+
+    /// The process keeping the machine awake, if one is.
+    pub fn awake(&self) -> Option<u32> {
+        self.awake.lock().ok()?.as_ref().map(Child::id)
     }
 }
 
@@ -497,13 +567,10 @@ impl Machine for ProcMachine {
         let _ = fs::remove_dir_all(&scratch);
         if result.is_ok() {
             // Kept awake until the run ends, where the machine says how.
-            let keep = Command::new("systemd-inhibit")
-                .args(["--what=idle:sleep", "--who=mitra-factory", "--why=a run", "sleep", "infinity"])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .or_else(|_| Command::new("caffeinate").arg("-i").stdout(Stdio::null()).stderr(Stdio::null()).spawn());
-            if let (Ok(c), Ok(mut a)) = (keep, self.awake.lock()) {
+            let keep = self.keep.iter().find_map(|l| {
+                Command::new(&l[0]).args(&l[1..]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()
+            });
+            if let (Some(c), Ok(mut a)) = (keep, self.awake.lock()) {
                 *a = Some(c);
             }
         }

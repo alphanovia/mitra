@@ -12,6 +12,7 @@ subject Factory {
     record { folder: Folder, agents: Agents, budget: Budget, .. }
 
     require writes: Git::writes;
+    require diffs: Git::diffs;
     require judges: Mitra::judges;
     require compares: Mitra::compares;
     require tested: Build::tested;
@@ -45,15 +46,25 @@ subject Factory {
                          w.stop != Option::None) {
             self.cycle(q, w)
         };
-        let report = Report {
-            stop: match last.stop { Option::Some(s) => s, Option::None => Stop::OutOfBudget }, cycles: last.cycles, spent: last.spent, tests: last.tests, tally: last.tally,
-            input: q.model, output: last.model, change: Git::diff(q.model, last.model), lost: Mitra::lost(q.model, last.model),
-            log: last.log
-        };
+        let report = reported(q, last);
         match Git::branch(self.folder, q.at, last.tip, q.output) {
             Err(l) => Err(Report { stop: Stop::Failed(Failure::Git), log: noted(report.log, l), ..report }),
             Ok(b) => Ok(Delivery { branch: b, report: report })
         }
+    }
+
+    // The report of the last state: how it stopped (out of budget if
+    // nothing stopped it), its cost and verdicts, the requested and output
+    // models, the diff between them, the promises lost, and the log.
+    fn reported(q: Request, last: Run) -> p: Report {
+        Report {
+            stop: match last.stop { Option::Some(s) => s, Option::None => Stop::OutOfBudget }, cycles: last.cycles, spent: last.spent, tests: last.tests, tally: last.tally,
+            input: q.model, output: last.model, change: Git::diff(q.model, last.model), lost: Mitra::lost(q.model, last.model),
+            log: last.log
+        }
+    } where {
+        claim shows: p.input == q.model && p.output == last.model && p.change == Git::diff(q.model, last.model)
+                     && p.lost == Mitra::lost(q.model, last.model) && p.log == last.log;
     }
 
     // One cycle, unless the budget stops the run first: Intuition, then
@@ -85,13 +96,21 @@ subject Factory {
                 Ok(x) => self.worked(k, w, x),
                 Err(e) => match self.agent(k).coder.work(self.brief(q, k, faulted(w, e)), self.folder) {
                     Ok(x) => self.worked(k, faulted(w, e), x),
-                    Err(e2) => ended(faulted(faulted(w, e), e2), Stop::Failed(Failure::Harness))
+                    Err(e2) => gave_up(faulted(w, e), e2)
                 }
             }
         }
     }
     fn worked(self, k: Role, w: Run, x: Session) -> next: Run {
         if k == Role::Intuition { verdict(self.judged(k, w, x), x.done) } else { self.judged(k, w, x) }
+    }
+    // A harness that failed again: the run stops as a harness failure,
+    // the failure paid and told.
+    fn gave_up(w: Run, e: Fault) -> next: Run {
+        ended(faulted(w, e), Stop::Failed(Failure::Harness))
+    } where {
+        claim harness_told: next.stop == Option::Some(Stop::Failed(Failure::Harness)) && next.spent == add(w.spent, e.spent)
+                            && next.log == noted(w.log, e.said) && next.tip == w.tip;
     }
     fn faulted(w: Run, e: Fault) -> next: Run {
         Run { spent: add(w.spent, e.spent), log: noted(w.log, e.said), ..w }
@@ -107,13 +126,21 @@ subject Factory {
         let y = Mitra::explain(x.model, x.tree, t);
         let n = Build::size(x.model, x.tree);
         match Git::commit(self.folder, w.tip, k, x.summary) {
-            Err(l) => ended(Run { log: noted(w.log, l), ..w }, Stop::Failed(Failure::Git)),
+            Err(l) => unwritten(w, l),
             Ok(tip) => Run { model: x.model, tree: x.tree, tip: tip, tests: t, tally: y, size: n,
                              spent: add(w.spent, x.spent),
                              focus: if k == Role::Intuition { x.focus } else { w.focus },
                              last: if k == Role::Search { Git::change(self.folder, w.tip, tip) } else { w.last },
                              log: noted(w.log, line(w.cycles + 1, k, x, t, y, n)), ..w }
         }
+    }
+
+    // A commit git refused: the run stops as a git failure, what git said
+    // in the log, on the last commit.
+    fn unwritten(w: Run, l: Log) -> next: Run {
+        ended(Run { log: noted(w.log, l), ..w }, Stop::Failed(Failure::Git))
+    } where {
+        claim git_told: next.stop == Option::Some(Stop::Failed(Failure::Git)) && next.log == noted(w.log, l) && next.tip == w.tip;
     }
 
     // Done when Intuition says so and every check holds on what is
@@ -165,16 +192,15 @@ subject Factory {
     ensure only_checked: "the run is done only when Intuition says so and, on what is committed, the code builds, some test ran and all pass, and Mitra explains everything it judges"
         from (verdict::done_only_held, strict);
     ensure faithful: "the report lists every promise of the requested model the output no longer states, and the diff between them"
-        from (compares);
+        from (compares, diffs, reported::shows);
 
     // Interface: how a run is asked for and read, kept so that any
     // factory built from this model can be evaluated the same way.
-    ensure usage: "the factory runs as `mitra-factory --settings FILE --model DIR --entry FILE --at REV --output BRANCH [--ask TEXT | --ask-file FILE] [--report FILE]`, with settings as factory.example.toml shows (harness claude, opencode or command); --report writes the report as JSON: branch (name, from, tip, or null), stop (Done, OutOfBudget, Stalled or Failed(cause)), cycles, spent (tokens, seconds), tests (run, failed), tally (explained, assumed, contradicted, unsupported), lost, change, and log, a line per session that starts `cycle N Role: T tokens, S s;`"
-        from (traced);
+    ensure usage: "the factory runs as `mitra-factory --settings FILE --model DIR --entry FILE --at REV --output BRANCH [--ask TEXT | --ask-file FILE] [--report FILE]`, with settings as factory.example.toml shows (harness claude, opencode or command); --report writes the report as JSON: branch (name, from, tip, or null), stop (Done, OutOfBudget, Stalled or Failed(cause)), cycles, spent (tokens, seconds), tests (run, failed), tally (explained, assumed, contradicted, unsupported), lost, change, and log, a line per session that starts `cycle N Role: T tokens, S s;`";
 
     // Observability: the input and output, and a line per session.
     ensure traced: "the report holds the requested and output models, their diff, the lost promises, and a line per session with its role, cost, tests, verdicts, size and summary; each session that changed something is a commit"
-        from (writes);
+        from (writes, reported::shows);
 
     // Test: the environment, ready before any session.
     ensure equipped: "every session works where git, the build, the tests, mitra and a shell are there, with nothing of the user's own, checked before the first session"
@@ -182,5 +208,5 @@ subject Factory {
 
     // Robustness: faults told, budgets kept.
     ensure robust: "every stop names its cause; a harness or git that fails stops the run as that failure; no session starts past the budget, which is passed by one session at most"
-        from (ended::told, bounded, cycle::stall_counted);
+        from (ended::told, bounded, cycle::stall_counted, gave_up::harness_told, unwritten::git_told);
 }

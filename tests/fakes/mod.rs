@@ -69,8 +69,9 @@ impl Mitra for FakeMitra {
             Tally { unsupported: 3, ..Tally::default() }
         }
     }
-    fn lost(&self, _old: &Model, _new: &Model) -> Vec<Promise> {
-        vec![]
+    /// Nothing lost between equal models; else one promise, named by both.
+    fn lost(&self, old: &Model, new: &Model) -> Vec<Promise> {
+        if old == new { vec![] } else { vec![Promise::new(format!("{} lost in {}", old.0, new.0))] }
     }
 }
 

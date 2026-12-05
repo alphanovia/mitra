@@ -120,6 +120,7 @@ fn git_starts_commits_and_branches_in_its_folder() {
 }
 
 // mitra: supports Mitra::compares
+// mitra: supports Git::diffs
 #[test]
 fn lost_promises_and_the_models_diff() {
     let w = world();
@@ -169,11 +170,42 @@ fn mitra_checks_and_explains_through_its_program() {
     let _ = fs::remove_dir_all(&w.dir);
 }
 
-/// The real `mitra`, where `MITRA` names it: it reads the counts back.
+/// The real `mitra`: where `MITRA` names it, else on the `PATH`, else
+/// beside the `mitra-factory` that runs these tests (its process or an
+/// ancestor's). None found is a failure: the machine needs one.
+fn real_mitra() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("MITRA") {
+        return Some(p.into());
+    }
+    let on_path = std::env::var_os("PATH")
+        .and_then(|p| std::env::split_paths(&p).map(|d| d.join("mitra")).find(|m| m.is_file()));
+    if on_path.is_some() {
+        return on_path;
+    }
+    let mut pid = std::process::id().to_string();
+    for _ in 0..16 {
+        if let Ok(exe) = fs::read_link(format!("/proc/{pid}/exe")) {
+            let beside = exe.with_file_name("mitra");
+            if exe.file_name().is_some_and(|n| n == "mitra-factory") && beside.is_file() {
+                return Some(beside);
+            }
+        }
+        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        // pid (comm) state ppid ...: the comm may hold spaces.
+        pid = stat.rsplit(')').next()?.split_whitespace().nth(1)?.to_string();
+        if pid == "0" {
+            break;
+        }
+    }
+    None
+}
+
+/// The real `mitra` reads the counts back.
 // mitra: supports Mitra::judges
 #[test]
 fn real_mitra_where_there_is_one() {
-    let Ok(program) = std::env::var("MITRA") else { return };
+    let program = real_mitra().expect("a real mitra: set MITRA, put it on the PATH, or run under mitra-factory");
+    println!("real mitra: {}", program.display());
     let w = world();
     let m = request(&w, "out").model;
     let mitra = ProcMitra { program: program.into() };
@@ -275,6 +307,71 @@ fn the_machine_is_probed_before_any_session() {
     assert!(r.is_err());
     // The probe leaves the work folder untouched.
     assert!(!folder.path.exists());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// Each harness runs bare: Claude Code with the project's settings only,
+/// no MCP server, no session kept; opencode with an empty config folder
+/// and none of its config variables.
+// mitra: supports Machine::ready
+#[test]
+fn the_harnesses_run_bare() {
+    let b = Brief("the brief".into());
+    let bare = Path::new("/tmp/empty");
+    let claude = ProcCoder { harness: Harness::Claude, model: Some("m1".into()) }.call(&b, bare);
+    println!("harness claude: {} {}", claude.program, claude.args.join(" "));
+    assert_eq!(claude.program, "claude");
+    assert_eq!(
+        claude.args.join(" "),
+        "-p --output-format json --dangerously-skip-permissions --setting-sources project --strict-mcp-config --no-session-persistence --model m1"
+    );
+    assert_eq!(claude.input.as_deref(), Some("the brief"));
+
+    let opencode = ProcCoder { harness: Harness::Opencode, model: Some("p/m2".into()) }.call(&b, bare);
+    println!("harness opencode: {:?} {} {}", opencode.env, opencode.program, opencode.args.join(" "));
+    assert_eq!(opencode.program, "opencode");
+    assert_eq!(opencode.args, argv(&["run", "-m", "p/m2", "the brief"]));
+    assert!(opencode.env.contains(&("XDG_CONFIG_HOME".into(), Some("/tmp/empty".into()))));
+    for k in OPENCODE_OWN {
+        assert!(opencode.env.contains(&(k.into(), None)));
+    }
+
+    // The bare environment is the one the harness sees.
+    let dir = scratch("bare");
+    let shows = script(&dir.join("shows"), "echo \"$XDG_CONFIG_HOME|${OPENCODE_CONFIG:-unset}\"");
+    let call = Call { program: shows.display().to_string(), ..opencode };
+    std::env::set_var("OPENCODE_CONFIG", "/home/someone/opencode.json");
+    let r = call.run(&dir);
+    std::env::remove_var("OPENCODE_CONFIG");
+    println!("harness opencode sees: {}", r.out.trim());
+    assert_eq!(r.out.trim(), "/tmp/empty|unset");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// Once probed, the machine is kept awake (the first keeper that starts:
+/// systemd-inhibit, else caffeinate) until the run ends.
+// mitra: supports Machine::ready
+#[test]
+fn the_machine_is_kept_awake_until_the_run_ends() {
+    let lines: Vec<String> = keep_awake().iter().map(|l| l.join(" ")).collect();
+    println!("keep awake: {lines:?}");
+    assert_eq!(lines, ["systemd-inhibit --what=idle:sleep --who=mitra-factory --why=a run sleep infinity", "caffeinate -i"]);
+
+    let dir = scratch("awake");
+    let mitra = fake_mitra(&dir, 1, 0);
+    let folder = Folder { path: dir.join("work"), entry: "src/m.mitra".into() };
+    let obeys = ProcCoder { harness: Harness::Command(script(&dir.join("obeys"), OBEYS)), model: None };
+    let mut m = ProcMachine::new(mitra);
+    m.keep = vec![argv(&["/no/such/keeper"]), argv(&["sleep", "600"])];
+    assert_eq!(m.awake(), None);
+    assert!(m.probe(&folder, &[&obeys]).is_ok());
+    let pid = m.awake().expect("a keeper");
+    let alive = |pid: u32| Path::new(&format!("/proc/{pid}")).exists();
+    println!("keeper while the run lasts: pid {pid}, alive {}", alive(pid));
+    assert!(alive(pid));
+    drop(m);
+    println!("keeper once the run ended: alive {}", alive(pid));
+    assert!(!alive(pid));
     let _ = fs::remove_dir_all(&dir);
 }
 

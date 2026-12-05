@@ -67,21 +67,27 @@ impl Factory {
         while w.stop.is_none() {
             w = self.cycle(q, w);
         }
-        let report = Report {
-            stop: w.stop.unwrap_or(Stop::OutOfBudget),
-            cycles: w.cycles,
-            spent: w.spent,
-            change: self.git.diff(&q.model, &w.model),
-            lost: self.mitra.lost(&q.model, &w.model),
-            input: q.model.clone(),
-            output: w.model.clone(),
-            tests: w.tests.clone(),
-            tally: w.tally.clone(),
-            log: w.log.clone(),
-        };
+        let report = self.reported(q, &w);
         match self.git.branch(&self.folder, &q.at, &w.tip, &q.output) {
             Err(l) => Err(Report { stop: Stop::Failed(Failure::Git), log: report.log.noted(&l), ..report }),
             Ok(b) => Ok(Delivery { branch: b, report }),
+        }
+    }
+
+    /// The report of the last state: out of budget if nothing stopped it.
+    // mitra: implements Factory::reported
+    pub fn reported(&self, q: &Request, last: &Run) -> Report {
+        Report {
+            stop: last.stop.unwrap_or(Stop::OutOfBudget),
+            cycles: last.cycles,
+            spent: last.spent,
+            tests: last.tests.clone(),
+            tally: last.tally.clone(),
+            input: q.model.clone(),
+            output: last.model.clone(),
+            change: self.git.diff(&q.model, &last.model),
+            lost: self.mitra.lost(&q.model, &last.model),
+            log: last.log.clone(),
         }
     }
 
@@ -112,7 +118,7 @@ impl Factory {
                 let w1 = Self::faulted(w, &e);
                 match coder.work(&self.brief(q, k, &w1), &self.folder) {
                     Ok(x) => self.worked(k, w1, x),
-                    Err(e2) => Self::ended(Self::faulted(w1, &e2), Stop::Failed(Failure::Harness)),
+                    Err(e2) => Self::gave_up(w1, &e2),
                 }
             }
         }
@@ -123,6 +129,12 @@ impl Factory {
         let done = x.done;
         let next = self.judged(k, w, x);
         if k == Role::Intuition { Self::verdict(next, done) } else { next }
+    }
+
+    /// A harness that failed again: the run stops as a harness failure.
+    // mitra: implements Factory::gave_up
+    pub fn gave_up(w: Run, e: &Fault) -> Run {
+        Self::ended(Self::faulted(w, e), Stop::Failed(Failure::Harness))
     }
 
     // mitra: implements Factory::faulted
@@ -137,7 +149,7 @@ impl Factory {
         let y = self.mitra.explain(&x.model, &x.tree, &t);
         let n = self.build.size(&x.model, &x.tree);
         match self.git.commit(&self.folder, &w.tip, k, &x.summary) {
-            Err(l) => Self::ended(Run { log: w.log.noted(&l), ..w }, Stop::Failed(Failure::Git)),
+            Err(l) => Self::unwritten(w, &l),
             Ok(tip) => {
                 let line = Self::line(w.cycles + 1, k, &x, &t, &y, n);
                 Run {
@@ -155,6 +167,12 @@ impl Factory {
                 }
             }
         }
+    }
+
+    /// A commit git refused: the run stops as a git failure, on the last commit.
+    // mitra: implements Factory::unwritten
+    pub fn unwritten(w: Run, l: &Log) -> Run {
+        Self::ended(Run { log: w.log.noted(l), ..w }, Stop::Failed(Failure::Git))
     }
 
     /// Done when Intuition says so and every check holds.

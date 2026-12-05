@@ -19,6 +19,7 @@ environment Git {
     // The output: a branch from the request's revision to the last commit.
     fn branch(f: Folder, from: Revision, tip: Revision, to: Location) -> r: Result<Branch, Log>;
 
+    ensure diffs: "Git::diff gives each line that differs between two models, file by file";
     ensure writes: "the factory writes only its work folder and the output branch, which holds the request's commit then one commit per session that changed something";
 }
 
