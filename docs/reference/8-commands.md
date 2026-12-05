@@ -3,6 +3,7 @@
 ```text
 mitra check MODEL [--points N]
 mitra explain MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
+mitra asks MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
 mitra blame MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
 mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
@@ -16,7 +17,7 @@ mitra ties MODEL [--code DIR]... [--store FILE] [--all]
   more than once for several folders.
 - `--report FILE`: what the tests printed, read instead of running them
   (`cargo test --no-fail-fast -- --show-output > report.txt 2>&1`), for CI.
-  Without it, `explain` and `blame` run `[test] command` at the root
+  Without it, `explain`, `asks` and `blame` run `[test] command` at the root
   when it has a `Cargo.toml`, and say how many tests ran and passed.
 - `--no-test`: run no tests and read no report.
 - `--store FILE`: measurements, reviews and ties written by hand.
@@ -59,6 +60,29 @@ summary of its own ([chapter 5](5-ties-and-evidence.md#the-model-and-the-system)
 ```text
 model: 40 statements, 31 proved, 2 true on the paths read, 1 contradicted, 3 reviewed, 3 unknown; 1 lent to the system; 12 tests asked
 ```
+
+## asks
+
+Every ask explain makes, none left out, by kind: the reviews the model
+needs ([X012](codes/X012.md)), then the tests the model says to run on
+the system so that the two are checked to match ([X017](codes/X017.md)
+to [X020](codes/X020.md), [chapter 5](5-ties-and-evidence.md#the-model-and-the-system)).
+It reads what explain reads and takes the same flags; it gives no
+verdict, and counts the findings, which `mitra explain` shows.
+
+```text
+mitra asks model.mitra --code src --store evidence.mitra
+== X012: a link, or a piece said only in words, no voice reviewed (1)
+
+ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides` as written, with no review: what rests on it is assumed; review the link
+ --> calc::divides
+  = help: once reviewed, write in the store `review calc::divides from holds by "human:<name>";`
+
+asks: 1 (1 X012); not shown here: 0 findings of explain, 0 of reading the code and the report (`mitra explain` shows them)
+```
+
+Explain shows at most `[explain] asks` of the tests (20); `mitra asks`
+shows them all.
 
 ## blame
 
@@ -197,7 +221,7 @@ rounds = 64            # rounds of judging
 cases = 1024           # the most points an `all` or `any` is decided on
 rests = 1024           # the most sets of evidence a rule combines, duplicates removed
 runs = true            # run check and mc on the model for the model column; false turns it off
-asks = 20              # the most tests the model asks for that are shown; the others are counted
+asks = 20              # the most tests the model asks for that explain shows; the others are counted (`mitra asks` shows all)
 [numbers]
 base_rate = 0.5        # what a statement is expected to be with no evidence
 prior_weight = 2.0     # how many runs uncertainty weighs as

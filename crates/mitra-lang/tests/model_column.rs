@@ -174,7 +174,7 @@ fn over_steps(text: &str) -> Vec<Agreement> {
         .collect()
 }
 
-// mitra: supports model::steps_from
+// mitra: supports agree::steps_read
 #[test]
 fn a_step_claim_is_read_over_steps_from_its_start() {
     // Of any one call it is false (s = 5): from the start, it holds.
@@ -190,7 +190,7 @@ fn a_step_claim_is_read_over_steps_from_its_start() {
     assert_eq!(asked(&e, "X020"), 1, "{:?}", e.model.asks);
 }
 
-// mitra: supports model::steps_from
+// mitra: supports agree::steps_read
 #[test]
 fn a_step_that_does_not_fit_is_refused() {
     let one_input = COUNTER.replace("fn step(s: integer, up: bool)", "fn step(s: integer)").replace("up && ", "");

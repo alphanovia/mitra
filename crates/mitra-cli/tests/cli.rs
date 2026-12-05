@@ -54,6 +54,20 @@ fn explain_gives_a_verdict_on_each_proposition() {
     assert!(out.contains("explain: 20 propositions, 10 explained, 3 assumed (2 waiting on a review), 6 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked"), "{out}");
 }
 
+// mitra: supports explain::all_asks
+#[test]
+fn asks_lists_every_ask_by_kind() {
+    let mut args = vec!["asks", "examples/div/model.mitra"];
+    args.extend(EVIDENCE);
+    let (code, out) = mitra(&args);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("== X012: a link, or a piece said only in words, no voice reviewed (1)"), "{out}");
+    assert!(out.contains("ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides`"), "{out}");
+    assert!(out.contains("asks: 1 (1 X012); not shown here: 0 findings of explain"), "{out}");
+    // No verdict: only the asks.
+    assert!(!out.contains("explained    "), "{out}");
+}
+
 // mitra: supports blame::order
 #[test]
 fn blame_doubts_the_measurement_taken_wrong_first() {

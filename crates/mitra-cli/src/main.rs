@@ -10,6 +10,9 @@
 //!   --no-fail-fast -- --show-output` at the project's root, when the
 //!   root has a `Cargo.toml`, and reads what it prints; `--no-test` runs
 //!   none.
+//! - `mitra asks MODEL [...]`: every ask explain makes, by kind: the
+//!   reviews the model needs, and the tests the model says to run on the
+//!   system so that model and system are checked to match.
 //! - `mitra blame MODEL [...]`: which evidence is wrong, given the model
 //!   explains the system? The diagnoses, the most doubtful first.
 //!
@@ -50,6 +53,7 @@ macro_rules! out {
 const USAGE: &str = "usage:
   mitra check MODEL [--points N]
   mitra explain MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
+  mitra asks MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
   mitra blame MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
   mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
   mitra search MODEL [--keep-givens]
@@ -117,7 +121,7 @@ struct Given {
 fn arguments(args: &[String]) -> Result<Given, String> {
     let mut it = args.iter();
     let command = it.next().ok_or("no command")?.clone();
-    if !["check", "explain", "blame", "mc", "search", "trace", "ties"].contains(&command.as_str()) {
+    if !["check", "explain", "asks", "blame", "mc", "search", "trace", "ties"].contains(&command.as_str()) {
         return Err(format!("`{command}` is no command"));
     }
     let model = PathBuf::from(it.next().ok_or("no model")?);
@@ -408,8 +412,13 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         first.extend(reader::unread(&report_name, text));
         reader_findings.splice(0..0, first);
     }
-    for f in &reader_findings {
-        out!("{f}\n");
+    // `asks` lists the asks only: what reading found is counted, and
+    // explain shows it.
+    let read_findings = reader_findings.len();
+    if given.command != "asks" {
+        for f in &reader_findings {
+            out!("{f}\n");
+        }
     }
     model.ties = Vec::new();
     for t in ties {
@@ -429,6 +438,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     );
     match given.command.as_str() {
         "explain" => explain_out(&e, &n),
+        "asks" => asks_out(&e, read_findings),
         _ => blame_out(&model, &ledger, &e, &n, &settings.blame),
     }
     Ok(match refused.is_empty() {
@@ -789,17 +799,57 @@ fn model_out(e: &Explanation) {
             places.join(", ")
         );
     }
-    for a in &side.asks {
+    for a in side.asks.iter().take(side.shown) {
         out!("{a}\n");
     }
     out!(
         "model: {} statements, {proved} proved, {read} true on the paths read, {broken} contradicted, {reviewed} reviewed, {unknown} unknown; {lent} lent to the system; {} tests asked{}",
         side.columns.len(),
-        side.asks.len() + side.more,
-        match side.more {
+        side.asks.len(),
+        match side.asks.len().saturating_sub(side.shown) {
             0 => String::new(),
-            n => format!(" ({n} not shown, `[explain] asks`)"),
+            n => format!(" ({n} not shown, `[explain] asks`: `mitra asks` lists them all)"),
         }
+    );
+}
+
+/// `mitra asks`: every ask of explain, by kind, none left out: the
+/// reviews the model needs (X012), then the tests the model says to run
+/// on the system so that the two are checked to match (X017 to X020).
+fn asks_out(e: &Explanation, read: usize) {
+    use mitra_lang::catalogue::entry_of;
+    let all: Vec<&mitra_lang::catalogue::Ask> = e.asks.iter().chain(&e.model.asks).collect();
+    let mut codes: Vec<_> = all.iter().map(|a| a.code).collect();
+    codes.sort();
+    codes.dedup();
+    for code in &codes {
+        let of: Vec<&&mitra_lang::catalogue::Ask> = all.iter().filter(|a| a.code == *code).collect();
+        let title = entry_of(*code).map_or("", |e| e.title);
+        out!("== {code}: {title} ({})\n", of.len());
+        for a in of {
+            out!("{a}\n");
+        }
+    }
+    if !e.model_reviews.is_empty() {
+        let places: Vec<String> = e.model_reviews.iter().map(|i| format!("reviews::{i}")).collect();
+        out!(
+            "note: {} reviews name no test and no tie: they count for the model only. Add `seeing \"test:…\"` to one that read the code: {}\n",
+            places.len(),
+            places.join(", ")
+        );
+    }
+    let by: Vec<String> = codes
+        .iter()
+        .map(|c| format!("{} {c}", all.iter().filter(|a| a.code == *c).count()))
+        .collect();
+    out!(
+        "asks: {} ({}); not shown here: {} findings of explain, {read} of reading the code and the report (`mitra explain` shows them)",
+        all.len(),
+        match by.is_empty() {
+            true => "none".to_string(),
+            false => by.join(", "),
+        },
+        e.findings.len()
     );
 }
 

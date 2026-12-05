@@ -133,6 +133,11 @@ subject explain {
     // Shown by tests/explain.rs and tests/cli.rs (finding 1).
     ensure tests_tied: "a test tied to an ensure that passed holds it, one that failed counts against it, X015, each assuming the test shows the ensure until a review seeing the test says so";
 
+    // Shown by tests/model_column.rs (the user's A to I, 2026-12-05).
+    ensure model_column: "what Mitra's runs on the model say is kept in a column of its own and never moves the system's verdict, but for a claim the model proves, which counts for the system, as assumed, once a measured run agreeing with the model took each of its cases; and the model asks for the tests that would check the system matches it";
+    // Shown by tests/cli.rs.
+    ensure all_asks: "`mitra asks` lists every ask explain makes, by kind, none left out";
+
     ensure asks: "explain asks for a review of each link no review answers, from what an ensure rests on to the ensure, and of each ensure said only in words, with the line to write once reviewed; a require that names an ensure is that ensure, so it is never asked"
         from (linked);
 }

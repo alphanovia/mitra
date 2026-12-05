@@ -50,5 +50,7 @@ subject agree {
     // value can't decide is quiet.
     // Finding 46 E6, shown by tests/opaque_values.rs.
     ensure opaque_read: "a claim over values that hold an opaque record is decided where it needs nothing of that record: which case a value is, how long a sequence is; two values of an opaque record are never surely equal nor surely different";
+    // Shown by tests/model_column.rs (B', 2026-12-05).
+    ensure steps_read: "the claims of a step function hold of every state its steps reach from its start, read over every sequence of free events a few steps deep, and a claim broken at some step is said with the events";
     ensure givens_kept: "a value an example gives a function with no body keeps that function's claims, and agree says which claim a given breaks";
 }

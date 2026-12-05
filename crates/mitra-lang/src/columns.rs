@@ -74,10 +74,12 @@ pub struct Column {
 #[derive(Clone, Debug, Default)]
 pub struct Side {
     pub columns: Vec<Column>,
-    /// The tests the model says to write or run on the system.
+    /// The tests the model says to write or run on the system, all of
+    /// them: `mitra asks` lists each.
     pub asks: Vec<Ask>,
-    /// The asks past `[explain] asks`, counted, not shown.
-    pub more: usize,
+    /// How many of them explain shows (`[explain] asks`); the others it
+    /// counts.
+    pub shown: usize,
 }
 
 /// The model column: the runs of `check` and `mc` over the model, the
@@ -213,11 +215,10 @@ pub(crate) fn side(
         columns.push(Column { at, said: s, by, cases: counted, lent });
     }
     let asks = asks(model, index, &columns, &cases, &agreeing, symbolic);
-    let more = asks.len().saturating_sub(settings.asks);
     Side {
         columns,
-        asks: asks.into_iter().take(settings.asks).collect(),
-        more,
+        asks,
+        shown: settings.asks,
     }
 }
 

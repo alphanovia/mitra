@@ -344,7 +344,8 @@ it asks for:
 | [X019](codes/X019.md) | a promise the model needs of a function with no body that nothing makes (`mitra search`) |
 | [X020](codes/X020.md) | a claim kept at every step or turn: a property to test over many inputs of the code |
 
-At most `[explain] asks` of them are shown (20), the others counted.
+At most `[explain] asks` of them are shown (20), the others counted;
+`mitra asks` lists every ask, by kind ([chapter 8](8-commands.md#asks)).
 `[explain] runs = false` turns the model column off.
 
 **Which column a review counts in.** A review that names a test
