@@ -48,10 +48,8 @@ impl Mitra {
         let mut args: Vec<String> = vec!["explain".into(), m.entry.clone()];
         let build = f.path.join(&f.build_root);
         let build = std::fs::canonicalize(&build).unwrap_or(build);
-        for d in ["src", "tests"] {
-            if build.join(d).exists() {
-                args.extend(["--code".into(), build.join(d).to_string_lossy().into_owned()]);
-            }
+        for d in code_dirs(&build) {
+            args.extend(["--code".into(), d.to_string_lossy().into_owned()]);
         }
         args.extend(["--report".into(), report.to_string_lossy().into_owned()]);
         if m.files.contains_key(STORE) {
@@ -88,6 +86,22 @@ impl Mitra {
         }
         gone
     }
+}
+
+/// Where the build's code is: its `src` and `tests` for one crate; for a
+/// workspace (no `src`), every folder at its top but `target` and hidden
+/// ones, so each member's code is read (found by the self-build,
+/// 2026-12-05: a workspace's code was never read).
+fn code_dirs(build: &std::path::Path) -> Vec<std::path::PathBuf> {
+    if build.join("src").exists() {
+        return ["src", "tests"].iter().map(|d| build.join(d)).filter(|d| d.exists()).collect();
+    }
+    let mut ds: Vec<std::path::PathBuf> = std::fs::read_dir(build)
+        .map(|es| es.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
+        .unwrap_or_default();
+    ds.retain(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n != "target" && !n.starts_with('.')));
+    ds.sort();
+    ds
 }
 
 fn unread(why: String) -> Tally {

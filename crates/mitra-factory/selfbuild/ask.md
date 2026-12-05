@@ -1,0 +1,5 @@
+Build Mitra itself in Rust from this model: its language library and its command line `mitra`, with their tests. The model is Mitra's model of itself; start at `crates/mitra-cli/src/main.mitra` and follow `use`.
+
+Make one Cargo workspace at the repository's root, with one crate per folder of the model, each crate's code beside its model files: `crates/mitra-lang` (every layer of the language, no IO), `crates/mitra-store` (the project, its files and settings), `crates/mitra-cli` (the binary `mitra`), `rust/mitra-rust-reader` (the reader of Rust code), `rust/mitra-rust-test` (the test macros user projects use). `std/` and `mitra.toml` are part of the model.
+
+The model is the only description of Mitra you have, and the point of this build is to learn whether it is enough. Where the model does not say something you need, decide, write what you decided in your summary with the word INVENTED, and if it belongs in the model, add it there. Do not read any other copy of Mitra's source on this machine or on the network, and do not use the factory's `mitra` program as a reference to copy behaviour from: it judges your work.

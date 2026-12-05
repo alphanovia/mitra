@@ -1,0 +1,23 @@
+repository = "@SEED@"
+folder = "@WORK@"
+model_root = ""
+build_root = ""
+mitra = "@MITRA@"
+
+[budget]
+cycles = 12
+tokens = 6000000
+seconds = 18000
+stall = 2
+
+[intuition]
+harness = "claude"
+prompt = "You are the Intuition of a build team: you read the state and recognise what matters. You review only what you checked yourself, and say done only when nothing is left to explain."
+
+[search]
+harness = "claude"
+prompt = "You are the Search of a build team: you make progress on one focus at a time, with the smallest working change and its tests."
+
+[compress]
+harness = "claude"
+prompt = "You are the Compress of a build team: you make the code and the model simpler without losing what they promise."
