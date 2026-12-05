@@ -302,28 +302,17 @@ fn reported_shows() {
 }
 
 #[test]
-fn gave_up_harness_told() {
+fn failed_told() {
     let mut g = Gen(0x94d049bb133111eb);
     for _ in 0..100 {
         let w = run_state(&mut g);
-        let e = Fault { said: Log::new("harness: lost"), spent: Spent { tokens: g.below(100), seconds: g.below(100) } };
-        let next = Factory::gave_up(w.clone(), &e);
-        println!("mitra: row Factory::gave_up ({:?}, {:?}) -> {:?}, {:?}", w.stop, e.spent, next.stop, next.spent);
-        assert_eq!(next.stop, Some(Stop::Failed(Failure::Harness)));
+        let f = if g.coin() { Failure::Harness } else { Failure::Git };
+        let e = Fault { said: Log::new("lost"), spent: Spent { tokens: g.below(100), seconds: g.below(100) } };
+        let next = Factory::failed(w.clone(), f, &e);
+        println!("mitra: row Factory::failed (tip {}, {f:?}, {:?}) -> {:?}, tip {}, {:?}", w.tip.0, e.spent, next.stop, next.tip.0, next.spent);
+        assert_eq!(next.stop, Some(Stop::Failed(f)));
         assert_eq!(next.spent, Factory::add(w.spent, e.spent));
         assert!(next.log == w.log.noted(&e.said) && next.tip == w.tip);
-    }
-}
-
-#[test]
-fn unwritten_git_told() {
-    let mut g = Gen(0xbf58476d1ce4e5b9);
-    for _ in 0..100 {
-        let w = run_state(&mut g);
-        let l = Log::new("git: commit failed");
-        let next = Factory::unwritten(w.clone(), &l);
-        println!("mitra: row Factory::unwritten (tip {}, {:?}) -> {:?}, tip {}", w.tip.0, w.stop, next.stop, next.tip.0);
-        assert!(next.stop == Some(Stop::Failed(Failure::Git)) && next.tip == w.tip && next.log == w.log.noted(&l));
     }
 }
 

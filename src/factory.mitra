@@ -96,7 +96,7 @@ subject Factory {
                 Ok(x) => self.worked(k, w, x),
                 Err(e) => match self.agent(k).coder.work(self.brief(q, k, faulted(w, e)), self.folder) {
                     Ok(x) => self.worked(k, faulted(w, e), x),
-                    Err(e2) => gave_up(faulted(w, e), e2)
+                    Err(e2) => failed(faulted(w, e), Failure::Harness, e2)
                 }
             }
         }
@@ -104,13 +104,13 @@ subject Factory {
     fn worked(self, k: Role, w: Run, x: Session) -> next: Run {
         if k == Role::Intuition { verdict(self.judged(k, w, x), x.done) } else { self.judged(k, w, x) }
     }
-    // A harness that failed again: the run stops as a harness failure,
-    // the failure paid and told.
-    fn gave_up(w: Run, e: Fault) -> next: Run {
-        ended(faulted(w, e), Stop::Failed(Failure::Harness))
+    // A tool that failed (a harness again, git on a commit): the run
+    // stops as that failure, on the last commit, the fault paid and told.
+    fn failed(w: Run, f: Failure, e: Fault) -> next: Run {
+        ended(faulted(w, e), Stop::Failed(f))
     } where {
-        claim harness_told: next.stop == Option::Some(Stop::Failed(Failure::Harness)) && next.spent == add(w.spent, e.spent)
-                            && next.log == noted(w.log, e.said) && next.tip == w.tip;
+        claim told: next.stop == Option::Some(Stop::Failed(f)) && next.spent == add(w.spent, e.spent)
+                    && next.log == noted(w.log, e.said) && next.tip == w.tip;
     }
     fn faulted(w: Run, e: Fault) -> next: Run {
         Run { spent: add(w.spent, e.spent), log: noted(w.log, e.said), ..w }
@@ -126,21 +126,13 @@ subject Factory {
         let y = Mitra::explain(x.model, x.tree, t);
         let n = Build::size(x.model, x.tree);
         match Git::commit(self.folder, w.tip, k, x.summary) {
-            Err(l) => unwritten(w, l),
+            Err(l) => failed(w, Failure::Git, Fault { said: l, spent: Spent { tokens: 0, seconds: 0 } }),
             Ok(tip) => Run { model: x.model, tree: x.tree, tip: tip, tests: t, tally: y, size: n,
                              spent: add(w.spent, x.spent),
                              focus: if k == Role::Intuition { x.focus } else { w.focus },
                              last: if k == Role::Search { Git::change(self.folder, w.tip, tip) } else { w.last },
                              log: noted(w.log, line(w.cycles + 1, k, x, t, y, n)), ..w }
         }
-    }
-
-    // A commit git refused: the run stops as a git failure, what git said
-    // in the log, on the last commit.
-    fn unwritten(w: Run, l: Log) -> next: Run {
-        ended(Run { log: noted(w.log, l), ..w }, Stop::Failed(Failure::Git))
-    } where {
-        claim git_told: next.stop == Option::Some(Stop::Failed(Failure::Git)) && next.log == noted(w.log, l) && next.tip == w.tip;
     }
 
     // Done when Intuition says so and every check holds on what is
@@ -208,5 +200,5 @@ subject Factory {
 
     // Robustness: faults told, budgets kept.
     ensure robust: "every stop names its cause; a harness or git that fails stops the run as that failure; no session starts past the budget, which is passed by one session at most"
-        from (ended::told, bounded, cycle::stall_counted, gave_up::harness_told, unwritten::git_told);
+        from (ended::told, bounded, cycle::stall_counted, failed::told);
 }
