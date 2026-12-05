@@ -112,7 +112,7 @@ subject Factory {
                              spent: add(w.spent, x.spent),
                              focus: if k == Role::Intuition { x.focus } else { w.focus },
                              last: if k == Role::Search { Git::change(self.folder, w.tip, tip) } else { w.last },
-                             log: noted(w.log, line(k, x, t, y, n)), ..w }
+                             log: noted(w.log, line(w.cycles + 1, k, x, t, y, n)), ..w }
         }
     }
 
@@ -152,7 +152,7 @@ subject Factory {
     fn no_diff() -> d: Diff;
     fn empty_log() -> l: Log;
     fn noted(l: Log, more: Log) -> next: Log;
-    fn line(k: Role, x: Session, t: Tests, y: Tally, n: integer) -> l: Log;
+    fn line(cycle: integer, k: Role, x: Session, t: Tests, y: Tally, n: integer) -> l: Log;
     fn message(k: Role, x: Session) -> l: Log;
     fn stopped(q: Request, f: Failure, l: Log) -> r: Report;
 

@@ -1,0 +1,303 @@
+mod fakes;
+
+use fakes::*;
+use mitra_factory::judge::holds;
+use mitra_factory::*;
+
+fn stop_of(r: &Result<Delivery, Report>) -> Stop {
+    match r {
+        Ok(d) => d.report.stop,
+        Err(r) => r.stop,
+    }
+}
+
+// ---- The flow, end to end, with fake tools.
+
+// mitra: supports Factory::run
+#[test]
+fn run_done_when_intuition_says_so_and_all_holds() {
+    let git = FakeGit::default();
+    let f = plain(git.clone(), budget());
+    let r = f.run(&request("model"));
+    let d = r.expect("a branch");
+    println!("mitra: row Factory::run (plain) -> {:?} after {} cycles", d.report.stop, d.report.cycles);
+    assert_eq!(d.report.stop, Stop::Done);
+    assert_eq!(d.report.cycles, 2);
+    assert_eq!(d.branch.name, "out");
+    assert_eq!(d.branch.from, Revision::new("r0"));
+    assert_eq!(d.branch.tip, Revision::new("r4"));
+    assert_eq!(d.report.spent, Spent { tokens: 40, seconds: 4 });
+    assert!(holds(&d.report.tests, &d.report.tally));
+    let lines = d.report.log.lines();
+    assert_eq!(lines.len(), 4);
+    assert!(lines[0].starts_with("cycle 1 Intuition: 10 tokens, 1 s;"), "{}", lines[0]);
+    assert!(lines[1].starts_with("cycle 1 Search: 10 tokens, 1 s;"));
+    assert!(lines[2].starts_with("cycle 1 Compress:"));
+    assert!(lines[3].starts_with("cycle 2 Intuition:"));
+    assert_eq!(git.0.borrow().made, 4);
+}
+
+// mitra: supports Factory::run
+#[test]
+fn run_stops_before_any_session_on_refused_model_environment_or_git() {
+    let r = plain(FakeGit::default(), budget()).run(&request(""));
+    println!("mitra: row Factory::run (empty model) -> {:?}", stop_of(&r));
+    assert_eq!(r.unwrap_err().stop, Stop::Failed(Failure::ModelRefused));
+
+    let f = factory(
+        FakeCoder::new(vec![], session(GOOD, true, 1)),
+        FakeCoder::new(vec![], session(GOOD, true, 1)),
+        FakeCoder::new(vec![], session(GOOD, true, 1)),
+        FakeGit::default(),
+        budget(),
+        false,
+    );
+    let r = f.run(&request("model"));
+    println!("mitra: row Factory::run (machine not ready) -> {:?}", stop_of(&r));
+    assert_eq!(r.unwrap_err().stop, Stop::Failed(Failure::Environment));
+
+    let git = FakeGit::default();
+    git.0.borrow_mut().start_fails = true;
+    let r = plain(git, budget()).run(&request("model"));
+    println!("mitra: row Factory::run (git start fails) -> {:?}", stop_of(&r));
+    let rep = r.unwrap_err();
+    assert_eq!(rep.stop, Stop::Failed(Failure::Git));
+    assert_eq!(rep.log, Log::new("git: clone failed"));
+}
+
+// mitra: supports Factory::cycles
+#[test]
+fn branch_failure_is_a_git_failure() {
+    let git = FakeGit::default();
+    git.0.borrow_mut().branch_fails = true;
+    let r = plain(git, budget()).run(&request("model"));
+    println!("mitra: row Factory::cycles (branch fails) -> {:?}", stop_of(&r));
+    let rep = r.unwrap_err();
+    assert_eq!(rep.stop, Stop::Failed(Failure::Git));
+    assert!(rep.log.0.ends_with("git: branch failed"));
+}
+
+// mitra: supports Factory::verdict
+#[test]
+fn done_said_on_failing_tests_goes_on() {
+    // Intuition always says done, but nobody writes the good tree.
+    let f = factory(
+        FakeCoder::new(vec![], session("", true, 1)),
+        FakeCoder::new(vec![], session("", false, 1)),
+        FakeCoder::new(vec![], session("", false, 1)),
+        FakeGit::default(),
+        Budget { cycles: 3, ..budget() },
+        true,
+    );
+    let r = f.run(&request("model")).unwrap();
+    println!("mitra: row Factory::run (done said, never held) -> {:?}", r.report.stop);
+    assert_eq!(r.report.stop, Stop::OutOfBudget);
+    assert_eq!(r.report.cycles, 3);
+}
+
+// mitra: supports Factory::session
+#[test]
+fn harness_failing_twice_stops_the_run_and_both_are_paid() {
+    let f = factory(
+        FakeCoder::new(vec![fault(7), fault(5)], session(GOOD, true, 1)),
+        FakeCoder::new(vec![], session(GOOD, false, 1)),
+        FakeCoder::new(vec![], session(GOOD, false, 1)),
+        FakeGit::default(),
+        budget(),
+        true,
+    );
+    let d = f.run(&request("model")).unwrap();
+    println!("mitra: row Factory::run (harness fails twice) -> {:?}, spent {:?}", d.report.stop, d.report.spent);
+    assert_eq!(d.report.stop, Stop::Failed(Failure::Harness));
+    assert_eq!(d.report.spent, Spent { tokens: 12, seconds: 4 });
+    assert_eq!(d.report.log.lines(), vec!["harness: lost", "harness: lost"]);
+}
+
+// mitra: supports Factory::session
+#[test]
+fn harness_failing_once_is_tried_again() {
+    let f = factory(
+        FakeCoder::new(vec![fault(7)], session(GOOD, true, 1)),
+        FakeCoder::new(vec![], session(GOOD, false, 1)),
+        FakeCoder::new(vec![], session(GOOD, false, 1)),
+        FakeGit::default(),
+        budget(),
+        true,
+    );
+    let d = f.run(&request("model")).unwrap();
+    println!("mitra: row Factory::run (harness fails once) -> {:?}", d.report.stop);
+    assert_eq!(d.report.stop, Stop::Done);
+    assert_eq!(d.report.spent.tokens, 8);
+}
+
+// mitra: supports Factory::judged
+#[test]
+fn commit_failure_stops_the_run_as_git() {
+    let git = FakeGit::default();
+    git.0.borrow_mut().commits = vec![Commit::New, Commit::Fail].into();
+    let d = plain(git, budget()).run(&request("model")).unwrap();
+    println!("mitra: row Factory::run (commit fails) -> {:?}", d.report.stop);
+    assert_eq!(d.report.stop, Stop::Failed(Failure::Git));
+    assert_eq!(d.report.cycles, 1);
+}
+
+// mitra: supports Factory::cycle
+#[test]
+fn cycles_that_change_nothing_stall() {
+    let git = FakeGit::default();
+    git.0.borrow_mut().commits = std::iter::repeat(Commit::Same).take(100).collect();
+    let d = plain(git, budget()).run(&request("model")).unwrap();
+    println!("mitra: row Factory::run (nothing changes) -> {:?} after {}", d.report.stop, d.report.cycles);
+    // The plain Intuition says done in cycle 2 on a good tree; the stall
+    // (2) is reached first only if done never holds: check it did.
+    assert_eq!(d.report.stop, Stop::Done);
+
+    let git = FakeGit::default();
+    git.0.borrow_mut().commits = std::iter::repeat(Commit::Same).take(100).collect();
+    let f = factory(
+        FakeCoder::new(vec![], session("", false, 1)),
+        FakeCoder::new(vec![], session("", false, 1)),
+        FakeCoder::new(vec![], session("", false, 1)),
+        git,
+        budget(),
+        true,
+    );
+    let d = f.run(&request("model")).unwrap();
+    println!("mitra: row Factory::run (nothing changes, never done) -> {:?} after {}", d.report.stop, d.report.cycles);
+    assert_eq!(d.report.stop, Stop::Stalled);
+    assert_eq!(d.report.cycles, 2);
+}
+
+// mitra: supports Factory::session
+#[test]
+fn tokens_pass_the_budget_by_one_session_at_most() {
+    let f = factory(
+        FakeCoder::new(vec![], session("", false, 30)),
+        FakeCoder::new(vec![], session("", false, 30)),
+        FakeCoder::new(vec![], session("", false, 30)),
+        FakeGit::default(),
+        Budget { tokens: 100, ..budget() },
+        true,
+    );
+    let d = f.run(&request("model")).unwrap();
+    println!("mitra: row Factory::run (tokens 100, 30 a session) -> {:?}, spent {:?}", d.report.stop, d.report.spent);
+    assert_eq!(d.report.stop, Stop::OutOfBudget);
+    assert_eq!(d.report.spent.tokens, 120);
+    assert_eq!(d.report.cycles, 2);
+}
+
+// mitra: supports Factory::brief
+#[test]
+fn search_is_told_intuitions_focus() {
+    let f = plain(FakeGit::default(), budget());
+    let _ = f.run(&request("model")).unwrap();
+    let w = Run {
+        model: Model::new("m"), tree: Tree::default(), tip: Revision::new("r"), tests: Tests::default(),
+        tally: Tally::default(), size: 0, cycles: 0, stall: 0, spent: Spent::default(),
+        focus: Focus::new("the parser"), last: Diff::new("+fn parse"), stop: None, log: Log::default(),
+    };
+    let q = request("model");
+    let s = f.brief(&q, Role::Search, &w);
+    let c = f.brief(&q, Role::Compress, &w);
+    let i = f.brief(&q, Role::Intuition, &w);
+    println!("mitra: row Factory::brief (Search, focus \"the parser\") -> mentions focus: {}", s.0.contains("the parser"));
+    assert!(s.0.contains("the parser") && s.0.contains("in Rust"));
+    assert!(c.0.contains("+fn parse"));
+    assert!(i.0.contains("VERDICT"));
+}
+
+// ---- The claims, over generated cases.
+
+fn varied(g: &mut Gen) -> Factory {
+    let pick = |g: &mut Gen| -> Result<Session, Fault> {
+        match g.below(4) {
+            0 => fault(g.below(50)),
+            1 => session(GOOD, g.coin(), g.below(50)),
+            _ => session("", g.coin(), g.below(50)),
+        }
+    };
+    let script = |g: &mut Gen| (0..3).map(|_| pick(g)).collect::<Vec<_>>();
+    let git = FakeGit::default();
+    git.0.borrow_mut().commits = (0..6)
+        .map(|_| match g.below(4) {
+            0 => Commit::Same,
+            1 => Commit::Fail,
+            _ => Commit::New,
+        })
+        .collect();
+    let b = Budget { cycles: 2 + g.below(6), tokens: 100 + g.below(400), seconds: 100 + g.below(400), stall: 2 + g.below(4) };
+    let (i, s, c) = (script(g), script(g), script(g));
+    let (ti, ts, tc) = (pick(g), pick(g), pick(g));
+    factory(FakeCoder::new(i, ti), FakeCoder::new(s, ts), FakeCoder::new(c, tc), git, b, true)
+}
+
+// mitra: supports Factory::cycle::counted
+#[test]
+fn cycle_counted() {
+    let mut g = Gen(0x9e3779b97f4a7c15);
+    for _ in 0..300 {
+        let f = varied(&mut g);
+        let w = run_state(&mut g);
+        let next = f.cycle(&request("model"), w.clone());
+        println!("mitra: row Factory::cycle (cycles {}, {:?}) -> cycles {}, {:?}", w.cycles, f.budget, next.cycles, next.stop);
+        assert!(next.cycles == w.cycles + 1 || (next.cycles == w.cycles && next.stop.is_some()));
+    }
+}
+
+// mitra: supports Factory::cycle::stall_counted
+#[test]
+fn cycle_stall_counted() {
+    let mut g = Gen(0x2545f4914f6cdd1d);
+    for _ in 0..300 {
+        let f = varied(&mut g);
+        let w = run_state(&mut g);
+        let next = f.cycle(&request("model"), w.clone());
+        println!(
+            "mitra: row Factory::cycle (tip {}, stall {}) -> tip {}, stall {}, {:?}",
+            w.tip.0, w.stall, next.tip.0, next.stall, next.stop
+        );
+        assert!(next.tip != w.tip || next.stall == w.stall + 1 || next.stop.is_some());
+    }
+}
+
+// mitra: supports Factory::faulted::paid
+#[test]
+fn faulted_paid() {
+    let mut g = Gen(0xdeadbeefcafef00d);
+    for _ in 0..100 {
+        let w = run_state(&mut g);
+        let e = Fault { said: Log::new("lost"), spent: Spent { tokens: g.below(100), seconds: g.below(100) } };
+        let next = Factory::faulted(w.clone(), &e);
+        println!("mitra: row Factory::faulted ({:?}, {:?}) -> {:?}", w.spent, e.spent, next.spent);
+        assert_eq!(next.spent, Factory::add(w.spent, e.spent));
+    }
+}
+
+// mitra: supports Factory::verdict::done_only_held
+#[test]
+fn verdict_done_only_held() {
+    let mut g = Gen(0x0123456789abcdef);
+    for _ in 0..200 {
+        let w = run_state(&mut g);
+        let done = g.coin();
+        let next = Factory::verdict(w.clone(), done);
+        let h = holds(&w.tests, &w.tally);
+        println!("mitra: row Factory::verdict (stop {:?}, holds {h}, {done}) -> {:?}", w.stop, next.stop);
+        assert!(next.stop == w.stop || (done && h));
+    }
+}
+
+// mitra: supports Factory::ended::told
+#[test]
+fn ended_told() {
+    let mut g = Gen(0xfeedface12345678);
+    let stops = [Stop::Done, Stop::OutOfBudget, Stop::Stalled, Stop::Failed(Failure::Harness), Stop::Failed(Failure::Git)];
+    for _ in 0..50 {
+        let w = run_state(&mut g);
+        for s in stops {
+            let next = Factory::ended(w.clone(), s);
+            println!("mitra: row Factory::ended (tip {}, {s:?}) -> {:?}, tip {}", w.tip.0, next.stop, next.tip.0);
+            assert!(next.stop == Some(s) && next.tip == w.tip);
+        }
+    }
+}
