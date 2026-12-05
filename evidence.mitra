@@ -1,0 +1,24 @@
+// Reviews: what was checked, by whom, seeing which test.
+
+// Judge (src/judge.rs, tests/judge.rs)
+review Judge::holds holds by "agent:factory/intuition" seeing "test:holds_examples";
+review Judge::holds::tested holds by "agent:factory/intuition" seeing "test:holds_only_when_tested";
+review Judge::holds::explained holds by "agent:factory/intuition" seeing "test:holds_only_when_explained";
+review Judge::over::within holds by "agent:factory/intuition" seeing "test:over_within_budget";
+
+// Factory (src/factory.rs, tests/factory.rs, with fake tools)
+review Factory::run holds by "agent:factory/intuition" seeing "test:run_done_when_intuition_says_so_and_all_holds";
+review Factory::run holds by "agent:factory/intuition" seeing "test:run_stops_before_any_session_on_refused_model_environment_or_git";
+review Factory::cycles holds by "agent:factory/intuition" seeing "test:branch_failure_is_a_git_failure";
+review Factory::cycle holds by "agent:factory/intuition" seeing "test:cycles_that_change_nothing_stall";
+review Factory::cycle::counted holds by "agent:factory/intuition" seeing "test:cycle_counted";
+review Factory::cycle::stall_counted holds by "agent:factory/intuition" seeing "test:cycle_stall_counted";
+review Factory::session holds by "agent:factory/intuition" seeing "test:harness_failing_twice_stops_the_run_and_both_are_paid";
+review Factory::session holds by "agent:factory/intuition" seeing "test:harness_failing_once_is_tried_again";
+review Factory::session holds by "agent:factory/intuition" seeing "test:tokens_pass_the_budget_by_one_session_at_most";
+review Factory::faulted::paid holds by "agent:factory/intuition" seeing "test:faulted_paid";
+review Factory::judged holds by "agent:factory/intuition" seeing "test:commit_failure_stops_the_run_as_git";
+review Factory::verdict holds by "agent:factory/intuition" seeing "test:done_said_on_failing_tests_goes_on";
+review Factory::verdict::done_only_held holds by "agent:factory/intuition" seeing "test:verdict_done_only_held";
+review Factory::ended::told holds by "agent:factory/intuition" seeing "test:ended_told";
+review Factory::brief holds by "agent:factory/intuition" seeing "test:search_is_told_intuitions_focus";
