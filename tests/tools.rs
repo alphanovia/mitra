@@ -201,11 +201,7 @@ fn the_build_runs_cargo_test_itself() {
     let d = scratch("build");
     let f = Folder { path: d.clone(), entry: "m.mitra".into() };
     let b = Cargo { program: "cargo".into(), folder: f };
-    let built = |b: &Cargo| {
-        let t = Build::run(b, &Tree::default());
-        row("Build::run", &[&Tree::default()], &t);
-        t
-    };
+    let built = |b: &Cargo| b.run(&Tree::default());
     let t = built(&b);
     assert_eq!((t.run, t.failed), (0, 1), "no Cargo.toml: a failed build");
     std::fs::create_dir_all(d.join("src")).unwrap();

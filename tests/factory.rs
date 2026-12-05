@@ -1,15 +1,16 @@
 //! Factory (src/factory.mitra), on fake tools (tests/fakes). Each test
 //! here is seen by a review in evidence.mitra.
 //! Rows (tests/rows) are printed only where Mitra can judge them: not for
-//! the run, its cycles, `ended` or `reported`, whose claims compare
-//! opaque values (revisions, models) or call tools a row cannot show.
+//! the run, its cycles, `ended`, `failed` or `reported`, whose claims
+//! compare opaque values (revisions, models, logs) or call tools a row
+//! cannot show.
 
 mod fakes;
 mod rows;
 
 use fakes::*;
 use rows::row;
-use mitra_factory::factory::{add, ended, failed, noted, verdict};
+use mitra_factory::factory::{add, ended, failed, verdict};
 use mitra_factory::model::*;
 
 /// The roles of the sessions that ran, in order.
@@ -200,9 +201,7 @@ fn failed_told() {
     for f in [Failure::Harness, Failure::Git] {
         let e = Fault { said: Log::of("it broke"), spent: Spent { tokens: 1, seconds: 2 } };
         let next = failed(w.clone(), f, &e);
-        row("Factory::failed", &[&w, &f, &e], &next);
         row("Factory::add", &[&w.spent, &e.spent], &add(w.spent, e.spent));
-        row("Factory::noted", &[&w.log, &e.said], &noted(&w.log, &e.said));
         assert_eq!(next.stop, Some(Stop::Failed(f)));
         assert_eq!(next.spent, Spent { tokens: 6, seconds: 8 });
         assert_eq!(next.log.lines, ["before", "it broke"]);
