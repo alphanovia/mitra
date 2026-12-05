@@ -1,5 +1,10 @@
 //! The factory's loop, on fake tools (tests/fakes). The reviews in
 //! `evidence.mitra` cite these tests by name; each prints what it saw.
+//! R004 ("measures nothing the reader knows") lists these tests; it is
+//! not a fault and counts in no verdict. Do not tie them with
+//! `// mitra: supports` to an ensure: each such tie stays assumed until a
+//! human reviews it (X012), while the ensures already rest, by their
+//! `from`, on the claims and reviews that cite these tests.
 
 mod fakes;
 

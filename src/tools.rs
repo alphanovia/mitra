@@ -393,10 +393,8 @@ impl Coder for HarnessCoder {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| fault(format!("cannot start the harness {}: {e}", program.display())))?;
-        if let Some(mut input) = child.stdin.take() {
-            if !by_argument {
-                let _ = input.write_all(b.text.as_bytes());
-            }
+        if let (Some(mut input), false) = (child.stdin.take(), by_argument) {
+            let _ = input.write_all(b.text.as_bytes());
         }
         let out = child.wait_with_output().map_err(|e| fault(format!("the harness {} failed: {e}", program.display())))?;
         let stdout = String::from_utf8_lossy(&out.stdout).into_owned();

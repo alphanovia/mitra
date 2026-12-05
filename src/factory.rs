@@ -64,10 +64,10 @@ impl Factory {
             cycles: 0,
             stall: 0,
             spent: Spent::default(),
-            focus: Factory::no_focus(),
-            last: Factory::no_diff(),
+            focus: Focus::default(),
+            last: Diff::default(),
             stop: None,
-            log: Factory::empty_log(),
+            log: Log::default(),
         };
         while w.stop.is_none() {
             w = self.cycle(q, w);
@@ -116,17 +116,18 @@ impl Factory {
         if let Some(s) = Judge::over(&self.budget, w.cycles, w.stall, &w.spent) {
             return Factory::ended(w, s);
         }
-        let coder = &self.agent(k).coder;
-        match coder.work(&self.brief(q, k, &w), &self.folder) {
-            Ok(x) => self.worked(k, w, x),
+        let work = |w: &Run| self.agent(k).coder.work(&self.brief(q, k, w), &self.folder);
+        let (w, x) = match work(&w) {
+            Ok(x) => (w, x),
             Err(e) => {
                 let w = Factory::faulted(w, &e);
-                match coder.work(&self.brief(q, k, &w), &self.folder) {
-                    Ok(x) => self.worked(k, w, x),
-                    Err(e2) => Factory::failed(w, Failure::Harness, &e2),
+                match work(&w) {
+                    Ok(x) => (w, x),
+                    Err(e2) => return Factory::failed(w, Failure::Harness, &e2),
                 }
             }
-        }
+        };
+        self.worked(k, w, x)
     }
 
     // mitra: implements Factory::worked
@@ -214,18 +215,6 @@ impl Factory {
     /// The work folder before any session: the build's sources cleared.
     pub fn no_code(&self) -> Tree {
         Tree { dir: self.folder.root.clone() }
-    }
-
-    pub fn no_focus() -> Focus {
-        Focus::default()
-    }
-
-    pub fn no_diff() -> Diff {
-        Diff::default()
-    }
-
-    pub fn empty_log() -> Log {
-        Log::default()
     }
 
     // mitra: implements Factory::noted
