@@ -81,6 +81,10 @@ impl Log {
     pub fn text(&self) -> String {
         self.lines.join("\n")
     }
+    /// Its non-blank lines, trimmed, on one line.
+    pub fn one_line(&self) -> String {
+        self.lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ")
+    }
 }
 
 // mitra: implements Tests
@@ -92,6 +96,13 @@ pub struct Tests {
     pub said: Log,
 }
 
+impl Tests {
+    /// `R run, F failed`.
+    pub fn counts(&self) -> String {
+        format!("{} run, {} failed", self.run, self.failed)
+    }
+}
+
 // mitra: implements Tally
 /// Mitra's verdicts, and all it said.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -101,6 +112,13 @@ pub struct Tally {
     pub contradicted: i64,
     pub unsupported: i64,
     pub said: Log,
+}
+
+impl Tally {
+    /// `E explained, A assumed, C contradicted, U unsupported`.
+    pub fn counts(&self) -> String {
+        format!("{} explained, {} assumed, {} contradicted, {} unsupported", self.explained, self.assumed, self.contradicted, self.unsupported)
+    }
 }
 
 // mitra: implements Promise

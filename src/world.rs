@@ -119,18 +119,13 @@ fn header(p: &Prompt, k: Role, ask: &Prompt, f: &Folder, w: &Run) -> String {
          After you, the factory itself builds, runs the tests (`cargo test`), asks Mitra (`mitra explain`) and commits \
          what you left: do not commit. The run is done only when every test passes and Mitra explains everything it \
          judges: every ensure, require, claim, rule, link and tie.\n\n\
-         ## The state\nTests: {run} run, {failed} failed.\n\
-         Mitra: {e} explained, {a} assumed, {c} contradicted, {u} unsupported.\n\n\
+         ## The state\nTests: {tests_counts}.\nMitra: {mitra_counts}.\n\n\
          ### What the tests said\n{tests}\n\n### What Mitra says is not explained\n{mitra}\n",
         prompt = p.text.trim(),
         role = k.name(),
         ask = ask.text.trim(),
-        run = w.tests.run,
-        failed = w.tests.failed,
-        e = w.tally.explained,
-        a = w.tally.assumed,
-        c = w.tally.contradicted,
-        u = w.tally.unsupported,
+        tests_counts = w.tests.counts(),
+        mitra_counts = w.tally.counts(),
         tests = tests_said(&w.tests),
         mitra = mitra_said(&w.tally),
     )
@@ -150,16 +145,18 @@ fn tests_said(t: &Tests) -> String {
     });
     let kept: Vec<&str> = keep.collect();
     let skip = kept.len().saturating_sub(80);
-    let text = capped(kept[skip..].iter().copied(), 80);
-    if text.is_empty() { "(nothing)".into() } else { text }
+    or_nothing(capped(kept[skip..].iter().copied(), 80))
 }
 
 /// What Mitra says, but for the lines that are explained.
 fn mitra_said(y: &Tally) -> String {
-    let text = capped(
+    or_nothing(capped(
         y.said.lines.iter().map(String::as_str).filter(|l| !l.starts_with("explained") && !l.trim().is_empty()),
         200,
-    );
+    ))
+}
+
+fn or_nothing(text: String) -> String {
     if text.is_empty() { "(nothing)".into() } else { text }
 }
 

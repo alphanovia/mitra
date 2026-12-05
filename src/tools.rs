@@ -34,6 +34,11 @@ fn output(cmd: &mut Command) -> Result<(bool, String), String> {
     Ok((o.status.success(), s))
 }
 
+/// All a command said, or why it could not run.
+fn said(cmd: &mut Command) -> String {
+    output(cmd).map_or_else(|e| e, |(_, s)| s)
+}
+
 /// A command that must succeed: its output, or why it did not.
 fn ok(cmd: &mut Command) -> Result<String, Log> {
     let what = format!("{:?} {:?}", cmd.get_program(), cmd.get_args().collect::<Vec<_>>());
@@ -73,6 +78,11 @@ pub fn model_files(dir: &Path) -> Vec<PathBuf> {
 
 fn is_model_file(p: &Path) -> bool {
     p.extension().is_some_and(|e| e == "mitra") || p.file_name().is_some_and(|n| n == "mitra.toml")
+}
+
+/// All of a model's own text, file after file.
+fn model_text(m: &Model) -> String {
+    model_files(&m.dir).into_iter().map(|rel| fs::read_to_string(m.dir.join(rel)).unwrap_or_default() + "\n").collect()
 }
 
 fn copy_model(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -135,7 +145,7 @@ impl Git for RealGit {
         if ok(Self::git(f).args(["status", "--porcelain"]))?.trim().is_empty() && Self::head(f)? == *tip {
             return Ok(tip.clone());
         }
-        let said = summary.lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+        let said = summary.one_line();
         let said = if said.is_empty() { "(no summary)".to_string() } else { said };
         ok(Self::git(f).args(["commit", "-q", "--allow-empty", "-m", &format!("factory: {}: {said}", k.name())]))?;
         Self::head(f)
@@ -155,10 +165,7 @@ impl Git for RealGit {
         let _ = fs::create_dir_all(dir.join("b"));
         let text = match copied {
             Err(e) => format!("cannot read a model: {e}"),
-            Ok(()) => match output(Command::new("git").current_dir(&dir).args(["diff", "--no-index", "--no-color", "a", "b"])) {
-                Ok((_, s)) => s,
-                Err(e) => e,
-            },
+            Ok(()) => said(Command::new("git").current_dir(&dir).args(["diff", "--no-index", "--no-color", "a", "b"])),
         };
         let _ = fs::remove_dir_all(&dir);
         Diff { text }
@@ -180,12 +187,7 @@ pub struct RealMitra {
 
 impl Mitra for RealMitra {
     fn check(&self, m: &Model) -> Result<Model, Log> {
-        let mut texts = String::new();
-        for rel in model_files(&m.dir) {
-            texts.push_str(&fs::read_to_string(m.dir.join(rel)).unwrap_or_default());
-            texts.push('\n');
-        }
-        if promises(&texts).is_empty() {
+        if promises(&model_text(m)).is_empty() {
             return Err(Log::of("the model promises nothing (no ensure, require or claim): there is nothing to build"));
         }
         ok(Command::new(&self.program).current_dir(&m.dir).arg("check").arg(&m.entry))?;
@@ -211,25 +213,14 @@ impl Mitra for RealMitra {
         if m.dir.join(STORE).is_file() {
             cmd.arg("--store").arg(m.dir.join(STORE));
         }
-        let said = match output(&mut cmd) {
-            Ok((_, s)) => s,
-            Err(e) => e,
-        };
+        let text = said(&mut cmd);
         let _ = fs::remove_dir_all(&scratch_dir);
-        tally(&said)
+        tally(&text)
     }
 
     fn lost(&self, old: &Model, new: &Model) -> Vec<Promise> {
-        let read = |m: &Model| {
-            let mut all = String::new();
-            for rel in model_files(&m.dir) {
-                all.push_str(&fs::read_to_string(m.dir.join(rel)).unwrap_or_default());
-                all.push('\n');
-            }
-            promises(&all)
-        };
-        let now = read(new);
-        read(old).into_iter().filter(|p| !now.contains(p)).collect()
+        let now = promises(&model_text(new));
+        promises(&model_text(old)).into_iter().filter(|p| !now.contains(p)).collect()
     }
 }
 

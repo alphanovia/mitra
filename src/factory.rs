@@ -224,19 +224,14 @@ impl Factory {
     // mitra: implements Factory::line
     /// `cycle N Role: T tokens, S s; tests …; mitra …; size N; summary`.
     pub fn line(cycle: i64, k: Role, x: &Session, t: &Tests, y: &Tally, n: i64) -> Log {
-        let summary = x.summary.lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+        let (tokens, seconds) = (x.spent.tokens, x.spent.seconds);
         Log {
             lines: vec![format!(
-                "cycle {cycle} {}: {} tokens, {} s; tests {} run, {} failed; mitra {} explained, {} assumed, {} contradicted, {} unsupported; size {n}; {summary}",
+                "cycle {cycle} {}: {tokens} tokens, {seconds} s; tests {}; mitra {}; size {n}; {}",
                 k.name(),
-                x.spent.tokens,
-                x.spent.seconds,
-                t.run,
-                t.failed,
-                y.explained,
-                y.assumed,
-                y.contradicted,
-                y.unsupported,
+                t.counts(),
+                y.counts(),
+                x.summary.one_line()
             )],
         }
     }

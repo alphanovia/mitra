@@ -190,9 +190,9 @@ pub fn main_with(args: &[String]) -> i32 {
                 println!("{line}");
             }
             println!(
-                "stop {}; {} cycles, {} tokens, {} s; tests {} run, {} failed; mitra {} explained, {} assumed, {} contradicted, {} unsupported; {} promises lost",
-                report.stop.name(), report.cycles, report.spent.tokens, report.spent.seconds, report.tests.run, report.tests.failed,
-                report.tally.explained, report.tally.assumed, report.tally.contradicted, report.tally.unsupported, report.lost.len()
+                "stop {}; {} cycles, {} tokens, {} s; tests {}; mitra {}; {} promises lost",
+                report.stop.name(), report.cycles, report.spent.tokens, report.spent.seconds,
+                report.tests.counts(), report.tally.counts(), report.lost.len()
             );
             if r.is_ok() { 0 } else { 1 }
         }
