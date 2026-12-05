@@ -1,6 +1,10 @@
 //! Judge (src/judge.mitra): from numbers alone. Each test here is seen
 //! by a review in evidence.mitra.
-//! Mitra lists them as R004 (they print no row): a listing, not a gap.
+//! Each prints the rows it saw (tests/rows).
+
+mod rows;
+
+use rows::row;
 
 use mitra_factory::judge::{holds, over};
 use mitra_factory::model::*;
@@ -33,10 +37,7 @@ fn holds_examples() {
         (tests(3, 0), tally(0, 0, 1), false),
     ] {
         let h = holds(&t, &y);
-        println!(
-            "holds(tests {} run, {} failed; {} assumed, {} contradicted, {} unsupported) -> {h}",
-            t.run, t.failed, y.assumed, y.contradicted, y.unsupported
-        );
+        row("Judge::holds", &[&t, &y], &h);
         assert_eq!(h, want);
     }
 }
@@ -44,6 +45,7 @@ fn holds_examples() {
 #[test]
 fn holds_only_when_tested() {
     for (t, y) in cases() {
+        row("Judge::holds", &[&t, &y], &holds(&t, &y));
         assert!(!holds(&t, &y) || (t.run > 0 && t.failed == 0), "{t:?} {y:?}");
     }
     assert!(!holds(&tests(3, 1), &tally(0, 0, 0)));
@@ -52,6 +54,7 @@ fn holds_only_when_tested() {
 #[test]
 fn holds_only_when_explained() {
     for (t, y) in cases() {
+        row("Judge::holds", &[&t, &y], &holds(&t, &y));
         assert!(!holds(&t, &y) || (y.assumed == 0 && y.contradicted == 0 && y.unsupported == 0), "{t:?} {y:?}");
     }
     assert!(!holds(&tests(3, 0), &tally(0, 1, 0)));
