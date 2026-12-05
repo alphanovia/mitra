@@ -44,14 +44,7 @@ fn run_stops_before_any_session_on_refused_model_environment_or_git() {
     println!("mitra: row Factory::run (empty model) -> {:?}", stop_of(&r));
     assert_eq!(r.unwrap_err().stop, Stop::Failed(Failure::ModelRefused));
 
-    let f = factory(
-        FakeCoder::new(vec![], session(GOOD, true, 1)),
-        FakeCoder::new(vec![], session(GOOD, true, 1)),
-        FakeCoder::new(vec![], session(GOOD, true, 1)),
-        FakeGit::default(),
-        budget(),
-        false,
-    );
+    let f = alike(session(GOOD, true, 1), FakeGit::default(), budget(), false);
     let r = f.run(&request("model"));
     println!("mitra: row Factory::run (machine not ready) -> {:?}", stop_of(&r));
     assert_eq!(r.unwrap_err().stop, Stop::Failed(Failure::Environment));
@@ -154,14 +147,7 @@ fn cycles_that_change_nothing_stall() {
 
     let git = FakeGit::default();
     git.0.borrow_mut().commits = std::iter::repeat(Commit::Same).take(100).collect();
-    let f = factory(
-        FakeCoder::new(vec![], session("", false, 1)),
-        FakeCoder::new(vec![], session("", false, 1)),
-        FakeCoder::new(vec![], session("", false, 1)),
-        git,
-        budget(),
-        true,
-    );
+    let f = alike(session("", false, 1), git, budget(), true);
     let d = f.run(&request("model")).unwrap();
     println!("mitra: row Factory::run (nothing changes, never done) -> {:?} after {}", d.report.stop, d.report.cycles);
     assert_eq!(d.report.stop, Stop::Stalled);
@@ -171,14 +157,7 @@ fn cycles_that_change_nothing_stall() {
 // mitra: supports Factory::session
 #[test]
 fn tokens_pass_the_budget_by_one_session_at_most() {
-    let f = factory(
-        FakeCoder::new(vec![], session("", false, 30)),
-        FakeCoder::new(vec![], session("", false, 30)),
-        FakeCoder::new(vec![], session("", false, 30)),
-        FakeGit::default(),
-        Budget { tokens: 100, ..budget() },
-        true,
-    );
+    let f = alike(session("", false, 30), FakeGit::default(), Budget { tokens: 100, ..budget() }, true);
     let d = f.run(&request("model")).unwrap();
     println!("mitra: row Factory::run (tokens 100, 30 a session) -> {:?}, spent {:?}", d.report.stop, d.report.spent);
     assert_eq!(d.report.stop, Stop::OutOfBudget);

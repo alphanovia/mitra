@@ -35,11 +35,7 @@ impl Factory {
         if let Err(l) = self.mitra.check(&q.model) {
             return Err(Self::stopped(q, Failure::ModelRefused, l));
         }
-        let coders: [&dyn Coder; 3] = [
-            self.agents.intuition.coder.as_ref(),
-            self.agents.search.coder.as_ref(),
-            self.agents.compress.coder.as_ref(),
-        ];
+        let coders = Role::ALL.map(|k| self.agent(k).coder.as_ref());
         if let Err(l) = self.machine.probe(&self.folder, &coders) {
             return Err(Self::stopped(q, Failure::Environment, l));
         }
@@ -72,7 +68,7 @@ impl Factory {
             w = self.cycle(q, w);
         }
         let report = Report {
-            stop: Self::stop_of(&w),
+            stop: w.stop.unwrap_or(Stop::OutOfBudget),
             cycles: w.cycles,
             spent: w.spent,
             change: self.git.diff(&q.model, &w.model),
@@ -109,7 +105,7 @@ impl Factory {
         if let Some(s) = judge::over(&self.budget, w.cycles, w.stall, &w.spent) {
             return Self::ended(w, s);
         }
-        let coder = self.coder(k);
+        let coder = self.agent(k).coder.as_ref();
         match coder.work(&self.brief(q, k, &w), &self.folder) {
             Ok(x) => self.worked(k, w, x),
             Err(e) => {
@@ -141,7 +137,7 @@ impl Factory {
         let y = self.mitra.explain(&x.model, &x.tree, &t);
         let n = self.build.size(&x.model, &x.tree);
         match self.git.commit(&self.folder, &w.tip, &Self::message(k, &x)) {
-            Err(l) => Self::ended(Self::noted_run(w, &l), Stop::Failed(Failure::Git)),
+            Err(l) => Self::ended(Run { log: w.log.noted(&l), ..w }, Stop::Failed(Failure::Git)),
             Ok(tip) => {
                 let line = Self::line(w.cycles + 1, k, &x, &t, &y, n);
                 Run {
@@ -167,21 +163,22 @@ impl Factory {
         if done && judge::holds(&w.tests, &w.tally) { Self::ended(w, Stop::Done) } else { w }
     }
 
-    // mitra: implements Factory::coder
-    pub fn coder(&self, k: Role) -> &dyn Coder {
+    // mitra: implements Factory::agent
+    pub fn agent(&self, k: Role) -> &Agent {
         match k {
-            Role::Intuition => self.agents.intuition.coder.as_ref(),
-            Role::Search => self.agents.search.coder.as_ref(),
-            Role::Compress => self.agents.compress.coder.as_ref(),
+            Role::Intuition => &self.agents.intuition,
+            Role::Search => &self.agents.search,
+            Role::Compress => &self.agents.compress,
         }
     }
 
     // mitra: implements Factory::brief
     pub fn brief(&self, q: &Request, k: Role, w: &Run) -> Brief {
+        let p = &self.agent(k).prompt;
         match k {
-            Role::Intuition => briefing::intuition(&self.agents.intuition.prompt, &q.ask, &self.folder, w),
-            Role::Search => briefing::search(&self.agents.search.prompt, &q.ask, &w.focus, &self.folder, w),
-            Role::Compress => briefing::compress(&self.agents.compress.prompt, &q.ask, &w.last, &self.folder, w),
+            Role::Intuition => briefing::intuition(p, &q.ask, &self.folder, w),
+            Role::Search => briefing::search(p, &q.ask, &w.focus, &self.folder, w),
+            Role::Compress => briefing::compress(p, &q.ask, &w.last, &self.folder, w),
         }
     }
 
@@ -190,19 +187,9 @@ impl Factory {
         Run { stop: Some(s), ..w }
     }
 
-    // mitra: implements Factory::stop_of
-    pub fn stop_of(w: &Run) -> Stop {
-        w.stop.unwrap_or(Stop::OutOfBudget)
-    }
-
     // mitra: implements Factory::add
     pub fn add(a: Spent, b: Spent) -> Spent {
         Spent { tokens: a.tokens + b.tokens, seconds: a.seconds + b.seconds }
-    }
-
-    // mitra: implements Factory::noted_run
-    pub fn noted_run(w: Run, l: &Log) -> Run {
-        Run { log: w.log.noted(l), ..w }
     }
 
     // mitra: implements Factory::no_code

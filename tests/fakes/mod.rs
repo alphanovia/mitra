@@ -149,6 +149,12 @@ pub fn factory(intuition: FakeCoder, search: FakeCoder, compress: FakeCoder, git
     }
 }
 
+/// A factory whose three roles all play the same session.
+pub fn alike(s: Result<Session, Fault>, git: FakeGit, budget: Budget, machine_ok: bool) -> Factory {
+    let c = || FakeCoder::new(vec![], s.clone());
+    factory(c(), c(), c(), git, budget, machine_ok)
+}
+
 /// A plain factory: Intuition says done once the tree is good, Search
 /// writes the good tree, Compress keeps it.
 pub fn plain(git: FakeGit, budget: Budget) -> Factory {

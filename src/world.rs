@@ -75,8 +75,7 @@ pub mod briefing {
     }
 
     // mitra: implements Briefing::compress
-    pub fn compress(p: &Prompt, ask: &Prompt, last: &Diff, f: &Folder, w: &Run) -> Brief {
-        let _ = w;
+    pub fn compress(p: &Prompt, ask: &Prompt, last: &Diff, f: &Folder, _w: &Run) -> Brief {
         Brief(format!(
             "{}\n## What the last search changed\n{}\n",
             common("Compress", p, ask, f), last.0

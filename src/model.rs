@@ -101,6 +101,10 @@ pub enum Role {
     Compress,
 }
 
+impl Role {
+    pub const ALL: [Role; 3] = [Role::Intuition, Role::Search, Role::Compress];
+}
+
 // mitra: implements Spent
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Spent {
