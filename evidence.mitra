@@ -68,3 +68,18 @@ review Factory::traced from holds by "agent:factory/intuition";
 review Factory::traced holds by "agent:factory/intuition" seeing "test:the_report_traces_the_run";
 review Git::diffs holds by "agent:factory/intuition" seeing "test:lost_promises_and_the_models_diff";
 review Machine::ready holds by "agent:factory/intuition" seeing "test:the_machine_is_probed_before_any_session", "test:the_harnesses_run_bare", "test:the_machine_is_kept_awake_until_the_run_ends";
+
+// Cycle 5, Intuition: the per-method ties in src/world.rs, each checked
+// against its declaration in src/world.mitra (same arguments, same result).
+review Git::start holds by "agent:factory/intuition";
+review Git::commit holds by "agent:factory/intuition";
+review Git::change holds by "agent:factory/intuition";
+review Git::branch holds by "agent:factory/intuition";
+review Git::diff holds by "agent:factory/intuition";
+review Mitra::check holds by "agent:factory/intuition";
+review Mitra::explain holds by "agent:factory/intuition";
+review Mitra::lost holds by "agent:factory/intuition";
+review Build::run holds by "agent:factory/intuition";
+review Build::size holds by "agent:factory/intuition";
+review Coder::work holds by "agent:factory/intuition";
+review Machine::probe holds by "agent:factory/intuition";
