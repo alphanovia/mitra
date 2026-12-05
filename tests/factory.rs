@@ -4,6 +4,7 @@ use fakes::*;
 use mitra_factory::factory::{ended, failed, faulted, verdict};
 use mitra_factory::*;
 
+// mitra: supports Factory::run
 #[test]
 fn run_done_when_intuition_says_so_and_all_holds() {
     let w = world();
@@ -20,6 +21,7 @@ fn run_done_when_intuition_says_so_and_all_holds() {
     assert_eq!(roles, [Role::Intuition, Role::Search, Role::Compress, Role::Intuition]);
 }
 
+// mitra: supports Factory::run
 #[test]
 fn run_stops_before_any_session_on_refused_model_environment_or_git() {
     let cases: [(&str, fn(&mut fakes::World), Failure); 3] = [
@@ -40,6 +42,7 @@ fn run_stops_before_any_session_on_refused_model_environment_or_git() {
     }
 }
 
+// mitra: supports Factory::cycles
 #[test]
 fn branch_failure_is_a_git_failure() {
     let w = world();
@@ -51,6 +54,7 @@ fn branch_failure_is_a_git_failure() {
     assert!(p.log.0.ends_with("push refused"));
 }
 
+// mitra: supports Factory::cycle
 #[test]
 fn cycles_that_change_nothing_stall() {
     let w = world();
@@ -109,6 +113,7 @@ fn cycle_stall_counted() {
     }
 }
 
+// mitra: supports Factory::session
 #[test]
 fn harness_failing_twice_stops_the_run_and_both_are_paid() {
     let w = world();
@@ -121,6 +126,7 @@ fn harness_failing_twice_stops_the_run_and_both_are_paid() {
     assert_eq!(d.report.log.0.matches("Search harness failed").count(), 2);
 }
 
+// mitra: supports Factory::session
 #[test]
 fn harness_failing_once_is_tried_again() {
     let w = world();
@@ -132,6 +138,7 @@ fn harness_failing_once_is_tried_again() {
     assert_eq!(w.borrow().briefs.len(), 2);
 }
 
+// mitra: supports Factory::session
 #[test]
 fn tokens_pass_the_budget_by_one_session_at_most() {
     let w = world();
@@ -161,6 +168,7 @@ fn faulted_paid() {
     }
 }
 
+// mitra: supports Factory::judged
 #[test]
 fn commit_failure_stops_the_run_as_git() {
     let w = world();
@@ -172,6 +180,7 @@ fn commit_failure_stops_the_run_as_git() {
     assert!(d.report.log.0.ends_with("disk full"));
 }
 
+// mitra: supports Factory::verdict
 #[test]
 fn done_said_on_failing_tests_goes_on() {
     let w = world();
@@ -216,6 +225,7 @@ fn ended_told() {
     }
 }
 
+// mitra: supports Factory::brief
 #[test]
 fn search_is_told_intuitions_focus() {
     let w = world();

@@ -69,6 +69,25 @@ pub fn scratch(name: &str) -> PathBuf {
     p
 }
 
+/// `act` in a fresh scratch folder, removed after.
+pub fn in_scratch<T>(name: &str, act: impl FnOnce(&Path) -> T) -> T {
+    let s = scratch(name);
+    let r = act(&s);
+    let _ = fs::remove_dir_all(&s);
+    r
+}
+
+/// Owned strings.
+pub fn strings(v: &[&str]) -> Vec<String> {
+    v.iter().map(|a| a.to_string()).collect()
+}
+
+/// The number just before `key` in a line of counts (`3 passed; 1 failed`).
+fn count(line: &str, key: &str) -> Option<u64> {
+    let words: Vec<&str> = line.split(|c: char| ",.:;()".contains(c) || c.is_whitespace()).filter(|w| !w.is_empty()).collect();
+    words.windows(2).find(|w| w[1] == key).and_then(|w| w[0].parse().ok())
+}
+
 /// The files under `root` that `keep` keeps, relative to it, sorted;
 /// `.git` and `target` aside.
 pub fn files(root: &Path, keep: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
@@ -191,18 +210,17 @@ impl Git for ProcGit {
     }
 
     fn diff(&self, old: &Model, new: &Model) -> Diff {
-        let s = scratch("diff");
-        let copy = |m: &Model, side: &str| copy_files(&m.root, &s.join(side), &files(&m.root, &is_model_file));
-        let d = match copy(old, "old").and_then(|_| copy(new, "new")) {
-            Ok(()) => {
-                let _ = fs::create_dir_all(s.join("old"));
-                let _ = fs::create_dir_all(s.join("new"));
-                sh(&s, "git", &["diff", "--no-index", "old", "new"], None, &[]).out
+        Diff(in_scratch("diff", |s| {
+            let copy = |m: &Model, side: &str| copy_files(&m.root, &s.join(side), &files(&m.root, &is_model_file));
+            match copy(old, "old").and_then(|_| copy(new, "new")) {
+                Ok(()) => {
+                    let _ = fs::create_dir_all(s.join("old"));
+                    let _ = fs::create_dir_all(s.join("new"));
+                    sh(s, "git", &["diff", "--no-index", "old", "new"], None, &[]).out
+                }
+                Err(l) => l.0,
             }
-            Err(l) => l.0,
-        };
-        let _ = fs::remove_dir_all(&s);
-        Diff(d)
+        }))
     }
 
     fn branch(&self, f: &Folder, from: &Revision, tip: &Revision, to: &Location) -> Result<Branch, Log> {
@@ -292,15 +310,11 @@ fn statements(text: &str) -> Vec<String> {
 /// N contradicted, N unsupported` line.
 pub fn tally_of(said: &str) -> Option<Tally> {
     let l = said.lines().rev().find(|l| l.contains(" explained") && l.contains(" unsupported"))?;
-    let count = |key: &str| -> Option<u64> {
-        let words: Vec<&str> = l.split(|c: char| ",:;()".contains(c) || c.is_whitespace()).filter(|w| !w.is_empty()).collect();
-        words.windows(2).find(|w| w[1] == key).and_then(|w| w[0].parse().ok())
-    };
     Some(Tally {
-        explained: count("explained")?,
-        assumed: count("assumed")?,
-        contradicted: count("contradicted")?,
-        unsupported: count("unsupported")?,
+        explained: count(l, "explained")?,
+        assumed: count(l, "assumed")?,
+        contradicted: count(l, "contradicted")?,
+        unsupported: count(l, "unsupported")?,
         said: Log(said.to_string()),
     })
 }
@@ -319,26 +333,26 @@ impl Mitra for ProcMitra {
     }
 
     fn explain(&self, m: &Model, t: &Tree, r: &Tests) -> Tally {
-        let s = scratch("explain");
-        let report = s.join("report.txt");
-        let _ = fs::write(&report, &r.said.0);
-        let entry = m.entry.display().to_string();
-        let report = report.display().to_string();
-        let code: Vec<String> = ["src", "tests"]
-            .iter()
-            .map(|d| t.0.join(d))
-            .filter(|d| !t.0.as_os_str().is_empty() && d.is_dir())
-            .map(|d| fs::canonicalize(&d).unwrap_or(d).display().to_string())
-            .collect();
-        let mut args = vec!["explain", &entry, "--report", &report];
-        for d in &code {
-            args.extend(["--code", d]);
-        }
-        if m.root.join("evidence.mitra").is_file() {
-            args.extend(["--store", "evidence.mitra"]);
-        }
-        let ran = sh(&m.root, &self.program.display().to_string(), &args, None, &[]);
-        let _ = fs::remove_dir_all(&s);
+        let ran = in_scratch("explain", |s| {
+            let report = s.join("report.txt");
+            let _ = fs::write(&report, &r.said.0);
+            let entry = m.entry.display().to_string();
+            let report = report.display().to_string();
+            let code: Vec<String> = ["src", "tests"]
+                .iter()
+                .map(|d| t.0.join(d))
+                .filter(|d| !t.0.as_os_str().is_empty() && d.is_dir())
+                .map(|d| fs::canonicalize(&d).unwrap_or(d).display().to_string())
+                .collect();
+            let mut args = vec!["explain", &entry, "--report", &report];
+            for d in &code {
+                args.extend(["--code", d]);
+            }
+            if m.root.join("evidence.mitra").is_file() {
+                args.extend(["--store", "evidence.mitra"]);
+            }
+            sh(&m.root, &self.program.display().to_string(), &args, None, &[])
+        });
         // A model Mitra cannot read explains nothing.
         tally_of(&ran.said()).unwrap_or(Tally { unsupported: 1, said: Log(ran.said()), ..Tally::default() })
     }
@@ -363,10 +377,7 @@ pub struct Cargo {
 pub fn tests_of(ok: bool, said: &str) -> Tests {
     let (mut run, mut failed) = (0, 0);
     for l in said.lines().filter(|l| l.starts_with("test result:")) {
-        let n = |key: &str| {
-            let words: Vec<&str> = l.split(|c: char| c == ';' || c == '.' || c.is_whitespace()).filter(|w| !w.is_empty()).collect();
-            words.windows(2).find(|w| w[1] == key).and_then(|w| w[0].parse::<u64>().ok()).unwrap_or(0)
-        };
+        let n = |key| count(l, key).unwrap_or(0);
         run += n("passed") + n("failed");
         failed += n("failed");
     }
@@ -460,12 +471,11 @@ impl ProcCoder {
     }
 
     fn bare_call(&self, b: &Brief, bare: &Path) -> Call {
-        let own = |v: &[&str]| v.iter().map(|a| a.to_string()).collect::<Vec<_>>();
         let model = |flag: &str| self.model.iter().flat_map(|m| [flag.to_string(), m.clone()]).collect::<Vec<_>>();
         match &self.harness {
             Harness::Command(p) => Call { program: p.display().to_string(), args: vec![], input: Some(b.0.clone()), env: vec![] },
             Harness::Claude => {
-                let mut args = own(&[
+                let mut args = strings(&[
                     "-p",
                     "--output-format",
                     "json",
@@ -479,7 +489,7 @@ impl ProcCoder {
                 Call { program: "claude".into(), args, input: Some(b.0.clone()), env: vec![] }
             }
             Harness::Opencode => {
-                let mut args = own(&["run"]);
+                let mut args = strings(&["run"]);
                 args.extend(model("-m"));
                 args.push(b.0.clone());
                 let mut env = vec![("XDG_CONFIG_HOME".to_string(), Some(bare.display().to_string()))];
@@ -491,12 +501,12 @@ impl ProcCoder {
 
     /// The answer and the tokens told, or what the harness said.
     fn ask(&self, b: &Brief, f: &Folder) -> Result<(String, u64), String> {
-        let bare = scratch("bare");
-        let c = self.call(b, &bare);
-        let args: Vec<&str> = c.args.iter().map(String::as_str).collect();
-        let env: Vec<(&str, Option<&str>)> = c.env.iter().map(|(k, v)| (k.as_str(), v.as_deref())).collect();
-        let r = sh(&f.root, &c.program, &args, c.input.as_deref(), &env);
-        let _ = fs::remove_dir_all(&bare);
+        let r = in_scratch("bare", |bare| {
+            let c = self.call(b, bare);
+            let args: Vec<&str> = c.args.iter().map(String::as_str).collect();
+            let env: Vec<(&str, Option<&str>)> = c.env.iter().map(|(k, v)| (k.as_str(), v.as_deref())).collect();
+            sh(&f.root, &c.program, &args, c.input.as_deref(), &env)
+        });
         if self.harness != Harness::Claude {
             return if r.ok { Ok((r.out, 0)) } else { Err(r.said()) };
         }
@@ -547,7 +557,7 @@ pub fn keep_awake() -> Vec<Vec<String>> {
         &["systemd-inhibit", "--what=idle:sleep", "--who=mitra-factory", "--why=a run", "sleep", "infinity"],
         &["caffeinate", "-i"],
     ];
-    l.iter().map(|l| l.iter().map(|a| a.to_string()).collect()).collect()
+    l.iter().map(|l| strings(l)).collect()
 }
 
 impl ProcMachine {
@@ -608,10 +618,7 @@ impl Drop for ProcMachine {
 
 impl Machine for ProcMachine {
     fn probe(&self, f: &Folder, cs: &[&dyn Coder]) -> Result<Folder, Log> {
-        let s = scratch("probe");
-        let r = self.ready(f, cs, &s);
-        let _ = fs::remove_dir_all(&s);
-        r?;
+        in_scratch("probe", |s| self.ready(f, cs, s))?;
         let keep = self.keep.iter().find_map(|l| {
             Command::new(&l[0]).args(&l[1..]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()
         });

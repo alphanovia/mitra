@@ -165,7 +165,7 @@ fn mitra_checks_and_explains_through_its_program() {
     write(&model.root.join("src/lib.rs"), "");
     let y = m.explain(&model, &Tree(model.root.clone()), &Tests { run: 1, failed: 0, said: Log("test a ... ok".into()) });
     println!(
-        "mitra: row Mitra::explain (..) -> Tally {{ explained: {}, assumed: {}, contradicted: {}, unsupported: {}, said: Log {{ .. }} }}",
+        "saw: Mitra::explain (..) -> Tally {{ explained: {}, assumed: {}, contradicted: {}, unsupported: {}, said: Log {{ .. }} }}",
         y.explained, y.assumed, y.contradicted, y.unsupported
     );
     assert_eq!((y.explained, y.assumed, y.contradicted, y.unsupported), (7, 1, 0, 2), "{}", y.said.0);
@@ -238,7 +238,7 @@ fn the_build_runs_cargo_test_itself() {
     let b = Cargo { mitra: Some("/the/mitra".into()) };
     krate(&d, "#[test]\nfn passes() { assert_eq!(std::env::var(\"MITRA\").unwrap(), \"/the/mitra\"); }\n#[test]\nfn fails() { assert_eq!(k::one(), 2); }\n");
     let t = b.run(&Tree(d.clone()));
-    println!("mitra: row Build::run (one passes, one fails) -> Tests {{ run: {}, failed: {}, said: Log {{ .. }}, .. }}", t.run, t.failed);
+    println!("saw: Build::run (one passes, one fails) -> Tests {{ run: {}, failed: {}, said: Log {{ .. }}, .. }}", t.run, t.failed);
     assert_eq!((t.run, t.failed), (2, 1), "{}", t.said.0);
     assert!(t.said.0.contains("test passes ... ok"));
     let n = b.size(&Model { root: d.clone(), entry: "m.mitra".into() }, &Tree(d.clone()));
@@ -249,10 +249,10 @@ fn the_build_runs_cargo_test_itself() {
 
     write(&d.join("src/lib.rs"), "pub fn one() -> u8 { not rust }\n");
     let t = b.run(&Tree(d.clone()));
-    println!("mitra: row Build::run (does not build) -> Tests {{ run: {}, failed: {}, said: Log {{ .. }}, .. }}", t.run, t.failed);
+    println!("saw: Build::run (does not build) -> Tests {{ run: {}, failed: {}, said: Log {{ .. }}, .. }}", t.run, t.failed);
     assert_eq!((t.run, t.failed), (0, 1));
     let t = b.run(&Tree::default());
-    println!("mitra: row Build::run (no code) -> Tests {{ run: {}, failed: {}, said: Log {{ .. }}, .. }}", t.run, t.failed);
+    println!("saw: Build::run (no code) -> Tests {{ run: {}, failed: {}, said: Log {{ .. }}, .. }}", t.run, t.failed);
     assert_eq!((t.run, t.failed), (0, 1));
     let _ = fs::remove_dir_all(&d);
 }
@@ -366,10 +366,6 @@ fn the_machine_is_kept_awake_until_the_run_ends() {
     println!("saw: the machine dropped -> {} gone", pid);
     assert!(!Path::new(&format!("/proc/{pid}")).exists());
     let _ = fs::remove_dir_all(&d);
-}
-
-fn strings(v: &[&str]) -> Vec<String> {
-    v.iter().map(|s| s.to_string()).collect()
 }
 
 // mitra: supports Factory::usage
