@@ -1,5 +1,6 @@
 //! Factory (src/factory.mitra), on fake tools (tests/fakes). Each test
 //! here is seen by a review in evidence.mitra.
+//! Mitra lists them as R004 (they print no row): a listing, not a gap.
 
 mod fakes;
 

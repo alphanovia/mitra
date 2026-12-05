@@ -2,6 +2,7 @@
 //! temporary git repositories, with command harnesses and a scripted
 //! `mitra` where the real one is not needed. Each test here is seen by a
 //! review in evidence.mitra.
+//! Mitra lists them as R004 (they print no row): a listing, not a gap.
 
 use mitra_factory::cli;
 use mitra_factory::factory::Factory;

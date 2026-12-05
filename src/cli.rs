@@ -104,7 +104,7 @@ pub fn read_model(dir: &Path, entry: &str) -> Model {
 pub fn factory(s: &Settings, entry: &str) -> Factory {
     let folder = Folder { path: s.folder.clone(), entry: entry.into() };
     let agent = |r: &Role| Agent {
-        coder: AnyCoder(Box::new(Harness { kind: r.harness.clone(), program: r.program.clone(), model: r.model.clone() })),
+        coder: AnyCoder { harness: Box::new(Harness { kind: r.harness.clone(), program: r.program.clone(), model: r.model.clone() }) },
         prompt: Prompt { text: r.prompt.clone() },
     };
     Factory {

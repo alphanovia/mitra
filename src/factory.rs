@@ -7,7 +7,9 @@ use crate::world::{self, Build, Coder, Git, Machine, Mitra};
 
 // mitra: implements Coder
 /// A harness, whichever it is: the field type an Agent's `coder` has.
-pub struct AnyCoder(pub Box<dyn Coder>);
+pub struct AnyCoder {
+    pub harness: Box<dyn Coder>,
+}
 
 // mitra: implements Agent
 /// A role: its harness (and the model it runs), and its own instructions.
@@ -43,7 +45,7 @@ impl Factory {
             return Err(stopped(q, Failure::ModelRefused, l));
         }
         let a = &self.agents;
-        if let Err(l) = self.machine.probe(&self.folder, &[&*a.intuition.coder.0, &*a.search.coder.0, &*a.compress.coder.0]) {
+        if let Err(l) = self.machine.probe(&self.folder, &[&*a.intuition.coder.harness, &*a.search.coder.harness, &*a.compress.coder.harness]) {
             return Err(stopped(q, Failure::Environment, l));
         }
         match self.git.start(&self.folder, q) {
@@ -113,7 +115,7 @@ impl Factory {
         if let Some(s) = judge::over(&self.budget, w.cycles, w.stall, &w.spent) {
             return ended(w, s);
         }
-        let coder = &self.agent(k).coder.0;
+        let coder = &self.agent(k).coder.harness;
         match coder.work(&self.brief(q, k, &w), &self.folder) {
             Ok(x) => self.worked(k, w, x),
             Err(e) => {

@@ -174,7 +174,7 @@ impl Machine for FakeMachine {
 pub fn factory(budget: Budget, intuition: Vec<Play>, search: Vec<Play>, compress: Vec<Play>) -> (Factory, Shared) {
     let w: Shared = Rc::default();
     let agent = |role, script: Vec<Play>| Agent {
-        coder: AnyCoder(Box::new(FakeCoder { world: w.clone(), role, script: RefCell::new(script.into()) })),
+        coder: AnyCoder { harness: Box::new(FakeCoder { world: w.clone(), role, script: RefCell::new(script.into()) }) },
         prompt: Prompt { text: format!("You are the {role}.") },
     };
     let f = Factory {

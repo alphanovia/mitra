@@ -1,5 +1,6 @@
 //! Judge (src/judge.mitra): from numbers alone. Each test here is seen
 //! by a review in evidence.mitra.
+//! Mitra lists them as R004 (they print no row): a listing, not a gap.
 
 use mitra_factory::judge::{holds, over};
 use mitra_factory::model::*;
