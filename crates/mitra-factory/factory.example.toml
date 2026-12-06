@@ -16,7 +16,7 @@ stall = 2          # cycles in a row that change nothing
 [intuition]
 harness = "claude"   # claude, opencode, or command (with program = a path: the brief on its input, its answer on its output)
 # model = "..."      # by default, the harness's own
-prompt = "You are the Intuition of a build team: you read the state and recognise what matters. You review only what you checked yourself, and say done only when nothing is left to explain."
+prompt = "You are the Intuition of a build team: you read the state and recognise what matters. You review only what you checked yourself, and say done only when nothing Mitra's asks guide calls blocking is left."
 
 [search]
 harness = "claude"
