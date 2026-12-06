@@ -22,8 +22,8 @@ writes the report as JSON:
       "stop": "Done" | "OutOfBudget" | "Stalled" | "Failed(Harness)" | "Failed(Environment)" | "Failed(Git)" | "Failed(ModelRefused)",
       "cycles": 0,
       "spent": { "tokens": 0, "seconds": 0 },
-      "tests": { "run": 0, "failed": 0 },
-      "tally": { "explained": 0, "assumed": 0, "contradicted": 0, "unsupported": 0 },
+      "tests": { "run": 0, "failed": 0, "lint": 0 },
+      "tally": { "explained": 0, "assumed": 0, "contradicted": 0, "unsupported": 0, "unmeasured": 0 },
       "lost": ["claim ...", "..."],
       "change": "<diff of the model, requested to output>",
       "log": ["cycle 1 Intuition: 1200 tokens, 30 s; tests ...; <summary>", "..."]
@@ -76,7 +76,8 @@ README), the model under `model/`, the build at the root. Then:
    re-run on the tip, match the report; the model's diff and lost
    promises, recomputed, match; the log's tokens add up to `spent` (its
    seconds at most); the stop agrees with the numbers (Done: tests ran
-   and passed, all explained; OutOfBudget and Stalled: past the budget);
+   and passed, static checks passed, nothing contradicted, every
+   end-to-end example measured; OutOfBudget and Stalled: past the budget);
    the first commit is `factory: the request`, and each later commit
    (`factory: Role: summary`) matches, in order, a session line of its
    role carrying its summary. Reviews in the store not in Intuition's voice

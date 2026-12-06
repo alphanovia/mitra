@@ -7,8 +7,10 @@ pub struct Judge;
 
 impl Judge {
     // mitra: implements Judge::holds
+    /// A working, verified and validated program: what Mitra only asks
+    /// to review (assumed, unsupported) is advice and does not count.
     pub fn holds(t: &Tests, y: &Tally) -> bool {
-        t.run > 0 && t.failed == 0 && y.assumed == 0 && y.contradicted == 0 && y.unsupported == 0
+        t.run > 0 && t.failed == 0 && t.lint == 0 && y.contradicted == 0 && y.unmeasured == 0
     }
 
     // mitra: implements Judge::over
@@ -28,22 +30,27 @@ mod tests {
     use super::*;
     use crate::vocabulary::Log;
 
-    fn tests(run: i64, failed: i64) -> Tests {
-        Tests { run, failed, ..Tests::default() }
+    fn tests(run: i64, failed: i64, lint: i64) -> Tests {
+        Tests { run, failed, lint, ..Tests::default() }
     }
-    fn tally(e: i64, a: i64, c: i64, u: i64) -> Tally {
-        Tally { explained: e, assumed: a, contradicted: c, unsupported: u, said: Log::default() }
+    fn tally(a: i64, c: i64, u: i64, unmeasured: i64) -> Tally {
+        Tally { explained: 2, assumed: a, contradicted: c, unsupported: u, unmeasured, said: Log::default() }
     }
 
     // mitra: supports Judge::strict
     #[test]
-    fn holds_only_when_tested_and_everything_explained() {
-        mitra::check_eq!(Judge::holds(&tests(3, 0), &tally(2, 0, 0, 0)), true);
-        mitra::check_eq!(Judge::holds(&tests(0, 0), &tally(2, 0, 0, 0)), false);
-        mitra::check_eq!(Judge::holds(&tests(3, 1), &tally(2, 0, 0, 0)), false);
-        mitra::check_eq!(Judge::holds(&tests(3, 0), &tally(2, 1, 0, 0)), false);
-        mitra::check_eq!(Judge::holds(&tests(3, 0), &tally(2, 0, 1, 0)), false);
-        mitra::check_eq!(Judge::holds(&tests(3, 0), &tally(2, 0, 0, 1)), false);
+    fn holds_on_a_clean_tested_consistent_validated_build() {
+        let cases = [
+            (tests(3, 0, 0), tally(1, 0, 1, 0), true),
+            (tests(0, 0, 0), tally(0, 0, 0, 0), false),
+            (tests(3, 1, 0), tally(0, 0, 0, 0), false),
+            (tests(3, 0, 1), tally(0, 0, 0, 0), false),
+            (tests(3, 0, 0), tally(0, 1, 0, 0), false),
+            (tests(3, 0, 0), tally(0, 0, 0, 1), false),
+        ];
+        for (t, y, want) in cases {
+            mitra::check_eq!(Judge::holds(&t, &y), want);
+        }
     }
 
     // mitra: supports Judge::bounded

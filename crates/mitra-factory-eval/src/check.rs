@@ -74,7 +74,7 @@ pub fn tests_of(ok: bool, out: &str) -> Tests {
     if !ok && failed == 0 {
         failed = 1;
     }
-    Tests { run, failed }
+    Tests { run, failed, lint: 0 }
 }
 
 /// `explain`'s last line: `explain: N propositions, E explained, A
@@ -83,7 +83,15 @@ pub fn tally_of(out: &str) -> Option<Tally> {
     let line = out.lines().rev().find(|l| l.starts_with("explain:"))?;
     let head = line.split(';').next()?;
     let n = |word: &str| -> Option<i64> { head.split(',').find(|p| p.split_whitespace().nth(1) == Some(word))?.split_whitespace().next()?.parse().ok() };
-    Some(Tally { explained: n("explained")?, assumed: n("assumed")?, contradicted: n("contradicted")?, unsupported: n("unsupported")? })
+    // The model column's contradictions count with the system's, as the
+    // factory counts them.
+    let model = out
+        .lines()
+        .rev()
+        .find(|l| l.starts_with("model:"))
+        .and_then(|l| l.split([',', ';']).find_map(|p| p.trim().strip_suffix(" contradicted")?.trim().parse().ok()))
+        .unwrap_or(0);
+    Some(Tally { explained: n("explained")?, assumed: n("assumed")?, contradicted: n("contradicted")? + model, unsupported: n("unsupported")?, unmeasured: 0 })
 }
 
 /// A diff's changed lines (its `+` and `-` lines, file headers aside),
@@ -183,9 +191,13 @@ pub fn check(r: &Report, at: &Run, tip: &Path) -> Vec<Check> {
         let ran = run(tip, "cargo", &["test", "--no-fail-fast", "--", "--show-output"]);
         (tests_of(ran.ok, &ran.out), format!("{}\n{}", ran.out, ran.err))
     } else {
-        (Tests { run: 0, failed: 1 }, String::new())
+        (Tests { run: 0, failed: 1, lint: 0 }, String::new())
     };
-    out.push(is("tests", tests == r.tests, format!("re-run: {} run, {} failed; report: {} run, {} failed", tests.run, tests.failed, r.tests.run, r.tests.failed)));
+    out.push(is(
+        "tests",
+        (tests.run, tests.failed) == (r.tests.run, r.tests.failed),
+        format!("re-run: {} run, {} failed; report: {} run, {} failed", tests.run, tests.failed, r.tests.run, r.tests.failed),
+    ));
 
     // Mitra, asked again on the tip as the factory asks it.
     let model = tip.join(at.model_root);
@@ -207,14 +219,26 @@ pub fn check(r: &Report, at: &Run, tip: &Path) -> Vec<Check> {
             }
             let refs: Vec<&str> = args.iter().map(String::as_str).collect();
             let ran = run(&model, at.mitra, &refs);
+            let mut asks = refs.clone();
+            asks[0] = "asks";
+            let unmeasured = run(&model, at.mitra, &asks).out.lines().filter(|l| l.starts_with("ask[X021")).count() as i64;
             let _ = std::fs::remove_file(&report);
-            let y = tally_of(&ran.out).unwrap_or(Tally { unsupported: 1, ..Tally::default() });
+            let y = tally_of(&ran.out).map(|y| Tally { unmeasured, ..y }).unwrap_or(Tally { unsupported: 1, ..Tally::default() });
             out.push(is(
                 "tally",
                 y == r.tally,
                 format!(
-                    "re-asked: {} explained, {} assumed, {} contradicted, {} unsupported; report: {} / {} / {} / {}",
-                    y.explained, y.assumed, y.contradicted, y.unsupported, r.tally.explained, r.tally.assumed, r.tally.contradicted, r.tally.unsupported
+                    "re-asked: {} explained, {} assumed, {} contradicted, {} unsupported, {} unmeasured; report: {} / {} / {} / {} / {}",
+                    y.explained,
+                    y.assumed,
+                    y.contradicted,
+                    y.unsupported,
+                    y.unmeasured,
+                    r.tally.explained,
+                    r.tally.assumed,
+                    r.tally.contradicted,
+                    r.tally.unsupported,
+                    r.tally.unmeasured
                 ),
             ));
         }
@@ -259,13 +283,15 @@ pub fn check(r: &Report, at: &Run, tip: &Path) -> Vec<Check> {
     out
 }
 
-/// The stop agrees with the numbers: Done only when tests ran and passed
-/// and all is explained; the budget's stops only past the budget.
+/// The stop agrees with the numbers: Done only when tests ran and passed,
+/// the static checks passed, nothing is contradicted and every
+/// end-to-end example was measured (what is assumed or unsupported is
+/// advice); the budget's stops only past the budget.
 fn stop(r: &Report, budget: Option<Budget>) -> Check {
     let y = r.tally;
-    let held = r.tests.run > 0 && r.tests.failed == 0 && y.assumed == 0 && y.contradicted == 0 && y.unsupported == 0;
+    let held = r.tests.run > 0 && r.tests.failed == 0 && r.tests.lint == 0 && y.contradicted == 0 && y.unmeasured == 0;
     let (agrees, why) = match (r.stop.as_str(), budget) {
-        ("Done", _) => (held, "Done needs tests run and passed, and all explained".to_string()),
+        ("Done", _) => (held, "Done needs tests run and passed, clean static checks, nothing contradicted and every end-to-end example measured".to_string()),
         ("OutOfBudget", Some(b)) => (r.cycles >= b.cycles || r.spent.tokens >= b.tokens || r.spent.seconds >= b.seconds, format!("budget {b:?}")),
         ("Stalled", Some(b)) => (r.cycles >= b.stall, format!("stall {}", b.stall)),
         ("OutOfBudget" | "Stalled", None) => (true, "no budget to check against".to_string()),

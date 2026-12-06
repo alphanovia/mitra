@@ -43,7 +43,8 @@ fn factory() -> PathBuf {
 fn session() -> PathBuf {
     let dir = scratch("script");
     std::fs::create_dir_all(&dir).unwrap();
-    let text = std::fs::read_to_string(here().join("tests/fixtures/session.sh")).unwrap().replace("$FIXTURES", &here().join("tests/fixtures").to_string_lossy());
+    let text =
+        std::fs::read_to_string(here().join("tests/fixtures/session.sh")).unwrap().replace("$FIXTURES", &here().join("tests/fixtures").to_string_lossy());
     let path = dir.join("session.sh");
     std::fs::write(&path, text).unwrap();
     assert!(run(&dir, "chmod", &["+x", "session.sh"]).ok);

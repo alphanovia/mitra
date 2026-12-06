@@ -44,7 +44,18 @@ fn absolute(p: &str) -> PathBuf {
 
 fn print(checks: &[Check]) {
     for c in checks {
-        println!("{} {}: {}", if !c.ok { "FAIL" } else if c.warning { "warn" } else { "ok  " }, c.name, c.said);
+        println!(
+            "{} {}: {}",
+            if !c.ok {
+                "FAIL"
+            } else if c.warning {
+                "warn"
+            } else {
+                "ok  "
+            },
+            c.name,
+            c.said
+        );
     }
 }
 

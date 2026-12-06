@@ -6,12 +6,16 @@
 //! `mitra` is the one built at the repository's root (`cargo build
 //! --release -p mitra-cli`), or the one FACTORY_MITRA names.
 
-use mitra_factory::coder::{Coder, Harness, Said, Script};
+use mitra_factory::build::{checks, Cargo};
+use mitra_factory::coder::{Harness, HarnessCoder, Said, Script};
 use mitra_factory::factory::{Agent, Agents, Factory};
-use mitra_factory::mitra::Mitra;
+use mitra_factory::git::GitCli;
+use mitra_factory::machine::Host;
+use mitra_factory::mitra::MitraCli;
 use mitra_factory::run::{run, scratch};
 use mitra_factory::vocabulary::*;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 fn toy(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("toys").join(name)
@@ -65,14 +69,26 @@ fn roles() -> Roles {
     Roles { intuition: Script::new(), search: Script::new(), compress: Script::new() }
 }
 
-fn factory(repo: &Path, r: &Roles, budget: Budget) -> Factory {
-    let agent = |s: &Script| Agent { coder: Coder { harness: Harness::Script(s.clone()) }, prompt: Prompt("You are careful.".into()) };
+/// The real tools, as the settings make them.
+fn real(folder: Folder, agents: Agents, budget: Budget) -> Factory {
     Factory {
-        folder: Folder { path: scratch("work"), repository: repo.to_string_lossy().into_owned(), model_root: String::new(), build_root: String::new() },
-        agents: Agents { intuition: agent(&r.intuition), search: agent(&r.search), compress: agent(&r.compress) },
+        folder,
+        agents,
         budget,
-        mitra: Mitra { program: mitra() },
+        git: Box::new(GitCli),
+        mitra: Box::new(MitraCli { program: mitra() }),
+        build: Box::new(Cargo { checks: checks() }),
+        machine: Box::new(Host { mitra: mitra(), checks: checks() }),
     }
+}
+
+fn factory(repo: &Path, r: &Roles, budget: Budget) -> Factory {
+    let agent = |s: &Script| Agent { coder: Rc::new(HarnessCoder { harness: Harness::Script(s.clone()) }), prompt: Prompt("You are careful.".into()) };
+    real(
+        Folder { path: scratch("work"), repository: repo.to_string_lossy().into_owned(), model_root: String::new(), build_root: String::new() },
+        Agents { intuition: agent(&r.intuition), search: agent(&r.search), compress: agent(&r.compress) },
+        budget,
+    )
 }
 
 fn budget(cycles: i64, stall: i64) -> Budget {
@@ -89,10 +105,8 @@ fn said(text: &str) -> Result<Said, Log> {
 
 const CARGO: &str = "[package]\nname = \"counter\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n";
 
-/// The counter, tied to the model, with tests that print their rows.
-/// `MITRA:` stands for the tag, so this crate's own reader does not
-/// take the toy's ties for its own.
-const LIB: &str = r#"// MITRA: implements Counter
+/// The same counter, not formatted: a static check fails on it.
+const UNFORMATTED: &str = r#"// MITRA: implements Counter
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Counter {
     pub count: i64,
@@ -145,16 +159,75 @@ mod tests {
 }
 "#;
 
-/// What Intuition reviews once the code is there: every link, ensure,
-/// claim and tie Mitra asks about, seeing the tests that show them.
-const REVIEWS: &str = r#"review Counter::bounded from holds by "agent:factory/intuition";
-review Counter::bounded holds by "agent:factory/intuition" seeing "test:tests::counting_stops_at_the_limit";
-review Counter::printable holds by "agent:factory/intuition" seeing "test:tests::prints_count_over_limit";
-review Counter::inc::capped holds by "agent:factory/intuition" seeing "test:tests::counting_stops_at_the_limit";
-review Counter::inc::keeps_limit holds by "agent:factory/intuition" seeing "test:tests::counting_stops_at_the_limit";
-review Counter::reset::zero holds by "agent:factory/intuition" seeing "test:tests::counting_stops_at_the_limit";
-review Counter::inc holds by "agent:factory/intuition";
-review Counter::reset holds by "agent:factory/intuition";
+/// The counter, tied to the model, with tests that print their rows.
+/// `MITRA:` stands for the tag, so this crate's own reader does not
+/// take the toy's ties for its own.
+const LIB: &str = r#"// MITRA: implements Counter
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Counter {
+    pub count: i64,
+    pub limit: i64,
+}
+
+impl Counter {
+    // MITRA: implements Counter::inc
+    pub fn inc(self) -> Counter {
+        if self.count < self.limit {
+            Counter {
+                count: self.count + 1,
+                ..self
+            }
+        } else {
+            self
+        }
+    }
+
+    // MITRA: implements Counter::reset
+    pub fn reset(self) -> Counter {
+        Counter { count: 0, ..self }
+    }
+}
+
+impl std::fmt::Display for Counter {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}/{}", self.count, self.limit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn c(count: i64, limit: i64) -> Counter {
+        Counter { count, limit }
+    }
+    fn show(x: Counter) -> String {
+        format!("Counter {{ count: {}, limit: {} }}", x.count, x.limit)
+    }
+
+    // MITRA: supports Counter::bounded
+    #[test]
+    fn counting_stops_at_the_limit() {
+        for (n, l) in [(0, 2), (1, 2), (2, 2), (0, 0)] {
+            println!(
+                "MITRA: row Counter::inc ({}) -> {}",
+                show(c(n, l)),
+                show(c(n, l).inc())
+            );
+            println!(
+                "MITRA: row Counter::reset ({}) -> {}",
+                show(c(n, l)),
+                show(c(n, l).reset())
+            );
+        }
+        assert_eq!(c(0, 2).inc().inc().inc(), c(2, 2));
+    }
+
+    // MITRA: supports Counter::printable
+    #[test]
+    fn prints_count_over_limit() {
+        assert_eq!(c(1, 2).to_string(), "1/2");
+    }
+}
 "#;
 
 fn build_counter(r: &Roles) {
@@ -169,41 +242,48 @@ fn build_counter(r: &Roles) {
 // mitra: supports Factory::focused
 // mitra: supports Factory::traced
 #[test]
-fn a_run_reaches_done_once_everything_is_explained() {
+fn a_run_is_done_on_a_clean_tested_build_with_no_review() {
     let (repo, at) = origin();
     let r = roles();
     r.intuition.then(|_, _| said("Nothing is built.\nSUMMARY: read the model\nVERDICT: go on\nFOCUS: build the counter"));
     build_counter(&r);
-    r.intuition.then(|dir, _| {
-        put(dir, "evidence.mitra", REVIEWS);
-        said("SUMMARY: reviewed the ties, links and claims\nVERDICT: done\nFOCUS: none")
-    });
+    r.intuition.then(|_, _| said("SUMMARY: the counter is built and tested\nVERDICT: done\nFOCUS: none"));
     let d = factory(&repo, &r, budget(5, 2)).run(&request(counter(), &at)).unwrap_or_else(|r| panic!("no branch: {:?}\n{}", r.stop, r.log.text()));
     let rep = &d.report;
     assert_eq!(rep.stop, Stop::Done, "{}", rep.log.text());
-    assert_eq!((rep.tally.assumed, rep.tally.contradicted, rep.tally.unsupported), (0, 0, 0), "{:?}", rep.tally);
-    assert!(rep.tally.explained > 0 && rep.tests.run == 2 && rep.tests.failed == 0);
+    assert_eq!((rep.tests.run, rep.tests.failed, rep.tests.lint), (2, 0, 0), "{}", rep.tests.said.text());
+    assert_eq!((rep.tally.contradicted, rep.tally.unmeasured), (0, 0), "{:?}", rep.tally);
+    // Nobody reviewed anything: what Mitra asks to review is advice.
+    assert!(rep.tally.assumed + rep.tally.unsupported > 0, "{:?}", rep.tally);
+    assert!(rep.tally.said.text().contains("ask[X012]"), "every ask, from `mitra asks`");
     assert_eq!(rep.cycles, 2);
     assert!(rep.lost.is_empty());
     assert!(r.search.briefs()[0].0.contains("build the counter"), "Search works on Intuition's focus");
+    assert!(r.search.briefs()[0].0.contains("what blocks done, what is advice"), "the asks guide");
     // One line per session, and each session that changed something is a commit.
     assert_eq!(rep.log.0.len(), 4, "{}", rep.log.text());
     let commits = git(&repo, &["log", "--oneline", "factory/counter"]);
-    assert_eq!(commits.lines().count(), 4, "start, request, search, intuition's reviews:\n{commits}");
+    assert_eq!(commits.lines().count(), 3, "start, request, search:\n{commits}");
+    assert_eq!(d.branch.from.0.len(), 40, "from, as a full hash");
 }
 
 // mitra: supports Factory::only_checked
 #[test]
-fn a_done_said_while_something_is_unexplained_goes_on() {
+fn a_done_said_on_unformatted_code_goes_on() {
     let (repo, at) = origin();
     let r = roles();
     r.intuition.then(|_, _| said("SUMMARY: looks fine\nVERDICT: done\nFOCUS: nothing"));
-    build_counter(&r);
+    r.search.then(|dir, _| {
+        put(dir, "Cargo.toml", CARGO);
+        put(dir, "src/lib.rs", &UNFORMATTED.replace("MITRA:", "mitra:"));
+        said("SUMMARY: the counter, not formatted")
+    });
     r.intuition.then(|_, _| said("SUMMARY: still fine\nVERDICT: done\nFOCUS: nothing"));
     let d = factory(&repo, &r, budget(2, 5)).run(&request(counter(), &at)).unwrap();
     assert_eq!(d.report.stop, Stop::OutOfBudget, "{}", d.report.log.text());
     assert!(d.report.log.text().contains("says done"));
-    assert!(d.report.tally.assumed + d.report.tally.unsupported > 0);
+    assert_eq!((d.report.tests.failed, d.report.tests.lint), (0, 1), "{}", d.report.tests.said.text());
+    assert!(d.report.tests.said.text().contains("cargo fmt --check"));
 }
 
 // mitra: supports Factory::robust
@@ -274,13 +354,15 @@ fn the_report_lists_a_promise_a_session_reworded() {
 #[ignore]
 fn claude_code_builds_the_counter() {
     let (repo, at) = origin();
-    let claude = || Agent { coder: Coder { harness: Harness::Claude { program: "claude".into(), model: std::env::var("FACTORY_CLAUDE_MODEL").ok() } }, prompt: Prompt("You are careful and brief.".into()) };
-    let f = Factory {
-        folder: Folder { path: scratch("work"), repository: repo.to_string_lossy().into_owned(), model_root: String::new(), build_root: String::new() },
-        agents: Agents { intuition: claude(), search: claude(), compress: claude() },
-        budget: Budget { cycles: 4, tokens: 2_000_000, seconds: 3600, stall: 2 },
-        mitra: Mitra { program: mitra() },
+    let claude = || Agent {
+        coder: Rc::new(HarnessCoder { harness: Harness::Claude { program: "claude".into(), model: std::env::var("FACTORY_CLAUDE_MODEL").ok() } }),
+        prompt: Prompt("You are careful and brief.".into()),
     };
+    let f = real(
+        Folder { path: scratch("work"), repository: repo.to_string_lossy().into_owned(), model_root: String::new(), build_root: String::new() },
+        Agents { intuition: claude(), search: claude(), compress: claude() },
+        Budget { cycles: 4, tokens: 2_000_000, seconds: 3600, stall: 2 },
+    );
     let d = f.run(&request(counter(), &at)).unwrap_or_else(|r| panic!("no branch: {:?}\n{}", r.stop, r.log.text()));
     println!("{:?}, {} cycles, {:?}\n{}", d.report.stop, d.report.cycles, d.report.spent, d.report.log.text());
     assert_eq!(d.report.stop, Stop::Done);

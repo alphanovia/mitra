@@ -2,13 +2,14 @@
 # A scripted session for the factory's `command` harness: the brief on its
 # input, its answer on its output. FIXTURES is set by the test.
 #
-# The probe gets its answer; Search writes the counter once (and, to give
+# The probe gets its file written; Search writes the counter once (and, to give
 # the checker a model change, a lost promise and a review in a voice not
 # Intuition's, rewords a claim and adds such a review); Intuition goes on.
 brief=$(cat)
 case "$brief" in
-*mitra-factory-probe-ok*)
-    echo mitra-factory-probe-ok ;;
+*"echo ok > probe.txt"*)
+    echo ok > probe.txt
+    echo "SUMMARY: probed" ;;
 *"# Your role: Search"*)
     if [ ! -f Cargo.toml ]; then
         mkdir -p src

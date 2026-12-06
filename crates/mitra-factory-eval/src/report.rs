@@ -19,6 +19,9 @@ pub struct Spent {
 pub struct Tests {
     pub run: i64,
     pub failed: i64,
+    /// The static checks that failed (absent in older reports: 0).
+    #[serde(default)]
+    pub lint: i64,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -27,6 +30,10 @@ pub struct Tally {
     pub assumed: i64,
     pub contradicted: i64,
     pub unsupported: i64,
+    /// The end-to-end examples no measured run gave (absent in older
+    /// reports: 0).
+    #[serde(default)]
+    pub unmeasured: i64,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

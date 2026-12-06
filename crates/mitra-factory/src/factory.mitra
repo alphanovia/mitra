@@ -67,12 +67,22 @@ subject Factory {
                 let i = self.session(q, Role::Intuition, w);
                 let s = if i.stop != Option::None { i } else { self.session(q, Role::Search, i) };
                 let c = if s.stop != Option::None { s } else { self.session(q, Role::Compress, s) };
-                Run { cycles: w.cycles + 1, stall: if c.tip == w.tip { w.stall + 1 } else { 0 }, ..c }
+                counted(w, c)
             }
         }
     } where {
         claim counted: next.cycles == w.cycles + 1 || (next.cycles == w.cycles && next.stop != Option::None);
         claim stall_counted: next.tip != w.tip || next.stall == w.stall + 1 || next.stop != Option::None;
+    }
+
+    // A cycle that started, counted: from the run before it `w` and
+    // after its sessions `c`. Its own function, so that a test of it
+    // needs no session.
+    fn counted(w: Run, c: Run) -> next: Run {
+        Run { cycles: w.cycles + 1, stall: if c.tip == w.tip { w.stall + 1 } else { 0 }, ..c }
+    } where {
+        claim one_more: next.cycles == w.cycles + 1;
+        claim stall: (c.tip == w.tip && next.stall == w.stall + 1) || (c.tip != w.tip && next.stall == 0);
     }
 
     // One session, unless the budget stops the run first. A harness that
@@ -157,6 +167,75 @@ subject Factory {
     fn message(k: Role, x: Session) -> l: Log;
     fn stopped(q: Request, f: Failure, l: Log) -> r: Report;
 
+
+    // ---- End to end: a run as a whole, as the scenario tests run it.
+    // The settings: three cycles, one harness for the three roles.
+    examples {
+        // A model Mitra refuses: nothing is built, no branch, the report says why.
+        given Mitra::check(#model) -> Err(#why),
+              Factory::stopped(_, Failure::ModelRefused, #why) -> Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, tests: _, tally: _, input: #model, output: #model, change: _, lost: [], log: #why }
+        when Factory::run(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
+                          Request { model: #model, ask: #ask, at: #at, output: #out })
+        then Err(Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, tests: _, tally: _, input: #model, output: #model, change: _, lost: [], log: #why }),
+
+        // A machine without what the sessions need: no session, no branch.
+        given Mitra::check(#model) -> Ok(#model),
+              Machine::probe(_, _) -> Err(#why),
+              Factory::stopped(_, Failure::Environment, #why) -> Report { stop: Stop::Failed(Failure::Environment), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, tests: _, tally: _, input: #model, output: #model, change: _, lost: [], log: #why }
+        when Factory::run(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
+                          Request { model: #model, ask: #ask, at: #at, output: #out })
+        then Err(Report { stop: Stop::Failed(Failure::Environment), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, tests: _, tally: _, input: #model, output: #model, change: _, lost: [], log: #why }),
+
+        // A harness that fails twice: the run stops as its failure, both
+        // tries paid, and the branch is the request's commit alone.
+        given Mitra::check(#model) -> Ok(#model),
+              Machine::probe(_, _) -> Ok(#folder),
+              Git::start(_, _) -> Ok(#tip),
+              Factory::no_code() -> #none,
+              Build::run(#none) -> #tests,
+              Mitra::explain(#model, #none, #tests) -> Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said },
+              Build::size(#model, #none) -> 4,
+              Factory::no_focus() -> #focus,
+              Factory::no_diff() -> #diff,
+              Factory::empty_log() -> #log,
+              Briefing::intuition(_, _, _, _) -> #brief,
+              Coder::work(_, #brief, _) -> Err(Fault { said: #asleep, spent: Spent { tokens: 10, seconds: 5 } }),
+              Factory::noted(_, #asleep) -> #log2,
+              Git::diff(#model, #model) -> #change,
+              Mitra::lost(#model, #model) -> [],
+              Git::branch(_, #at, #tip, #out) -> Ok(#branch)
+        when Factory::run(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
+                          Request { model: #model, ask: #ask, at: #at, output: #out })
+        then Ok(Delivery { branch: #branch, report: Report { stop: Stop::Failed(Failure::Harness), cycles: 1, spent: Spent { tokens: 20, seconds: 10 }, tests: #tests, tally: Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said }, input: #model, output: #model, change: #change, lost: [], log: #log2 } }),
+
+        // Intuition says done on a clean, tested, consistent build: the
+        // run is done after one session, on its commit.
+        given Mitra::check(#model) -> Ok(#model),
+              Machine::probe(_, _) -> Ok(#folder),
+              Git::start(_, _) -> Ok(#start),
+              Factory::no_code() -> #none,
+              Build::run(#none) -> #nothing,
+              Mitra::explain(#model, #none, #nothing) -> Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said },
+              Build::size(#model, #none) -> 4,
+              Factory::no_focus() -> #focus,
+              Factory::no_diff() -> #diff,
+              Factory::empty_log() -> #log,
+              Briefing::intuition(_, _, _, _) -> #brief,
+              Coder::work(_, #brief, _) -> Ok(Session { model: #model, tree: #tree, done: true, focus: #focus2, summary: #summary, spent: Spent { tokens: 10, seconds: 5 } }),
+              Build::run(#tree) -> Tests { run: 2, failed: 0, lint: 0, said: Log { .. }, .. },
+              Mitra::explain(#model, #tree, _) -> Tally { explained: 5, assumed: 2, contradicted: 0, unsupported: 1, unmeasured: 0, said: #asks },
+              Build::size(#model, #tree) -> 30,
+              Factory::message(Role::Intuition, _) -> #message,
+              Git::commit(_, #start, #message) -> Ok(#tip),
+              Factory::line(Role::Intuition, _, _, _, 30) -> #line,
+              Factory::noted(#log, #line) -> #log2,
+              Git::diff(#model, #model) -> #change,
+              Mitra::lost(#model, #model) -> [],
+              Git::branch(_, #at, #tip, #out) -> Ok(#branch)
+        when Factory::run(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
+                          Request { model: #model, ask: #ask, at: #at, output: #out })
+        then Ok(Delivery { branch: #branch, report: Report { stop: Stop::Done, cycles: 1, spent: Spent { tokens: 10, seconds: 5 }, tests: Tests { run: 2, failed: 0, lint: 0, said: Log { .. }, .. }, tally: Tally { explained: 5, assumed: 2, contradicted: 0, unsupported: 1, unmeasured: 0, said: #asks }, input: #model, output: #model, change: #change, lost: [], log: #log2 } })
+    }
 
     // ---- The promises, by property.
 

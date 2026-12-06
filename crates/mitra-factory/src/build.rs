@@ -3,17 +3,28 @@
 use crate::run::{run, tail};
 use crate::vocabulary::{Folder, Log, Model, Tests, Tree};
 
-// mitra: implements Build
-pub struct Build;
+/// The build through cargo: `cargo test`, then the static checks, each a
+/// shell command run in the build's folder (settings: by default the
+/// format and clippy with every warning denied, the compiler's among
+/// them).
+#[derive(Clone, Debug)]
+pub struct Cargo {
+    pub checks: Vec<String>,
+}
 
-impl Build {
-    // mitra: implements Build::run
-    /// The build and every test, in the work folder. No Cargo.toml: no
+/// The static checks when the settings give none.
+pub fn checks() -> Vec<String> {
+    vec!["cargo fmt --check".into(), "cargo clippy --all-targets --quiet -- -D warnings".into()]
+}
+
+impl crate::world::Build for Cargo {
+    /// The build and every test, in the work folder, then the static
+    /// checks: each that fails counts one in `lint`. No Cargo.toml: no
     /// build, one failure.
-    pub fn run(f: &Folder, _t: &Tree) -> Tests {
+    fn run(&self, f: &Folder, _t: &Tree) -> Tests {
         let dir = f.path.join(&f.build_root);
         if !dir.join("Cargo.toml").exists() {
-            return Tests { run: 0, failed: 1, said: Log::of("there is no Cargo.toml to build"), output: String::new() };
+            return Tests { failed: 1, said: Log::of("there is no Cargo.toml to build"), ..Tests::default() };
         }
         // One stream, in the order cargo wrote it: `mitra explain --report`
         // reads each `Running` header (stderr) before its tests' results
@@ -23,18 +34,24 @@ impl Build {
         let r = run(&dir, "sh", &["-c", "exec cargo test --no-fail-fast -- --show-output 2>&1"]);
         let mut t = read(r.ok, &r.out, &r.out);
         t.output = r.out;
+        for c in &self.checks {
+            let r = run(&dir, "sh", &["-c", &format!("{c} 2>&1")]);
+            if !r.ok {
+                t.lint += 1;
+                t.said.0.push(format!("`{c}` failed:\n{}", tail(&r.out, 40)));
+            }
+        }
         t
     }
+}
 
-    // mitra: implements Build::size
-    /// Lines of the model and the code, blank lines and `//` comments aside.
-    pub fn size(m: &Model, t: &Tree) -> i64 {
-        m.files
-            .values()
-            .chain(t.files.values())
-            .map(|bytes| String::from_utf8_lossy(bytes).lines().filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with("//")).count() as i64)
-            .sum()
-    }
+/// Lines of the model and the code, blank lines and `//` comments aside.
+pub fn size(m: &Model, t: &Tree) -> i64 {
+    m.files
+        .values()
+        .chain(t.files.values())
+        .map(|bytes| String::from_utf8_lossy(bytes).lines().filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with("//")).count() as i64)
+        .sum()
 }
 
 /// The counts of `cargo test`'s output. A build that fails, or a run that
@@ -57,12 +74,28 @@ pub fn read(ok: bool, out: &str, err: &str) -> Tests {
     } else {
         Log::default()
     };
-    Tests { run, failed, said, output: String::new() }
+    Tests { run, failed, said, ..Tests::default() }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // mitra: supports Build::tested
+    #[test]
+    fn a_failed_check_counts_as_lint() {
+        let dir = crate::run::scratch("lint");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"lint\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n").unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src/lib.rs"), "#[test]\nfn one() {}\n").unwrap();
+        let f = Folder { path: dir.clone(), repository: String::new(), model_root: String::new(), build_root: String::new() };
+        let b = Cargo { checks: vec!["true".into(), "echo too long; false".into()] };
+        let t = crate::world::Build::run(&b, &f, &Tree::default());
+        assert_eq!((t.run, t.failed, t.lint), (1, 0, 1));
+        assert!(t.said.text().contains("`echo too long; false` failed:\ntoo long"), "{}", t.said.text());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     // mitra: supports Build::tested
     #[test]
@@ -81,6 +114,6 @@ mod tests {
     fn size_counts_lines_of_model_and_code() {
         let m = Model { files: [("m.mitra".to_string(), b"// c\nsubject A {\n\n}\n".to_vec())].into(), entry: "m.mitra".into() };
         let t = Tree { files: [("src/lib.rs".to_string(), b"pub fn f() {}\n".to_vec())].into() };
-        assert_eq!(Build::size(&m, &t), 3);
+        assert_eq!(size(&m, &t), 3);
     }
 }

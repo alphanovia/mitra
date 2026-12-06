@@ -2,18 +2,15 @@
 //! out, by cycles of Intuition, Search and Compress.
 
 use crate::briefing::Briefing;
-use crate::build::Build;
-use crate::coder::Coder;
-use crate::git::Git;
 use crate::judge::Judge;
-use crate::machine::Machine;
-use crate::mitra::Mitra;
 use crate::vocabulary::*;
+use crate::world::{Build, Coder, Git, Machine, Mitra};
+use std::rc::Rc;
 
 // mitra: implements Agent
 #[derive(Clone)]
 pub struct Agent {
-    pub coder: Coder,
+    pub coder: Rc<dyn Coder>,
     pub prompt: Prompt,
 }
 
@@ -26,14 +23,17 @@ pub struct Agents {
 }
 
 // mitra: implements Factory
-/// The settings: the work folder, the three roles, the budget, and the
-/// `mitra` it runs.
-#[derive(Clone)]
+/// The settings: the work folder, the three roles, the budget; and the
+/// tools it uses (the model's environments): real ones from the
+/// settings, fakes in tests.
 pub struct Factory {
     pub folder: Folder,
     pub agents: Agents,
     pub budget: Budget,
-    pub mitra: Mitra,
+    pub git: Box<dyn Git>,
+    pub mitra: Box<dyn Mitra>,
+    pub build: Box<dyn Build>,
+    pub machine: Box<dyn Machine>,
 }
 
 impl Factory {
@@ -44,11 +44,11 @@ impl Factory {
         if let Err(l) = self.mitra.check(&q.model) {
             return Err(stopped(q, Failure::ModelRefused, l));
         }
-        let coders = [self.agents.intuition.coder.clone(), self.agents.search.coder.clone(), self.agents.compress.coder.clone()];
-        if let Err(l) = Machine::probe(&self.folder, &coders, &self.mitra.program) {
+        let a = &self.agents;
+        if let Err(l) = self.machine.probe(&self.folder, &[&*a.intuition.coder, &*a.search.coder, &*a.compress.coder]) {
             return Err(stopped(q, Failure::Environment, l));
         }
-        match Git::start(&self.folder, q) {
+        match self.git.start(&self.folder, q) {
             Err(l) => Err(stopped(q, Failure::Git, l)),
             Ok(tip) => self.cycles(q, tip),
         }
@@ -60,11 +60,11 @@ impl Factory {
     pub fn cycles(&self, q: &Request, tip: Revision) -> Result<Delivery, Report> {
         let f = &self.folder;
         let none = no_code();
-        let t = Build::run(f, &none);
+        let t = self.build.run(f, &none);
         let mut w = Run {
             model: q.model.clone(),
             tally: self.mitra.explain(f, &q.model, &none, &t),
-            size: Build::size(&q.model, &none),
+            size: self.build.size(&q.model, &none),
             tree: none,
             tip,
             tests: t,
@@ -87,11 +87,11 @@ impl Factory {
             tally: w.tally.clone(),
             input: q.model.clone(),
             output: w.model.clone(),
-            change: Git::diff(&q.model, &w.model),
-            lost: Mitra::lost(&q.model, &w.model),
+            change: self.git.diff(&q.model, &w.model),
+            lost: self.mitra.lost(&q.model, &w.model),
             log: w.log.clone(),
         };
-        match Git::branch(f, &q.at, &w.tip, &q.output) {
+        match self.git.branch(f, &q.at, &w.tip, &q.output) {
             Err(l) => Err(Report { stop: Stop::Failed(Failure::Git), log: noted(report.log.clone(), l), ..report }),
             Ok(b) => Ok(Delivery { branch: b, report }),
         }
@@ -104,11 +104,11 @@ impl Factory {
         if let Some(s) = Judge::over(self.budget, w.cycles, w.stall, w.spent) {
             return ended(w, s);
         }
-        let (tip, stall) = (w.tip.clone(), w.stall);
+        let (cycles, tip, stall) = (w.cycles, w.tip.clone(), w.stall);
         let i = self.session(q, Role::Intuition, w);
         let s = if i.stop.is_some() { i } else { self.session(q, Role::Search, i) };
         let c = if s.stop.is_some() { s } else { self.session(q, Role::Compress, s) };
-        Run { cycles: c.cycles + 1, stall: if c.tip == tip { stall + 1 } else { 0 }, ..c }
+        counted(cycles, &tip, stall, c)
     }
 
     // mitra: implements Factory::session
@@ -146,13 +146,13 @@ impl Factory {
     /// Built, tested and judged by the factory itself, then committed.
     pub fn judged(&self, k: Role, w: Run, x: Session) -> Run {
         let f = &self.folder;
-        let t = Build::run(f, &x.tree);
+        let t = self.build.run(f, &x.tree);
         let y = self.mitra.explain(f, &x.model, &x.tree, &t);
-        let n = Build::size(&x.model, &x.tree);
-        match Git::commit(f, &w.tip, &message(k, &x)) {
+        let n = self.build.size(&x.model, &x.tree);
+        match self.git.commit(f, &w.tip, &message(k, &x)) {
             Err(l) => ended(noted_run(w, l), Stop::Failed(Failure::Git)),
             Ok(tip) => Run {
-                last: if k == Role::Search { Git::change(f, &w.tip, &tip) } else { w.last.clone() },
+                last: if k == Role::Search { self.git.change(f, &w.tip, &tip) } else { w.last.clone() },
                 focus: if k == Role::Intuition { x.focus.clone() } else { w.focus.clone() },
                 spent: add(w.spent, x.spent),
                 log: noted(w.log.clone(), line(w.cycles, k, &x, &t, &y, n)),
@@ -168,8 +168,8 @@ impl Factory {
     }
 
     // mitra: implements Factory::coder
-    pub fn coder(&self, k: Role) -> &Coder {
-        &self.agent(k).coder
+    pub fn coder(&self, k: Role) -> &dyn Coder {
+        &*self.agent(k).coder
     }
 
     fn agent(&self, k: Role) -> &Agent {
@@ -189,6 +189,13 @@ impl Factory {
             Role::Compress => Briefing::compress(p, &q.ask, &w.last, f, w),
         }
     }
+}
+
+// mitra: implements Factory::counted
+/// A cycle that started, counted: from the run before it (its cycles,
+/// tip and stall) and after its sessions `c`.
+pub fn counted(cycles: i64, tip: &Revision, stall: i64, c: Run) -> Run {
+    Run { cycles: cycles + 1, stall: if c.tip == *tip { stall + 1 } else { 0 }, ..c }
 }
 
 // mitra: implements Factory::verdict
@@ -242,16 +249,18 @@ pub fn noted(l: Log, more: Log) -> Log {
 /// the size, and the agent's summary.
 pub fn line(cycle: i64, k: Role, x: &Session, t: &Tests, y: &Tally, n: i64) -> Log {
     Log::of(format!(
-        "cycle {} {k:?}: {} tokens, {} s; tests {} run, {} failed; {} explained, {} assumed, {} contradicted, {} unsupported; size {n}{}; {}",
+        "cycle {} {k:?}: {} tokens, {} s; tests {} run, {} failed, {} checks failed; {} explained, {} assumed, {} contradicted, {} unsupported, {} end-to-end unmeasured; size {n}{}; {}",
         cycle + 1,
         x.spent.tokens,
         x.spent.seconds,
         t.run,
         t.failed,
+        t.lint,
         y.explained,
         y.assumed,
         y.contradicted,
         y.unsupported,
+        y.unmeasured,
         if k == Role::Intuition { if x.done { "; says done" } else { "; says go on" } } else { "" },
         x.summary.text().replace('\n', " ")
     ))
@@ -305,11 +314,13 @@ mod tests {
     #[test]
     fn done_only_when_said_and_held() {
         let good = Tests { run: 2, ..Tests::default() };
-        let all = Tally { explained: 3, ..Tally::default() };
-        let one_left = Tally { explained: 3, assumed: 1, ..Tally::default() };
-        assert_eq!(verdict(state(good.clone(), all.clone()), true).stop, Some(Stop::Done));
-        assert_eq!(verdict(state(good.clone(), all), false).stop, None);
-        assert_eq!(verdict(state(good, one_left), true).stop, None);
+        let advice = Tally { explained: 3, assumed: 1, unsupported: 2, ..Tally::default() };
+        let unmeasured = Tally { explained: 3, unmeasured: 1, ..Tally::default() };
+        let lint = Tests { lint: 1, ..good.clone() };
+        assert_eq!(verdict(state(good.clone(), advice.clone()), true).stop, Some(Stop::Done), "advice does not block");
+        assert_eq!(verdict(state(good.clone(), advice.clone()), false).stop, None);
+        assert_eq!(verdict(state(good, unmeasured), true).stop, None);
+        assert_eq!(verdict(state(lint, advice), true).stop, None);
     }
 
     #[test]

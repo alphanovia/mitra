@@ -63,7 +63,10 @@ pub fn settings(template: &str, repo: &Path, work: &Path, mitra: Option<&str>, b
         v.insert("mitra".into(), toml::Value::String(m.into()));
     }
     if let Some(b) = budget {
-        let t: toml::Table = [("cycles", b.cycles), ("tokens", b.tokens), ("seconds", b.seconds), ("stall", b.stall)].into_iter().map(|(k, n)| (k.to_string(), toml::Value::Integer(n))).collect();
+        let t: toml::Table = [("cycles", b.cycles), ("tokens", b.tokens), ("seconds", b.seconds), ("stall", b.stall)]
+            .into_iter()
+            .map(|(k, n)| (k.to_string(), toml::Value::Integer(n)))
+            .collect();
         v.insert("budget".into(), toml::Value::Table(t));
     }
     toml::to_string(&v).map_err(|e| e.to_string())
@@ -168,7 +171,11 @@ pub fn one(o: &Options, name: &str, bin: &Path, c: &Case, n: usize, dir: &Path) 
     out.checks = check::check(&r, &at, &tip);
     let has_tip = r.branch.is_some() && tip.exists();
     if let Some(h) = &c.hidden {
-        out.hidden = Some(if has_tip { check::hidden(&o.hidden.join(h).join("acceptance.sh"), &tip) } else { Hidden { passed: 0, failed: 0, built: false, said: "no branch".into() } });
+        out.hidden = Some(if has_tip {
+            check::hidden(&o.hidden.join(h).join("acceptance.sh"), &tip)
+        } else {
+            Hidden { passed: 0, failed: 0, built: false, said: "no branch".into() }
+        });
     }
     out.expect = check::expect(c, &r, has_tip.then_some(tip.as_path()), out.hidden.as_ref());
     if let (Some(claude), true) = (&o.compare, has_tip && !r.change.trim().is_empty()) {
@@ -181,11 +188,8 @@ pub fn one(o: &Options, name: &str, bin: &Path, c: &Case, n: usize, dir: &Path) 
 
 /// Every factory on every case the options choose, `runs` times each.
 pub fn all(o: &Options) -> Result<Vec<Outcome>, String> {
-    let cases: Vec<Case> = Case::all(&o.cases)?
-        .into_iter()
-        .filter(|c| o.only.is_empty() || o.only.contains(&c.name))
-        .filter(|c| o.tier == "all" || c.tier == o.tier)
-        .collect();
+    let cases: Vec<Case> =
+        Case::all(&o.cases)?.into_iter().filter(|c| o.only.is_empty() || o.only.contains(&c.name)).filter(|c| o.tier == "all" || c.tier == o.tier).collect();
     if cases.is_empty() {
         return Err(format!("no case to run under {} (tier {}, only {:?})", o.cases.display(), o.tier, o.only));
     }
@@ -246,7 +250,8 @@ pub fn scorecard(outcomes: &[Outcome]) -> String {
         }
     }
     for (case, n) in &rows {
-        let cells: Vec<String> = factories.iter().map(|f| outcomes.iter().find(|r| r.factory == *f && &r.case == case && r.run == *n).map(cell).unwrap_or_default()).collect();
+        let cells: Vec<String> =
+            factories.iter().map(|f| outcomes.iter().find(|r| r.factory == *f && &r.case == case && r.run == *n).map(cell).unwrap_or_default()).collect();
         s.push_str(&format!("| {case} | {n} | {} |\n", cells.join(" | ")));
     }
     let notes: Vec<String> = outcomes
@@ -254,7 +259,13 @@ pub fn scorecard(outcomes: &[Outcome]) -> String {
         .flat_map(|r| {
             let head = format!("{} on {} (run {})", r.factory, r.case, r.run);
             let mut v: Vec<String> = r.error.iter().map(|e| format!("- {head}: error: {e}")).collect();
-            v.extend(r.checks.iter().chain(&r.expect).filter(|c| !c.ok || c.warning).map(|c| format!("- {head}: {}{}: {}", if c.ok { "warning " } else { "" }, c.name, c.said)));
+            v.extend(
+                r.checks
+                    .iter()
+                    .chain(&r.expect)
+                    .filter(|c| !c.ok || c.warning)
+                    .map(|c| format!("- {head}: {}{}: {}", if c.ok { "warning " } else { "" }, c.name, c.said)),
+            );
             v
         })
         .collect();

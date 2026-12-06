@@ -4,8 +4,8 @@ use crate::run::{join, run, scratch, tail, write, Ran};
 use crate::vocabulary::{Branch, Diff, Files, Folder, Location, Log, Model, Request, Revision, Tree};
 use std::path::Path;
 
-// mitra: implements Git
-pub struct Git;
+/// Git, through the `git` program.
+pub struct GitCli;
 
 /// Commits are the factory's: its own name, whatever the machine's git says.
 const WHO: [&str; 4] = ["-c", "user.name=mitra-factory", "-c", "user.email=factory@localhost"];
@@ -58,12 +58,11 @@ fn files(f: &Folder, root: &str, keep: impl Fn(&str) -> bool) -> Files {
     out
 }
 
-impl Git {
-    // mitra: implements Git::start
+impl crate::world::Git for GitCli {
     /// A fresh clone at the revision (the work folder must not hold
     /// anything yet), the build's sources cleared, the model written, one
     /// commit. The build's output (`target/`) is left out of git.
-    pub fn start(f: &Folder, q: &Request) -> Result<Revision, Log> {
+    fn start(&self, f: &Folder, q: &Request) -> Result<Revision, Log> {
         let p = &f.path;
         if p.exists() && std::fs::read_dir(p).map(|mut d| d.next().is_some()).unwrap_or(true) {
             return Err(Log::of(format!("the work folder {} is not empty: give another, or remove it", p.display())));
@@ -93,13 +92,12 @@ impl Git {
         if !r.ok {
             return Err(failed("commit", &r));
         }
-        Git::head(f)
+        head(f)
     }
 
-    // mitra: implements Git::commit
     /// A commit of all the folder holds, on `tip` (its HEAD). Nothing
     /// changed: no commit, `tip` again.
-    pub fn commit(f: &Folder, tip: &Revision, message: &Log) -> Result<Revision, Log> {
+    fn commit(&self, f: &Folder, tip: &Revision, message: &Log) -> Result<Revision, Log> {
         let r = git(&f.path, &["add", "-A"]);
         if !r.ok {
             return Err(failed("add", &r));
@@ -111,26 +109,15 @@ impl Git {
         if !r.ok {
             return Err(failed("commit", &r));
         }
-        Git::head(f)
+        head(f)
     }
 
-    fn head(f: &Folder) -> Result<Revision, Log> {
-        let r = git(&f.path, &["rev-parse", "HEAD"]);
-        if r.ok {
-            Ok(Revision(r.out.trim().to_string()))
-        } else {
-            Err(failed("rev-parse", &r))
-        }
-    }
-
-    // mitra: implements Git::change
-    pub fn change(f: &Folder, from: &Revision, to: &Revision) -> Diff {
+    fn change(&self, f: &Folder, from: &Revision, to: &Revision) -> Diff {
         Diff(git(&f.path, &["diff", "--no-color", &from.0, &to.0]).out)
     }
 
-    // mitra: implements Git::diff
     /// git's diff of two models, each written to a folder of its own.
-    pub fn diff(old: &Model, new: &Model) -> Diff {
+    fn diff(&self, old: &Model, new: &Model) -> Diff {
         let base = scratch("diff");
         if write(&base.join("old"), &old.files).is_err() || write(&base.join("new"), &new.files).is_err() {
             return Diff("the models could not be written to be compared".into());
@@ -140,27 +127,38 @@ impl Git {
         Diff(r.out)
     }
 
-    // mitra: implements Git::branch
     /// The output branch at the tip, pushed to the repository: moved if it
     /// is the factory's (under `factory/`), else only made.
-    pub fn branch(f: &Folder, from: &Revision, tip: &Revision, to: &Location) -> Result<Branch, Log> {
+    fn branch(&self, f: &Folder, from: &Revision, tip: &Revision, to: &Location) -> Result<Branch, Log> {
         let force = if to.0.starts_with(OWN) { "+" } else { "" };
         let r = git(&f.path, &["push", "--quiet", "origin", &format!("{force}{}:refs/heads/{}", tip.0, to.0)]);
         if !r.ok {
             return Err(failed("push", &r));
         }
-        Ok(Branch { name: to.0.clone(), from: from.clone(), tip: tip.clone() })
+        // `from` as a full hash, whatever name the request gave it.
+        let full = git(&f.path, &["rev-parse", &format!("{}^{{commit}}", from.0)]);
+        let from = if full.ok { Revision(full.out.trim().to_string()) } else { from.clone() };
+        Ok(Branch { name: to.0.clone(), from, tip: tip.clone() })
     }
+}
 
-    /// The model in the folder, as a session left it.
-    pub fn model(f: &Folder, entry: &str) -> Model {
-        Model { files: files(f, &f.model_root, is_model_file), entry: entry.to_string() }
+fn head(f: &Folder) -> Result<Revision, Log> {
+    let r = git(&f.path, &["rev-parse", "HEAD"]);
+    if r.ok {
+        Ok(Revision(r.out.trim().to_string()))
+    } else {
+        Err(failed("rev-parse", &r))
     }
+}
 
-    /// The code in the folder, as a session left it.
-    pub fn tree(f: &Folder) -> Tree {
-        Tree { files: files(f, &f.build_root, |p| !is_model_file(p)) }
-    }
+/// The model in the folder, as a session left it.
+pub fn model(f: &Folder, entry: &str) -> Model {
+    Model { files: files(f, &f.model_root, is_model_file), entry: entry.to_string() }
+}
+
+/// The code in the folder, as a session left it.
+pub fn tree(f: &Folder) -> Tree {
+    Tree { files: files(f, &f.build_root, |p| !is_model_file(p)) }
 }
 
 #[cfg(test)]

@@ -2,12 +2,16 @@
 //! roles, the budget) and the programs it runs. Every number of a run is
 //! here, none in the code.
 
-use crate::coder::{Coder, Harness};
+use crate::build::Cargo;
+use crate::coder::{Harness, HarnessCoder};
 use crate::factory::{Agent, Agents, Factory};
-use crate::mitra::Mitra;
+use crate::git::GitCli;
+use crate::machine::Host;
+use crate::mitra::MitraCli;
 use crate::vocabulary::{Budget, Folder, Prompt};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -24,6 +28,10 @@ pub struct File {
     /// The `mitra` program.
     #[serde(default = "mitra")]
     pub mitra: String,
+    /// The build's static checks: shell commands run in the build's
+    /// folder after the tests; each that fails blocks done.
+    #[serde(default = "crate::build::checks")]
+    pub checks: Vec<String>,
     pub budget: BudgetFile,
     pub intuition: AgentFile,
     pub search: AgentFile,
@@ -79,14 +87,29 @@ impl File {
                 "command" => Harness::Command { program },
                 h => return Err(format!("[{name}]: unknown harness `{h}`: claude, opencode or command")),
             };
-            Ok(Agent { coder: Coder { harness }, prompt: Prompt(prompt) })
+            Ok(Agent { coder: Rc::new(HarnessCoder { harness }), prompt: Prompt(prompt) })
         };
         let b = &self.budget;
+        if [b.cycles, b.tokens, b.seconds, b.stall].iter().any(|n| *n < 0) {
+            return Err(format!("[budget]: no number may be below zero: {} cycles, {} tokens, {} seconds, stall {}", b.cycles, b.tokens, b.seconds, b.stall));
+        }
         Ok(Factory {
-            folder: Folder { path: self.folder.clone(), repository: self.repository.clone(), model_root: self.model_root.clone(), build_root: self.build_root.clone() },
-            agents: Agents { intuition: agent("intuition", &self.intuition)?, search: agent("search", &self.search)?, compress: agent("compress", &self.compress)? },
+            folder: Folder {
+                path: self.folder.clone(),
+                repository: self.repository.clone(),
+                model_root: self.model_root.clone(),
+                build_root: self.build_root.clone(),
+            },
+            agents: Agents {
+                intuition: agent("intuition", &self.intuition)?,
+                search: agent("search", &self.search)?,
+                compress: agent("compress", &self.compress)?,
+            },
             budget: Budget { cycles: b.cycles, tokens: b.tokens, seconds: b.seconds, stall: b.stall },
-            mitra: Mitra { program: self.mitra.clone() },
+            git: Box::new(GitCli),
+            mitra: Box::new(MitraCli { program: self.mitra.clone() }),
+            build: Box::new(Cargo { checks: self.checks.clone() }),
+            machine: Box::new(Host { mitra: self.mitra.clone(), checks: self.checks.clone() }),
         })
     }
 }
@@ -95,11 +118,15 @@ impl File {
 mod tests {
     use super::*;
 
+    // mitra: supports Budget::Budget::counted
     #[test]
     fn the_example_settings_read() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("factory.example.toml");
         let f = File::read(&path).unwrap().factory(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
         assert!(f.budget.cycles > 0);
-        assert!(matches!(f.agents.search.coder.harness, Harness::Claude { .. }));
+        assert_eq!(f.agents.search.coder.name(), "claude");
+        let text = std::fs::read_to_string(&path).unwrap().replace("stall = 2", "stall = -1");
+        let bad: File = toml::from_str(&text).unwrap();
+        assert!(bad.factory(Path::new(".")).err().unwrap().contains("below zero"));
     }
 }

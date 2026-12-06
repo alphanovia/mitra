@@ -7,19 +7,22 @@ use std::collections::BTreeMap;
 /// The model's store: where reviews are written, at the model's root.
 pub const STORE: &str = "evidence.mitra";
 
-// mitra: implements Mitra
-/// The `mitra` program (a setting).
+/// Mitra, through the `mitra` program (a setting).
 #[derive(Clone, Debug)]
-pub struct Mitra {
+pub struct MitraCli {
     pub program: String,
 }
 
-impl Mitra {
-    // mitra: implements Mitra::check
+/// The ask Mitra gives for an end-to-end example of the model that no
+/// measured run of the built program gave (proposed as X021, not built
+/// yet: until then none is counted).
+pub const UNMEASURED: &str = "ask[X021";
+
+impl crate::world::Mitra for MitraCli {
     /// The model alone, written to a folder of its own first. A model
     /// that promises nothing (no ensure, require or claim) is refused:
     /// there is nothing to build.
-    pub fn check(&self, m: &Model) -> Result<Model, Log> {
+    fn check(&self, m: &Model) -> Result<Model, Log> {
         if promises(m).is_empty() {
             return Err(Log::of("the model promises nothing (no ensure, require or claim): there is nothing to build"));
         }
@@ -36,16 +39,18 @@ impl Mitra {
         }
     }
 
-    // mitra: implements Mitra::explain
     /// The model in the work folder, against the code there (the build's
-    /// `src` and `tests`), the test run `r` and the store. A model Mitra
-    /// cannot read explains nothing: one promise unsupported, and why.
-    pub fn explain(&self, f: &Folder, m: &Model, _t: &Tree, r: &Tests) -> Tally {
+    /// `src` and `tests`, and each workspace member's), the test run `r`
+    /// and the store. `explain` gives the verdicts, and the model
+    /// column's contradictions are added to the system's; `asks` gives
+    /// every ask, which explain cuts short. A model Mitra cannot read
+    /// explains nothing: one promise unsupported, and why.
+    fn explain(&self, f: &Folder, m: &Model, _t: &Tree, r: &Tests) -> Tally {
         let report = scratch("report");
         if let Err(e) = std::fs::write(&report, &r.output) {
             return unread(format!("cannot write the test report: {e}"));
         }
-        let mut args: Vec<String> = vec!["explain".into(), m.entry.clone()];
+        let mut args: Vec<String> = vec![m.entry.clone()];
         let build = f.path.join(&f.build_root);
         let build = std::fs::canonicalize(&build).unwrap_or(build);
         for d in ["src", "tests"] {
@@ -57,41 +62,48 @@ impl Mitra {
         if m.files.contains_key(STORE) {
             args.extend(["--store".into(), STORE.into()]);
         }
-        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let out = run(&f.path.join(&f.model_root), &self.program, &refs);
+        let ran = |command: &str| {
+            let all: Vec<&str> = std::iter::once(command).chain(args.iter().map(String::as_str)).collect();
+            run(&f.path.join(&f.model_root), &self.program, &all)
+        };
+        let (out, asks) = (ran("explain"), ran("asks"));
         let _ = std::fs::remove_file(&report);
         match read(&out.out) {
             Some(t) => {
-                let said: Vec<String> = out
-                    .out
-                    .lines()
-                    .filter(|l| ["unsupported", "contradicted", "assumed", "ask[", "finding[", " -->", "  = help"].iter().any(|w| l.starts_with(w)))
-                    .map(String::from)
-                    .collect();
-                Tally { said: Log(said), ..t }
+                // What explain found, then every ask (`mitra asks`).
+                let found = out.out.lines().filter(|l| ["contradicted", "finding[", "error["].iter().any(|w| l.starts_with(w)));
+                let said: Vec<String> = found.chain(asks.out.lines().filter(|l| !l.trim().is_empty())).map(String::from).collect();
+                let unmeasured = asks.out.lines().filter(|l| l.starts_with(UNMEASURED)).count() as i64;
+                Tally { contradicted: t.contradicted + model_contradicted(&out.out), unmeasured, said: Log(said), ..t }
             }
             None => unread(format!("mitra explain gave no verdict: {}", tail(&format!("{}{}", out.out, out.err), 30))),
         }
     }
+}
 
-    // mitra: implements Mitra::lost
-    /// The promises of `old` (each claim, ensure and require, whitespace
-    /// and comments aside) that `new` no longer states, or states fewer
-    /// times.
-    pub fn lost(old: &Model, new: &Model) -> Vec<Promise> {
-        let have = promises(new);
-        let mut gone = vec![];
-        for (p, n) in promises(old) {
-            for _ in have.get(&p).copied().unwrap_or(0)..n {
-                gone.push(Promise(p.clone()));
-            }
+/// The promises of `old` (each claim, ensure and require, whitespace
+/// and comments aside) that `new` no longer states, or states fewer
+/// times.
+pub fn lost(old: &Model, new: &Model) -> Vec<Promise> {
+    let have = promises(new);
+    let mut gone = vec![];
+    for (p, n) in promises(old) {
+        for _ in have.get(&p).copied().unwrap_or(0)..n {
+            gone.push(Promise(p.clone()));
         }
-        gone
     }
+    gone
+}
+
+/// What the model column says is contradicted: `model: N statements,
+/// …, C contradicted, …` (none if explain gives no model column).
+pub fn model_contradicted(out: &str) -> i64 {
+    let Some(line) = out.lines().rev().find(|l| l.starts_with("model:")) else { return 0 };
+    line.split([',', ';']).find_map(|p| p.trim().strip_suffix(" contradicted")?.trim().parse().ok()).unwrap_or(0)
 }
 
 fn unread(why: String) -> Tally {
-    Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, said: Log::of(why) }
+    Tally { unsupported: 1, said: Log::of(why), ..Tally::default() }
 }
 
 /// The tally of `explain`'s last line: `explain: N propositions, E
@@ -100,7 +112,7 @@ pub fn read(out: &str) -> Option<Tally> {
     let line = out.lines().rev().find(|l| l.starts_with("explain:"))?;
     let head = line.split(';').next()?;
     let n = |word: &str| -> Option<i64> { head.split(',').find(|p| p.split_whitespace().nth(1) == Some(word))?.split_whitespace().next()?.parse().ok() };
-    Some(Tally { explained: n("explained")?, assumed: n("assumed")?, contradicted: n("contradicted")?, unsupported: n("unsupported")?, said: Log::default() })
+    Some(Tally { explained: n("explained")?, assumed: n("assumed")?, contradicted: n("contradicted")?, unsupported: n("unsupported")?, ..Tally::default() })
 }
 
 /// Every claim, ensure and require of a model, as written from its keyword
@@ -176,6 +188,14 @@ fn statements(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::Mitra;
+
+    #[test]
+    fn the_model_columns_contradictions_are_read() {
+        let out = "model: 20 statements, 1 proved, 11 true on the paths read, 2 contradicted, 0 reviewed, 8 unknown; 0 lent\nexplain: 3 propositions";
+        assert_eq!(model_contradicted(out), 2);
+        assert_eq!(model_contradicted("explain: 3 propositions"), 0);
+    }
 
     // mitra: supports Mitra::judges
     #[test]
@@ -191,11 +211,11 @@ mod tests {
     fn a_model_that_promises_nothing_is_refused() {
         let m = |text: &str| Model { files: [("m.mitra".to_string(), text.as_bytes().to_vec())].into(), entry: "m.mitra".into() };
         // Refused before `mitra` runs: the program need not exist.
-        let mitra = Mitra { program: "no-such-mitra".into() };
+        let mitra = MitraCli { program: "no-such-mitra".into() };
         for text in ["", "// a tool that counts words\n// in TypeScript\n", "subject A { fn f(x: integer) -> y: integer { x } }"] {
             assert!(mitra.check(&m(text)).unwrap_err().text().contains("promises nothing"), "{text:?}");
         }
-        assert!(Mitra::lost(&m(""), &m("")).is_empty());
+        assert!(lost(&m(""), &m("")).is_empty());
     }
 
     // mitra: supports Mitra::compares
@@ -204,7 +224,7 @@ mod tests {
         let m = |text: &str| Model { files: [("m.mitra".to_string(), text.as_bytes().to_vec())].into(), entry: "m.mitra".into() };
         let old = m("subject A {\n  // a comment; with a semicolon\n  ensure up: \"goes up\";\n  fn f(x: integer) -> y: integer { x } where { claim same: y == x; }\n}\n");
         let new = m("subject A {\n  ensure up:   \"goes up\";\n  fn f(x: integer) -> y: integer { x } where { claim same: y >= x; }\n}\n");
-        assert_eq!(Mitra::lost(&old, &new), vec![Promise("claim same: y == x".into())]);
-        assert!(Mitra::lost(&old, &old).is_empty());
+        assert_eq!(lost(&old, &new), vec![Promise("claim same: y == x".into())]);
+        assert!(lost(&old, &old).is_empty());
     }
 }

@@ -78,7 +78,12 @@ subject record Focus { .. }
 // Text the factory and the agents leave: summaries, logs.
 subject record Log { .. }
 subject record Brief { .. }
-subject record Spent { tokens: integer, seconds: integer }
+// What a session or a run cost: never below zero.
+subject Spent {
+    record { tokens: integer, seconds: integer } where {
+        claim counted: self.tokens >= 0 && self.seconds >= 0;
+    }
+}
 // What a session leaves: the model and code in the folder; from
 // Intuition, whether it judges the run done and its focus; its summary;
 // what it cost.
@@ -89,7 +94,12 @@ subject record Fault { said: Log, spent: Spent }
 
 // ---- How a run ends.
 
-subject record Budget { cycles: integer, tokens: integer, seconds: integer, stall: integer }
+// The budget, from the settings: never below zero.
+subject Budget {
+    record { cycles: integer, tokens: integer, seconds: integer, stall: integer } where {
+        claim counted: self.cycles >= 0 && self.tokens >= 0 && self.seconds >= 0 && self.stall >= 0;
+    }
+}
 // What no agent can fix: the harness failed, the machine lacks what the
 // sessions need, git failed, or Mitra refused the requested model.
 subject enum Failure { Harness, Environment, Git, ModelRefused }

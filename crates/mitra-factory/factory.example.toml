@@ -5,6 +5,7 @@ folder = "/tmp/mitra-factory-work"       # made by the factory: must not hold an
 model_root = ""                           # where the model goes in the repository ("" its root)
 build_root = ""                           # where the build goes (a Cargo crate)
 mitra = "mitra"                           # the mitra program
+# checks = ["cargo fmt --check", "cargo clippy --all-targets --quiet -- -D warnings"]   # the static checks (these by default)
 
 [budget]
 cycles = 10        # cycles of Intuition, Search and Compress

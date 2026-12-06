@@ -1,32 +1,36 @@
 //! The machine (see world.mitra): what the sessions need is there before
 //! the first one. It installs nothing.
 
-use crate::coder::{Coder, Harness};
 use crate::run::{run, scratch, tail};
 use crate::vocabulary::{Brief, Folder, Log};
+use crate::world::Coder;
 
-// mitra: implements Machine
-pub struct Machine;
+/// The machine the factory runs on: the `mitra` program and the build's
+/// static checks it needs (settings).
+pub struct Host {
+    pub mitra: String,
+    pub checks: Vec<String>,
+}
 
-/// What a harness is asked to run, and must answer with.
-const ECHO: &str = "mitra-factory-probe-ok";
+/// What a harness is asked to write, in a file of that name.
+const PROBE: &str = "probe.txt";
 
-impl Machine {
-    // mitra: implements Machine::probe
-    /// git and `mitra` start, cargo builds and tests a crate of one test,
-    /// and each harness runs a shell command in a folder of its own (a
-    /// script calls no model: it has nothing to probe). Each harness runs
-    /// as in a session, with nothing of the user's own (see `coder`).
-    /// Then the machine is kept awake until the run ends.
-    pub fn probe(f: &Folder, cs: &[Coder], mitra: &str) -> Result<Folder, Log> {
+impl crate::world::Machine for Host {
+    /// git and `mitra` start; cargo builds and tests a crate of one test,
+    /// and every static check passes on it; each harness that runs a
+    /// model writes a file with a shell command, in a folder of its own,
+    /// as in a session (with nothing of the user's own, see coder.rs):
+    /// an answer alone could be typed without running anything. Then the
+    /// machine is kept awake until the run ends.
+    fn probe(&self, f: &Folder, cs: &[&dyn Coder]) -> Result<Folder, Log> {
         let dir = scratch("probe");
         let mut missing = vec![];
         let started = |p: &str, args: &[&str]| !run(std::env::temp_dir().as_path(), p, args).err.starts_with("cannot run");
         if !started("git", &["--version"]) {
             missing.push("git".to_string());
         }
-        if !started(mitra, &[]) {
-            missing.push(format!("mitra ({mitra})"));
+        if !started(&self.mitra, &[]) {
+            missing.push(format!("mitra ({})", self.mitra));
         }
         let krate = dir.join("crate");
         let made = std::fs::create_dir_all(krate.join("src")).is_ok()
@@ -36,15 +40,20 @@ impl Machine {
         if !made || !r.ok {
             missing.push(format!("cargo test ({})", tail(&r.err, 5)));
         }
-        for c in cs {
-            if matches!(c.harness, Harness::Script(_)) {
-                continue;
+        for c in &self.checks {
+            let r = run(&krate, "sh", &["-c", &format!("{c} 2>&1")]);
+            if !r.ok {
+                missing.push(format!("the check `{c}` ({})", tail(&r.out, 5)));
             }
-            let b = Brief(format!("Run the shell command `echo {ECHO}` and answer with its output alone."));
-            match c.say(&dir, &b) {
-                Ok(s) if s.text.contains(ECHO) => {}
-                Ok(s) => missing.push(format!("{}'s shell (it said: {})", c.name(), tail(&s.text, 3))),
-                Err(l) => missing.push(format!("{} ({})", c.name(), l.text())),
+        }
+        let b = Brief(format!("This checks that your shell works. Run this shell command in the folder you are in: `echo ok > {PROBE}`. Then answer with one line: `SUMMARY: probed`."));
+        for (i, c) in cs.iter().enumerate().filter(|(_, c)| c.calls_a_model()) {
+            let own = Folder { path: dir.join(format!("harness{i}")), ..f.clone() };
+            let _ = std::fs::create_dir_all(&own.path);
+            match c.work(&b, &own, "") {
+                Ok(_) if std::fs::read_to_string(own.path.join(PROBE)).unwrap_or_default().trim() == "ok" => {}
+                Ok(s) => missing.push(format!("{}'s shell: no {PROBE} written (it said: {})", c.name(), tail(&s.summary.text(), 3))),
+                Err(e) => missing.push(format!("{} ({})", c.name(), e.said.text())),
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -58,15 +67,24 @@ impl Machine {
 }
 
 /// The machine kept from sleeping until the factory exits: on macOS,
-/// `caffeinate` waits on the factory's process and ends with it. A
-/// machine asleep fails the session it was running (seen on the first
-/// DRAFT 9 build: "Your computer went to sleep mid-response").
+/// `caffeinate` waits on the factory's process; on Linux,
+/// `systemd-inhibit` holds a lock while `tail --pid` waits on it. Where
+/// neither is there, nothing. A machine asleep fails the session it was
+/// running (seen on the first DRAFT 9 build: "Your computer went to sleep
+/// mid-response").
 fn awake() {
-    if cfg!(target_os = "macos") {
-        let _ = std::process::Command::new("caffeinate")
-            .args(["-i", "-w", &std::process::id().to_string()])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
-    }
+    let pid = std::process::id().to_string();
+    let (program, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {
+        ("caffeinate", vec!["-i", "-w", &pid])
+    } else if cfg!(target_os = "linux") {
+        ("systemd-inhibit", vec!["--what=sleep:idle", "--why=mitra-factory run", "tail", "-f", "/dev/null", "--pid", &pid])
+    } else {
+        return;
+    };
+    let _ = std::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
 }

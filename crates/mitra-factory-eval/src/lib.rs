@@ -37,7 +37,12 @@ pub fn run_with(dir: &Path, program: &str, args: &[&str], unset: &[&str], input:
         child.wait_with_output()
     });
     match child {
-        Ok(o) => Ran { ok: o.status.success(), code: o.status.code(), out: String::from_utf8_lossy(&o.stdout).into_owned(), err: String::from_utf8_lossy(&o.stderr).into_owned() },
+        Ok(o) => Ran {
+            ok: o.status.success(),
+            code: o.status.code(),
+            out: String::from_utf8_lossy(&o.stdout).into_owned(),
+            err: String::from_utf8_lossy(&o.stderr).into_owned(),
+        },
         Err(e) => Ran { ok: false, code: None, out: String::new(), err: format!("cannot run `{program}`: {e}") },
     }
 }

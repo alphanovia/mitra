@@ -2,7 +2,6 @@
 //! script a test wrote. A session works in the work folder; the model and
 //! the code it leaves are read from there after it.
 
-use crate::git::Git;
 use crate::run::{run_in, tail};
 use crate::vocabulary::{Brief, Fault, Focus, Folder, Log, Session, Spent};
 use std::cell::RefCell;
@@ -61,17 +60,25 @@ impl Script {
 /// Which harness, and the model it runs (none: the harness's default).
 #[derive(Clone)]
 pub enum Harness {
-    Claude { program: String, model: Option<String> },
-    OpenCode { program: String, model: Option<String> },
+    Claude {
+        program: String,
+        model: Option<String>,
+    },
+    OpenCode {
+        program: String,
+        model: Option<String>,
+    },
     /// Any program: the brief on its input, its answer on its output; it
     /// says no cost, so its tokens count 0.
-    Command { program: String },
+    Command {
+        program: String,
+    },
     Script(Script),
 }
 
-// mitra: implements Coder
+/// A coding harness the factory runs.
 #[derive(Clone)]
-pub struct Coder {
+pub struct HarnessCoder {
     pub harness: Harness,
 }
 
@@ -79,18 +86,32 @@ pub struct Coder {
 /// from a Claude Code session the factory itself runs in.
 const NESTED: [&str; 2] = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"];
 
-impl Coder {
-    // mitra: implements Coder::work
+impl crate::world::Coder for HarnessCoder {
     /// One fresh session in the folder. What it cost: tokens as the
     /// harness counts them, seconds by the factory's clock.
-    pub fn work(&self, b: &Brief, f: &Folder, entry: &str) -> Result<Session, Fault> {
+    fn work(&self, b: &Brief, f: &Folder, entry: &str) -> Result<Session, Fault> {
         let start = Instant::now();
         let said = self.say(&f.path, b).map_err(|said| Fault { said, spent: Spent { tokens: 0, seconds: start.elapsed().as_secs() as i64 } })?;
         let spent = Spent { tokens: said.tokens, seconds: start.elapsed().as_secs() as i64 };
         let (done, focus, summary) = read(&said.text);
-        Ok(Session { model: Git::model(f, entry), tree: Git::tree(f), done, focus, summary, spent })
+        Ok(Session { model: crate::git::model(f, entry), tree: crate::git::tree(f), done, focus, summary, spent })
     }
 
+    fn name(&self) -> String {
+        match &self.harness {
+            Harness::Claude { program, .. } => program.clone(),
+            Harness::OpenCode { program, .. } => program.clone(),
+            Harness::Command { program } => program.clone(),
+            Harness::Script(_) => "script".into(),
+        }
+    }
+
+    fn calls_a_model(&self) -> bool {
+        !matches!(self.harness, Harness::Script(_))
+    }
+}
+
+impl HarnessCoder {
     /// The harness run once on the brief, in `dir`.
     pub fn say(&self, dir: &Path, b: &Brief) -> Result<Said, Log> {
         match &self.harness {
@@ -128,16 +149,6 @@ impl Coder {
             }
         }
     }
-
-    /// The harness's name, for the probe's messages.
-    pub fn name(&self) -> String {
-        match &self.harness {
-            Harness::Claude { program, .. } => program.clone(),
-            Harness::OpenCode { program, .. } => program.clone(),
-            Harness::Command { program } => program.clone(),
-            Harness::Script(_) => "script".into(),
-        }
-    }
 }
 
 /// Claude Code's command line: print mode, JSON out, no session kept,
@@ -148,7 +159,10 @@ impl Coder {
 pub fn claude_args(model: &Option<String>) -> Vec<String> {
     let tools = ["Read", "Glob", "Grep", "Edit", "Write", "Bash"];
     let mut a: Vec<String> =
-        ["-p", "--output-format", "json", "--no-session-persistence", "--safe-mode", "--strict-mcp-config", "--permission-mode", "dontAsk"].iter().map(|s| s.to_string()).collect();
+        ["-p", "--output-format", "json", "--no-session-persistence", "--safe-mode", "--strict-mcp-config", "--permission-mode", "dontAsk"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
     if let Some(m) = model {
         a.extend(["--model".to_string(), m.clone()]);
     }
@@ -163,7 +177,8 @@ pub fn claude_args(model: &Option<String>) -> Vec<String> {
 /// output and cache writes; cache reads, re-reads of the same context,
 /// left out).
 pub fn claude_read(out: &str) -> Result<Said, Log> {
-    let v: serde_json::Value = serde_json::from_str(out.trim()).map_err(|e| Log::of(format!("claude said no result it could read ({e}): {}", tail(out, 20))))?;
+    let v: serde_json::Value =
+        serde_json::from_str(out.trim()).map_err(|e| Log::of(format!("claude said no result it could read ({e}): {}", tail(out, 20))))?;
     let text = v["result"].as_str().unwrap_or_default().to_string();
     if v["is_error"].as_bool().unwrap_or(true) {
         return Err(Log::of(format!("claude failed ({}): {text}", v["subtype"].as_str().unwrap_or("no subtype"))));
@@ -218,7 +233,7 @@ mod tests {
         std::fs::write(&script, "#!/bin/sh\nread line\necho \"heard: $line\"\necho 'SUMMARY: did it'\n").unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let c = Coder { harness: Harness::Command { program: script.to_string_lossy().into_owned() } };
+        let c = HarnessCoder { harness: Harness::Command { program: script.to_string_lossy().into_owned() } };
         let said = c.say(&dir, &Brief("build it".into())).unwrap();
         assert_eq!((said.text.as_str(), said.tokens), ("heard: build it\nSUMMARY: did it", 0));
         assert_eq!(read(&said.text).2.text(), "did it");

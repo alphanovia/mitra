@@ -80,12 +80,14 @@ pub struct Request {
 }
 
 // mitra: implements Tests
-/// The build and its tests as the factory ran them; `output` is the run's
-/// whole output (stdout then stderr), for `mitra explain --report`.
+/// The build and its tests as the factory ran them; `lint`, the static
+/// checks that failed; `output` is the run's whole output, for `mitra
+/// explain --report`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Tests {
     pub run: i64,
     pub failed: i64,
+    pub lint: i64,
     pub said: Log,
     pub output: String,
 }
@@ -93,7 +95,7 @@ pub struct Tests {
 #[cfg(test)]
 impl mitra::Observe for Tests {
     fn observe(&self) -> String {
-        format!("Tests {{ run: {}, failed: {}, said: Log {{ .. }}, .. }}", self.run, self.failed)
+        format!("Tests {{ run: {}, failed: {}, lint: {}, said: Log {{ .. }}, .. }}", self.run, self.failed, self.lint)
     }
 }
 
@@ -105,6 +107,7 @@ pub struct Tally {
     pub assumed: i64,
     pub contradicted: i64,
     pub unsupported: i64,
+    pub unmeasured: i64,
     pub said: Log,
 }
 

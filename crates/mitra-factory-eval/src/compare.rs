@@ -32,7 +32,10 @@ pub fn verdict(text: &str) -> Option<String> {
 pub fn claude_args() -> Vec<String> {
     let tools = ["Read", "Glob", "Grep"];
     let mut a: Vec<String> =
-        ["-p", "--output-format", "json", "--no-session-persistence", "--safe-mode", "--strict-mcp-config", "--permission-mode", "dontAsk"].iter().map(|s| s.to_string()).collect();
+        ["-p", "--output-format", "json", "--no-session-persistence", "--safe-mode", "--strict-mcp-config", "--permission-mode", "dontAsk"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
     a.extend(["--tools".to_string(), tools.join(",")]);
     a.push("--allowedTools".to_string());
     a.extend(tools.iter().map(|s| s.to_string()));
@@ -61,11 +64,16 @@ pub fn compare(old: &Path, new: &Path, claude: &str) -> Result<Compared, String>
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let ran = run_with(&dir, claude, &refs, &NESTED, Some(PROMPT));
     let _ = std::fs::remove_dir_all(&dir);
-    let v: serde_json::Value = serde_json::from_str(ran.out.trim()).map_err(|e| format!("claude said nothing readable ({e}): {}", tail(&format!("{}{}", ran.out, ran.err), 20)))?;
+    let v: serde_json::Value =
+        serde_json::from_str(ran.out.trim()).map_err(|e| format!("claude said nothing readable ({e}): {}", tail(&format!("{}{}", ran.out, ran.err), 20)))?;
     let text = v["result"].as_str().unwrap_or_default().to_string();
     if v["is_error"].as_bool().unwrap_or(true) {
         return Err(format!("claude failed: {text}"));
     }
     let n = |k: &str| v["usage"][k].as_i64().unwrap_or(0);
-    Ok(Compared { verdict: verdict(&text).unwrap_or_else(|| "unknown".into()), text, tokens: n("input_tokens") + n("output_tokens") + n("cache_creation_input_tokens") })
+    Ok(Compared {
+        verdict: verdict(&text).unwrap_or_else(|| "unknown".into()),
+        text,
+        tokens: n("input_tokens") + n("output_tokens") + n("cache_creation_input_tokens"),
+    })
 }
