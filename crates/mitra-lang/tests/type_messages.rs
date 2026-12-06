@@ -73,12 +73,7 @@ fn the_innermost_part_is_underlined() {
     claim a(x: T): { let z = f(x) + 1; f(x) <= z };
 }";
     let e = one(text);
-    assert!(
-        e.contains(
-            "  | { let z = f(x) + 1; f(x) <= z }\n  |           ^^^^^^^^ `f(x)` is T and `1` is integer"
-        ),
-        "{e}"
-    );
+    assert!(e.contains("  | { let z = f(x) + 1; f(x) <= z }\n  |           ^^^^^^^^ `f(x)` is T and `1` is integer"), "{e}");
 }
 
 #[test]
@@ -92,12 +87,8 @@ subject s {
 }";
     let all = errors(text);
     assert_eq!(all.len(), 2, "{all:#?}");
-    assert!(all[0].contains(
-        "^^^^^^ `1.0` is rational where `x` is integer\n  = note: `g` takes (x: integer)"
-    ));
-    assert!(all[1].contains(
-        "`2` is integer where `y` is rational\n  = note: `P` takes { x: integer, y: rational }"
-    ));
+    assert!(all[0].contains("^^^^^^ `1.0` is rational where `x` is integer\n  = note: `g` takes (x: integer)"));
+    assert!(all[1].contains("`2` is integer where `y` is rational\n  = note: `P` takes { x: integer, y: rational }"));
     assert!(all[1].ends_with("= help: Mitra converts no number; write `2.0` for a rational"));
 }
 
@@ -136,8 +127,7 @@ fn expr() -> impl Strategy<Value = String> {
                 let op = ["+", "-", "*", "<=", "=="][o];
                 format!("({a} {op} {b})")
             }),
-            (inner.clone(), inner.clone(), inner.clone())
-                .prop_map(|(c, a, b)| format!("(if {c} {{ {a} }} else {{ {b} }})")),
+            (inner.clone(), inner.clone(), inner.clone()).prop_map(|(c, a, b)| format!("(if {c} {{ {a} }} else {{ {b} }})")),
             inner.clone().prop_map(|a| format!("f({a})")),
             (inner.clone(), inner).prop_map(|(a, b)| format!("{{ let z = {a}; {b} }}")),
         ]
@@ -185,14 +175,8 @@ fn numbers_are_integer_and_rational() {
     assert!(mitra_lang::print::print(&model).contains("x: integer, y: rational"));
     for old in ["Int", "Real"] {
         let text = format!("subject s {{ fn f(x: {old}) -> y: bool {{ true }} }}");
-        let out: Vec<String> = mitra_lang::check::check(&mitra_lang::parse::parse(&text).unwrap())
-            .iter()
-            .map(|e| e.to_string())
-            .collect();
-        assert_eq!(
-            out,
-            vec!["error[M003]: the type of `x` names no record or enum of the model as declared\n --> s::f::x"]
-        );
+        let out: Vec<String> = mitra_lang::check::check(&mitra_lang::parse::parse(&text).unwrap()).iter().map(|e| e.to_string()).collect();
+        assert_eq!(out, vec!["error[M003]: the type of `x` names no record or enum of the model as declared\n --> s::f::x"]);
     }
 }
 
@@ -203,8 +187,6 @@ fn a_tuple_of_one_is_its_value() {
     let text = "subject s { fn f(x: (integer,)) -> y: (integer,) { (x,) } where { examples { ((3,)) -> 3 } } }";
     let model = parse(text).unwrap();
     assert_eq!(check(&model), vec![]);
-    let plain =
-        parse("subject s { fn f(x: integer) -> y: integer { x } where { examples { (3) -> 3 } } }")
-            .unwrap();
+    let plain = parse("subject s { fn f(x: integer) -> y: integer { x } where { examples { (3) -> 3 } } }").unwrap();
     assert_eq!(model, plain);
 }

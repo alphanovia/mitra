@@ -55,11 +55,7 @@ enum Shape {
 /// Each tie of a record or an enum to a Rust struct or enum, checked:
 /// a review by the reader's voice for each, and a finding for each way
 /// the shapes differ. `files` are each Rust file's path and text.
-pub fn shapes(
-    model: &Model,
-    ties: &[Tie],
-    files: &[(String, String)],
-) -> (Vec<Review>, Vec<ReaderFinding>) {
+pub fn shapes(model: &Model, ties: &[Tie], files: &[(String, String)]) -> (Vec<Review>, Vec<ReaderFinding>) {
     let (mut reviews, mut findings) = (vec![], vec![]);
     let names = rust_names(model, ties);
     let mut seen = BTreeSet::new();
@@ -88,16 +84,12 @@ pub fn shapes(
                 if tie.item.names.len() == 1 {
                     continue;
                 }
-                let message = format!(
-                    "`{item}` is tied to `{}`, and `{file}` declares no struct or enum `{name}`",
-                    tie.at.path.join("/")
-                );
+                let message = format!("`{item}` is tied to `{}`, and `{file}` declares no struct or enum `{name}`", tie.at.path.join("/"));
                 findings.push(finding(R011, &file, 0, message));
             }
             Err(Missing::Form(line, why)) => findings.push(finding(R013, &file, line, why)),
             Ok((line, params, shape)) => {
-                let mut said =
-                    |code, message: String| findings.push(finding(code, &file, line, message));
+                let mut said = |code, message: String| findings.push(finding(code, &file, line, message));
                 let model_params = declared.params();
                 if params.len() != model_params.len() {
                     said(
@@ -124,22 +116,13 @@ pub fn shapes(
         if new.iter().any(|f| f.code == R013) {
             continue;
         }
-        reviews.push(Review {
-            prop: tie.item.clone(),
-            from: None,
-            holds: new.is_empty(),
-            by: VOICE.to_string(),
-            seeing: vec![],
-        });
+        reviews.push(Review { prop: tie.item.clone(), from: None, holds: new.is_empty(), by: VOICE.to_string(), seeing: vec![] });
     }
     // One voice reviews an item once: where two ties of one item were
     // checked, it holds only if both do.
     let mut by_item: BTreeMap<Path, Review> = BTreeMap::new();
     for r in reviews {
-        by_item
-            .entry(r.prop.clone())
-            .and_modify(|first| first.holds &= r.holds)
-            .or_insert(r);
+        by_item.entry(r.prop.clone()).and_modify(|first| first.holds &= r.holds).or_insert(r);
     }
     (by_item.into_values().collect(), findings)
 }
@@ -159,10 +142,7 @@ fn declared<'m>(model: &'m Model, item: &Path) -> Option<Declared<'m>> {
     if let Some(r) = part.records.iter().find(|r| named(&r.name)) {
         return r.fields.as_deref().map(|f| Declared::Record(f, &r.params));
     }
-    part.enums
-        .iter()
-        .find(|e| named(&e.name))
-        .map(|e| Declared::Enum(&e.variants, &e.params))
+    part.enums.iter().find(|e| named(&e.name)).map(|e| Declared::Enum(&e.variants, &e.params))
 }
 
 /// The key under which `rust_names` keeps the Rust names of the model's
@@ -176,12 +156,7 @@ fn param_key(p: &str) -> String {
 fn rust_names(model: &Model, ties: &[Tie]) -> BTreeMap<String, BTreeSet<String>> {
     let mut names: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for part in &model.parts {
-        for r in part
-            .records
-            .iter()
-            .map(|r| &r.name)
-            .chain(part.enums.iter().map(|e| &e.name))
-        {
+        for r in part.records.iter().map(|r| &r.name).chain(part.enums.iter().map(|e| &e.name)) {
             names.entry(r.clone()).or_default().insert(r.clone());
         }
     }
@@ -211,17 +186,10 @@ fn read_shape(source: &str, name: &str) -> Result<(usize, Vec<String>, Shape), M
     let text = without_comments(source);
     let mut found = vec![];
     for (i, line) in text.lines().enumerate() {
-        let words: Vec<&str> = line
-            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-            .filter(|w| !w.is_empty())
-            .collect();
-        let at = words
-            .windows(2)
-            .position(|w| (w[0] == "struct" || w[0] == "enum") && w[1] == name);
+        let words: Vec<&str> = line.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect();
+        let at = words.windows(2).position(|w| (w[0] == "struct" || w[0] == "enum") && w[1] == name);
         if let Some(at) = at {
-            let before_pub = words[..at]
-                .iter()
-                .all(|w| ["pub", "crate", "super", "in", "self"].contains(w));
+            let before_pub = words[..at].iter().all(|w| ["pub", "crate", "super", "in", "self"].contains(w));
             if before_pub {
                 found.push((i, words[at] == "struct"));
             }
@@ -230,10 +198,7 @@ fn read_shape(source: &str, name: &str) -> Result<(usize, Vec<String>, Shape), M
     let [(i, is_struct)] = found[..] else {
         return match found.len() {
             0 => Err(Missing::None),
-            n => Err(Missing::Form(
-                found[0].0 + 1,
-                format!("{n} structs or enums are named `{name}` in this file: Mitra cannot tell which the tie names"),
-            )),
+            n => Err(Missing::Form(found[0].0 + 1, format!("{n} structs or enums are named `{name}` in this file: Mitra cannot tell which the tie names"))),
         };
     };
     let line = i + 1;
@@ -244,10 +209,7 @@ fn read_shape(source: &str, name: &str) -> Result<(usize, Vec<String>, Shape), M
     // Its type parameters, `<Op: Clone, 'a>`: each name, by its place;
     // a lifetime is none.
     let mut type_params = vec![];
-    let after = match after
-        .strip_prefix('<')
-        .and_then(|a| inside(a, '<', '>').map(|p| (a, p)))
-    {
+    let after = match after.strip_prefix('<').and_then(|a| inside(a, '<', '>').map(|p| (a, p))) {
         Some((a, params)) => {
             for p in split_top(&params).iter().filter(|p| !p.starts_with('\'')) {
                 let p = p.split([':', '=']).next().unwrap_or("").trim();
@@ -261,17 +223,11 @@ fn read_shape(source: &str, name: &str) -> Result<(usize, Vec<String>, Shape), M
         return Ok((line, type_params, Shape::Struct(vec![])));
     }
     if after.starts_with('(') {
-        return Err(Missing::Form(
-            line,
-            format!("struct `{name}` is a tuple struct: Mitra has no form for one yet; give its fields names"),
-        ));
+        return Err(Missing::Form(line, format!("struct `{name}` is a tuple struct: Mitra has no form for one yet; give its fields names")));
     }
     let after = after.strip_prefix("where").map_or(after, |_| "");
     let Some(body) = after.strip_prefix('{').and_then(|b| inside(b, '{', '}')) else {
-        return Err(Missing::Form(
-            line,
-            format!("{kind} `{name}`: Mitra cannot read its body"),
-        ));
+        return Err(Missing::Form(line, format!("{kind} `{name}`: Mitra cannot read its body")));
     };
     let body = without_attributes(&body);
     if is_struct {
@@ -279,10 +235,7 @@ fn read_shape(source: &str, name: &str) -> Result<(usize, Vec<String>, Shape), M
         for field in split_top(&body) {
             let field = without_visibility(&field);
             let Some((n, t)) = field.split_once(':') else {
-                return Err(Missing::Form(
-                    line,
-                    format!("struct `{name}`: `{field}` is no field Mitra can read"),
-                ));
+                return Err(Missing::Form(line, format!("struct `{name}`: `{field}` is no field Mitra can read")));
             };
             fields.push((n.trim().to_string(), t.trim().to_string()));
         }
@@ -324,24 +277,12 @@ fn compare(
             let open = fields.last().is_some_and(|(n, _)| n == REST);
             for (n, t) in fields.iter().filter(|(n, _)| n != REST) {
                 match code.iter().find(|(c, _)| c == n) {
-                    None => said(
-                        R011,
-                        format!("field `{n}` of the model's `{item}` is not in struct `{rust}`"),
-                    ),
-                    Some((_, rt)) => check(
-                        &format!("field `{n}` of struct `{rust}`"),
-                        rt,
-                        t,
-                        names,
-                        said,
-                    ),
+                    None => said(R011, format!("field `{n}` of the model's `{item}` is not in struct `{rust}`")),
+                    Some((_, rt)) => check(&format!("field `{n}` of struct `{rust}`"), rt, t, names, said),
                 }
             }
             if !open {
-                for (c, _) in code
-                    .iter()
-                    .filter(|(c, _)| !fields.iter().any(|(n, _)| n == c))
-                {
+                for (c, _) in code.iter().filter(|(c, _)| !fields.iter().any(|(n, _)| n == c)) {
                     said(
                         R011,
                         format!("field `{c}` of struct `{rust}` is not in the model's `{item}`: model it, or end the record with `..`, the fields the model does not state"),
@@ -353,10 +294,9 @@ fn compare(
             for (v, holds) in variants.iter() {
                 match code.iter().find(|(c, _)| c == v) {
                     None => said(R011, format!("variant `{v}` of the model's `{item}` is not in enum `{rust}`")),
-                    Some((_, rust_holds)) if rust_holds.len() != holds.len() => said(
-                        R012,
-                        format!("variant `{v}` holds {} values in the model's `{item}`, and {} in enum `{rust}`", holds.len(), rust_holds.len()),
-                    ),
+                    Some((_, rust_holds)) if rust_holds.len() != holds.len() => {
+                        said(R012, format!("variant `{v}` holds {} values in the model's `{item}`, and {} in enum `{rust}`", holds.len(), rust_holds.len()))
+                    }
                     Some((_, rust_holds)) => {
                         for (i, (rt, t)) in rust_holds.iter().zip(holds).enumerate() {
                             check(&format!("value {i} of variant `{v}` of enum `{rust}`"), rt, t, names, said);
@@ -364,36 +304,18 @@ fn compare(
                     }
                 }
             }
-            for (c, _) in code
-                .iter()
-                .filter(|(c, _)| !variants.iter().any(|(v, _)| v == c))
-            {
-                said(
-                    R011,
-                    format!("variant `{c}` of enum `{rust}` is not in the model's `{item}`"),
-                );
+            for (c, _) in code.iter().filter(|(c, _)| !variants.iter().any(|(v, _)| v == c)) {
+                said(R011, format!("variant `{c}` of enum `{rust}` is not in the model's `{item}`"));
             }
         }
-        (Declared::Record(..), Shape::Enum(_)) => said(
-            R012,
-            format!("the model's `{item}` is a record, and `{rust}` an enum"),
-        ),
-        (Declared::Enum(..), Shape::Struct(_)) => said(
-            R012,
-            format!("the model's `{item}` is an enum, and `{rust}` a struct"),
-        ),
+        (Declared::Record(..), Shape::Enum(_)) => said(R012, format!("the model's `{item}` is a record, and `{rust}` an enum")),
+        (Declared::Enum(..), Shape::Struct(_)) => said(R012, format!("the model's `{item}` is an enum, and `{rust}` a struct")),
     }
 }
 
 /// `rust`, a Rust type as written, holds only values of `t`: else R012,
 /// or R013 for a form Mitra has none of.
-fn check(
-    what: &str,
-    rust: &str,
-    t: &Type,
-    names: &BTreeMap<String, BTreeSet<String>>,
-    said: &mut impl FnMut(mitra_lang::catalogue::Code, String),
-) {
+fn check(what: &str, rust: &str, t: &Type, names: &BTreeMap<String, BTreeSet<String>>, said: &mut impl FnMut(mitra_lang::catalogue::Code, String)) {
     if let Err((code, why)) = fits(rust, t, names) {
         said(code, format!("{what} is `{rust}`: {why}"));
     }
@@ -435,41 +357,22 @@ fn fits(rust: &str, t: &Type, names: &BTreeMap<String, BTreeSet<String>>) -> Res
         };
     }
     let (head, args) = match rust.find('<') {
-        Some(k) => (
-            &rust[..k],
-            split_top(&inside(&rust[k + 1..], '<', '>').unwrap_or_default()),
-        ),
+        Some(k) => (&rust[..k], split_top(&inside(&rust[k + 1..], '<', '>').unwrap_or_default())),
         None => (rust, vec![]),
     };
     let head = head.rsplit("::").next().unwrap_or(head).trim();
     let args: Vec<String> = args.into_iter().filter(|a| !a.starts_with('\'')).collect();
     let arg = |i: usize| args.get(i).cloned().unwrap_or_default();
-    let ints = [
-        "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize",
-        "BigInt", "BigUint",
-    ];
+    let ints = ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "BigInt", "BigUint"];
     match (head, t) {
         ("Box" | "Rc" | "Arc", _) => fits(&arg(0), t, names),
-        (h, _)
-            if h.starts_with("dyn ")
-                || h.starts_with("impl ")
-                || h.starts_with("fn(")
-                || h.starts_with("fn (") =>
-        {
-            Err((
-                R013,
-                "Mitra has no form for a function or a trait object yet".to_string(),
-            ))
+        (h, _) if h.starts_with("dyn ") || h.starts_with("impl ") || h.starts_with("fn(") || h.starts_with("fn (") => {
+            Err((R013, "Mitra has no form for a function or a trait object yet".to_string()))
         }
-        ("f32" | "f64", _) => Err((
-            R013,
-            "Mitra has no form for a float yet: `rational` is exact, and nothing converts"
-                .to_string(),
-        )),
-        ("HashMap" | "BTreeMap" | "HashSet" | "BTreeSet" | "IndexMap" | "IndexSet", _) => Err((
-            R013,
-            "Mitra has no form for a map or a set yet: `[T]` keeps order and repeats".to_string(),
-        )),
+        ("f32" | "f64", _) => Err((R013, "Mitra has no form for a float yet: `rational` is exact, and nothing converts".to_string())),
+        ("HashMap" | "BTreeMap" | "HashSet" | "BTreeSet" | "IndexMap" | "IndexSet", _) => {
+            Err((R013, "Mitra has no form for a map or a set yet: `[T]` keeps order and repeats".to_string()))
+        }
         ("bool", Type::Truth) | ("char", Type::Char) | ("u8", Type::Byte) => Ok(()),
         (h, Type::Int) if ints.contains(&h) => Ok(()),
         ("Rational" | "BigRational" | "Ratio", Type::Real) => Ok(()),
@@ -494,10 +397,7 @@ fn fits(rust: &str, t: &Type, names: &BTreeMap<String, BTreeSet<String>>) -> Res
         (h, Type::Param { name, .. }) => match names.get(&param_key(name)) {
             Some(rust) if rust.contains(h) && args.is_empty() => Ok(()),
             Some(_) => wrong(),
-            None => Err((
-                R013,
-                "Mitra has no form for a type parameter here".to_string(),
-            )),
+            None => Err((R013, "Mitra has no form for a type parameter here".to_string())),
         },
         _ => wrong(),
     }

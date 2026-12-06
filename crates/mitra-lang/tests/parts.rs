@@ -10,16 +10,11 @@ use mitra_lang::print::print;
 pub const ASSISTANT: &str = include_str!("../../../examples/language/nesting.mitra");
 
 fn errors(text: &str) -> Vec<String> {
-    check(&parse(text).unwrap_or_else(|e| panic!("{e}")))
-        .iter()
-        .map(|e| e.to_string())
-        .collect()
+    check(&parse(text).unwrap_or_else(|e| panic!("{e}"))).iter().map(|e| e.to_string()).collect()
 }
 
 fn refused(text: &str) -> String {
-    parse(text)
-        .map(|_| "parsed".to_string())
-        .unwrap_or_else(|e| e.to_string())
+    parse(text).map(|_| "parsed".to_string()).unwrap_or_else(|e| e.to_string())
 }
 
 #[test]
@@ -32,12 +27,7 @@ fn the_assistant_is_well_formed_and_reads_back() {
     assert_eq!(print(&again), printed);
     // Its example of the whole holds.
     let (agreed, _) = agree(&model, &Settings::default());
-    assert!(
-        agreed
-            .iter()
-            .all(|a| !matches!(a.agreement, Agreement::Fails { .. })),
-        "{agreed:?}"
-    );
+    assert!(agreed.iter().all(|a| !matches!(a.agreement, Agreement::Fails { .. })), "{agreed:?}");
 }
 
 #[test]
@@ -56,18 +46,10 @@ fn a_method_is_called_on_its_value() {
     assert!(printed.contains("fn up(self, step: integer)"), "{printed}");
     assert_eq!(parse(&printed).unwrap(), model);
     let (agreed, _) = agree(&model, &Settings::default());
-    assert!(
-        !agreed
-            .iter()
-            .any(|a| matches!(a.agreement, Agreement::Fails { .. })),
-        "{agreed:?}"
-    );
+    assert!(!agreed.iter().any(|a| matches!(a.agreement, Agreement::Fails { .. })), "{agreed:?}");
     // No such method: P013, which says what a method is.
     let out = refused(&text.replace("c.up(1).up(1)", "c.down(1)"));
-    assert!(
-        out.contains("error[P013]: `.down(…)` calls a method, and `Counter` has no method `down`"),
-        "{out}"
-    );
+    assert!(out.contains("error[P013]: `.down(…)` calls a method, and `Counter` has no method `down`"), "{out}");
     // A field read with parentheses is no method either.
     let out = refused(&text.replace("c.up(1).up(1)", "Counter { n: c.n() }"));
     assert!(out.contains("error[P013]"), "{out}");
@@ -104,19 +86,10 @@ subject Harness {
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&model), vec![]);
     let printed = print(&model);
-    assert!(
-        printed.starts_with("environment record Reply { text: [~char], stop: bool }"),
-        "{printed}"
-    );
-    assert!(
-        printed.contains("subject enum Step { Answer([~char]), Stop }"),
-        "{printed}"
-    );
+    assert!(printed.starts_with("environment record Reply { text: [~char], stop: bool }"), "{printed}");
+    assert!(printed.contains("subject enum Step { Answer([~char]), Stop }"), "{printed}");
     // The update form: each other field read from `r`.
-    assert!(
-        printed.contains("Reply { text: r.text, stop: true }"),
-        "{printed}"
-    );
+    assert!(printed.contains("Reply { text: r.text, stop: true }"), "{printed}");
     assert_eq!(parse(&printed).unwrap(), model);
 }
 
@@ -129,31 +102,16 @@ subject Tool { fn shout(self) -> s: [~char] { self.name ++ \"!\" } }";
     assert_eq!(model.parts[0].functions.len(), 1);
     assert_eq!(check(&model), vec![]);
     let out = refused(&text.replacen("subject Tool { fn", "environment Tool { fn", 1));
-    assert!(
-        out.contains("error[P012]: `Tool` is a subject, reopened here as an environment: a part keeps its kind"),
-        "{out}"
-    );
+    assert!(out.contains("error[P012]: `Tool` is a subject, reopened here as an environment: a part keeps its kind"), "{out}");
     // Reopened by its path in the part holding it.
     let text = "subject A { subject Tool { record { name: [~char] } } }
 subject A::Tool { fn get(self) -> s: [~char] { self.name } }";
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&model), vec![]);
-    assert_eq!(
-        model
-            .parts
-            .iter()
-            .find(|p| p.name == "A::Tool")
-            .unwrap()
-            .functions
-            .len(),
-        1
-    );
+    assert_eq!(model.parts.iter().find(|p| p.name == "A::Tool").unwrap().functions.len(), 1);
     // A part keeps one record of its own.
     let out = refused("subject T { record { a: bool } record { b: bool } }");
-    assert!(
-        out.contains("`T` holds one record of its own, given twice"),
-        "{out}"
-    );
+    assert!(out.contains("`T` holds one record of its own, given twice"), "{out}");
 }
 
 #[test]
@@ -173,17 +131,11 @@ subject C {
     assert_eq!(check(&model), vec![]);
     // The parts are written inside the part holding them.
     let printed = print(&model);
-    assert!(
-        printed.contains("subject A {\n    ensure whole"),
-        "{printed}"
-    );
+    assert!(printed.contains("subject A {\n    ensure whole"), "{printed}");
     assert!(printed.contains("\n    subject B {\n"), "{printed}");
     assert_eq!(parse(&printed).unwrap(), model);
     let out = refused(&text.replace("use A::B::f;", "use C::B::f;"));
-    assert!(
-        out.contains("error[P003]: `B` is no part inside `C`"),
-        "{out}"
-    );
+    assert!(out.contains("error[P003]: `B` is no part inside `C`"), "{out}");
 }
 
 #[test]
@@ -200,16 +152,10 @@ subject Tool {
     assert_eq!(check(&model), vec![]);
     let printed = print(&model);
     assert!(printed.contains("    impl Named;\n"), "{printed}");
-    assert!(
-        printed.contains("contract Named {\n    fn name(self)"),
-        "{printed}"
-    );
+    assert!(printed.contains("contract Named {\n    fn name(self)"), "{printed}");
     assert_eq!(parse(&printed).unwrap(), model);
     // A method that does not fit: M020.
-    let out = errors(&text.replace(
-        "fn name(self) -> n: [~char] { self.label }",
-        "fn name(self) -> n: bool { true }",
-    ));
+    let out = errors(&text.replace("fn name(self) -> n: [~char] { self.label }", "fn name(self) -> n: bool { true }"));
     assert!(out.iter().any(|e| e.starts_with("error[M020]")), "{out:?}");
 }
 
@@ -225,10 +171,7 @@ fn a_part_holding_parts_rests_on_their_ensures() {
 }";
     assert_eq!(errors(text), Vec::<String>::new());
     // The full path of an inner part is its name.
-    assert_eq!(
-        errors(&text.replace("from (B::b,", "from (A::B::b,")),
-        Vec::<String>::new()
-    );
+    assert_eq!(errors(&text.replace("from (B::b,", "from (A::B::b,")), Vec::<String>::new());
     let m029 = "holds parts, and its ensures rest only on its parts' ensures and its own requires";
     // Not on its own ensures, nor on its parts' requires.
     for wrong in ["from (A::whole, given)", "from (B::inner, given)"] {
@@ -236,22 +179,15 @@ fn a_part_holding_parts_rests_on_their_ensures() {
         assert!(out.iter().any(|e| e.contains(m029)), "{wrong}: {out:?}");
     }
     // An end-to-end example belongs to the part it is written in.
-    let model = parse(
-        "subject A {\n    subject B { fn f(x: integer) -> y: integer { x } }\n    examples { (B::f::x = 1) -> B::f::y = 1 }\n}",
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
+    let model = parse("subject A {\n    subject B { fn f(x: integer) -> y: integer { x } }\n    examples { (B::f::x = 1) -> B::f::y = 1 }\n}")
+        .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(model.examples[0].within.as_deref(), Some("A"));
 }
 
 #[test]
 fn self_comes_first_in_a_part_with_a_record() {
-    let out = errors(
-        "subject T {\n    record { n: integer }\n    fn g(x: integer, self) -> y: integer { x }\n}",
-    );
-    assert_eq!(
-        out,
-        ["error[M030]: `self` is taken by `g` in place 1: a method takes `self` first, and nothing else is so named\n --> T::g"]
-    );
+    let out = errors("subject T {\n    record { n: integer }\n    fn g(x: integer, self) -> y: integer { x }\n}");
+    assert_eq!(out, ["error[M030]: `self` is taken by `g` in place 1: a method takes `self` first, and nothing else is so named\n --> T::g"]);
 }
 
 #[test]
@@ -264,12 +200,12 @@ fn show() {
 fn a_part_holds_no_named_type() {
     // Every type is a part: a record or an enum is one, written short.
     let out = refused("subject P {\n    record R { a: integer }\n}");
+    assert!(out.contains("error[P003]: expected `{`, `;` or `where`, found `R`"), "{out}");
+    let out = refused("subject P {\n    enum E { A }\n}");
     assert!(
-        out.contains("error[P003]: expected `{`, `;` or `where`, found `R`"),
+        out.contains("error[P003]: expected `use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `examples` or `}`, found `enum`"),
         "{out}"
     );
-    let out = refused("subject P {\n    enum E { A }\n}");
-    assert!(out.contains("error[P003]: expected `use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `examples` or `}`, found `enum`"), "{out}");
 }
 
 #[test]

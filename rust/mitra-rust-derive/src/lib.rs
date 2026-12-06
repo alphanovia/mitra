@@ -34,10 +34,7 @@ fn observe(mut input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             }
             Fields::Unit => quote! { ::std::string::String::from(#shown) },
             Fields::Unnamed(_) => {
-                return Err(syn::Error::new_spanned(
-                    &input.ident,
-                    "Observe: a tuple struct has no Mitra form; name its fields, as a Mitra record does",
-                ))
+                return Err(syn::Error::new_spanned(&input.ident, "Observe: a tuple struct has no Mitra form; name its fields, as a Mitra record does"))
             }
         },
         Data::Enum(e) => {
@@ -68,18 +65,9 @@ fn observe(mut input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             }
             quote! { match self { #(#arms),* } }
         }
-        Data::Union(_) => {
-            return Err(syn::Error::new_spanned(
-                &input.ident,
-                "Observe: a union has no Mitra form",
-            ))
-        }
+        Data::Union(_) => return Err(syn::Error::new_spanned(&input.ident, "Observe: a union has no Mitra form")),
     };
-    let params: Vec<_> = input
-        .generics
-        .type_params()
-        .map(|p| p.ident.clone())
-        .collect();
+    let params: Vec<_> = input.generics.type_params().map(|p| p.ident.clone()).collect();
     let clause = input.generics.make_where_clause();
     for p in params {
         clause.predicates.push(parse_quote!(#p: ::mitra::Observe));

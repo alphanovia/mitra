@@ -11,10 +11,7 @@ use mitra_lang::check::check;
 use mitra_lang::expression::{Arg, Expression};
 use mitra_lang::judgement::{self, Prop, Set};
 use mitra_lang::location::Location;
-use mitra_lang::model::{
-    Claim, Ensure, Example, Function, Kind, Model, Part, Path, Record, Require, Rule, Source, Term,
-    Tie,
-};
+use mitra_lang::model::{Claim, Ensure, Example, Function, Kind, Model, Part, Path, Record, Require, Rule, Source, Term, Tie};
 use mitra_lang::parse::{parse, parse_prop, parse_row};
 use mitra_lang::print::{print, print_prop, real as real_text};
 use mitra_lang::simulation::{self, tuple, Op, Rational, Type, Value};
@@ -40,12 +37,7 @@ fn at(p: &str) -> Term {
     Term::At(path(p))
 }
 fn claim(name: &str, holds: E) -> Claim {
-    Claim {
-        name: name.to_string(),
-        holds,
-        induction: None,
-        invariant: None,
-    }
+    Claim { name: name.to_string(), holds, induction: None, invariant: None }
 }
 fn function(name: &str, takes: &str, gives: (&str, Type)) -> Function {
     Function {
@@ -99,11 +91,7 @@ fn sun() -> Part {
         records: vec![],
         functions: vec![light],
         requires: vec![],
-        ensures: vec![Ensure {
-            name: "shines".to_string(),
-            prose: "at least 200 W/m² at noon".to_string(),
-            from: vec![],
-        }],
+        ensures: vec![Ensure { name: "shines".to_string(), prose: "at least 200 W/m² at noon".to_string(), from: vec![] }],
     }
 }
 
@@ -126,26 +114,13 @@ fn stone() -> Part {
     };
     // The same, shown: from `slows` and its premises, the conclusion,
     // by modus ponens.
-    let names = [
-        "stone::drop::slows",
-        "stone::drop::falls",
-        "stone::speed::slow",
-    ];
-    let ponens = judgement::Op::Ponens {
-        t: slows(),
-        post: 0,
-    };
+    let names = ["stone::drop::slows", "stone::drop::falls", "stone::speed::slow"];
+    let ponens = judgement::Op::Ponens { t: slows(), post: 0 };
     let lands = Rule {
         name: "lands".to_string(),
         premises: names.iter().map(|n| at(n)).collect(),
         conclusion: at("stone::drop::slow"),
-        proof: Some(apply(
-            ponens,
-            names
-                .iter()
-                .map(|n| Expression::Name(n.to_string()))
-                .collect(),
-        )),
+        proof: Some(apply(ponens, names.iter().map(|n| Expression::Name(n.to_string())).collect())),
         short: None,
     };
     drop.rules = vec![assumed, lands];
@@ -154,12 +129,7 @@ fn stone() -> Part {
     speed.claims = vec![claim("slow", under("v2", 400))];
     // What it gives at 5 m: 2·9.81·5.
     let real = |n, d| Value::Real(Rational::new(n, d).unwrap());
-    speed.examples = vec![Example {
-        takes: vec![real(5, 1)],
-        gives: Some(real(981, 10)),
-        given: Default::default(),
-        effects: Default::default(),
-    }];
+    speed.examples = vec![Example { takes: vec![real(5, 1)], gives: Some(real(981, 10)), given: Default::default(), effects: Default::default() }];
     Part {
         inner: vec![],
         claims: vec![],
@@ -173,14 +143,8 @@ fn stone() -> Part {
         records: vec![],
         functions: vec![drop, speed],
         requires: vec![
-            Require {
-                name: "light".to_string(),
-                from: Source::Ensure(path("sun::shines")),
-            },
-            Require {
-                name: "air".to_string(),
-                from: Source::Prose("still air".to_string()),
-            },
+            Require { name: "light".to_string(), from: Source::Ensure(path("sun::shines")) },
+            Require { name: "air".to_string(), from: Source::Prose("still air".to_string()) },
         ],
         ensures: vec![Ensure {
             name: "lands_slow".to_string(),
@@ -206,10 +170,7 @@ fn fall() -> Model {
 // ---------------------------------------------------- the models of `examples/`
 
 fn file(name: &str) -> String {
-    let path = format!(
-        "{}/examples/{name}",
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
-    );
+    let path = format!("{}/examples/{name}", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("no {path}"))
 }
 
@@ -239,33 +200,16 @@ fn div_reads_checks_and_comes_back() {
     assert_eq!(check(&m), vec![]);
     round_trip(&m);
     let div = &m.parts[0].functions[0];
-    assert_eq!(
-        div.takes,
-        vec![("a".to_string(), Type::Int), ("b".to_string(), Type::Int)]
-    );
+    assert_eq!(div.takes, vec![("a".to_string(), Type::Int), ("b".to_string(), Type::Int)]);
     assert_eq!(div.examples.len(), 4);
     let int = |n: i64| Value::Int(n.into());
-    assert_eq!(
-        div.examples[0],
-        Example {
-            takes: vec![int(6), int(2)],
-            gives: Some(int(3)),
-            given: Default::default(),
-            effects: Default::default(),
-        }
-    );
+    assert_eq!(div.examples[0], Example { takes: vec![int(6), int(2)], gives: Some(int(3)), given: Default::default(), effects: Default::default() });
     // Its tie is in its store, not in the model.
     assert_eq!(m.ties, vec![]);
     let store = file("div/tied.store.mitra");
     let (tied, findings) = mitra_lang::store::tied(&m, &store).unwrap();
     assert_eq!(findings, vec![]);
-    assert_eq!(
-        tied.ties,
-        vec![Tie {
-            item: path("calc::div"),
-            at: Location::at(&["src", "lib.rs", "div"])
-        }]
-    );
+    assert_eq!(tied.ties, vec![Tie { item: path("calc::div"), at: Location::at(&["src", "lib.rs", "div"]) }]);
 }
 
 /// The printed fall, as the user reads it.
@@ -403,79 +347,37 @@ fn short_paths_are_from_their_part() {
     assert_eq!(geo.requires[0].from, Source::Ensure(path("lab::lit")));
     // `crate::geo` is whole: a part, not geo's own require `geo`.
     assert_eq!(geo.requires[1].name, "geo");
-    assert_eq!(
-        geo.ensures[0].from,
-        vec![
-            vec![path("geo::flip::back"), path("geo::flip::pair")],
-            vec![path("geo::lamp")],
-            vec![path("geo")],
-        ]
-    );
+    assert_eq!(geo.ensures[0].from, vec![vec![path("geo::flip::back"), path("geo::flip::pair")], vec![path("geo::lamp")], vec![path("geo")],]);
     let rules = &geo.functions[0].rules;
     let again = rules[3].proof.as_ref().unwrap();
     // `{ let s = …; ponens(s, …) }`: `s` is the name the let binds.
-    let Expression::Apply(judgement::Op::Let, args) = again else {
-        panic!("{again:?}")
-    };
-    assert_eq!(
-        args[0].body,
-        Expression::Name("geo::flip::same".to_string())
-    );
-    let Expression::Apply(judgement::Op::Ponens { t, post: 0 }, inner) = &args[1].body else {
-        panic!()
-    };
+    let Expression::Apply(judgement::Op::Let, args) = again else { panic!("{again:?}") };
+    assert_eq!(args[0].body, Expression::Name("geo::flip::same".to_string()));
+    let Expression::Apply(judgement::Op::Ponens { t, post: 0 }, inner) = &args[1].body else { panic!() };
     assert_eq!(t, &Prop::named("s"));
     assert_eq!(inner[0].body, Expression::Name("s".to_string()));
     // A premise written in place is read by its place.
     let against = rules[4].proof.as_ref().unwrap();
-    let Expression::Apply(
-        judgement::Op::Tollens {
-            post: 0, blame: 1, ..
-        },
-        read,
-    ) = against
-    else {
-        panic!()
-    };
+    let Expression::Apply(judgement::Op::Tollens { post: 0, blame: 1, .. }, read) = against else { panic!() };
     assert_eq!(read[1].body, Expression::Name("2".to_string()));
     // A record's type is as declared, a tuple's what it holds.
     let pair = &m.parts.iter().find(|p| p.name == "Pair").unwrap().records[0];
-    let point = simulation::Record {
-        args: vec![],
-        name: "Point".to_string(),
-        fields: vec![("x".to_string(), Type::Real), ("y".to_string(), Type::Real)].into(),
-    };
-    assert_eq!(
-        pair.fields,
-        Some(vec![
-            ("p".to_string(), Type::Record(point.clone())),
-            ("n".to_string(), tuple(vec![Type::Int, Type::Truth])),
-        ])
-    );
+    let point =
+        simulation::Record { args: vec![], name: "Point".to_string(), fields: vec![("x".to_string(), Type::Real), ("y".to_string(), Type::Real)].into() };
+    assert_eq!(pair.fields, Some(vec![("p".to_string(), Type::Record(point.clone())), ("n".to_string(), tuple(vec![Type::Int, Type::Truth])),]));
     // `Point { y: …, x: … }` is made in the declared order.
     let flip = &geo.functions[0];
     let body = flip.body.as_ref().unwrap();
-    let Expression::Apply(Op::Make(made), args) = body else {
-        panic!()
-    };
+    let Expression::Apply(Op::Make(made), args) = body else { panic!() };
     assert_eq!(made, &point);
-    assert_eq!(
-        args[0].body,
-        apply(
-            Op::Field("y".to_string()),
-            vec![Expression::Name("p".to_string())]
-        )
-    );
+    assert_eq!(args[0].body, apply(Op::Field("y".to_string()), vec![Expression::Name("p".to_string())]));
 }
 
 /// What the text gets wrong on purpose is found by `check`, not by `parse`.
 #[test]
 fn the_text_keeps_what_check_finds() {
     let m = read(EVERY_FORM);
-    let codes: Vec<String> = check(&m)
-        .iter()
-        .map(|e| format!("{} at {}", e.code, e.at))
-        .collect();
+    let codes: Vec<String> = check(&m).iter().map(|e| format!("{} at {}", e.code, e.at)).collect();
     assert!(codes.contains(&"M011 at lab::lit".to_string()), "{codes:?}");
 }
 
@@ -489,49 +391,23 @@ fn uses_calls_and_contracts() {
     assert_eq!(
         geo.uses,
         vec![
-            Use::Names {
-                part: "lab".to_string(),
-                names: vec!["clock".to_string(), "dim".to_string()],
-                from: None,
-            },
-            Use::Glob {
-                part: "lab".to_string(),
-                from: None,
-            },
-            Use::Names {
-                part: "lab".to_string(),
-                names: vec!["shine".to_string()],
-                from: None,
-            },
+            Use::Names { part: "lab".to_string(), names: vec!["clock".to_string(), "dim".to_string()], from: None },
+            Use::Glob { part: "lab".to_string(), from: None },
+            Use::Names { part: "lab".to_string(), names: vec!["shine".to_string()], from: None },
         ]
     );
     let later = geo.functions.iter().find(|f| f.name == "later").unwrap();
-    let Some(Expression::Apply(Op::Add, args)) = &later.body else {
-        panic!()
-    };
-    assert_eq!(
-        args[0].body,
-        apply(Op::Call("lab::clock".to_string(), mitra_lang::simulation::Site::default()), vec![])
-    );
+    let Some(Expression::Apply(Op::Add, args)) = &later.body else { panic!() };
+    assert_eq!(args[0].body, apply(Op::Call("lab::clock".to_string(), mitra_lang::simulation::Site::default()), vec![]));
     let rise = geo.functions.iter().find(|f| f.name == "rise").unwrap();
-    let Some(Expression::Apply(Op::Mul, args)) = &rise.body else {
-        panic!()
-    };
-    let Expression::Apply(Op::Call(f, _), _) = &args[0].body else {
-        panic!()
-    };
+    let Some(Expression::Apply(Op::Mul, args)) = &rise.body else { panic!() };
+    let Expression::Apply(Op::Call(f, _), _) = &args[0].body else { panic!() };
     assert_eq!(f, "geo::rise2");
     let same = &m.contracts[1];
     assert_eq!(same.params.len(), 2);
-    let Expression::Apply(Op::And, both) = &same.claims[0].holds else {
-        panic!()
-    };
-    let Expression::Apply(Op::Equal, eq) = &both[0].body else {
-        panic!()
-    };
-    let Expression::Apply(Op::Call(g, _), _) = &eq[0].body else {
-        panic!()
-    };
+    let Expression::Apply(Op::And, both) = &same.claims[0].holds else { panic!() };
+    let Expression::Apply(Op::Equal, eq) = &both[0].body else { panic!() };
+    let Expression::Apply(Op::Call(g, _), _) = &eq[0].body else { panic!() };
     assert_eq!(g, "Same::g");
     assert_eq!(
         geo.implements[1],
@@ -550,69 +426,31 @@ fn uses_calls_and_contracts() {
             when: None,
             effects: Default::default(),
             within: None,
-            inputs: vec![
-                (path("geo::later::d"), int(1)),
-                (path("lab::clock::t"), int(5))
-            ],
+            inputs: vec![(path("geo::later::d"), int(1)), (path("lab::clock::t"), int(5))],
             outputs: vec![(path("geo::later::t"), int(6))],
         }
     );
     let rule = &later.rules[0];
-    let Term::Prop(Prop::All { body, .. }) = &rule.conclusion else {
-        panic!("{:?}", rule.conclusion)
-    };
-    assert_eq!(
-        **body,
-        Prop::Correct {
-            function: "geo::later".to_string(),
-            at: judgement::Term::Var("x".to_string())
-        }
-    );
+    let Term::Prop(Prop::All { body, .. }) = &rule.conclusion else { panic!("{:?}", rule.conclusion) };
+    assert_eq!(**body, Prop::Correct { function: "geo::later".to_string(), at: judgement::Term::Var("x".to_string()) });
     let here = &later.rules[1];
-    assert_eq!(
-        here.premises[0],
-        Term::Prop(Prop::named("geo::later::after"))
-    );
-    let codes: Vec<String> = check(&m)
-        .iter()
-        .map(|e| format!("{} at {}", e.code, e.at))
-        .collect();
-    assert!(
-        !codes
-            .iter()
-            .any(|c| c.starts_with("M017") || c.starts_with("M018") || c.starts_with("M020")),
-        "{codes:?}"
-    );
+    assert_eq!(here.premises[0], Term::Prop(Prop::named("geo::later::after")));
+    let codes: Vec<String> = check(&m).iter().map(|e| format!("{} at {}", e.code, e.at)).collect();
+    assert!(!codes.iter().any(|c| c.starts_with("M017") || c.starts_with("M018") || c.starts_with("M020")), "{codes:?}");
 }
 
 /// An intro binds its point; a proposition about that point writes its set.
 #[test]
 fn intro_binds_its_point() {
     let m = read(EVERY_FORM);
-    let rule = m.parts.iter().find(|p| p.name == "geo").unwrap().functions[0]
-        .rules
-        .iter()
-        .find(|r| r.name == "any_point")
-        .unwrap();
-    let Some(Expression::Apply(judgement::Op::Intro { q }, args)) = &rule.proof else {
-        panic!()
-    };
+    let rule = m.parts.iter().find(|p| p.name == "geo").unwrap().functions[0].rules.iter().find(|r| r.name == "any_point").unwrap();
+    let Some(Expression::Apply(judgement::Op::Intro { q }, args)) = &rule.proof else { panic!() };
     assert!(matches!(q, Prop::All { .. }));
     assert_eq!(args[0].binds, vec!["p".to_string()]);
-    let Expression::Apply(judgement::Op::Instance { .. }, inner) = &args[0].body else {
-        panic!()
-    };
+    let Expression::Apply(judgement::Op::Instance { .. }, inner) = &args[0].body else { panic!() };
     assert_eq!(inner[1].body, Expression::Name("p".to_string()));
-    let Expression::Apply(judgement::Op::Reductio { of }, _) = &inner[0].body else {
-        panic!()
-    };
-    let Prop::Correct {
-        at: judgement::Term::Arbitrary { name, over },
-        ..
-    } = of
-    else {
-        panic!("{of:?}")
-    };
+    let Expression::Apply(judgement::Op::Reductio { of }, _) = &inner[0].body else { panic!() };
+    let Prop::Correct { at: judgement::Term::Arbitrary { name, over }, .. } = of else { panic!("{of:?}") };
     assert_eq!(name, "x");
     assert!(over.such.is_some());
 }
@@ -622,10 +460,7 @@ fn sugar_reads_as_rust_writes_it() {
     // `a > b` is `b < a`, `a >= b` is `b <= a`, `a != b` is `!(a == b)`.
     let m = read("subject s { fn f(a: integer, b: integer) -> c: bool where { claim g: a > b && a >= b && a != b; } }");
     let holds = &m.parts[0].functions[0].claims[0].holds;
-    let (a, b) = (
-        Expression::Name("a".to_string()),
-        Expression::Name("b".to_string()),
-    );
+    let (a, b) = (Expression::Name("a".to_string()), Expression::Name("b".to_string()));
     let less = apply(Op::Less, vec![b.clone(), a.clone()]);
     let most = apply(Op::AtMost, vec![b.clone(), a.clone()]);
     let differ = apply(Op::Not, vec![apply(Op::Equal, vec![a, b])]);
@@ -643,27 +478,10 @@ fn numbers_read_and_print_exactly() {
     assert_eq!(real_text(&r(1, 3)), "1/3");
     assert_eq!(real_text(&r(-7, 6)), "-7/6");
     assert_eq!(real_text(&r(1, 1000)), "0.001");
-    let m = Model {
-        parts: vec![],
-        contracts: vec![],
-        examples: vec![],
-        ties: vec![],
-        arithmetic: Default::default(),
-        generics: Default::default(),
-    };
+    let m = Model { parts: vec![], contracts: vec![], examples: vec![], ties: vec![], arithmetic: Default::default(), generics: Default::default() };
     let (takes, gives) = parse_row("(1/3, -2, 0.25, true) -> (1, 2.5)", &m).unwrap();
-    assert_eq!(
-        takes,
-        vec![
-            Value::Real(r(1, 3)),
-            Value::Int((-2).into()),
-            Value::Real(r(1, 4)),
-            Value::Truth(true)
-        ]
-    );
-    let Value::Record(pair, _) = gives else {
-        panic!()
-    };
+    assert_eq!(takes, vec![Value::Real(r(1, 3)), Value::Int((-2).into()), Value::Real(r(1, 4)), Value::Truth(true)]);
+    let Value::Record(pair, _) = gives else { panic!() };
     assert_eq!(Type::Record(pair), tuple(vec![Type::Int, Type::Real]));
 }
 
@@ -672,26 +490,12 @@ fn a_proposition_reads_alone() {
     let m = read(&file("div/tied.mitra"));
     let text = "all x in (a: 0..10, b: 0..10) where b != 0: correct(calc::div, x)";
     let p = parse_prop(text, &m).unwrap();
-    let Prop::All { name, over, body } = &p else {
-        panic!()
-    };
+    let Prop::All { name, over, body } = &p else { panic!() };
     assert_eq!(name, "x");
     let int = |n: i64| Value::Int(n.into());
-    assert_eq!(
-        over.ranges,
-        vec![
-            ("a".to_string(), int(0), int(10)),
-            ("b".to_string(), int(0), int(10))
-        ]
-    );
+    assert_eq!(over.ranges, vec![("a".to_string(), int(0), int(10)), ("b".to_string(), int(0), int(10))]);
     assert!(over.well_formed());
-    assert_eq!(
-        **body,
-        Prop::Correct {
-            function: "calc::div".to_string(),
-            at: judgement::Term::Var("x".to_string())
-        }
-    );
+    assert_eq!(**body, Prop::Correct { function: "calc::div".to_string(), at: judgement::Term::Var("x".to_string()) });
     assert_eq!(print_prop(&p), text);
 }
 
@@ -704,8 +508,7 @@ fn fails(text: &str) -> (String, usize, usize, String) {
 
 #[test]
 fn errors_say_where() {
-    let (code, line, column, message) =
-        fails("environment sun {\n    fn light() -> w: rational }\n");
+    let (code, line, column, message) = fails("environment sun {\n    fn light() -> w: rational }\n");
     assert_eq!((code.as_str(), line, column), ("P003", 2, 31));
     assert_eq!(message, "expected `;`, found `}`");
     let text = "environment sun {\n    fn light() -> w: rational }\n";
@@ -714,39 +517,15 @@ fn errors_say_where() {
         e.render("sun.mitra", text),
         "error[P003]: expected `;`, found `}`\n --> sun.mitra:2:31\n  |\n2 |     fn light() -> w: rational }\n  |                               ^\n"
     );
-    assert_eq!(
-        e.to_string(),
-        "error[P003]: expected `;`, found `}`\n --> 2:31"
-    );
+    assert_eq!(e.to_string(), "error[P003]: expected `;`, found `}`\n --> 2:31");
     assert_eq!(fails("subject s { @ }").0, P001.to_string());
-    assert_eq!(
-        fails("subject s { require a: \"open; }").0,
-        P002.to_string()
-    );
-    assert_eq!(
-        fails("subject s { fn f(x: integer) -> y: integer where { claim c: (x, zz).0 == x; } }").0,
-        P004.to_string()
-    );
-    assert_eq!(
-        fails("subject s { fn f() -> y: rational { 1/0 } }").0,
-        P005.to_string()
-    );
-    assert_eq!(
-        fails("subject s { fn f(x: integer) -> y: integer where { claim c: -x == 0; } }").0,
-        P003.to_string()
-    );
-    assert_eq!(
-        fails("subject s { fn f(x: integer) -> y: integer where { claim c: x < 1 < 2; } }").0,
-        P003.to_string()
-    );
-    assert_eq!(
-        fails("subject record R where { examples { () -> 1 } }\nsubject s { }").0,
-        P003.to_string()
-    );
-    assert_eq!(
-        fails("subject match { }").3,
-        "expected a name, found `match`: `match` is reserved, and a raw name writes it, `r#match`"
-    );
+    assert_eq!(fails("subject s { require a: \"open; }").0, P002.to_string());
+    assert_eq!(fails("subject s { fn f(x: integer) -> y: integer where { claim c: (x, zz).0 == x; } }").0, P004.to_string());
+    assert_eq!(fails("subject s { fn f() -> y: rational { 1/0 } }").0, P005.to_string());
+    assert_eq!(fails("subject s { fn f(x: integer) -> y: integer where { claim c: -x == 0; } }").0, P003.to_string());
+    assert_eq!(fails("subject s { fn f(x: integer) -> y: integer where { claim c: x < 1 < 2; } }").0, P003.to_string());
+    assert_eq!(fails("subject record R where { examples { () -> 1 } }\nsubject s { }").0, P003.to_string());
+    assert_eq!(fails("subject match { }").3, "expected a name, found `match`: `match` is reserved, and a raw name writes it, `r#match`");
 }
 
 #[test]
@@ -761,11 +540,7 @@ fn names_take_a_colon() {
         "contract C<T> { fn f(x: T) -> y: T; claim c(a: T) = f(a) == f(a); }",
     ] {
         let (code, _, _, message) = fails(text);
-        assert_eq!(
-            (code.as_str(), message.as_str()),
-            ("P003", "expected `:`, found `=`"),
-            "{text}"
-        );
+        assert_eq!((code.as_str(), message.as_str()), ("P003", "expected `:`, found `=`"), "{text}");
     }
     let m = read("subject s { require a: \"open\"; ensure e: \"shut\"; }");
     assert_eq!(m.parts[0].requires[0].name, "a");
@@ -778,19 +553,11 @@ fn a_proof_writes_no_state() {
     // `state(…)` and `&&` on states are judgement's own (finding 27): no
     // proof could give an opinion through them, so the text has neither,
     // and no hint speaks of them.
-    let rule = |by: &str| {
-        format!("subject s {{ fn f(x: integer) -> y: bool {{ x < 3 }} where {{ claim c: y; rule r: s::f::c |- s::f::c by {by}; }} }}")
-    };
+    let rule = |by: &str| format!("subject s {{ fn f(x: integer) -> y: bool {{ x < 3 }} where {{ claim c: y; rule r: s::f::c |- s::f::c by {by}; }} }}");
     let (code, _, _, message) = fails(&rule("state(s::f::c)"));
-    assert_eq!(
-        (code.as_str(), message.as_str()),
-        ("P003", "expected `;`, found `(`")
-    );
+    assert_eq!((code.as_str(), message.as_str()), ("P003", "expected `;`, found `(`"));
     let (code, _, _, message) = fails(&rule("s::f::c && s::f::c"));
-    assert_eq!(
-        (code.as_str(), message.as_str()),
-        ("P003", "expected `;`, found `&&`")
-    );
+    assert_eq!((code.as_str(), message.as_str()), ("P003", "expected `;`, found `&&`"));
     // `state` is no word of the language any more: a premise may be named so.
     let m = read(&rule("{ let state = s::f::c; state }"));
     round_trip(&m);
@@ -808,16 +575,12 @@ fn a_proof_writes_no_state() {
 /// operation of simulation, tuples of what checks, never a named record.
 fn expression(depth: u32) -> BoxedStrategy<E> {
     let int = (-20i64..20).prop_map(|n| apply(Op::Int(n.into()), vec![]));
-    let real = (-50i64..50, 1i64..13)
-        .prop_map(|(n, d)| apply(Op::Real(Rational::new(n, d).unwrap()), vec![]));
+    let real = (-50i64..50, 1i64..13).prop_map(|(n, d)| apply(Op::Real(Rational::new(n, d).unwrap()), vec![]));
     let truth = any::<bool>().prop_map(|b| apply(Op::Truth(b), vec![]));
-    let name = prop_oneof![Just("a"), Just("r"), Just("t"), Just("x")]
-        .prop_map(|n| Expression::Name(n.to_string()));
+    let name = prop_oneof![Just("a"), Just("r"), Just("t"), Just("x")].prop_map(|n| Expression::Name(n.to_string()));
     let leaf = prop_oneof![int, real, truth, name].boxed();
     leaf.prop_recursive(depth, 64, 4, |inner| {
-        let two = |op: Op, inner: BoxedStrategy<E>| {
-            (inner.clone(), inner).prop_map(move |(a, b)| apply(op.clone(), vec![a, b]))
-        };
+        let two = |op: Op, inner: BoxedStrategy<E>| (inner.clone(), inner).prop_map(move |(a, b)| apply(op.clone(), vec![a, b]));
         prop_oneof![
             inner.clone().prop_map(|a| apply(Op::Not, vec![a])),
             two(Op::And, inner.clone()),
@@ -830,49 +593,18 @@ fn expression(depth: u32) -> BoxedStrategy<E> {
             two(Op::Less, inner.clone()),
             two(Op::AtMost, inner.clone()),
             two(Op::Equal, inner.clone()),
-            (inner.clone(), inner.clone(), inner.clone())
-                .prop_map(|(a, b, c)| apply(Op::Within, vec![a, b, c])),
-            (inner.clone(), inner.clone(), inner.clone())
-                .prop_map(|(a, b, c)| apply(Op::If, vec![a, b, c])),
-            (inner.clone(), inner.clone()).prop_map(|(a, b)| Expression::Apply(
-                Op::Let,
-                vec![
-                    Arg {
-                        binds: vec![],
-                        body: a
-                    },
-                    Arg {
-                        binds: vec!["x".to_string()],
-                        body: b
-                    }
-                ]
-            )),
+            (inner.clone(), inner.clone(), inner.clone()).prop_map(|(a, b, c)| apply(Op::Within, vec![a, b, c])),
+            (inner.clone(), inner.clone(), inner.clone()).prop_map(|(a, b, c)| apply(Op::If, vec![a, b, c])),
+            (inner.clone(), inner.clone())
+                .prop_map(|(a, b)| Expression::Apply(Op::Let, vec![Arg { binds: vec![], body: a }, Arg { binds: vec!["x".to_string()], body: b }])),
             (inner.clone(), inner.clone(), inner.clone()).prop_map(|(a, b, c)| Expression::Apply(
                 Op::All,
-                vec![
-                    Arg {
-                        binds: vec![],
-                        body: a
-                    },
-                    Arg {
-                        binds: vec![],
-                        body: b
-                    },
-                    Arg {
-                        binds: vec!["x".to_string()],
-                        body: c
-                    }
-                ]
+                vec![Arg { binds: vec![], body: a }, Arg { binds: vec![], body: b }, Arg { binds: vec!["x".to_string()], body: c }]
             )),
             // A tuple of constants, read back by a field.
             (-5i64..5, any::<bool>(), 0usize..2).prop_map(|(n, b, i)| {
-                let items = vec![
-                    apply(Op::Int(n.into()), vec![]),
-                    apply(Op::Truth(b), vec![]),
-                ];
-                let Type::Record(r) = tuple(vec![Type::Int, Type::Truth]) else {
-                    unreachable!()
-                };
+                let items = vec![apply(Op::Int(n.into()), vec![]), apply(Op::Truth(b), vec![])];
+                let Type::Record(r) = tuple(vec![Type::Int, Type::Truth]) else { unreachable!() };
                 apply(Op::Field(i.to_string()), vec![apply(Op::Make(r), items)])
             }),
         ]
@@ -884,13 +616,9 @@ fn in_a_model(holds: E) -> Model {
     let f = Function {
         params: vec![],
         contracts: vec![],
-            fn_inputs: vec![],
+        fn_inputs: vec![],
         name: "f".to_string(),
-        takes: vec![
-            ("a".to_string(), Type::Int),
-            ("r".to_string(), Type::Real),
-            ("t".to_string(), Type::Truth),
-        ],
+        takes: vec![("a".to_string(), Type::Int), ("r".to_string(), Type::Real), ("t".to_string(), Type::Truth)],
         gives: ("g".to_string(), Type::Int),
         body: None,
         examples: vec![],
@@ -944,41 +672,22 @@ fn ties_are_the_store_s() {
             "subject calc {\n    fn div(a: integer) -> q: integer at \"src/lib.rs/div\";\n}",
             "`calc::div at \"src/lib.rs/div\"` goes in the store, `tie calc::div at \"src/lib.rs/div\";`",
         ),
-        (
-            "subject calc {\n    fn div(a: integer) -> q: integer;\n}\ntie calc::div at \"src/lib.rs/div\";",
-            "`tie a::b at \"…\";` goes in the store",
-        ),
+        ("subject calc {\n    fn div(a: integer) -> q: integer;\n}\ntie calc::div at \"src/lib.rs/div\";", "`tie a::b at \"…\";` goes in the store"),
     ] {
         let e = parse(text).unwrap_err();
         assert_eq!(e.code.to_string(), "P026");
         assert!(e.message.contains(shown), "{}", e.message);
     }
     let mut m = fall();
-    m.ties.push(Tie {
-        item: path("stone::drop"),
-        at: Location::at(&["lab", "tower", "stone"]),
-    });
+    m.ties.push(Tie { item: path("stone::drop"), at: Location::at(&["lab", "tower", "stone"]) });
     assert!(!print(&m).contains(" at \""));
-    let ledger = mitra_lang::evidence::Ledger {
-        ties: m.ties.clone(),
-        ..Default::default()
-    };
+    let ledger = mitra_lang::evidence::Ledger { ties: m.ties.clone(), ..Default::default() };
     let text = mitra_lang::store::print_store(&ledger);
     assert_eq!(text, "tie stone::drop at \"lab/tower/stone\";\n");
     let (tied, findings) = mitra_lang::store::tied(&fall(), &text).unwrap();
     assert_eq!((tied.ties, findings), (m.ties.clone(), vec![]));
     let _ = (
-        Set {
-            ranges: vec![],
-            such: None,
-            defs: Default::default(),
-        },
-        Record {
-            params: vec![],
-            name: String::new(),
-            fields: None,
-            claims: vec![],
-            rules: vec![],
-        },
+        Set { ranges: vec![], such: None, defs: Default::default() },
+        Record { params: vec![], name: String::new(), fields: None, claims: vec![], rules: vec![] },
     );
 }

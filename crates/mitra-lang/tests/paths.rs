@@ -40,11 +40,7 @@ fn model(text: &str) -> Model {
 }
 fn refused(text: &str) -> String {
     match parse(text) {
-        Ok(m) => check(&m)
-            .iter()
-            .map(|e| e.to_string())
-            .collect::<Vec<_>>()
-            .join("\n"),
+        Ok(m) => check(&m).iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n"),
         Err(e) => e.to_string(),
     }
 }
@@ -61,27 +57,14 @@ fn each_part_has_its_own_names() {
         assert!(names(&m).contains(&p), "{:?}", names(&m));
     }
     // The records are told apart by their whole path.
-    let settings = m
-        .parts
-        .iter()
-        .find(|p| p.name == "settings::Settings")
-        .unwrap();
+    let settings = m.parts.iter().find(|p| p.name == "settings::Settings").unwrap();
     let fields = settings.records[0].fields.as_ref().unwrap();
-    let typed: Vec<String> = fields
-        .iter()
-        .map(|(_, t)| mitra_lang::print::type_(t))
-        .collect();
+    let typed: Vec<String> = fields.iter().map(|(_, t)| mitra_lang::print::type_(t)).collect();
     assert_eq!(typed, ["agree::Settings", "blame::Settings"]);
     // It reads back the same.
     let printed = print(&m);
-    assert!(
-        printed.contains("    subject record Settings { points: integer }"),
-        "{printed}"
-    );
-    assert_eq!(
-        parse(&printed).unwrap_or_else(|e| panic!("{e}\n{printed}")),
-        m
-    );
+    assert!(printed.contains("    subject record Settings { points: integer }"), "{printed}");
+    assert_eq!(parse(&printed).unwrap_or_else(|e| panic!("{e}\n{printed}")), m);
 }
 
 /// A name alone: the part where it is written, then each around it, out
@@ -104,10 +87,7 @@ fn a_name_is_looked_up_outward() {
     );
     let heater = m.parts.iter().find(|p| p.name == "home::Heater").unwrap();
     let decide = &heater.functions[0];
-    assert_eq!(
-        mitra_lang::print::type_(&decide.takes[0].1),
-        "home::Reading"
-    );
+    assert_eq!(mitra_lang::print::type_(&decide.takes[0].1), "home::Reading");
     // By its path from anywhere, and `crate::` from the top.
     model(
         "subject home { subject record Reading { t: integer } }
@@ -128,10 +108,7 @@ fn a_name_at_two_levels_is_p017() {
         }
         subject record Settings { depth: integer }",
     );
-    assert!(
-        out.contains("error[P017]: `Settings` names `agree::Settings` and `Settings`: nothing hides another; write the whole path"),
-        "{out}"
-    );
+    assert!(out.contains("error[P017]: `Settings` names `agree::Settings` and `Settings`: nothing hides another; write the whole path"), "{out}");
     // Written whole, it is read.
     model(
         "subject agree {
@@ -150,10 +127,7 @@ fn a_name_at_two_levels_is_p017() {
             fn f(r: R) -> y: integer { 0 }
         }",
     );
-    assert!(
-        out.contains("error[P017]: `R` names `b::R` and `a::R`"),
-        "{out}"
-    );
+    assert!(out.contains("error[P017]: `R` names `b::R` and `a::R`"), "{out}");
     let m = model(
         "subject a { subject record R { x: integer } }
         subject b {
@@ -176,10 +150,7 @@ fn data_parts_sit_beside_functions() {
             fn f() -> x: integer { 1 }
         }",
     );
-    assert!(
-        out.contains("error[M028]: `a` holds parts, and also a function"),
-        "{out}"
-    );
+    assert!(out.contains("error[M028]: `a` holds parts, and also a function"), "{out}");
     // Its ensures rest on its own pieces: M029 is only for a part of parts.
     model(
         "subject a {
@@ -203,31 +174,17 @@ fn outside_the_model_a_path_is_whole() {
             ensure top: \"a goes up\" from (F::e);
         }",
     );
-    let (ledger, findings) = read_store(
-        "s",
-        "review a::F::f::up holds by \"human:ana\" seeing \"test:up\";",
-        &m,
-        &m.ties,
-    )
-    .unwrap();
+    let (ledger, findings) = read_store("s", "review a::F::f::up holds by \"human:ana\" seeing \"test:up\";", &m, &m.ties).unwrap();
     assert!(findings.is_empty(), "{findings:?}");
     assert_eq!(ledger.reviews[0].prop.to_string(), "a::F::f::up");
     // The short form names nothing from the top.
-    let (_, findings) =
-        read_store("s", "review F::f::up holds by \"human:ana\" seeing \"test:up\";", &m, &m.ties).unwrap();
+    let (_, findings) = read_store("s", "review F::f::up holds by \"human:ana\" seeing \"test:up\";", &m, &m.ties).unwrap();
     let said: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
-    assert!(
-        said.iter()
-            .any(|f| f.contains("R006") && f.contains("`F::f::up`")),
-        "{said:?}"
-    );
+    assert!(said.iter().any(|f| f.contains("R006") && f.contains("`F::f::up`")), "{said:?}");
     // What explain says is whole.
     let e = explain(&m, &ledger, &Settings::default());
     let up = Prop::Named("a::F::f::up".to_string());
-    assert_eq!(
-        e.verdicts.iter().find(|v| v.prop == up).map(|v| &v.verdict),
-        Some(&Verdict::Explained)
-    );
+    assert_eq!(e.verdicts.iter().find(|v| v.prop == up).map(|v| &v.verdict), Some(&Verdict::Explained));
     assert!(e.asks.iter().all(|a| a.at.to_string().starts_with("a::")));
     let _ = Ledger::default();
 }
@@ -242,21 +199,11 @@ fn a_nested_record_is_at_its_own_name() {
             fn defaults() -> s: Settings { Settings { points: 64 } }
         }",
     );
-    let (m, findings) = mitra_lang::store::tied(
-        &m,
-        "tie agree::Settings::Settings at \"src/agree.rs/Settings\";",
-    )
-    .unwrap();
+    let (m, findings) = mitra_lang::store::tied(&m, "tie agree::Settings::Settings at \"src/agree.rs/Settings\";").unwrap();
     assert!(findings.is_empty(), "{findings:?}");
     let tie = m.ties.iter().map(|t| t.item.clone()).next().unwrap();
     assert_eq!(tie, Path::to(&["agree::Settings", "Settings"]));
-    let (ledger, findings) = read_store(
-        "s",
-        "review agree::Settings::Settings holds by \"human:ana\";",
-        &m,
-        &m.ties,
-    )
-    .unwrap();
+    let (ledger, findings) = read_store("s", "review agree::Settings::Settings holds by \"human:ana\";", &m, &m.ties).unwrap();
     assert!(findings.is_empty(), "{findings:?}");
     assert_eq!(ledger.reviews.len(), 1);
 }
@@ -275,15 +222,13 @@ const NESTED_DIV: &str = "subject home {
 fn divided(a: i64, b: i64, q: i64) -> mitra_lang::evidence::Measurement {
     let p = |n: &str| Path::to(&["home::calc", "div", n]);
     mitra_lang::evidence::Measurement {
-        inputs: vec![
-            (p("a"), Value::Int(a.into())),
-            (p("b"), Value::Int(b.into())),
-        ],
+        inputs: vec![(p("a"), Value::Int(a.into())), (p("b"), Value::Int(b.into()))],
         outputs: vec![(p("q"), Value::Int(q.into()))],
         seen: true,
         count: 1,
         by: format!("test:div_{a}_{b}"),
         effects: Default::default(),
+        world: Default::default(),
     }
 }
 use mitra_lang::simulation::Value;
@@ -294,36 +239,14 @@ use mitra_lang::simulation::Value;
 fn a_nested_part_is_explained_and_blamed_by_its_whole_path() {
     let m = model(NESTED_DIV);
     let m = mitra_lang::store::tied(&m, "tie home::calc at \"src/lib.rs\";").unwrap().0;
-    let ledger = Ledger {
-        ties: vec![],
-        measurements: vec![divided(7, 2, 4), divided(6, 2, 3)],
-        reviews: vec![],
-        supports: vec![],
-    };
+    let ledger = Ledger { ties: vec![], measurements: vec![divided(7, 2, 4), divided(6, 2, 3)], reviews: vec![], supports: vec![] };
     let e = explain(&m, &ledger, &Settings::default());
     let tie = Prop::Named("home::calc at src/lib.rs".to_string());
     let spec = Prop::Named("home::calc::div::spec".to_string());
     // The failed test goes through the part's tie.
-    assert!(
-        matches!(
-            e.verdicts
-                .iter()
-                .find(|v| v.prop == tie)
-                .map(|v| &v.verdict),
-            Some(Verdict::Contradicted { .. })
-        ),
-        "{:?}",
-        e.verdicts
-    );
+    assert!(matches!(e.verdicts.iter().find(|v| v.prop == tie).map(|v| &v.verdict), Some(Verdict::Contradicted { .. })), "{:?}", e.verdicts);
     let b = mitra_lang::blame::blame(&m, &e, &Default::default());
-    assert!(
-        b.diagnoses
-            .iter()
-            .flat_map(|d| &d.drop)
-            .all(|t| t.prop != spec),
-        "{:?}",
-        b.diagnoses
-    );
+    assert!(b.diagnoses.iter().flat_map(|d| &d.drop).all(|t| t.prop != spec), "{:?}", b.diagnoses);
 }
 
 /// `crate::` then a nested path: the part two names long.
@@ -338,10 +261,7 @@ fn crate_then_a_nested_path_is_one_part() {
         }",
     );
     let away = m.parts.iter().find(|p| p.name == "away").unwrap();
-    assert_eq!(
-        mitra_lang::print::type_(&away.functions[0].takes[0].1),
-        "home::Reading"
-    );
+    assert_eq!(mitra_lang::print::type_(&away.functions[0].takes[0].1), "home::Reading");
 }
 
 /// A part that holds a part of parts is not only data: M028 for the
@@ -369,20 +289,11 @@ fn a_record_three_levels_down_is_at_its_own_name() {
 }";
     let m = model(text);
     let printed = print(&m);
-    assert_eq!(
-        parse(&printed).unwrap_or_else(|e| panic!("{e}\n{printed}")),
-        m
-    );
+    assert_eq!(parse(&printed).unwrap_or_else(|e| panic!("{e}\n{printed}")), m);
     let (m, findings) = mitra_lang::store::tied(&m, "tie a::b::R::R at \"src/r.rs/R\";").unwrap();
     assert!(findings.is_empty(), "{findings:?}");
     assert_eq!(m.ties[0].item, Path::to(&["a::b::R", "R"]));
-    let (_, findings) = read_store(
-        "s",
-        "review a::b::R::R holds by \"human:ana\";",
-        &m,
-        &m.ties,
-    )
-    .unwrap();
+    let (_, findings) = read_store("s", "review a::b::R::R holds by \"human:ana\";", &m, &m.ties).unwrap();
     assert!(findings.is_empty(), "{findings:?}");
 }
 
@@ -406,14 +317,10 @@ fn a_world_call_is_named_by_its_whole_part() {
         count: 1,
         by: "test:cold".to_string(),
         effects: Default::default(),
+        world: Default::default(),
     };
-    let world = mitra_lang::judgement::World(vec![(
-        "home::Sensor::read".to_string(),
-        vec![],
-        Value::Int(18.into()),
-    )]);
-    let got =
-        mitra_lang::store::with_world(&m, m0.clone(), &world).unwrap_or_else(|e| panic!("{e:?}"));
+    let world = mitra_lang::judgement::World(vec![("home::Sensor::read".to_string(), vec![], Value::Int(18.into()))]);
+    let got = mitra_lang::store::with_world(&m, m0.clone(), &world).unwrap_or_else(|e| panic!("{e:?}"));
     let inputs: Vec<String> = got.inputs.iter().map(|(p, _)| p.to_string()).collect();
     assert_eq!(inputs, ["home::Sensor::read::t"]);
     let effects = mitra_lang::model::Effects(vec![("home::Sensor::read".to_string(), vec![])], vec![]);

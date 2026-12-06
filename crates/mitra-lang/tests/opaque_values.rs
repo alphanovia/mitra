@@ -12,17 +12,10 @@ fn verdicts(text: &str) -> Vec<String> {
     let m = parse(text).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(check(&m), vec![], "{text}");
     let (agreed, findings) = agree(&m, &Settings::default());
-    let mut out: Vec<String> = findings
-        .iter()
-        .map(|f| f.to_string())
-        .filter(|f| !f.contains("A021"))
-        .collect();
+    let mut out: Vec<String> = findings.iter().map(|f| f.to_string()).filter(|f| !f.contains("A021")).collect();
     // The claims that hold: not the other comparisons (a claim against
     // another, A004).
-    let held = agreed
-        .iter()
-        .filter(|a| a.against.starts_with("claim") && matches!(a.agreement, mitra_lang::agree::Agreement::Holds))
-        .count();
+    let held = agreed.iter().filter(|a| a.against.starts_with("claim") && matches!(a.agreement, mitra_lang::agree::Agreement::Holds)).count();
     out.push(format!("{held} held"));
     out
 }

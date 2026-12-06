@@ -11,19 +11,13 @@ use mitra_lang::parse::parse;
 use mitra_lang::simulation::{Rational, Value};
 
 fn div() -> Model {
-    let path = format!(
-        "{}/examples/div/tied.mitra",
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
-    );
+    let path = format!("{}/examples/div/tied.mitra", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let m = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let store = std::fs::read_to_string(path.replace("tied.mitra", "tied.store.mitra")).unwrap();
     mitra_lang::store::tied(&m, &store).unwrap().0
 }
 fn fall() -> Model {
-    let path = format!(
-        "{}/examples/fall/fall.mitra",
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
-    );
+    let path = format!("{}/examples/fall/fall.mitra", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let m = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let store = std::fs::read_to_string(path.replace("fall.mitra", "evidence.mitra")).unwrap();
     mitra_lang::store::tied(&m, &store).unwrap().0
@@ -49,16 +43,11 @@ fn divided(a: i64, b: i64, q: i64) -> Measurement {
         count: 1,
         by: "test:div_by_two".to_string(),
         effects: Default::default(),
+        world: Default::default(),
     }
 }
 fn review(p: &str, by: &str) -> Review {
-    Review {
-        from: None,
-        seeing: vec![],
-        prop: path(p),
-        holds: true,
-        by: by.to_string(),
-    }
+    Review { from: None, seeing: vec![], prop: path(p), holds: true, by: by.to_string() }
 }
 /// A ledger of div that reads: two tests, a review of the spec, of a
 /// require and of the tie.
@@ -66,11 +55,7 @@ fn ledger() -> Ledger {
     Ledger {
         ties: vec![],
         measurements: vec![divided(6, 2, 3), divided(7, 0, 0)],
-        reviews: vec![
-            review("calc::div::spec", "human:ana"),
-            review("calc::inputs", "human:ana"),
-            review("calc::div", "agent:reviewer"),
-        ],
+        reviews: vec![review("calc::div::spec", "human:ana"), review("calc::inputs", "human:ana"), review("calc::div", "agent:reviewer")],
         supports: vec![],
     }
 }
@@ -95,43 +80,15 @@ type Change = Box<dyn FnOnce(&mut Ledger)>;
 #[test]
 fn each_error_is_found() {
     let cases: Vec<(&str, Change)> = vec![
-        (
-            "V001 at measurements::0",
-            Box::new(|l| {
-                l.measurements[0]
-                    .inputs
-                    .push((path("calc::div::x"), int(1)))
-            }),
-        ),
-        (
-            "V003 at measurements::1",
-            Box::new(|l| l.measurements[1].outputs[0].1 = real(1, 2)),
-        ),
-        (
-            "V004 at measurements::0",
-            Box::new(|l| l.measurements[0].count = 0),
-        ),
-        (
-            "V005 at reviews::0",
-            Box::new(|l| l.reviews[0].prop = path("calc::nothing")),
-        ),
-        (
-            "V006 at measurements::0",
-            Box::new(|l| _ = l.measurements[0].inputs.pop()),
-        ),
-        (
-            "V007 at reviews::1",
-            Box::new(|l| l.reviews[1].prop = path("calc::div::spec")),
-        ),
+        ("V001 at measurements::0", Box::new(|l| l.measurements[0].inputs.push((path("calc::div::x"), int(1))))),
+        ("V003 at measurements::1", Box::new(|l| l.measurements[1].outputs[0].1 = real(1, 2))),
+        ("V004 at measurements::0", Box::new(|l| l.measurements[0].count = 0)),
+        ("V005 at reviews::0", Box::new(|l| l.reviews[0].prop = path("calc::nothing"))),
+        ("V006 at measurements::0", Box::new(|l| _ = l.measurements[0].inputs.pop())),
+        ("V007 at reviews::1", Box::new(|l| l.reviews[1].prop = path("calc::div::spec"))),
         (
             "V009 at supports::0",
-            Box::new(|l| {
-                l.supports.push(mitra_lang::evidence::Support {
-                    prop: path("calc::div::spec"),
-                    by: "test:t".to_string(),
-                    passed: true,
-                })
-            }),
+            Box::new(|l| l.supports.push(mitra_lang::evidence::Support { prop: path("calc::div::spec"), by: "test:t".to_string(), passed: true })),
         ),
     ];
     let mut given = Vec::new();
@@ -143,9 +100,7 @@ fn each_error_is_found() {
     // in `a_measurement_is_through_a_tie`.
     given.push("V002".to_string());
     given.sort();
-    let listed = CATALOGUE
-        .iter()
-        .filter(|e| e.code.suit == Suit::Evidence && !e.retired);
+    let listed = CATALOGUE.iter().filter(|e| e.code.suit == Suit::Evidence && !e.retired);
     let listed: Vec<String> = listed.map(|e| e.code.to_string()).collect();
     assert_eq!(given, listed);
 }
@@ -162,17 +117,11 @@ fn a_measurement_is_through_a_tie() {
             count: 3,
             by: "human:ana".to_string(),
             effects: Default::default(),
+            world: Default::default(),
         };
-        let ledger = Ledger {
-            ties: vec![],
-            measurements: vec![m],
-            reviews: vec![],
-            supports: vec![],
-        };
+        let ledger = Ledger { ties: vec![], measurements: vec![m], reviews: vec![], supports: vec![] };
         let errors = check(model, &ledger).into_iter();
-        errors
-            .map(|e| format!("{} at {}", e.code, e.at))
-            .collect::<Vec<_>>()
+        errors.map(|e| format!("{} at {}", e.code, e.at)).collect::<Vec<_>>()
     };
     assert_eq!(speed(&fall()), ["V002 at measurements::0"]);
     let mut tied = fall();
@@ -183,32 +132,21 @@ fn a_measurement_is_through_a_tie() {
     // End to end: the sun's light as the world gave it, into the speed.
     // An input on what a function with a body gives is refused.
     let drop = Measurement {
-        inputs: ports(&[
-            ("stone::drop::h", real(5, 1)),
-            ("stone::speed::v2", real(1, 1)),
-        ]),
-        outputs: ports(&[
-            ("stone::drop::v", real(99, 10)),
-            ("stone::drop::h", real(1, 1)),
-        ]),
+        inputs: ports(&[("stone::drop::h", real(5, 1)), ("stone::speed::v2", real(1, 1))]),
+        outputs: ports(&[("stone::drop::v", real(99, 10)), ("stone::drop::h", real(1, 1))]),
         seen: false,
         count: 1,
         by: "human:ana".to_string(),
         effects: Default::default(),
+        world: Default::default(),
     };
     let ledger = Ledger {
         ties: vec![],
         measurements: vec![drop],
-        reviews: vec![
-            review("stone::drop", "human:ana"),
-            review("stone::speed", "human:ana"),
-        ],
+        reviews: vec![review("stone::drop", "human:ana"), review("stone::speed", "human:ana")],
         supports: vec![],
     };
-    let errors: Vec<String> = check(&fall(), &ledger)
-        .into_iter()
-        .map(|e| format!("{} at {}: {}", e.code, e.at, e.message))
-        .collect();
+    let errors: Vec<String> = check(&fall(), &ledger).into_iter().map(|e| format!("{} at {}: {}", e.code, e.at, e.message)).collect();
     let expected = [
         "V001 at measurements::0: `stone::drop::h` is both an input and an output: it would be its own expected value",
         "V001 at measurements::0: `stone::drop::h` is what `stone::drop` takes: an output is what a function gives",
@@ -223,16 +161,8 @@ fn a_measurement_is_through_a_tie() {
 /// is evidence against the model there (X011, `tests/redteam_drift.rs`).
 #[test]
 fn a_measured_value_outside_its_range() {
-    let model = mitra_lang::parse::parse(
-        "subject calc {\n    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 { a / b }\n}",
-    )
-    .unwrap();
+    let model = mitra_lang::parse::parse("subject calc {\n    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 { a / b }\n}").unwrap();
     let model = mitra_lang::store::tied(&model, TIES).unwrap().0;
-    let ledger = Ledger {
-        ties: vec![],
-        measurements: vec![divided(12, 2, 6), divided(6, 2, 3)],
-        reviews: vec![],
-        supports: vec![],
-    };
+    let ledger = Ledger { ties: vec![], measurements: vec![divided(12, 2, 6), divided(6, 2, 3)], reviews: vec![], supports: vec![] };
     assert_eq!(check(&model, &ledger), vec![]);
 }

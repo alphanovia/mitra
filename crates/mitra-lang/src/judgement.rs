@@ -50,27 +50,15 @@ pub enum Prop {
     Not(Box<Prop>),
     /// `t = {pre} subject {post}`: when every proposition of `pre` holds,
     /// `subject` makes every proposition of `post` hold.
-    Implies {
-        pre: Vec<Prop>,
-        subject: String,
-        post: Vec<Prop>,
-    },
+    Implies { pre: Vec<Prop>, subject: String, post: Vec<Prop> },
     /// `correct(f, at)`: the function `f`, known by its path, gives at
     /// `at` what it should. Judgement does not know `f`; the model does.
     Correct { function: String, at: Term },
     /// `all x in S: body`: `body` holds at every point of `S`, `x`
     /// standing for that point.
-    All {
-        name: String,
-        over: Set,
-        body: Box<Prop>,
-    },
+    All { name: String, over: Set, body: Box<Prop> },
     /// `any x in S: body`: `body` holds at some point of `S`.
-    Any {
-        name: String,
-        over: Set,
-        body: Box<Prop>,
-    },
+    Any { name: String, over: Set, body: Box<Prop> },
 }
 
 /// Where a function is said correct: at a point, the values of its
@@ -89,14 +77,8 @@ pub enum Prop {
 pub enum Term {
     Point(Vec<simulation::Value>),
     Var(String),
-    Arbitrary {
-        name: String,
-        over: Set,
-    },
-    Given {
-        point: Vec<simulation::Value>,
-        world: World,
-    },
+    Arbitrary { name: String, over: Set },
+    Given { point: Vec<simulation::Value>, world: World },
 }
 
 /// What the environment gave a run, in order: each a function with no
@@ -128,9 +110,7 @@ impl Prop {
         match self {
             Prop::Named(_) => {}
             Prop::Not(x) => x.define(defs),
-            Prop::Implies { pre, post, .. } => {
-                pre.iter_mut().chain(post).for_each(|p| p.define(defs))
-            }
+            Prop::Implies { pre, post, .. } => pre.iter_mut().chain(post).for_each(|p| p.define(defs)),
             Prop::Correct { at, .. } => {
                 if let Term::Arbitrary { over, .. } = at {
                     over.defs = defs.clone();
@@ -150,9 +130,7 @@ pub fn define_proof(proof: &mut Expression<Op>, defs: &Definitions) {
         match op {
             Op::Ponens { t, .. } | Op::Tollens { t, .. } => t.define(defs),
             Op::Reductio { of } => of.define(defs),
-            Op::Instance { q } | Op::Witness { q } | Op::Cases { q } | Op::Intro { q } => {
-                q.define(defs)
-            }
+            Op::Instance { q } | Op::Witness { q } | Op::Cases { q } | Op::Intro { q } => q.define(defs),
             _ => {}
         }
         for a in args {
@@ -234,9 +212,7 @@ impl Set {
                 return false;
             }
         }
-        self.such
-            .as_ref()
-            .is_none_or(|such| check(&self.simulation(), &inputs, such) == Some(T::Truth))
+        self.such.as_ref().is_none_or(|such| check(&self.simulation(), &inputs, such) == Some(T::Truth))
     }
     /// `point` is in the set: one value per range, each in its range,
     /// and `such` true there.
@@ -247,15 +223,11 @@ impl Set {
             (V::Real(lo), V::Real(hi), V::Real(v)) => lo <= v && v < hi,
             _ => false,
         };
-        point.len() == self.ranges.len()
-            && self.ranges.iter().zip(point).all(inside)
-            && self.such_at(point) == Member::In
+        point.len() == self.ranges.len() && self.ranges.iter().zip(point).all(inside) && self.such_at(point) == Member::In
     }
     /// The definitions a condition is typed by.
     fn simulation(&self) -> Simulation {
-        Simulation {
-            calls: self.defs.0.clone().unwrap_or_default(),
-        }
+        Simulation { calls: self.defs.0.clone().unwrap_or_default() }
     }
     /// Every point of `self` is in `other`, as written: as many ranges,
     /// each within the other's, of the same kind, and the other's `such`
@@ -264,26 +236,17 @@ impl Set {
     /// are not found within.
     pub fn within(&self, other: &Set) -> bool {
         use simulation::Value as V;
-        let range = |((_, lo, hi), (_, low, high)): (&(String, V, V), &(String, V, V))| match (
-            lo, hi, low, high,
-        ) {
+        let range = |((_, lo, hi), (_, low, high)): (&(String, V, V), &(String, V, V))| match (lo, hi, low, high) {
             (V::Int(lo), V::Int(hi), V::Int(low), V::Int(high)) => low <= lo && hi <= high,
             (V::Real(lo), V::Real(hi), V::Real(low), V::Real(high)) => low <= lo && hi <= high,
             _ => false,
         };
-        let names = |s: &Set| {
-            s.ranges
-                .iter()
-                .map(|(n, _, _)| n.clone())
-                .collect::<Vec<_>>()
-        };
+        let names = |s: &Set| s.ranges.iter().map(|(n, _, _)| n.clone()).collect::<Vec<_>>();
         let such = match &other.such {
             None => true,
             Some(_) => self.such == other.such && names(self) == names(other),
         };
-        self.ranges.len() == other.ranges.len()
-            && self.ranges.iter().zip(&other.ranges).all(range)
-            && such
+        self.ranges.len() == other.ranges.len() && self.ranges.iter().zip(&other.ranges).all(range) && such
     }
     /// `such` is true at `point`, or there is none.
     fn such_at(&self, point: &[simulation::Value]) -> Member {
@@ -292,22 +255,11 @@ impl Set {
             return Member::In;
         };
         let values = self.ranges.iter().zip(point);
-        let values = values
-            .map(|((name, _, _), v)| (name.clone(), v.clone()))
-            .collect();
-        let exact = Exact {
-            calls: self.defs.0.clone().unwrap_or_default(),
-            log: Default::default(),
-            run: Default::default(),
-        };
+        let values = values.map(|((name, _, _), v)| (name.clone(), v.clone())).collect();
+        let exact = Exact { calls: self.defs.0.clone().unwrap_or_default(), log: Default::default(), run: Default::default() };
         match eval(&exact, &values, such) {
             Ok(simulation::Value::Truth(true)) => Member::In,
-            Err(Fault::Op(
-                Undefined::Budget(_) | Undefined::Unknown(_) | Undefined::EndlessRepeat { .. },
-            ))
-            | Err(Fault::Stuck) => {
-                Member::Undecided
-            }
+            Err(Fault::Op(Undefined::Budget(_) | Undefined::Unknown(_) | Undefined::EndlessRepeat { .. })) | Err(Fault::Stuck) => Member::Undecided,
             _ => Member::Out,
         }
     }
@@ -424,12 +376,8 @@ fn order<Op: Ord>(a: &Expression<Op>, b: &Expression<Op>) -> Ordering {
             (Expression::Apply(..), Expression::Name(_)) => Ordering::Greater,
             (Expression::Apply(f, xs), Expression::Apply(g, ys)) => {
                 todo.extend(xs.iter().zip(ys).rev().map(|(x, y)| (&x.body, &y.body)));
-                let binds = |args: &'_ [crate::expression::Arg<Op>]| {
-                    args.iter().map(|a| a.binds.clone()).collect::<Vec<_>>()
-                };
-                f.cmp(g)
-                    .then(xs.len().cmp(&ys.len()))
-                    .then_with(|| binds(xs).cmp(&binds(ys)))
+                let binds = |args: &'_ [crate::expression::Arg<Op>]| args.iter().map(|a| a.binds.clone()).collect::<Vec<_>>();
+                f.cmp(g).then(xs.len().cmp(&ys.len())).then_with(|| binds(xs).cmp(&binds(ys)))
             }
         };
         if here != Ordering::Equal {
@@ -509,9 +457,7 @@ impl Prop {
     /// point an `intro` binds, of a set within it.
     pub fn at_term(&self, at: &Term) -> Option<Prop> {
         match self {
-            Prop::All { name, over, body } | Prop::Any { name, over, body } if at.within(over) => {
-                Some(body.put(name, at))
-            }
+            Prop::All { name, over, body } | Prop::Any { name, over, body } if at.within(over) => Some(body.put(name, at)),
             _ => None,
         }
     }
@@ -529,10 +475,7 @@ impl Prop {
     /// and the intro would generalize over two points as if one.
     pub fn arbitrary_point(&self) -> Option<Term> {
         let at = match self {
-            Prop::All { name, over, .. } | Prop::Any { name, over, .. } => Term::Arbitrary {
-                name: name.clone(),
-                over: over.clone(),
-            },
+            Prop::All { name, over, .. } | Prop::Any { name, over, .. } => Term::Arbitrary { name: name.clone(), over: over.clone() },
             _ => return None,
         };
         (!self.mentions(&at)).then_some(at)
@@ -554,39 +497,15 @@ impl Prop {
         match self {
             Prop::Named(_) => self.clone(),
             Prop::Not(x) => Prop::Not(Box::new(put(x))),
-            Prop::Implies { pre, subject, post } => Prop::Implies {
-                pre: pre.iter().map(put).collect(),
-                subject: subject.clone(),
-                post: post.iter().map(put).collect(),
-            },
-            Prop::Correct {
-                function,
-                at: Term::Var(x),
-            } if x == name => Prop::Correct {
-                function: function.clone(),
-                at: at.clone(),
-            },
+            Prop::Implies { pre, subject, post } => {
+                Prop::Implies { pre: pre.iter().map(put).collect(), subject: subject.clone(), post: post.iter().map(put).collect() }
+            }
+            Prop::Correct { function, at: Term::Var(x) } if x == name => Prop::Correct { function: function.clone(), at: at.clone() },
             Prop::Correct { .. } => self.clone(),
             // An all or an any that binds `name` again hides it.
             Prop::All { name: x, .. } | Prop::Any { name: x, .. } if x == name => self.clone(),
-            Prop::All {
-                name: x,
-                over,
-                body,
-            } => Prop::All {
-                name: x.clone(),
-                over: over.clone(),
-                body: Box::new(put(body)),
-            },
-            Prop::Any {
-                name: x,
-                over,
-                body,
-            } => Prop::Any {
-                name: x.clone(),
-                over: over.clone(),
-                body: Box::new(put(body)),
-            },
+            Prop::All { name: x, over, body } => Prop::All { name: x.clone(), over: over.clone(), body: Box::new(put(body)) },
+            Prop::Any { name: x, over, body } => Prop::Any { name: x.clone(), over: over.clone(), body: Box::new(put(body)) },
         }
     }
     /// The body of an all or an any at each point of its set, in order,
@@ -598,10 +517,7 @@ impl Prop {
             return None;
         };
         let points: Option<Vec<_>> = over.points()?.take(n.saturating_add(1)).collect();
-        let bodies: Vec<Prop> = points?
-            .into_iter()
-            .map(|point| body.put(name, &Term::Point(point)))
-            .collect();
+        let bodies: Vec<Prop> = points?.into_iter().map(|point| body.put(name, &Term::Point(point))).collect();
         (bodies.len() == n).then_some(bodies)
     }
     /// The bodies a proof by cases of `self`, an all or an any, reads,
@@ -611,10 +527,7 @@ impl Prop {
             return None;
         };
         let points: Option<Vec<_>> = over.points()?.take(most.saturating_add(1)).collect();
-        let bodies: Vec<Prop> = points?
-            .into_iter()
-            .map(|point| body.put(name, &Term::Point(point)))
-            .collect();
+        let bodies: Vec<Prop> = points?.into_iter().map(|point| body.put(name, &Term::Point(point))).collect();
         (bodies.len() <= most).then_some(bodies)
     }
     /// The points `self` writes, in `correct(f, (6, 2))`, each once.
@@ -625,9 +538,7 @@ impl Prop {
                 Prop::Named(_) => {}
                 Prop::Not(x) => todo.push(x),
                 Prop::Implies { pre, post, .. } => todo.extend(pre.iter().chain(post)),
-                Prop::Correct {
-                    at: Term::Point(v), ..
-                } => {
+                Prop::Correct { at: Term::Point(v), .. } => {
                     if !found.contains(v) {
                         found.push(v.clone());
                     }
@@ -669,10 +580,7 @@ impl State {
     }
     /// Told true, told false.
     pub fn sides(self) -> (bool, bool) {
-        (
-            matches!(self, State::True | State::Conflict),
-            matches!(self, State::False | State::Conflict),
-        )
+        (matches!(self, State::True | State::Conflict), matches!(self, State::False | State::Conflict))
     }
     /// Both hold: told true when both are, told false when either is.
     pub fn and(self, other: State) -> State {
@@ -730,11 +638,7 @@ impl Opinion {
         if !about.well_formed() || about.arbitrary() {
             return None;
         }
-        let mut opinion = Opinion {
-            about,
-            rests_for: Rests::new(),
-            rests_against: Rests::new(),
-        };
+        let mut opinion = Opinion { about, rests_for: Rests::new(), rests_against: Rests::new() };
         for taking in takings {
             if taking.prop != opinion.about {
                 return None;
@@ -774,20 +678,13 @@ fn smallest(sets: impl IntoIterator<Item = BTreeSet<Taking>>) -> Rests {
         let Some(least) = s.first() else {
             return Rests::from([BTreeSet::new()]);
         };
-        let within = |x| {
-            by_least
-                .get(x)
-                .is_some_and(|ks: &Vec<usize>| ks.iter().any(|&k| all[k].is_subset(s)))
-        };
+        let within = |x| by_least.get(x).is_some_and(|ks: &Vec<usize>| ks.iter().any(|&k| all[k].is_subset(s)));
         if !s.iter().any(within) {
             by_least.entry(least).or_default().push(i);
             keep[i] = true;
         }
     }
-    all.into_iter()
-        .zip(keep)
-        .filter_map(|(s, k)| k.then_some(s))
-        .collect()
+    all.into_iter().zip(keep).filter_map(|(s, k)| k.then_some(s)).collect()
 }
 
 /// Every way to have all of `sides`: one set of each, together. Sides
@@ -801,10 +698,7 @@ fn all_of(sides: &[&Rests]) -> Rests {
 /// counts says, or, past it, by working them out: no step builds more
 /// than `most` ways before keeping the smallest, or the answer is no.
 pub fn ways_within(sides: &[&Rests], most: usize) -> bool {
-    let product = sides
-        .iter()
-        .map(|s| s.len())
-        .fold(1usize, usize::saturating_mul);
+    let product = sides.iter().map(|s| s.len()).fold(1usize, usize::saturating_mul);
     product <= most || all_of_within(sides, most).is_some_and(|ways| ways.len() <= most)
 }
 
@@ -831,10 +725,7 @@ fn all_of_within(sides: &[&Rests], most: usize) -> Option<Rests> {
                 }
                 ways
             }
-            _ => ways
-                .iter()
-                .flat_map(|way| side.iter().map(move |s| way.union(s).cloned().collect()))
-                .collect(),
+            _ => ways.iter().flat_map(|way| side.iter().map(move |s| way.union(s).cloned().collect())).collect(),
         };
         if shared {
             ways = smallest(ways).into_iter().collect();
@@ -879,10 +770,7 @@ impl Point {
     pub fn given(values: Vec<simulation::Value>, world: World) -> Point {
         match world.0.is_empty() {
             true => Point(Term::Point(values)),
-            false => Point(Term::Given {
-                point: values,
-                world,
-            }),
+            false => Point(Term::Given { point: values, world }),
         }
     }
     /// A point written in place: of values, or of values in a world. Not
@@ -962,23 +850,13 @@ impl Judgement {
     /// names it, or names a rule whose definition does, and so on. What
     /// such a name means would rest on itself.
     pub fn with(rules: BTreeMap<String, Definition>) -> Result<Judgement, BTreeSet<String>> {
-        let number: BTreeMap<&str, usize> = rules
-            .keys()
-            .enumerate()
-            .map(|(i, n)| (n.as_str(), i))
-            .collect();
+        let number: BTreeMap<&str, usize> = rules.keys().enumerate().map(|(i, n)| (n.as_str(), i)).collect();
         let out: Vec<Vec<usize>> = rules
             .values()
             .map(|d| {
                 let mut names = BTreeSet::new();
-                d.pre
-                    .iter()
-                    .chain(&d.post)
-                    .for_each(|p| p.names(&mut names));
-                names
-                    .iter()
-                    .filter_map(|n| number.get(n).copied())
-                    .collect()
+                d.pre.iter().chain(&d.post).for_each(|p| p.names(&mut names));
+                names.iter().filter_map(|n| number.get(n).copied()).collect()
             })
             .collect();
         // On a cycle: a name the definition of which names one of its
@@ -1065,17 +943,12 @@ impl Standard for Judgement {
         use Type::{Opinion, Point, State};
         match (op, takes) {
             (Op::Point(at), []) => Some(Point(Term::Point(at.clone()))),
-            (Op::Given(at, world), []) => Some(Point(Term::Given {
-                point: at.clone(),
-                world: world.clone(),
-            })),
+            (Op::Given(at, world), []) => Some(Point(Term::Given { point: at.clone(), world: world.clone() })),
             (Op::Instance { .. } | Op::Witness { .. }, [Opinion(x), Point(at)]) => {
                 let (from, gives) = self.rule(op, 1, Some(at))?;
                 (x == &from[0]).then_some(Opinion(gives))
             }
-            (Op::Intro { q }, [Opinion(x)]) => {
-                (Some(x) == q.introduced().as_ref() && q.well_formed()).then(|| Opinion(q.clone()))
-            }
+            (Op::Intro { q }, [Opinion(x)]) => (Some(x) == q.introduced().as_ref() && q.well_formed()).then(|| Opinion(q.clone())),
             (Op::Not, [State]) | (Op::And | Op::Join, [State, State]) => Some(State),
             (Op::StateOf, [Opinion(_)]) => Some(State),
             (Op::Not, [Opinion(x)]) => Some(Opinion(x.not())),
@@ -1083,10 +956,7 @@ impl Standard for Judgement {
             (Op::Reductio { of }, [Opinion(_)]) if of.well_formed() => Some(Opinion(of.clone())),
             (Op::Ponens { .. } | Op::Tollens { .. } | Op::Cases { .. }, takes) => {
                 let (from, gives) = self.rule(op, takes.len(), None)?;
-                let matches = takes
-                    .iter()
-                    .zip(&from)
-                    .all(|(t, p)| matches!(t, Opinion(x) if x == p));
+                let matches = takes.iter().zip(&from).all(|(t, p)| matches!(t, Opinion(x) if x == p));
                 matches.then_some(Opinion(gives))
             }
             (Op::Let, [_, t]) => Some(t.clone()),
@@ -1116,34 +986,20 @@ impl Reading for Judgement {
         use Value::{Opinion as O, Point as P, State as S};
         let opinion = match (op, args.as_slice()) {
             (Op::Point(at), []) => return Ok(P(Point::of(at.clone()))),
-            (Op::Given(at, world), []) => {
-                return Ok(P(Point(Term::Given {
-                    point: at.clone(),
-                    world: world.clone(),
-                })))
-            }
+            (Op::Given(at, world), []) => return Ok(P(Point(Term::Given { point: at.clone(), world: world.clone() }))),
             (Op::Instance { q } | Op::Witness { q }, [O(x), P(at)]) => {
                 let (from, gives) = self.rule(op, 1, Some(&at.0)).ok_or(Fault::Stuck)?;
                 if x.about != from[0] {
                     return Err(Fault::Stuck);
                 }
-                let (rests_for, rests_against) =
-                    quantified(op, matches!(q, Prop::All { .. }), &[x]);
-                Opinion {
-                    about: gives,
-                    rests_for,
-                    rests_against,
-                }
+                let (rests_for, rests_against) = quantified(op, matches!(q, Prop::All { .. }), &[x]);
+                Opinion { about: gives, rests_for, rests_against }
             }
             (Op::Not, [S(a)]) => return Ok(S(!*a)),
             (Op::And, [S(a), S(b)]) => return Ok(S(a.and(*b))),
             (Op::Join, [S(a), S(b)]) => return Ok(S(a.join(*b))),
             (Op::StateOf, [O(x)]) => return Ok(S(x.state())),
-            (Op::Not, [O(x)]) => Opinion {
-                about: x.about.not(),
-                rests_for: x.rests_against.clone(),
-                rests_against: x.rests_for.clone(),
-            },
+            (Op::Not, [O(x)]) => Opinion { about: x.about.not(), rests_for: x.rests_against.clone(), rests_against: x.rests_for.clone() },
             (Op::Join, [O(x), O(y)]) if x.about == y.about => Opinion {
                 about: x.about.clone(),
                 rests_for: smallest(x.rests_for.iter().chain(&y.rests_for).cloned()),
@@ -1166,32 +1022,20 @@ impl Reading for Judgement {
                     }
                     Op::Tollens { .. } => {
                         let (q, others) = opinions.split_first().ok_or(Fault::Stuck)?;
-                        let sides: Vec<_> = [&q.rests_against]
-                            .into_iter()
-                            .chain(others.iter().map(|x| &x.rests_for))
-                            .collect();
+                        let sides: Vec<_> = [&q.rests_against].into_iter().chain(others.iter().map(|x| &x.rests_for)).collect();
                         (Rests::new(), all_of(&sides))
                     }
                     Op::Cases { q } => quantified(op, matches!(q, Prop::All { .. }), &opinions),
                     _ => return Err(Fault::Stuck),
                 };
-                Opinion {
-                    about: gives,
-                    rests_for,
-                    rests_against,
-                }
+                Opinion { about: gives, rests_for, rests_against }
             }
             _ => return Err(Fault::Stuck),
         };
         Ok(O(opinion))
     }
 
-    fn bind(
-        &self,
-        op: &Op,
-        args: &[Judged],
-        run: &mut dyn FnMut(usize, &[Judged]) -> Judged,
-    ) -> Judged {
+    fn bind(&self, op: &Op, args: &[Judged], run: &mut dyn FnMut(usize, &[Judged]) -> Judged) -> Judged {
         match (op, args) {
             (Op::Let, [value, _]) => run(1, std::slice::from_ref(value)),
             (Op::Intro { q }, [_]) => {
@@ -1220,12 +1064,8 @@ impl Reading for Judgement {
 /// is, false when an any is. Up from one point: a witness makes an all
 /// false, an any true. Up from every point: the cases tell all of both.
 fn quantified(op: &Op, all: bool, opinions: &[&Opinion]) -> (Rests, Rests) {
-    let one = |side: fn(&Opinion) -> &Rests| {
-        smallest(opinions.iter().flat_map(|x| side(x).iter().cloned()))
-    };
-    let every = |side: fn(&Opinion) -> &Rests| {
-        all_of(&opinions.iter().map(|x| side(x)).collect::<Vec<_>>())
-    };
+    let one = |side: fn(&Opinion) -> &Rests| smallest(opinions.iter().flat_map(|x| side(x).iter().cloned()));
+    let every = |side: fn(&Opinion) -> &Rests| all_of(&opinions.iter().map(|x| side(x)).collect::<Vec<_>>());
     let holds: fn(&Opinion) -> &Rests = Opinion::rests_for;
     let fails: fn(&Opinion) -> &Rests = Opinion::rests_against;
     match (op, all) {
@@ -1254,9 +1094,5 @@ fn reductio(of: &Prop, x: &Opinion) -> Opinion {
             }
         }
     }
-    Opinion {
-        about: of.clone(),
-        rests_for: smallest(wrong_false),
-        rests_against: smallest(wrong_true),
-    }
+    Opinion { about: of.clone(), rests_for: smallest(wrong_false), rests_against: smallest(wrong_true) }
 }

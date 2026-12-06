@@ -60,9 +60,7 @@ fn dogfood_abs() {
 // --------------------------------------------------------------- location
 
 fn at(names: &[&str]) -> mitra_lang::location::Location {
-    mitra_lang::location::Location {
-        path: names.iter().map(|n| n.to_string()).collect(),
-    }
+    mitra_lang::location::Location { path: names.iter().map(|n| n.to_string()).collect() }
 }
 
 // Text now has a value (finding 3, step 3): `within` is measured.
@@ -118,22 +116,11 @@ fn dogfood_negate() {
 // ---------------------------------------------------------------- numbers
 
 fn taking(value: bool, count: u64) -> Taking {
-    Taking {
-        prop: Prop::Named("p".to_string()),
-        value,
-        count,
-        by: "test:dogfood".to_string(),
-    }
+    Taking { prop: Prop::Named("p".to_string()), value, count, by: "test:dogfood".to_string() }
 }
 
 fn is(o: Belief, b: f64, d: f64, u: f64, a: f64, expected: f64) {
-    for (got, want) in [
-        (o.b, b),
-        (o.d, d),
-        (o.u, u),
-        (o.a, a),
-        (o.expected(), expected),
-    ] {
+    for (got, want) in [(o.b, b), (o.d, d), (o.u, u), (o.a, a), (o.expected(), expected)] {
         assert!((got - want).abs() < NEAR, "{o:?}");
     }
 }
@@ -154,19 +141,8 @@ fn dogfood_fused_nothing() {
 // mitra: measures numbers::fused (1.0, 1.0, 0.0, 1/4) -> Belief { b: 1/2, d: 1/2, u: 0.0, a: 1/4 }
 #[test]
 fn dogfood_fused_no_prior() {
-    let s = Settings {
-        prior_weight: 0.0,
-        base_rate: 0.25,
-        ..Settings::default()
-    };
-    is(
-        fused(&[taking(true, 1), taking(false, 1)], &s),
-        0.5,
-        0.5,
-        0.0,
-        0.25,
-        0.5,
-    );
+    let s = Settings { prior_weight: 0.0, base_rate: 0.25, ..Settings::default() };
+    is(fused(&[taking(true, 1), taking(false, 1)], &s), 0.5, 0.5, 0.0, 0.25, 0.5);
 }
 
 // ------------------------------------------- judgement, every point

@@ -22,13 +22,7 @@ fn findings(text: &str, settings: &Settings) -> Vec<String> {
 }
 
 fn small() -> Settings {
-    Settings {
-        budget: Budget {
-            steps: 1_000,
-            ..Budget::default()
-        },
-        ..Settings::default()
-    }
+    Settings { budget: Budget { steps: 1_000, ..Budget::default() }, ..Settings::default() }
 }
 
 /// The halving mistake: the block gives back what it was given, so the
@@ -38,13 +32,7 @@ fn small() -> Settings {
 fn a_loop_that_comes_back_stops_at_once() {
     let text = "subject s {\n    fn halve(n: integer) -> k: integer {\n        until(k: n, k <= 1) { k }\n    } where {\n        claim small: k <= 1;\n        examples { (4) -> 1 }\n    }\n}";
     // Within a budget of 1 turn: the repeat is seen before the budget.
-    let one = Settings {
-        budget: Budget {
-            steps: 1,
-            ..Budget::default()
-        },
-        ..Settings::default()
-    };
+    let one = Settings { budget: Budget { steps: 1, ..Budget::default() }, ..Settings::default() };
     for settings in [Settings::default(), one] {
         let found = findings(text, &settings);
         assert_eq!(
@@ -58,10 +46,7 @@ fn a_loop_that_comes_back_stops_at_once() {
     // Where the condition holds at the start, the block is not run.
     let ends = text.replace("(4) -> 1", "(1) -> 1");
     let found = findings(&ends, &small());
-    assert!(
-        found.iter().all(|f| !f.contains("example 0")),
-        "{found:?}"
-    );
+    assert!(found.iter().all(|f| !f.contains("example 0")), "{found:?}");
 }
 
 /// Values that come back after more than one turn, of a labelled tuple:
@@ -118,50 +103,25 @@ fn a_value_known_in_part_never_repeats() {
     let text = "subject S {\n    record { a: integer, b: integer }\n    fn keep(r: S) -> t: S {\n        until(t: r, t.a == 9) { t }\n    }\n}";
     let model = parse(text).unwrap();
     assert_eq!(check(&model), vec![], "{text}");
-    let budget = Budget {
-        steps: 50,
-        ..Budget::default()
-    };
-    let exact = Exact {
-        calls: Arc::new(calls(&model).unwrap().budget(budget)),
-        log: Default::default(),
-        run: Default::default(),
-    };
+    let budget = Budget { steps: 50, ..Budget::default() };
+    let exact = Exact { calls: Arc::new(calls(&model).unwrap().budget(budget)), log: Default::default(), run: Default::default() };
     let body = model.parts[0].functions[0].body.clone().unwrap();
-    let Type::Record(r) = &model.parts[0].functions[0].takes[0].1 else {
-        panic!()
-    };
+    let Type::Record(r) = &model.parts[0].functions[0].takes[0].1 else { panic!() };
     let r: Record = r.clone();
     let int = |n: i64| Value::Int(BigInt::from(n));
     let whole = Value::Record(r.clone(), vec![int(1), int(2)]);
     let part = Value::partial(r, vec![Some(int(1)), None]);
     let at = |v: &Value| BTreeMap::from([("r".to_string(), v.clone())]);
-    assert!(matches!(
-        eval(&exact, &at(&whole), &body),
-        Err(Fault::Op(Undefined::EndlessRepeat { turns: 1, .. }))
-    ));
-    assert!(matches!(
-        eval(&exact, &at(&part), &body),
-        Err(Fault::Op(Undefined::Budget(_)))
-    ));
+    assert!(matches!(eval(&exact, &at(&whole), &body), Err(Fault::Op(Undefined::EndlessRepeat { turns: 1, .. }))));
+    assert!(matches!(eval(&exact, &at(&part), &body), Err(Fault::Op(Undefined::Budget(_)))));
     // Nor is a tuple that holds one.
     let text = "subject S {\n    record { a: integer, b: integer }\n    fn keep(r: S) -> t: S {\n        until((t: r, n: 0), t.a == 9) { (t, n) }.t\n    }\n}";
     let model = parse(text).unwrap();
     assert_eq!(check(&model), vec![], "{text}");
-    let exact = Exact {
-        calls: Arc::new(calls(&model).unwrap().budget(budget)),
-        log: Default::default(),
-        run: Default::default(),
-    };
+    let exact = Exact { calls: Arc::new(calls(&model).unwrap().budget(budget)), log: Default::default(), run: Default::default() };
     let body = model.parts[0].functions[0].body.clone().unwrap();
-    assert!(matches!(
-        eval(&exact, &at(&whole), &body),
-        Err(Fault::Op(Undefined::EndlessRepeat { turns: 1, .. }))
-    ));
-    assert!(matches!(
-        eval(&exact, &at(&part), &body),
-        Err(Fault::Op(Undefined::Budget(_)))
-    ));
+    assert!(matches!(eval(&exact, &at(&whole), &body), Err(Fault::Op(Undefined::EndlessRepeat { turns: 1, .. }))));
+    assert!(matches!(eval(&exact, &at(&part), &body), Err(Fault::Op(Undefined::Budget(_)))));
 }
 
 /// A claim that calls a function whose loop never ends, read at an
@@ -181,13 +141,10 @@ fn a_claim_through_an_endless_loop_is_said() {
 /// a body with no value elsewhere still fails.
 #[test]
 fn an_endless_loop_is_not_a_failure() {
-    let text = "subject s {\n    fn halve(n: integer) -> k: integer {\n        until(k: n, k <= 1) { k }\n    } where {\n        claim small: k <= 1;\n    }\n}";
+    let text =
+        "subject s {\n    fn halve(n: integer) -> k: integer {\n        until(k: n, k <= 1) { k }\n    } where {\n        claim small: k <= 1;\n    }\n}";
     let m = parse(text).unwrap();
     let (agreed, _) = agree(&m, &Settings::default());
-    assert!(agreed
-        .iter()
-        .any(|a| matches!(a.agreement, Agreement::Endless { .. })));
-    assert!(!agreed
-        .iter()
-        .any(|a| matches!(a.agreement, Agreement::Fails { .. })));
+    assert!(agreed.iter().any(|a| matches!(a.agreement, Agreement::Endless { .. })));
+    assert!(!agreed.iter().any(|a| matches!(a.agreement, Agreement::Fails { .. })));
 }

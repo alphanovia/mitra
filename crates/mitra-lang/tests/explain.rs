@@ -46,6 +46,7 @@ fn divided(a: i64, b: i64, q: i64, seen: bool) -> Measurement {
         count: 1,
         by: format!("test:div_{a}_{b}"),
         effects: Default::default(),
+        world: Default::default(),
     }
 }
 fn right(a: i64, b: i64) -> i64 {
@@ -55,10 +56,7 @@ fn right(a: i64, b: i64) -> i64 {
     }
 }
 fn correct(f: &str, at: &[Value]) -> Prop {
-    Prop::Correct {
-        function: f.to_string(),
-        at: Term::Point(at.to_vec()),
-    }
+    Prop::Correct { function: f.to_string(), at: Term::Point(at.to_vec()) }
 }
 fn named(n: &str) -> Prop {
     Prop::Named(n.to_string())
@@ -66,17 +64,10 @@ fn named(n: &str) -> Prop {
 /// The verdict on `prop`.
 fn of(e: &Explanation, prop: &Prop) -> Verdict {
     let found = e.verdicts.iter().find(|v| &v.prop == prop);
-    found
-        .unwrap_or_else(|| panic!("no verdict on {prop:?}"))
-        .verdict
-        .clone()
+    found.unwrap_or_else(|| panic!("no verdict on {prop:?}")).verdict.clone()
 }
 fn everywhere(model: &Model) -> Prop {
-    parse_prop(
-        "all x in (a: 0..10, b: 0..10): correct(calc::div, x)",
-        model,
-    )
-    .unwrap()
+    parse_prop("all x in (a: 0..10, b: 0..10): correct(calc::div, x)", model).unwrap()
 }
 const TIE: &str = "calc::div at src/lib.rs/div";
 
@@ -96,29 +87,14 @@ fn a_hundred_tests_explain_div_everywhere() {
     let e = explain(&model, &ledger, &Settings::default());
     assert_eq!(e.findings, vec![]);
     assert_eq!(of(&e, &everywhere(&model)), Verdict::Explained);
-    assert_eq!(
-        of(&e, &correct("calc::div", &[int(6), int(2)])),
-        Verdict::Explained
-    );
-    assert_eq!(
-        of(&e, &named("calc::div::spec at (6, 2)")),
-        Verdict::Explained
-    );
-    for p in [
-        "calc::div::spec",
-        TIE,
-        "calc::div::everywhere",
-        "calc::divides",
-    ] {
+    assert_eq!(of(&e, &correct("calc::div", &[int(6), int(2)])), Verdict::Explained);
+    assert_eq!(of(&e, &named("calc::div::spec at (6, 2)")), Verdict::Explained);
+    for p in ["calc::div::spec", TIE, "calc::div::everywhere", "calc::divides"] {
         assert_eq!(of(&e, &named(p)), Verdict::Unsupported, "{p}");
     }
     // The all rests on the hundred tests, and nothing else.
     let all = &e.opinions[&everywhere(&model)];
-    let evidenced: Vec<_> = all
-        .rests_for()
-        .iter()
-        .filter(|rest| rest.iter().all(|t| t.by != MODEL))
-        .collect();
+    let evidenced: Vec<_> = all.rests_for().iter().filter(|rest| rest.iter().all(|t| t.by != MODEL)).collect();
     assert_eq!(evidenced.len(), 1);
     assert_eq!(evidenced[0].len(), 100);
 }
@@ -130,47 +106,19 @@ fn a_hundred_tests_explain_div_everywhere() {
 #[test]
 fn a_failed_test_contradicts_what_it_went_through() {
     let model = read("div");
-    let ledger = Ledger {
-        ties: vec![],
-        measurements: vec![divided(7, 2, 4, true), divided(6, 2, 3, true)],
-        reviews: vec![],
-        supports: vec![],
-    };
+    let ledger = Ledger { ties: vec![], measurements: vec![divided(7, 2, 4, true), divided(6, 2, 3, true)], reviews: vec![], supports: vec![] };
     let e = explain(&model, &ledger, &Settings::default());
     assert_eq!(e.findings, vec![]);
     let at_7_2 = correct("calc::div", &[int(7), int(2)]);
-    let Verdict::Contradicted { against } = of(&e, &at_7_2) else {
-        panic!("{:?}", of(&e, &at_7_2))
-    };
-    let by: Vec<Vec<&str>> = against
-        .iter()
-        .map(|rest| rest.iter().map(|t| t.by.as_str()).collect())
-        .collect();
+    let Verdict::Contradicted { against } = of(&e, &at_7_2) else { panic!("{:?}", of(&e, &at_7_2)) };
+    let by: Vec<Vec<&str>> = against.iter().map(|rest| rest.iter().map(|t| t.by.as_str()).collect()).collect();
     assert_eq!(by, vec![vec!["test:div_7_2"]]);
-    for p in [
-        "calc::div::spec",
-        TIE,
-        "calc::div::everywhere",
-        "calc::div::spec at (7, 2)",
-    ] {
-        assert!(
-            matches!(of(&e, &named(p)), Verdict::Contradicted { .. }),
-            "{p}: {:?}",
-            of(&e, &named(p))
-        );
+    for p in ["calc::div::spec", TIE, "calc::div::everywhere", "calc::div::spec at (7, 2)"] {
+        assert!(matches!(of(&e, &named(p)), Verdict::Contradicted { .. }), "{p}: {:?}", of(&e, &named(p)));
     }
-    assert!(matches!(
-        of(&e, &everywhere(&model)),
-        Verdict::Contradicted { .. }
-    ));
-    assert_eq!(
-        of(&e, &named("calc::div::bounded at (7, 2)")),
-        Verdict::Explained
-    );
-    assert_eq!(
-        of(&e, &correct("calc::div", &[int(6), int(2)])),
-        Verdict::Explained
-    );
+    assert!(matches!(of(&e, &everywhere(&model)), Verdict::Contradicted { .. }));
+    assert_eq!(of(&e, &named("calc::div::bounded at (7, 2)")), Verdict::Explained);
+    assert_eq!(of(&e, &correct("calc::div", &[int(6), int(2)])), Verdict::Explained);
     // The tie is false from the test and the rule explain wrote, which
     // the checker takes: the rule's premises are what the run gave and
     // the tie, so the test is in it twice, what it gave and what it saw.
@@ -191,60 +139,27 @@ fn a_failed_test_contradicts_what_it_went_through() {
 #[test]
 fn a_test_that_failed_where_the_model_gives_its_value() {
     let model = read("div");
-    let ledger = Ledger {
-        ties: vec![],
-        measurements: vec![divided(7, 2, 3, false)],
-        reviews: vec![],
-        supports: vec![],
-    };
+    let ledger = Ledger { ties: vec![], measurements: vec![divided(7, 2, 3, false)], reviews: vec![], supports: vec![] };
     let e = explain(&model, &ledger, &Settings::default());
-    assert!(matches!(
-        of(&e, &correct("calc::div", &[int(7), int(2)])),
-        Verdict::Contradicted { .. }
-    ));
+    assert!(matches!(of(&e, &correct("calc::div", &[int(7), int(2)])), Verdict::Contradicted { .. }));
     // What the system gave is not known: its claims are not read.
-    assert!(!e
-        .verdicts
-        .iter()
-        .any(|v| v.prop == named("calc::div::spec at (7, 2)")));
+    assert!(!e.verdicts.iter().any(|v| v.prop == named("calc::div::spec at (7, 2)")));
 }
 
 /// A review takes its proposition; a review of a tied item, its tie.
 #[test]
 fn reviews_are_takings() {
     let model = read("div");
-    let review = |p: &str, holds: bool| Review {
-        from: None,
-        seeing: vec!["test:read".to_string()],
-        prop: path(p),
-        holds,
-        by: "human:ana".to_string(),
-    };
-    let ledger = Ledger {
-        ties: vec![],
-        measurements: vec![],
-        reviews: vec![review("calc::div::spec", true), review("calc::div", false)],
-        supports: vec![],
-    };
+    let review = |p: &str, holds: bool| Review { from: None, seeing: vec!["test:read".to_string()], prop: path(p), holds, by: "human:ana".to_string() };
+    let ledger = Ledger { ties: vec![], measurements: vec![], reviews: vec![review("calc::div::spec", true), review("calc::div", false)], supports: vec![] };
     let e = explain(&model, &ledger, &Settings::default());
     assert_eq!(of(&e, &named("calc::div::spec")), Verdict::Explained);
     assert!(matches!(of(&e, &named(TIE)), Verdict::Contradicted { .. }));
     // The ensure follows from the spec and a require in words, by a
     // link no one reviewed: assumed, both named.
-    let link = Prop::Implies {
-        pre: vec![named("calc::div::spec"), named("calc::inputs")],
-        subject: "calc::divides".to_string(),
-        post: vec![named("calc::divides")],
-    };
-    assert_eq!(
-        of(&e, &named("calc::divides")),
-        Verdict::Assumed {
-            links: vec![link],
-            requires: vec![named("calc::inputs")],
-            paths: vec![],
-            tests: vec![],
-        }
-    );
+    let link =
+        Prop::Implies { pre: vec![named("calc::div::spec"), named("calc::inputs")], subject: "calc::divides".to_string(), post: vec![named("calc::divides")] };
+    assert_eq!(of(&e, &named("calc::divides")), Verdict::Assumed { links: vec![link], requires: vec![named("calc::inputs")], paths: vec![], tests: vec![] });
 }
 
 /// The ties of `WORLD`, as its store writes them.
@@ -286,80 +201,35 @@ fn each_finding_is_given() {
         count: 1,
         by: "test:t".to_string(),
         effects: Default::default(),
+        world: Default::default(),
     };
     let five = real(5, 1);
     let cases = [
         (
             vec![
-                measured(
-                    &[("stone::noise::a", int(1))],
-                    &[("stone::noise::n", int(5))],
-                    true,
-                ),
-                measured(
-                    &[("stone::noise::a", int(1))],
-                    &[("stone::noise::n", int(5))],
-                    true,
-                ),
+                measured(&[("stone::noise::a", int(1))], &[("stone::noise::n", int(5))], true),
+                measured(&[("stone::noise::a", int(1))], &[("stone::noise::n", int(5))], true),
             ],
             "X001 at measurements::0",
         ),
         (
-            vec![measured(
-                &[
-                    ("sun::light::w", real(2, 1)),
-                    ("stone::speed::h", five.clone()),
-                ],
-                &[("stone::speed::v2", real(98, 1))],
-                false,
-            )],
+            vec![measured(&[("sun::light::w", real(2, 1)), ("stone::speed::h", five.clone())], &[("stone::speed::v2", real(98, 1))], false)],
             "X002 at measurements::0",
         ),
+        (vec![measured(&[("stone::lit::h", five.clone())], &[("stone::lit::l", real(3, 1))], true)], "X003 at measurements::0"),
+        (vec![measured(&[("stone::speed::h", five.clone())], &[("stone::speed::v2", real(98, 1))], true)], "X004 at measurements::0"),
         (
-            vec![measured(
-                &[("stone::lit::h", five.clone())],
-                &[("stone::lit::l", real(3, 1))],
-                true,
-            )],
-            "X003 at measurements::0",
-        ),
-        (
-            vec![measured(
-                &[("stone::speed::h", five.clone())],
-                &[("stone::speed::v2", real(98, 1))],
-                true,
-            )],
-            "X004 at measurements::0",
-        ),
-        (
-            vec![measured(
-                &[
-                    ("sun::light::w", real(2, 1)),
-                    ("stone::square::h", five.clone()),
-                ],
-                &[("stone::square::s", real(25, 1))],
-                true,
-            )],
+            vec![measured(&[("sun::light::w", real(2, 1)), ("stone::square::h", five.clone())], &[("stone::square::s", real(25, 1))], true)],
             "X005 at measurements::0",
         ),
         (
             // One run seen alone and in an end-to-end test, by one voice:
             // the same taking, read once.
             vec![
+                measured(&[("stone::square::h", five.clone())], &[("stone::square::s", real(25, 1))], true),
                 measured(
-                    &[("stone::square::h", five.clone())],
-                    &[("stone::square::s", real(25, 1))],
-                    true,
-                ),
-                measured(
-                    &[
-                        ("stone::square::h", five.clone()),
-                        ("stone::noise::a", int(1)),
-                    ],
-                    &[
-                        ("stone::square::s", real(25, 1)),
-                        ("stone::noise::n", int(5)),
-                    ],
+                    &[("stone::square::h", five.clone()), ("stone::noise::a", int(1))],
+                    &[("stone::square::s", real(25, 1)), ("stone::noise::n", int(5))],
                     true,
                 ),
             ],
@@ -368,22 +238,10 @@ fn each_finding_is_given() {
     ];
     let mut given = std::collections::BTreeSet::new();
     for (measurements, expected) in cases {
-        let ledger = Ledger {
-            ties: vec![],
-            measurements,
-            reviews: vec![],
-            supports: vec![],
-        };
+        let ledger = Ledger { ties: vec![], measurements, reviews: vec![], supports: vec![] };
         let e = explain(&model, &ledger, &Settings::default());
-        let got: Vec<String> = e
-            .findings
-            .iter()
-            .map(|f| format!("{} at {}", f.code, f.at))
-            .collect();
-        assert!(
-            got.contains(&expected.to_string()),
-            "{expected} not in {got:?}"
-        );
+        let got: Vec<String> = e.findings.iter().map(|f| format!("{} at {}", f.code, f.at)).collect();
+        assert!(got.contains(&expected.to_string()), "{expected} not in {got:?}");
         given.insert(expected[..4].to_string());
         if expected.starts_with("X001") {
             let hints: Vec<String> = e.hints.iter().map(|h| h.to_string()).collect();
@@ -395,49 +253,22 @@ fn each_finding_is_given() {
         }
     }
     // A computation past its budget says so, and decides nothing there.
-    let shallow = Settings {
-        budget: mitra_lang::simulation::Budget {
-            steps: 1_000_000,
-            depth: 1,
-        },
-        ..Settings::default()
-    };
+    let shallow = Settings { budget: mitra_lang::simulation::Budget { steps: 1_000_000, depth: 1 }, ..Settings::default() };
     let ledger = Ledger {
         ties: vec![],
-        measurements: vec![measured(
-            &[("stone::square::h", five.clone())],
-            &[("stone::square::s", real(25, 1))],
-            true,
-        )],
+        measurements: vec![measured(&[("stone::square::h", five.clone())], &[("stone::square::s", real(25, 1))], true)],
         reviews: vec![],
         supports: vec![],
     };
     let e = explain(&model, &ledger, &shallow);
-    let budget: Vec<String> = e
-        .findings
-        .iter()
-        .filter(|f| f.code.to_string() == "X009")
-        .map(|f| f.to_string())
-        .collect();
+    let budget: Vec<String> = e.findings.iter().filter(|f| f.code.to_string() == "X009").map(|f| f.to_string()).collect();
     assert!(!budget.is_empty(), "{:?}", e.findings);
-    assert!(
-        budget[0].contains("the depth budget, 1 levels"),
-        "{budget:?}"
-    );
+    assert!(budget[0].contains("the depth budget, 1 levels"), "{budget:?}");
     given.insert("X009".to_string());
     // Judging that cannot finish within its rounds says so.
-    let stopped = Settings {
-        rounds: 0,
-        ..Settings::default()
-    };
+    let stopped = Settings { rounds: 0, ..Settings::default() };
     let e = explain(&read("div"), &Ledger::default(), &stopped);
-    assert_eq!(
-        e.findings
-            .iter()
-            .map(|f| f.code.to_string())
-            .collect::<Vec<_>>(),
-        vec!["X006"]
-    );
+    assert_eq!(e.findings.iter().map(|f| f.code.to_string()).collect::<Vec<_>>(), vec!["X006"]);
     given.insert("X006".to_string());
     // A value known in part, read where it is not known (finding 2).
     let text = "environment record String;
@@ -451,9 +282,7 @@ subject location {
     let model = parse(text).unwrap();
     let known = |n: i64| {
         let store = format!("tie location::first_is at \"src/location.rs/first_is\";\ntie location::depth at \"src/location.rs/depth\";\nmeasure location::depth (Location {{ depth: {n}, .. }}) -> {n} by \"test:depth\";\nmeasure location::first_is (Location {{ depth: {n}, .. }}, Location {{ depth: {n}, .. }}) -> true by \"test:first\";");
-        mitra_lang::store::read_store("s", &store, &model, &model.ties)
-            .unwrap()
-            .0
+        mitra_lang::store::read_store("s", &store, &model, &model.ties).unwrap().0
     };
     let e = explain(&model, &known(3), &Settings::default());
     let shown: Vec<String> = e.findings.iter().map(|f| f.to_string()).collect();
@@ -462,22 +291,13 @@ subject location {
         ["finding[X010]: at (Location { depth: 3, .. }, Location { depth: 3, .. }), `location::first_is` reads `Location::first`, which this measurement does not know\n --> measurements::1"]
     );
     // What reads only the known field is explained.
-    assert!(
-        e.verdicts.iter().any(|v| v.verdict == Verdict::Explained
-            && format!("{:?}", v.prop).contains("location::depth")),
-        "{:?}",
-        e.verdicts
-    );
+    assert!(e.verdicts.iter().any(|v| v.verdict == Verdict::Explained && format!("{:?}", v.prop).contains("location::depth")), "{:?}", e.verdicts);
     // A value the model gives, known in part, as the measured one.
-    let keep = text.replace(
-        "    fn depth(",
-        "    fn keep(l: Location) -> m: Location { l }\n    fn depth(",
-    );
+    let keep = text.replace("    fn depth(", "    fn keep(l: Location) -> m: Location { l }\n    fn depth(");
     let model = parse(&keep).unwrap();
-    let store = "tie location::keep at \"src/location.rs/keep\";\nmeasure location::keep (Location { depth: 1, .. }) -> Location { depth: 1, .. } by \"test:keep\";";
-    let ledger = mitra_lang::store::read_store("s", store, &model, &model.ties)
-        .unwrap()
-        .0;
+    let store =
+        "tie location::keep at \"src/location.rs/keep\";\nmeasure location::keep (Location { depth: 1, .. }) -> Location { depth: 1, .. } by \"test:keep\";";
+    let ledger = mitra_lang::store::read_store("s", store, &model, &model.ties).unwrap().0;
     let e = explain(&model, &ledger, &Settings::default());
     let shown: Vec<String> = e.findings.iter().map(|f| f.to_string()).collect();
     assert_eq!(
@@ -488,9 +308,7 @@ subject location {
     // X011: a value outside its range, in tests/redteam_drift.rs too.
     let ranged = parse("subject calc {\n    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 { a / b }\n}").unwrap();
     let store = "tie calc::div at \"src/lib.rs/div\";\nmeasure calc::div (12, 2) -> 6 by \"test:big\";";
-    let ledger = mitra_lang::store::read_store("s", store, &ranged, &ranged.ties)
-        .unwrap()
-        .0;
+    let ledger = mitra_lang::store::read_store("s", store, &ranged, &ranged.ties).unwrap().0;
     let e = explain(&ranged, &ledger, &Settings::default());
     let shown: Vec<String> = e.findings.iter().map(|f| f.to_string()).collect();
     assert_eq!(
@@ -501,10 +319,7 @@ subject location {
     // X012: an ask, in tests/reviews.rs too.
     let fall = read("fall");
     let e = explain(&fall, &Ledger::default(), &Settings::default());
-    assert!(e
-        .asks
-        .iter()
-        .all(|a| a.to_string().starts_with("ask[X012]: ")));
+    assert!(e.asks.iter().all(|a| a.to_string().starts_with("ask[X012]: ")));
     assert!(!e.asks.is_empty());
     given.insert("X012".to_string());
     // X013: an all over a set no point is in, in tests/empty_sets.rs too.
@@ -518,18 +333,14 @@ subject location {
     given.insert("X013".to_string());
     // X014: a measured value that breaks its record's claims, in
     // tests/record_claims.rs too.
-    let span = parse("subject S {\n    record { lo: integer, hi: integer } where { claim ordered: self.lo <= self.hi; }\n    fn lo(s: S) -> l: integer { s.lo }\n}").unwrap();
-    let Type::Record(r) = &span.parts[0].functions[0].takes[0].1 else {
-        panic!()
-    };
+    let span =
+        parse("subject S {\n    record { lo: integer, hi: integer } where { claim ordered: self.lo <= self.hi; }\n    fn lo(s: S) -> l: integer { s.lo }\n}")
+            .unwrap();
+    let Type::Record(r) = &span.parts[0].functions[0].takes[0].1 else { panic!() };
     let bad = Value::Record(r.clone(), vec![int(3), int(1)]);
     let ledger = Ledger {
         ties: vec![tie("S", "src/s.rs")],
-        measurements: vec![measured(
-            &[("S::lo::s", bad)],
-            &[("S::lo::l", int(3))],
-            true,
-        )],
+        measurements: vec![measured(&[("S::lo::s", bad)], &[("S::lo::l", int(3))], true)],
         reviews: vec![],
         supports: vec![],
     };
@@ -561,9 +372,7 @@ subject location {
     for code in ["X017", "X018", "X019", "X020", "X021"] {
         given.insert(code.to_string());
     }
-    let listed = CATALOGUE
-        .iter()
-        .filter(|e| e.code.suit == Suit::Explain && !e.retired);
+    let listed = CATALOGUE.iter().filter(|e| e.code.suit == Suit::Explain && !e.retired);
     let listed: std::collections::BTreeSet<String> = listed.map(|e| e.code.to_string()).collect();
     assert_eq!(given, listed);
 }
@@ -576,44 +385,22 @@ fn what_the_model_alone_says() {
     let e = explain(&model, &Ledger::default(), &Settings::default());
     assert_eq!(e.findings, vec![]);
     let lands = &e.opinions[&named("stone::drop::lands")];
-    let by: Vec<(&str, u64)> = lands
-        .rests_for()
-        .iter()
-        .flatten()
-        .map(|t| (t.by.as_str(), t.count))
-        .collect();
+    let by: Vec<(&str, u64)> = lands.rests_for().iter().flatten().map(|t| (t.by.as_str(), t.count)).collect();
     assert_eq!(by, vec![(CHECK, 1)]);
     let air = &e.opinions[&named("stone::air")];
-    let by: Vec<(&str, u64)> = air
-        .rests_for()
-        .iter()
-        .flatten()
-        .map(|t| (t.by.as_str(), t.count))
-        .collect();
+    let by: Vec<(&str, u64)> = air.rests_for().iter().flatten().map(|t| (t.by.as_str(), t.count)).collect();
     assert_eq!(by, vec![(MODEL, 0)]);
     // A proved rule is a check, not evidence of the system: what it
     // gives rests on the model's own leaves too. A require naming an
     // ensure is that ensure: the checker takes the link.
-    let light = Prop::Implies {
-        pre: vec![named("sun::shines")],
-        subject: "stone::light".to_string(),
-        post: vec![named("stone::light")],
-    };
-    let explained: Vec<&Prop> = e
-        .verdicts
-        .iter()
-        .filter(|v| v.verdict == Verdict::Explained)
-        .map(|v| &v.prop)
-        .collect();
+    let light = Prop::Implies { pre: vec![named("sun::shines")], subject: "stone::light".to_string(), post: vec![named("stone::light")] };
+    let explained: Vec<&Prop> = e.verdicts.iter().filter(|v| v.verdict == Verdict::Explained).map(|v| &v.prop).collect();
     assert_eq!(explained, vec![&named("stone::drop::lands"), &light]);
 }
 
 /// The tie of `item` at `place`, as the store writes it.
 fn tie(item: &str, place: &str) -> mitra_lang::model::Tie {
-    mitra_lang::model::Tie {
-        item: path(item),
-        at: mitra_lang::parse::location(place),
-    }
+    mitra_lang::model::Tie { item: path(item), at: mitra_lang::parse::location(place) }
 }
 
 /// A function with no body and no row: its claims, read with what the
@@ -631,11 +418,9 @@ fn the_claims_of_an_opaque_function_decide_its_measurement() {
         count: 1,
         by: format!("test:f_{x}"),
         effects: Default::default(),
+        world: Default::default(),
     };
-    let ledger = Ledger {
-        measurements: vec![gave(1, -1), gave(2, 3)],
-        ..Ledger::default()
-    };
+    let ledger = Ledger { measurements: vec![gave(1, -1), gave(2, 3)], ..Ledger::default() };
     let e = explain(&model, &ledger, &Settings::default());
     assert!(matches!(of(&e, &correct("s::f", &[int(1)])), Verdict::Contradicted { .. }), "{:?}", of(&e, &correct("s::f", &[int(1)])));
     assert_eq!(of(&e, &correct("s::f", &[int(2)])), Verdict::Explained);

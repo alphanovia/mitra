@@ -42,12 +42,7 @@ pub struct TiesView {
 
 /// The ties of `model` in `files` and in the store, both ways. `all`
 /// counts the code's private items too; else only those written `pub`.
-pub fn ties(
-    model: &Model,
-    files: &[(String, String)],
-    store: Option<(&str, &str)>,
-    all: bool,
-) -> Result<TiesView, ParseError> {
+pub fn ties(model: &Model, files: &[(String, String)], store: Option<(&str, &str)>, all: bool) -> Result<TiesView, ParseError> {
     let mut view = TiesView::default();
     let mut places = std::collections::BTreeSet::new();
     let mut items = vec![];
@@ -61,28 +56,14 @@ pub fn ties(
         }
         places.extend(reading.places);
         items.extend(reading.items.into_iter().filter(|i| all || i.public));
-        view.findings.extend(
-            reading
-                .findings
-                .into_iter()
-                .filter(|f| f.code == R001 || f.code == R002),
-        );
+        view.findings.extend(reading.findings.into_iter().filter(|f| f.code == R001 || f.code == R002));
     }
     if let Some((file, source)) = store {
         let (written, more) = store_ties(file, source, model)?;
         view.findings.extend(more);
-        let written: Vec<(Tie, usize)> = written
-            .into_iter()
-            .filter(|(t, _)| !view.ties.contains(t))
-            .collect();
-        view.findings
-            .extend(crate::reader::placed(file, &written, files, &places));
-        let bad: Vec<String> = view
-            .findings
-            .iter()
-            .filter(|f| f.code == R015)
-            .map(|f| f.message.clone())
-            .collect();
+        let written: Vec<(Tie, usize)> = written.into_iter().filter(|(t, _)| !view.ties.contains(t)).collect();
+        view.findings.extend(crate::reader::placed(file, &written, files, &places));
+        let bad: Vec<String> = view.findings.iter().filter(|f| f.code == R015).map(|f| f.message.clone()).collect();
         for (t, _) in written {
             let shown = format!("`{}` is tied to `{}`", t.item, t.at.path.join("/"));
             if !bad.iter().any(|m| m.starts_with(&shown)) {
@@ -105,12 +86,8 @@ pub fn ties(
 /// The records, enums and functions of the model, not of std nor made of
 /// a generic one; each tied when a tie names it or a part around it.
 fn model_items(model: &Model, ties: &[Tie]) -> Vec<ModelItem> {
-    let tied_part = |part: &str| {
-        ties.iter().any(|t| {
-            t.item.names.len() == 1
-                && (t.item.names[0] == part || part.starts_with(&format!("{}::", t.item.names[0])))
-        })
-    };
+    let tied_part =
+        |part: &str| ties.iter().any(|t| t.item.names.len() == 1 && (t.item.names[0] == part || part.starts_with(&format!("{}::", t.item.names[0]))));
     let named = |p: &Path| ties.iter().any(|t| t.item == *p);
     let mut items = vec![];
     for part in &model.parts {
@@ -122,30 +99,18 @@ fn model_items(model: &Model, ties: &[Tie]) -> Vec<ModelItem> {
         let own = |n: &str| Path::to(&[&part.name, mitra_lang::model::own(n)]);
         for r in &part.records {
             let p = own(&r.name);
-            items.push(ModelItem {
-                tied: whole || named(&p),
-                path: p,
-                kind: "record",
-            });
+            items.push(ModelItem { tied: whole || named(&p), path: p, kind: "record" });
         }
         for e in &part.enums {
             let p = own(&e.name);
-            items.push(ModelItem {
-                tied: whole || named(&p),
-                path: p,
-                kind: "enum",
-            });
+            items.push(ModelItem { tied: whole || named(&p), path: p, kind: "enum" });
         }
         for f in &part.functions {
             if mitra_lang::generic::is_instance(&f.name) {
                 continue;
             }
             let p = Path::to(&[&part.name, &f.name]);
-            items.push(ModelItem {
-                tied: whole || named(&p),
-                path: p,
-                kind: "function",
-            });
+            items.push(ModelItem { tied: whole || named(&p), path: p, kind: "function" });
         }
     }
     items
@@ -163,23 +128,12 @@ fn density(tied: usize, of: usize) -> String {
 /// The view as `mitra ties` prints it.
 pub fn print(view: &TiesView, all: bool) -> String {
     let mut out = String::new();
-    out.push_str(&format!(
-        "ties: {} ({} from code comments, {} from the store)\n",
-        view.ties.len(),
-        view.from_code,
-        view.from_store
-    ));
+    out.push_str(&format!("ties: {} ({} from code comments, {} from the store)\n", view.ties.len(), view.from_code, view.from_store));
     let model_tied = view.model.iter().filter(|i| i.tied).count();
-    out.push_str(&format!(
-        "model to code: {}\n",
-        density(model_tied, view.model.len())
-    ));
+    out.push_str(&format!("model to code: {}\n", density(model_tied, view.model.len())));
     let code_tied = view.code.iter().filter(|(_, t)| *t).count();
     let which = if all { "" } else { " (public items; --all for every item)" };
-    out.push_str(&format!(
-        "code to model: {}{which}\n",
-        density(code_tied, view.code.len())
-    ));
+    out.push_str(&format!("code to model: {}{which}\n", density(code_tied, view.code.len())));
     let untied: Vec<&ModelItem> = view.model.iter().filter(|i| !i.tied).collect();
     if !untied.is_empty() {
         out.push_str(&format!("\nuntied in the model ({}), by part:\n", untied.len()));
@@ -210,18 +164,10 @@ pub fn print(view: &TiesView, all: bool) -> String {
             }
         }
         for (file, n, _) in files.iter_mut() {
-            *n = view
-                .code
-                .iter()
-                .filter(|(i, _)| i.at.path.join("/").starts_with(&format!("{file}/")))
-                .count();
+            *n = view.code.iter().filter(|(i, _)| i.at.path.join("/").starts_with(&format!("{file}/"))).count();
         }
         for (file, n, names) in files {
-            out.push_str(&format!(
-                "  {file}: {} of {n} untied\n    {}\n",
-                names.len(),
-                names.join(", ")
-            ));
+            out.push_str(&format!("  {file}: {} of {n} untied\n    {}\n", names.len(), names.join(", ")));
         }
     }
     if !view.findings.is_empty() {

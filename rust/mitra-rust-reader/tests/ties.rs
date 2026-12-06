@@ -44,26 +44,10 @@ tie calc::half at \"src/lib.rs/halve\";
 ";
     let view = ties(&model, &files, Some(("evidence.mitra", store)), false).unwrap();
     assert_eq!((view.from_code, view.from_store), (1, 2));
-    let untied: Vec<String> = view
-        .model
-        .iter()
-        .filter(|i| !i.tied)
-        .map(|i| i.path.to_string())
-        .collect();
+    let untied: Vec<String> = view.model.iter().filter(|i| !i.tied).map(|i| i.path.to_string()).collect();
     assert_eq!(untied, ["calc::half"]);
-    let code: Vec<(String, bool)> = view
-        .code
-        .iter()
-        .map(|(i, t)| (i.at.path.join("/"), *t))
-        .collect();
-    assert_eq!(
-        code,
-        [
-            ("src/lib.rs/div".to_string(), true),
-            ("src/lib.rs/mul".to_string(), false),
-            ("src/lib.rs/Point".to_string(), true),
-        ]
-    );
+    let code: Vec<(String, bool)> = view.code.iter().map(|(i, t)| (i.at.path.join("/"), *t)).collect();
+    assert_eq!(code, [("src/lib.rs/div".to_string(), true), ("src/lib.rs/mul".to_string(), false), ("src/lib.rs/Point".to_string(), true),]);
     let shown = print(&view, false);
     assert!(shown.starts_with("ties: 3 (1 from code comments, 2 from the store)\nmodel to code: 3 of 4 items tied (75%)\ncode to model: 2 of 3 items tied (67%) (public items; --all for every item)\n"), "{shown}");
     assert!(shown.contains("untied in the model (1), by part:\n  calc: function half\n"), "{shown}");

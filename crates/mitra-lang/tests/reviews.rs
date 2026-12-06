@@ -9,9 +9,7 @@ use mitra_lang::explain::{asks, explain, Settings, Source};
 use mitra_lang::judgement::Prop;
 use mitra_lang::model::{Model, Path};
 use mitra_lang::parse::parse;
-use mitra_lang::store::{
-    print_store, read_store, read_store_seeing, Ledger, Outcome, Review, TestRun,
-};
+use mitra_lang::store::{print_store, read_store, read_store_seeing, Ledger, Outcome, Review, TestRun};
 use std::collections::BTreeSet;
 
 const MODEL: &str = r#"subject sun {
@@ -38,10 +36,7 @@ fn store(text: &str) -> (Ledger, Vec<String>) {
     (ledger, findings.iter().map(|f| f.to_string()).collect())
 }
 fn asked(ledger: &Ledger) -> Vec<String> {
-    asks(&model(), ledger, &BTreeSet::new())
-        .iter()
-        .map(|a| a.line.clone())
-        .collect()
+    asks(&model(), ledger, &BTreeSet::new()).iter().map(|a| a.line.clone()).collect()
 }
 
 /// With no review, each link of an ensure and the ensure said only in
@@ -83,17 +78,11 @@ review calc::twice holds by "human:ana";
 review sun::shines holds by "human:ana" seeing "test:sunny";"#,
     );
     assert_eq!(findings, Vec::<String>::new());
-    assert_eq!(
-        ledger.reviews[0].from,
-        Some(vec![path("calc::half::small")])
-    );
+    assert_eq!(ledger.reviews[0].from, Some(vec![path("calc::half::small")]));
     assert_eq!(ledger.reviews[1].from, Some(vec![path("sun::shines")]));
     assert_eq!(ledger.reviews[3].from, None);
     assert_eq!(ledger.reviews[4].seeing, ["test:sunny"]);
-    assert_eq!(
-        asked(&ledger),
-        [r#"review calc::twice from (calc::half::small) holds by "human:<name>";"#]
-    );
+    assert_eq!(asked(&ledger), [r#"review calc::twice from (calc::half::small) holds by "human:<name>";"#]);
     assert_eq!(check_ledger(&model(), &ledger), vec![]);
 }
 
@@ -102,26 +91,12 @@ review sun::shines holds by "human:ana" seeing "test:sunny";"#,
 fn a_refused_review_answers_no_ask() {
     let (ledger, _) = store(r#"review calc::halves from holds by "test:sunny";"#);
     let m = model();
-    let refused: BTreeSet<Path> = check_ledger(&m, &ledger)
-        .into_iter()
-        .map(|e| e.at)
-        .collect();
+    let refused: BTreeSet<Path> = check_ledger(&m, &ledger).into_iter().map(|e| e.at).collect();
     assert_eq!(refused.len(), 1);
-    let lines: Vec<String> = asks(&m, &ledger, &refused)
-        .iter()
-        .map(|a| a.line.clone())
-        .collect();
-    assert!(
-        lines
-            .iter()
-            .any(|l| l.starts_with("review calc::halves from")),
-        "{lines:?}"
-    );
+    let lines: Vec<String> = asks(&m, &ledger, &refused).iter().map(|a| a.line.clone()).collect();
+    assert!(lines.iter().any(|l| l.starts_with("review calc::halves from")), "{lines:?}");
     let e = explain(&m, &ledger, &Settings::default());
-    assert!(e
-        .asks
-        .iter()
-        .any(|a| a.line.starts_with("review calc::halves from")));
+    assert!(e.asks.iter().any(|a| a.line.starts_with("review calc::halves from")));
 }
 
 /// A reviewed link is taken by its voice, as the link judgement reads:
@@ -136,17 +111,9 @@ fn a_reviewed_link_is_taken_by_its_voice() {
         subject: "calc::halves".to_string(),
         post: vec![Prop::Named("calc::halves".to_string())],
     };
-    let taken: Vec<&str> = e
-        .sources
-        .iter()
-        .filter(|(_, s)| matches!(s, Source::Review(0)))
-        .map(|(t, _)| t.by.as_str())
-        .collect();
+    let taken: Vec<&str> = e.sources.iter().filter(|(_, s)| matches!(s, Source::Review(0))).map(|(t, _)| t.by.as_str()).collect();
     assert_eq!(taken, ["human:ana"]);
-    assert!(e
-        .sources
-        .iter()
-        .any(|(t, s)| matches!(s, Source::Review(0)) && t.prop == link));
+    assert!(e.sources.iter().any(|(t, s)| matches!(s, Source::Review(0)) && t.prop == link));
 }
 
 /// What names no link of the piece is R006, and says what does.
@@ -157,18 +124,9 @@ fn a_link_the_piece_does_not_have_is_a_finding() {
             r#"review calc::twice from holds by "human:ana";"#,
             "`calc::twice` is from (calc::half::small) | (calc::light): name the one reviewed, `from (calc::half::small)`",
         ),
-        (
-            r#"review calc::half::small from holds by "human:ana";"#,
-            "`calc::half::small` is from nothing: no link to review",
-        ),
-        (
-            r#"review calc::halves from (calc::light) holds by "human:ana";"#,
-            "`calc::halves` is not from (calc::light): it is from (calc::half::small)",
-        ),
-        (
-            r#"review sun::shines holds by "human:ana" seeing "sunny";"#,
-            "`sunny` is no test: a review sees `test:name`",
-        ),
+        (r#"review calc::half::small from holds by "human:ana";"#, "`calc::half::small` is from nothing: no link to review"),
+        (r#"review calc::halves from (calc::light) holds by "human:ana";"#, "`calc::halves` is not from (calc::light): it is from (calc::half::small)"),
+        (r#"review sun::shines holds by "human:ana" seeing "sunny";"#, "`sunny` is no test: a review sees `test:name`"),
     ];
     for (line, message) in cases {
         let (ledger, findings) = store(line);
@@ -184,27 +142,15 @@ fn a_link_the_piece_does_not_have_is_a_finding() {
 fn a_review_seeing_a_test_counts_while_it_passes() {
     let m = model();
     let line = r#"review sun::shines holds by "human:ana" seeing "test:sunny";"#;
-    let run = |outcome| TestRun {
-        name: "tests::sunny".to_string(),
-        outcome,
-        binary: String::new(),
-    };
+    let run = |outcome| TestRun { name: "tests::sunny".to_string(), outcome, binary: String::new() };
     let read = |runs: &[TestRun]| read_store_seeing("s", line, &m, &m.ties, Some(runs)).unwrap();
     let (ledger, findings) = read(&[run(Outcome::Passed)]);
     assert_eq!((ledger.reviews.len(), findings), (1, vec![]));
     // A test that failed also counts against the ensure (finding 1): the
     // reviewer said it shows it.
     for (runs, why, against) in [
-        (
-            vec![run(Outcome::Failed)],
-            "the test `tests::sunny` failed",
-            "; it counts against `sun::shines`",
-        ),
-        (
-            vec![run(Outcome::Ignored)],
-            "the test `tests::sunny` was ignored",
-            "",
-        ),
+        (vec![run(Outcome::Failed)], "the test `tests::sunny` failed", "; it counts against `sun::shines`"),
+        (vec![run(Outcome::Ignored)], "the test `tests::sunny` was ignored", ""),
         (vec![], "the test `sunny` is not in the report", ""),
     ] {
         let (ledger, findings) = read(&runs);
@@ -217,9 +163,7 @@ fn a_review_seeing_a_test_counts_while_it_passes() {
     }
     // Dropped, it is asked for again.
     let (ledger, _) = read(&[]);
-    assert!(asked(&ledger)
-        .iter()
-        .any(|l| l.starts_with("review sun::shines")));
+    assert!(asked(&ledger).iter().any(|l| l.starts_with("review sun::shines")));
 }
 
 /// The store prints as it reads.
@@ -254,10 +198,7 @@ fn the_evidence_checks_links() {
         ],
         supports: vec![],
     };
-    let errors: Vec<String> = check_ledger(&model(), &ledger)
-        .iter()
-        .map(|e| e.to_string())
-        .collect();
+    let errors: Vec<String> = check_ledger(&model(), &ledger).iter().map(|e| e.to_string()).collect();
     assert_eq!(
         errors,
         [
@@ -272,51 +213,26 @@ fn the_evidence_checks_links() {
 fn a_review_seeing_tests_counts_while_all_pass() {
     let m = model();
     let line = r#"review sun::shines holds by "human:ana" seeing "test:sunny", "test:bright";"#;
-    let run = |name: &str, outcome| TestRun {
-        name: name.to_string(),
-        outcome,
-        binary: String::new(),
-    };
-    let both = [
-        run("sunny", Outcome::Passed),
-        run("bright", Outcome::Passed),
-    ];
+    let run = |name: &str, outcome| TestRun { name: name.to_string(), outcome, binary: String::new() };
+    let both = [run("sunny", Outcome::Passed), run("bright", Outcome::Passed)];
     let (ledger, findings) = read_store_seeing("s", line, &m, &m.ties, Some(&both)).unwrap();
     assert_eq!((ledger.reviews.len(), findings), (1, vec![]));
     assert_eq!(print_store(&ledger), format!("{line}\n"));
-    let one = [
-        run("sunny", Outcome::Passed),
-        run("bright", Outcome::Failed),
-    ];
+    let one = [run("sunny", Outcome::Passed), run("bright", Outcome::Failed)];
     let (ledger, findings) = read_store_seeing("s", line, &m, &m.ties, Some(&one)).unwrap();
     assert_eq!(ledger.reviews, vec![]);
-    assert!(findings[0]
-        .to_string()
-        .starts_with("finding[R008]: the test `bright` failed"));
+    assert!(findings[0].to_string().starts_with("finding[R008]: the test `bright` failed"));
     // One name in two binaries: the review names which.
     let twice = |a, b| {
         [
-            TestRun {
-                name: "sunny".to_string(),
-                outcome: a,
-                binary: "tests/a.rs".to_string(),
-            },
-            TestRun {
-                name: "sunny".to_string(),
-                outcome: b,
-                binary: "tests/b.rs".to_string(),
-            },
+            TestRun { name: "sunny".to_string(), outcome: a, binary: "tests/a.rs".to_string() },
+            TestRun { name: "sunny".to_string(), outcome: b, binary: "tests/b.rs".to_string() },
         ]
     };
     let line = r#"review sun::shines holds by "human:ana" seeing "test:sunny";"#;
     let runs = twice(Outcome::Passed, Outcome::Failed);
     let (_, findings) = read_store_seeing("s", line, &m, &m.ties, Some(&runs)).unwrap();
-    assert!(
-        findings[0].to_string().contains(
-            "the test `sunny` is any of `tests/a.rs::sunny`, `tests/b.rs::sunny`: name its binary"
-        ),
-        "{findings:?}"
-    );
+    assert!(findings[0].to_string().contains("the test `sunny` is any of `tests/a.rs::sunny`, `tests/b.rs::sunny`: name its binary"), "{findings:?}");
     let line = r#"review sun::shines holds by "human:ana" seeing "test:tests/a.rs::sunny";"#;
     let (ledger, findings) = read_store_seeing("s", line, &m, &m.ties, Some(&runs)).unwrap();
     assert_eq!((ledger.reviews.len(), findings), (1, vec![]));
@@ -327,10 +243,7 @@ fn a_review_seeing_tests_counts_while_all_pass() {
 #[test]
 fn a_test_is_no_reviewer() {
     let (ledger, _) = store(r#"review sun::shines holds by "test:sunny";"#);
-    let errors: Vec<String> = check_ledger(&model(), &ledger)
-        .iter()
-        .map(|e| e.to_string())
-        .collect();
+    let errors: Vec<String> = check_ledger(&model(), &ledger).iter().map(|e| e.to_string()).collect();
     assert_eq!(
         errors,
         ["error[V007]: `test:sunny` is a test, and a test is no reviewer: it measures; write who reviewed, `seeing \"test:sunny\"`\n --> reviews::0"]
@@ -342,39 +255,18 @@ fn a_test_is_no_reviewer() {
 #[test]
 fn a_review_sees_unit_and_doc_tests() {
     let m = model();
-    let run = |binary: &str, name: &str, outcome| TestRun {
-        name: name.to_string(),
-        outcome,
-        binary: binary.to_string(),
-    };
+    let run = |binary: &str, name: &str, outcome| TestRun { name: name.to_string(), outcome, binary: binary.to_string() };
     let runs = [
-        run(
-            "sun_core/src/lib.rs",
-            "light::tests::sunny",
-            Outcome::Passed,
-        ),
-        run(
-            "sun_cli/src/main.rs",
-            "light::tests::sunny",
-            Outcome::Failed,
-        ),
-        run(
-            "sun_core/doc",
-            "src/lib.rs - light::shine (line 12)",
-            Outcome::Passed,
-        ),
+        run("sun_core/src/lib.rs", "light::tests::sunny", Outcome::Passed),
+        run("sun_cli/src/main.rs", "light::tests::sunny", Outcome::Failed),
+        run("sun_core/doc", "src/lib.rs - light::shine (line 12)", Outcome::Passed),
     ];
-    for seeing in [
-        "test:sun-core/src/lib.rs::light::tests::sunny",
-        "test:src/lib.rs - light::shine",
-        "test:src/lib.rs - light::shine (line 12)",
-    ] {
+    for seeing in ["test:sun-core/src/lib.rs::light::tests::sunny", "test:src/lib.rs - light::shine", "test:src/lib.rs - light::shine (line 12)"] {
         let line = format!(r#"review sun::shines holds by "human:ana" seeing "{seeing}";"#);
         let (ledger, findings) = read_store_seeing("s", &line, &m, &m.ties, Some(&runs)).unwrap();
         assert_eq!((ledger.reviews.len(), findings), (1, vec![]), "{seeing}");
     }
-    let line =
-        r#"review sun::shines holds by "human:ana" seeing "test:sun-cli/src/main.rs::sunny";"#;
+    let line = r#"review sun::shines holds by "human:ana" seeing "test:sun-cli/src/main.rs::sunny";"#;
     let (ledger, findings) = read_store_seeing("s", line, &m, &m.ties, Some(&runs)).unwrap();
     assert_eq!(ledger.reviews, vec![]);
     assert!(findings[0].to_string().contains("failed"), "{findings:?}");

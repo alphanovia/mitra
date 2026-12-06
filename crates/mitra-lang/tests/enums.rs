@@ -17,16 +17,11 @@ use mitra_lang::store::read_store;
 
 /// The first parse error, rendered without the source line.
 fn refused(text: &str) -> String {
-    parse(text)
-        .map(|_| "parsed".to_string())
-        .unwrap_or_else(|e| e.to_string())
+    parse(text).map(|_| "parsed".to_string()).unwrap_or_else(|e| e.to_string())
 }
 
 fn errors(text: &str) -> Vec<String> {
-    check(&parse(text).unwrap())
-        .iter()
-        .map(|e| e.to_string())
-        .collect()
+    check(&parse(text).unwrap()).iter().map(|e| e.to_string()).collect()
 }
 
 /// Each comparison, `path: outcome` with the point of a failure.
@@ -40,10 +35,7 @@ fn agreed(text: &str) -> Vec<String> {
             let outcome = match &a.agreement {
                 Agreement::Holds => "holds".to_string(),
                 Agreement::Fails { at, .. } => {
-                    let at: Vec<String> = at
-                        .iter()
-                        .map(|(n, v)| format!("{n} = {}", mitra_lang::print::value(v)))
-                        .collect();
+                    let at: Vec<String> = at.iter().map(|(n, v)| format!("{n} = {}", mitra_lang::print::value(v))).collect();
                     format!("fails at {}", at.join(", "))
                 }
                 Agreement::Unknown { why } => format!("unknown: {why}"),
@@ -71,18 +63,10 @@ fn a_claim_on_an_option_is_decided_on_every_point() {
     // The wrong arm taken, or `None` read as `Some`: a failure at a point.
     let wrong = HALF.replace("None => n % 2 == 1", "None => n % 2 == 0");
     let out = agreed(&wrong);
-    assert!(
-        out.iter()
-            .any(|o| o.contains("claim `back`: fails at n = ")),
-        "{out:?}"
-    );
+    assert!(out.iter().any(|o| o.contains("claim `back`: fails at n = ")), "{out:?}");
     let wrong = HALF.replace("Some(q) => q * 2 == n", "Some(q) => q == n");
     let out = agreed(&wrong);
-    assert!(
-        out.iter()
-            .any(|o| o.contains("claim `back`: fails at n = ")),
-        "{out:?}"
-    );
+    assert!(out.iter().any(|o| o.contains("claim `back`: fails at n = ")), "{out:?}");
 }
 
 #[test]
@@ -107,31 +91,17 @@ subject road {
     }
 }";
     let out = agreed(text);
-    assert!(
-        out.iter()
-            .any(|o| o.contains("never_red") && o.ends("holds")),
-        "{out:?}"
-    );
-    assert!(
-        out.iter()
-            .any(|o| o.contains("wrong") && o.contains("fails at l = Amber")),
-        "{out:?}"
-    );
+    assert!(out.iter().any(|o| o.contains("never_red") && o.ends("holds")), "{out:?}");
+    assert!(out.iter().any(|o| o.contains("wrong") && o.contains("fails at l = Amber")), "{out:?}");
 }
 
 #[test]
 fn a_match_gives_each_variant_one_arm() {
-    let light = |arms: &str| {
-        refused(&format!(
-            "subject enum Light {{ Red, Amber, Green }} subject s {{ fn go(l: Light) -> g: bool {{ match l {{ {arms} }} }} }}"
-        ))
-    };
+    let light =
+        |arms: &str| refused(&format!("subject enum Light {{ Red, Amber, Green }} subject s {{ fn go(l: Light) -> g: bool {{ match l {{ {arms} }} }} }}"));
     assert!(light("Green => true, Amber => false").contains("error[P006]: `match` misses `Red`"));
     assert!(light("Red => true, Red => false, _ => true").contains("`Red` is matched twice"));
-    assert!(
-        light("Red => true, Amber => true, Green => true, _ => false")
-            .contains("`_` matches nothing")
-    );
+    assert!(light("Red => true, Amber => true, Green => true, _ => false").contains("`_` matches nothing"));
     assert!(light("_ => true, _ => false").contains("`_` is written twice"));
     assert_eq!(light("Red => true, _ => false"), "parsed");
 }
@@ -143,30 +113,18 @@ fn variants_are_named_and_given_what_they_hold() {
             "subject enum Option<T> {{ None, Some(T) }} subject enum Shape {{ None, Dot(rational) }} subject s {{ fn f(x: integer) -> y: Option<integer> {{ {body} }} }}"
         ))
     };
-    assert!(
-        f("Some(x, x)").contains("error[P007]"),
-        "{}",
-        f("Some(x, x)")
-    );
+    assert!(f("Some(x, x)").contains("error[P007]"), "{}", f("Some(x, x)"));
     assert!(f("Some").contains("error[P007]"), "{}", f("Some"));
     // No such variant: read as a call of a function the model lacks.
     let text = "subject enum Option<T> { None, Some(T) }\nsubject s { fn f(x: integer) -> y: Option<integer> { Nothing(x) } }";
-    assert!(
-        errors(text).iter().any(|e| e.starts_with("error[M")),
-        "{:?}",
-        errors(text)
-    );
+    assert!(errors(text).iter().any(|e| e.starts_with("error[M")), "{:?}", errors(text));
     // Two enums have `None`: it is written with its enum.
     assert!(f("None").contains("error[P007]"), "{}", f("None"));
     assert_eq!(f("Option::None"), "parsed");
     assert_eq!(f("Option::Some(x)"), "parsed");
     // `Some(true)` is an `Option<bool>`: check says the body is of another type.
     let text = "subject enum Option<T> { None, Some(T) }\nsubject s { fn f(x: integer) -> y: Option<integer> { Some(true) } }";
-    assert!(
-        errors(text)[0].contains("it should be Option<integer>"),
-        "{:?}",
-        errors(text)
-    );
+    assert!(errors(text)[0].contains("it should be Option<integer>"), "{:?}", errors(text));
 }
 
 #[test]
@@ -179,9 +137,7 @@ fn types_are_given_their_arguments() {
     assert!(f("Option").contains("error[P008]"));
     assert!(f("Option<integer, integer>").contains("error[P008]"));
     assert!(f("N<bool>").contains("error[P008]"), "{}", f("N<bool>"));
-    assert!(
-        f("integer<integer>").contains("error[P008]") || f("integer<integer>").contains("error")
-    );
+    assert!(f("integer<integer>").contains("error[P008]") || f("integer<integer>").contains("error"));
     assert_eq!(f("N<rational>"), "parsed");
     assert_eq!(f("Option<N<integer>>"), "parsed");
 }
@@ -220,11 +176,7 @@ subject d {
 }",
     );
     assert_eq!(out.len(), 3, "{out:?}");
-    assert!(
-        out.iter()
-            .any(|e| e.contains("`Loop` holds itself in every variant")),
-        "{out:?}"
-    );
+    assert!(out.iter().any(|e| e.contains("`Loop` holds itself in every variant")), "{out:?}");
     assert!(out.iter().all(|e| e.starts_with("error[M027]")), "{out:?}");
 }
 
@@ -266,20 +218,9 @@ subject calc {
     assert_eq!(check_evidence(&model, &ledger), vec![]);
     let e = explain(&model, &ledger, &ExplainSettings::default());
     let shown: Vec<String> = e.verdicts.iter().map(|v| format!("{v:?}")).collect();
-    let at = |n: &str| {
-        shown
-            .iter()
-            .find(|v| v.contains(&format!("[Int({n})]")))
-            .cloned()
-    };
-    assert!(
-        at("3").is_some_and(|v| v.contains("Explained")),
-        "{shown:#?}"
-    );
-    assert!(
-        at("4").is_some_and(|v| v.contains("Contradicted")),
-        "{shown:#?}"
-    );
+    let at = |n: &str| shown.iter().find(|v| v.contains(&format!("[Int({n})]"))).cloned();
+    assert!(at("3").is_some_and(|v| v.contains("Explained")), "{shown:#?}");
+    assert!(at("4").is_some_and(|v| v.contains("Contradicted")), "{shown:#?}");
 }
 
 trait Ends {

@@ -25,22 +25,13 @@ fn int(n: i64) -> Value {
 }
 
 fn small() -> impl Strategy<Value = String> {
-    (-3i32..4).prop_map(|n| {
-        if n < 0 {
-            format!("(0 - {})", -n)
-        } else {
-            n.to_string()
-        }
-    })
+    (-3i32..4).prop_map(|n| if n < 0 { format!("(0 - {})", -n) } else { n.to_string() })
 }
 
 /// A term over `a`, `b` and small numbers, with `/` and `%`.
 fn term() -> impl Strategy<Value = String> {
     let leaf = prop_oneof![Just("a".to_string()), Just("b".to_string()), small()];
-    leaf.prop_recursive(2, 6, 2, |inner| {
-        (inner.clone(), inner, 0..5usize)
-            .prop_map(|(x, y, o)| format!("({x} {} {y})", ["+", "-", "*", "/", "%"][o]))
-    })
+    leaf.prop_recursive(2, 6, 2, |inner| (inner.clone(), inner, 0..5usize).prop_map(|(x, y, o)| format!("({x} {} {y})", ["+", "-", "*", "/", "%"][o])))
 }
 
 /// A range of a few numbers about zero.
@@ -146,18 +137,9 @@ fn main_s_div_in_full() {
     let model = parse(text).unwrap();
     assert_eq!(check(&model), vec![]);
     // 100 points: every one, with the points setting at 100.
-    let (agreed, findings) = agree(
-        &model,
-        &Settings {
-            points: 100,
-            ..Settings::default()
-        },
-    );
+    let (agreed, findings) = agree(&model, &Settings { points: 100, ..Settings::default() });
     assert_eq!(findings, vec![]);
-    assert!(
-        agreed.iter().all(|a| a.agreement == Agreement::Holds),
-        "{agreed:#?}"
-    );
+    assert!(agreed.iter().all(|a| a.agreement == Agreement::Holds), "{agreed:#?}");
     // At the default, 64, it is said unknown: never silently held.
     let (_, findings) = agree(&model, &Settings::default());
     let codes: Vec<String> = findings.iter().map(|f| f.code.to_string()).collect();
@@ -175,34 +157,17 @@ fn a_caller_outside_the_range_has_no_value_and_agree_says_where() {
     let (_, findings) = agree(&parse(text).unwrap(), &Settings::default());
     let shown: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
     assert_eq!(shown.len(), 1, "{shown:?}");
-    assert!(
-        shown[0].starts_with("finding[A001]: the body breaks claim `c` at x = "),
-        "{shown:?}"
-    );
+    assert!(shown[0].starts_with("finding[A001]: the body breaks claim `c` at x = "), "{shown:?}");
     assert!(shown[0].contains(", where it has no value"), "{shown:?}");
     // Inside its range, by bounds alone: a claim bounds decide holds, the
     // call never out of range.
-    let inside = text
-        .replace("fn next(x: integer)", "fn next(x: 0..=8)")
-        .replace("claim c: y == x + 1;", "claim c: 1 <= y && y <= 9;");
-    let (agreed, _) = agree(
-        &parse(&inside).unwrap(),
-        &Settings {
-            points: 0,
-            ..Settings::default()
-        },
-    );
+    let inside = text.replace("fn next(x: integer)", "fn next(x: 0..=8)").replace("claim c: y == x + 1;", "claim c: 1 <= y && y <= 9;");
+    let (agreed, _) = agree(&parse(&inside).unwrap(), &Settings { points: 0, ..Settings::default() });
     let c = agreed.iter().find(|a| a.against == "claim `c`").unwrap();
     assert_eq!(c.agreement, Agreement::Holds);
     // One past the range: no longer held, the call may have no value.
     let past = inside.replace("0..=8", "0..=9");
-    let (agreed, _) = agree(
-        &parse(&past).unwrap(),
-        &Settings {
-            points: 0,
-            ..Settings::default()
-        },
-    );
+    let (agreed, _) = agree(&parse(&past).unwrap(), &Settings { points: 0, ..Settings::default() });
     let c = agreed.iter().find(|a| a.against == "claim `c`").unwrap();
     assert_ne!(c.agreement, Agreement::Holds);
 }
@@ -219,21 +184,8 @@ fn a_conclusion_read_first_must_not_fault_anywhere() {
         claim never: y <= 1.0 || !(1.0 <= x && x <= 0.0);
     }
 }";
-    let (agreed, findings) = agree(
-        &parse(text).unwrap(),
-        &Settings {
-            points: 0,
-            ..Settings::default()
-        },
-    );
-    let of = |c: &str| {
-        agreed
-            .iter()
-            .find(|a| a.against == c)
-            .unwrap()
-            .agreement
-            .clone()
-    };
+    let (agreed, findings) = agree(&parse(text).unwrap(), &Settings { points: 0, ..Settings::default() });
+    let of = |c: &str| agreed.iter().find(|a| a.against == c).unwrap().agreement.clone();
     assert_eq!(of("claim `first`"), Agreement::Holds);
     // `last` has no value at x = 0: never held.
     assert_ne!(of("claim `last`"), Agreement::Holds, "{findings:?}");
@@ -241,10 +193,5 @@ fn a_conclusion_read_first_must_not_fault_anywhere() {
     // has no value at x = 0.
     assert_ne!(of("claim `never`"), Agreement::Holds, "{findings:?}");
     let (_, findings) = agree(&parse(text).unwrap(), &Settings::default());
-    assert!(
-        findings.iter().any(|f| f
-            .message
-            .starts_with("the body breaks claim `last` at x = 0.0")),
-        "{findings:?}"
-    );
+    assert!(findings.iter().any(|f| f.message.starts_with("the body breaks claim `last` at x = 0.0")), "{findings:?}");
 }

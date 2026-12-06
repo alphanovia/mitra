@@ -12,32 +12,17 @@ use std::collections::BTreeMap;
 const NEAR: f64 = 1e-12;
 
 fn taking(value: bool, count: u64, by: &str) -> Taking {
-    Taking {
-        prop: Prop::Named("p".to_string()),
-        value,
-        count,
-        by: by.to_string(),
-    }
+    Taking { prop: Prop::Named("p".to_string()), value, count, by: by.to_string() }
 }
 
 fn is(o: Belief, b: f64, d: f64, u: f64, a: f64, expected: f64) {
-    for (got, want) in [
-        (o.b, b),
-        (o.d, d),
-        (o.u, u),
-        (o.a, a),
-        (o.expected(), expected),
-    ] {
+    for (got, want) in [(o.b, b), (o.d, d), (o.u, u), (o.a, a), (o.expected(), expected)] {
         assert!((got - want).abs() < NEAR, "{o:?}");
     }
 }
 
 fn with(prior_weight: f64, base_rate: f64) -> Settings {
-    Settings {
-        prior_weight,
-        base_rate,
-        ..Settings::default()
-    }
+    Settings { prior_weight, base_rate, ..Settings::default() }
 }
 
 // ------------------------------------------- numbers::fused, model wrong
@@ -47,14 +32,7 @@ fn with(prior_weight: f64, base_rate: f64) -> Settings {
 // mitra: measures numbers::fused (1.0, 0.0, -2.0, 1/2) -> Belief { b: 1.0, d: 0.0, u: 0.0, a: 1/2 }
 #[test]
 fn rt_fused_negative_prior() {
-    is(
-        fused(&[taking(true, 1, "x")], &with(-2.0, 0.5)),
-        1.0,
-        0.0,
-        0.0,
-        0.5,
-        1.0,
-    );
+    is(fused(&[taking(true, 1, "x")], &with(-2.0, 0.5)), 1.0, 0.0, 0.0, 0.5, 1.0);
 }
 
 // A base rate above 1 is clamped to 1. The model gives a = 2 (so expected
@@ -78,18 +56,8 @@ fn rt_fused_base_rate_below_zero() {
 // mitra: measures numbers::fused (-1.0, 0.0, 2.0, 1/2) -> Belief { b: 0.0, d: 0.0, u: 1.0, a: 1/2 }
 #[test]
 fn rt_fused_negative_voice() {
-    let s = Settings {
-        voices: BTreeMap::from([("human:neg".to_string(), -1.0)]),
-        ..Settings::default()
-    };
-    is(
-        fused(&[taking(true, 1, "human:neg")], &s),
-        0.0,
-        0.0,
-        1.0,
-        0.5,
-        0.5,
-    );
+    let s = Settings { voices: BTreeMap::from([("human:neg".to_string(), -1.0)]), ..Settings::default() };
+    is(fused(&[taking(true, 1, "human:neg")], &s), 0.0, 0.0, 1.0, 0.5, 0.5);
 }
 
 // Control: where the model and the code agree although w < 0 (n > 0,
@@ -97,10 +65,7 @@ fn rt_fused_negative_voice() {
 // mitra: measures numbers::fused (3.0, 1.0, -1.0, 1/2) -> Belief { b: 3/4, d: 1/4, u: 0.0, a: 1/2 }
 #[test]
 fn rt_fused_negative_prior_agrees() {
-    let b = fused(
-        &[taking(true, 3, "x"), taking(false, 1, "x")],
-        &with(-1.0, 0.5),
-    );
+    let b = fused(&[taking(true, 3, "x"), taking(false, 1, "x")], &with(-1.0, 0.5));
     is(b, 0.75, 0.25, 0.0, 0.5, 0.75);
 }
 
@@ -108,22 +73,8 @@ fn rt_fused_negative_prior_agrees() {
 // written as a row: the language has no NaN. Checked here, unmeasured.
 #[test]
 fn rt_fused_nan_settings_unmeasurable() {
-    is(
-        fused(&[], &with(f64::NAN, f64::NAN)),
-        0.0,
-        0.0,
-        1.0,
-        0.5,
-        0.5,
-    );
-    is(
-        fused(&[taking(true, 1, "x")], &with(f64::NAN, 0.5)),
-        1.0,
-        0.0,
-        0.0,
-        0.5,
-        1.0,
-    );
+    is(fused(&[], &with(f64::NAN, f64::NAN)), 0.0, 0.0, 1.0, 0.5, 0.5);
+    is(fused(&[taking(true, 1, "x")], &with(f64::NAN, 0.5)), 1.0, 0.0, 0.0, 0.5, 1.0);
 }
 
 // Rational::over gives None at 0; the model's division faults. No row can

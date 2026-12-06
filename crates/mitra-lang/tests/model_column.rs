@@ -44,29 +44,17 @@ fn signed(n: i64, s: i64) -> Measurement {
         count: 1,
         by: format!("test:sign_{n}"),
         effects: Default::default(),
+        world: Default::default(),
     }
 }
 fn ledger(measurements: Vec<Measurement>, reviews: Vec<Review>) -> Ledger {
-    Ledger {
-        ties: vec![],
-        measurements,
-        reviews,
-        ..Default::default()
-    }
+    Ledger { ties: vec![], measurements, reviews, ..Default::default() }
 }
 fn column<'e>(e: &'e Explanation, at: &str) -> &'e mitra_lang::columns::Column {
-    e.model
-        .columns
-        .iter()
-        .find(|c| c.at.to_string() == at)
-        .unwrap_or_else(|| panic!("no `{at}` in {:?}", e.model.columns))
+    e.model.columns.iter().find(|c| c.at.to_string() == at).unwrap_or_else(|| panic!("no `{at}` in {:?}", e.model.columns))
 }
 fn system<'e>(e: &'e Explanation, at: &str) -> &'e Verdict {
-    &e.verdicts
-        .iter()
-        .find(|v| v.prop == Prop::Named(at.to_string()))
-        .unwrap_or_else(|| panic!("no verdict on `{at}`"))
-        .verdict
+    &e.verdicts.iter().find(|v| v.prop == Prop::Named(at.to_string())).unwrap_or_else(|| panic!("no verdict on `{at}`")).verdict
 }
 fn asked(e: &Explanation, code: &str) -> usize {
     e.model.asks.iter().filter(|a| a.code.to_string() == code).count()
@@ -132,22 +120,13 @@ fn a_model_broken_is_said_in_the_model_with_its_row() {
 // mitra: supports explain::model_column
 #[test]
 fn a_review_naming_no_test_and_no_tie_counts_for_the_model() {
-    let read = Review {
-        prop: path("Sign::sign::bounded"),
-        from: None,
-        holds: true,
-        by: "human:ana".to_string(),
-        seeing: vec![],
-    };
+    let read = Review { prop: path("Sign::sign::bounded"), from: None, holds: true, by: "human:ana".to_string(), seeing: vec![] };
     let e = explain(&model(SIGN), &ledger(vec![], vec![read.clone()]), &Settings::default());
     assert_eq!(e.model_reviews, vec![0]);
     assert!(column(&e, "Sign::sign::bounded").by.contains(&"review by human:ana".to_string()));
     assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Unsupported);
     // Seeing a test: of the system.
-    let seeing = Review {
-        seeing: vec!["test:sign_7".to_string()],
-        ..read
-    };
+    let seeing = Review { seeing: vec!["test:sign_7".to_string()], ..read };
     let e = explain(&model(SIGN), &ledger(vec![], vec![seeing]), &Settings::default());
     assert!(e.model_reviews.is_empty());
     assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Explained);
@@ -167,11 +146,7 @@ const COUNTER: &str = "subject Counter {
 fn over_steps(text: &str) -> Vec<Agreement> {
     let m = model(text);
     let (agreed, _) = agree(&m, &AgreeSettings::default());
-    agreed
-        .into_iter()
-        .filter(|a| a.against.starts_with("claim `capped`"))
-        .map(|a| a.agreement)
-        .collect()
+    agreed.into_iter().filter(|a| a.against.starts_with("claim `capped`")).map(|a| a.agreement).collect()
 }
 
 // mitra: supports agree::steps_read
@@ -204,4 +179,3 @@ fn a_step_that_does_not_fit_is_refused() {
     let twice = COUNTER.replace("steps from start;", "steps from start; steps from start;");
     assert!(format!("{:?}", parse(&twice).unwrap_err()).contains("written once"));
 }
-

@@ -46,13 +46,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings {
-            base_rate: 0.5,
-            prior_weight: 2.0,
-            checker: 1000.0,
-            link: 0.5,
-            voices: BTreeMap::new(),
-        }
+        Settings { base_rate: 0.5, prior_weight: 2.0, checker: 1000.0, link: 0.5, voices: BTreeMap::new() }
     }
 }
 
@@ -76,11 +70,7 @@ impl Settings {
             prior_weight: weight(self.prior_weight),
             checker: weight(self.checker),
             link: weight(self.link),
-            voices: self
-                .voices
-                .iter()
-                .map(|(v, w)| (v.clone(), weight(*w)))
-                .collect(),
+            voices: self.voices.iter().map(|(v, w)| (v.clone(), weight(*w))).collect(),
         }
     }
 }
@@ -105,12 +95,7 @@ impl Belief {
             true => (belief / total, disbelief / total),
             false => (belief, disbelief),
         };
-        Belief {
-            b,
-            d,
-            u: (1.0 - b - d).max(0.0),
-            a: settings.base_rate,
-        }
+        Belief { b, d, u: (1.0 - b - d).max(0.0), a: settings.base_rate }
     }
 
     /// What the opinion expects: its belief, and its uncertainty read at
@@ -131,12 +116,7 @@ fn times(x: Belief, y: Belief) -> Belief {
         // Both certain to hold with no evidence: the plain product.
         false => (x.b * y.b, x.u * y.u + x.b * y.u + x.u * y.b),
     };
-    Belief {
-        b,
-        d: x.d + y.d - x.d * y.d,
-        u,
-        a: x.a * y.a,
-    }
+    Belief { b, d: x.d + y.d - x.d * y.d, u, a: x.a * y.a }
 }
 
 /// Counts read by voice: the checker's by `checker`, a link's by
@@ -183,15 +163,8 @@ impl<'e> Numbers<'e> {
         for t in explanation.sources.keys() {
             by_prop.entry(&t.prop).or_default().push(t);
         }
-        let taken = by_prop
-            .into_iter()
-            .map(|(p, ts)| (p, fused(ts, settings)))
-            .collect();
-        Numbers {
-            explanation,
-            taken,
-            settings: settings.sane(),
-        }
+        let taken = by_prop.into_iter().map(|(p, ts)| (p, fused(ts, settings))).collect();
+        Numbers { explanation, taken, settings: settings.sane() }
     }
 
     /// The sets `p` follows true from, and false from: of `!p`, those of
@@ -209,19 +182,10 @@ impl<'e> Numbers<'e> {
     /// What a taking says, in numbers: its proposition's opinion, all
     /// its takings fused; or that of its negation when it is taken false.
     fn said(&self, t: &Taking) -> Belief {
-        let o = self
-            .taken
-            .get(&t.prop)
-            .copied()
-            .unwrap_or_else(|| fused([t], &self.settings));
+        let o = self.taken.get(&t.prop).copied().unwrap_or_else(|| fused([t], &self.settings));
         match t.value {
             true => o,
-            false => Belief {
-                b: o.d,
-                d: o.b,
-                u: o.u,
-                a: 1.0 - o.a,
-            },
+            false => Belief { b: o.d, d: o.b, u: o.u, a: 1.0 - o.a },
         }
     }
 
@@ -230,24 +194,13 @@ impl<'e> Numbers<'e> {
     /// which keeps what uncertainty says where a plain product of
     /// beliefs would give 0 for anything only the model says.
     pub fn rest(&self, rest: &BTreeSet<Taking>) -> f64 {
-        let one = Belief {
-            b: 1.0,
-            d: 0.0,
-            u: 0.0,
-            a: 1.0,
-        };
+        let one = Belief { b: 1.0, d: 0.0, u: 0.0, a: 1.0 };
         rest.iter().map(|t| self.said(t)).fold(one, times).b
     }
 
     /// The strongest of these rests, and how strong.
-    fn strongest<'r>(
-        &self,
-        rests: impl IntoIterator<Item = &'r BTreeSet<Taking>>,
-    ) -> Option<(&'r BTreeSet<Taking>, f64)> {
-        rests
-            .into_iter()
-            .map(|r| (r, self.rest(r)))
-            .max_by(|a, b| a.1.total_cmp(&b.1))
+    fn strongest<'r>(&self, rests: impl IntoIterator<Item = &'r BTreeSet<Taking>>) -> Option<(&'r BTreeSet<Taking>, f64)> {
+        rests.into_iter().map(|r| (r, self.rest(r))).max_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     /// The numbers of `p`, from what judging gave of it: its strongest
@@ -262,17 +215,11 @@ impl<'e> Numbers<'e> {
     }
 
     /// The strongest rest for `p`, and against.
-    pub fn strongest_rests(
-        &self,
-        p: &Prop,
-    ) -> (Option<&'e BTreeSet<Taking>>, Option<&'e BTreeSet<Taking>>) {
+    pub fn strongest_rests(&self, p: &Prop) -> (Option<&'e BTreeSet<Taking>>, Option<&'e BTreeSet<Taking>>) {
         let Some((r_for, r_against)) = self.sides(p) else {
             return (None, None);
         };
-        (
-            self.strongest(r_for).map(|(r, _)| r),
-            self.strongest(r_against).map(|(r, _)| r),
-        )
+        (self.strongest(r_for).map(|(r, _)| r), self.strongest(r_against).map(|(r, _)| r))
     }
 
     /// The chance a taking is wrong: what is left of the chance its
@@ -290,19 +237,11 @@ impl<'e> Numbers<'e> {
             Suspect::Measurement(i) => self.of_source(Source::Measurement(*i)),
             Suspect::Review(i) => self.of_source(Source::Review(*i)),
         };
-        takings
-            .iter()
-            .map(|t| self.taking_doubt(t))
-            .fold(0.0, f64::max)
+        takings.iter().map(|t| self.taking_doubt(t)).fold(0.0, f64::max)
     }
 
     fn of_source(&self, source: Source) -> Vec<&'e Taking> {
-        self.explanation
-            .sources
-            .iter()
-            .filter(|(_, s)| **s == source)
-            .map(|(t, _)| t)
-            .collect()
+        self.explanation.sources.iter().filter(|(_, s)| **s == source).map(|(t, _)| t).collect()
     }
 
     /// The chance every suspect of a diagnosis is wrong.
@@ -313,12 +252,7 @@ impl<'e> Numbers<'e> {
     /// Blame's diagnoses, the most doubtful first; as blame ranked them
     /// where two are as doubtful.
     pub fn rank(&self, blame: &Blame) -> Vec<(Diagnosis, f64)> {
-        let mut ranked: Vec<(usize, Diagnosis, f64)> = blame
-            .diagnoses
-            .iter()
-            .enumerate()
-            .map(|(i, d)| (i, d.clone(), self.diagnosis_doubt(d)))
-            .collect();
+        let mut ranked: Vec<(usize, Diagnosis, f64)> = blame.diagnoses.iter().enumerate().map(|(i, d)| (i, d.clone(), self.diagnosis_doubt(d))).collect();
         ranked.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
         ranked.into_iter().map(|(_, d, x)| (d, x)).collect()
     }

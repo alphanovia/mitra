@@ -34,12 +34,7 @@ fn shown(text: &str) -> Vec<String> {
     match parse(text) {
         Ok(m) => {
             let mut all: Vec<String> = check(&m).iter().map(|e| e.to_string()).collect();
-            all.extend(
-                agree(&m, &Default::default())
-                    .1
-                    .iter()
-                    .map(|f| f.to_string()),
-            );
+            all.extend(agree(&m, &Default::default()).1.iter().map(|f| f.to_string()));
             all
         }
         Err(e) => vec![e.to_string()],
@@ -49,12 +44,7 @@ fn shown(text: &str) -> Vec<String> {
 #[test]
 fn blocks_read_and_their_rows_hold() {
     let shown = shown(MODEL);
-    assert!(
-        !shown
-            .iter()
-            .any(|f| f.starts_with("error") || f.contains("A002")),
-        "{shown:?}"
-    );
+    assert!(!shown.iter().any(|f| f.starts_with("error") || f.contains("A002")), "{shown:?}");
 }
 
 #[test]
@@ -77,10 +67,7 @@ fn a_block_prints_as_written_and_reads_back() {
 #[test]
 fn a_dropped_value_that_is_not_unit_is_p016() {
     let e = shown("subject N {\n    fn f(x: integer) -> y: integer { x + 1; x }\n}");
-    assert!(
-        e[0].starts_with("error[P016]: `;` drops what this gives, of type `integer`"),
-        "{e:?}"
-    );
+    assert!(e[0].starts_with("error[P016]: `;` drops what this gives, of type `integer`"), "{e:?}");
     // An environment's answer dropped, too.
     let e = shown("environment E {\n    fn r() -> v: integer;\n}\nsubject M {\n    use E::r;\n    fn h(x: integer) -> y: integer { r(); x }\n}");
     assert!(e[0].starts_with("error[P016]"), "{e:?}");
@@ -93,17 +80,11 @@ fn the_old_let_says_how_to_write_it() {
         "subject N {\n    fn g(x: integer) -> y: integer { x } where {\n        claim c: let a = y in a == x;\n    }\n}",
     ] {
         let e = shown(text);
-        assert!(
-            e[0].starts_with("error[P003]") && e[0].contains("{ let"),
-            "{e:?}"
-        );
+        assert!(e[0].starts_with("error[P003]") && e[0].contains("{ let"), "{e:?}");
     }
     // A `let` needs `;`, then a last expression.
     let e = shown("subject N {\n    fn g(x: integer) -> y: integer { let a = 1; }\n}");
-    assert!(
-        e[0].starts_with("error[P003]: expected an expression after `let`"),
-        "{e:?}"
-    );
+    assert!(e[0].starts_with("error[P003]: expected an expression after `let`"), "{e:?}");
 }
 
 #[test]
@@ -119,19 +100,10 @@ fn a_proof_names_in_a_block() {
 }";
     let m = parse(text).unwrap();
     let printed = print(&m);
-    assert!(
-        printed.contains("by { let s = f::r; let t = f::c; ponens(s, t) }"),
-        "{printed}"
-    );
-    assert!(
-        printed.contains("by { let s = f::r; ponens(s, f::c) }"),
-        "{printed}"
-    );
+    assert!(printed.contains("by { let s = f::r; let t = f::c; ponens(s, t) }"), "{printed}");
+    assert!(printed.contains("by { let s = f::r; ponens(s, f::c) }"), "{printed}");
     assert_eq!(parse(&printed).unwrap(), m);
-    let old = text.replace(
-        "by { let s = f::r; ponens(s, f::c) }",
-        "by let s = f::r in ponens(s, f::c)",
-    );
+    let old = text.replace("by { let s = f::r; ponens(s, f::c) }", "by let s = f::r in ponens(s, f::c)");
     let e = parse(&old).unwrap_err().to_string();
     assert!(e.starts_with("error[P003]") && e.contains("{ let"), "{e}");
 }

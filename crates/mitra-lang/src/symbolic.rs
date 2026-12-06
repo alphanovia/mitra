@@ -45,11 +45,7 @@ pub struct Samples {
 
 impl Default for Samples {
     fn default() -> Samples {
-        Samples {
-            ints: [0, 1, -1, 2].into_iter().map(BigInt::from).collect(),
-            texts: vec![String::new(), "a".to_string()],
-            length: 2,
-        }
+        Samples { ints: [0, 1, -1, 2].into_iter().map(BigInt::from).collect(), texts: vec![String::new(), "a".to_string()], length: 2 }
     }
 }
 
@@ -229,11 +225,7 @@ impl Handle {
     pub fn unknown_for(&self, f: &str, args: &[Value], of: &Type) -> Option<u32> {
         self.with(|run| {
             run.touched += 1;
-            let id = run
-                .table
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .intern(Origin::Call(f.to_string(), args.to_vec()), of.clone());
+            let id = run.table.lock().unwrap_or_else(|e| e.into_inner()).intern(Origin::Call(f.to_string(), args.to_vec()), of.clone());
             if !run.called.contains(&id) {
                 run.called.push(id);
             }
@@ -282,12 +274,7 @@ impl Handle {
             };
             // A record has one case: its fields, each unknown.
             if let Type::Record(rec) = &of {
-                let fields = rec
-                    .fields
-                    .iter()
-                    .enumerate()
-                    .map(|(k, (_, t))| Value::Unknown(table.intern(Origin::Part(*id, 0, k), t.clone())))
-                    .collect();
+                let fields = rec.fields.iter().enumerate().map(|(k, (_, t))| Value::Unknown(table.intern(Origin::Part(*id, 0, k), t.clone()))).collect();
                 let known = Value::Record(rec.clone(), fields);
                 drop(table);
                 run.fixed.insert(*id, known.clone());
@@ -316,10 +303,7 @@ impl Handle {
             Value::Record(r, vs) => Value::Record(r, vs.iter().map(|v| self.deep(v)).collect::<Result<_, _>>()?),
             Value::Variant(e, i, vs) => Value::Variant(e, i, vs.iter().map(|v| self.deep(v)).collect::<Result<_, _>>()?),
             Value::Seq(t, vs) => Value::Seq(t, vs.iter().map(|v| self.deep(v)).collect::<Result<_, _>>()?),
-            Value::Partial(r, vs) => Value::Partial(
-                r,
-                vs.iter().map(|v| v.as_ref().map(|v| self.deep(v)).transpose()).collect::<Result<_, _>>()?,
-            ),
+            Value::Partial(r, vs) => Value::Partial(r, vs.iter().map(|v| v.as_ref().map(|v| self.deep(v)).transpose()).collect::<Result<_, _>>()?),
             v => v,
         })
     }
@@ -368,9 +352,7 @@ fn cases(table: &mut Table, id: u32, of: &Type, domain: &dyn Domain, wanted: Opt
         Type::Seq(t) => {
             let mut all = Vec::new();
             for n in 0..=samples.length {
-                let holds = (0..n)
-                    .map(|k| Value::Unknown(table.intern(Origin::Part(id, n, k), (**t).clone())))
-                    .collect();
+                let holds = (0..n).map(|k| Value::Unknown(table.intern(Origin::Part(id, n, k), (**t).clone()))).collect();
                 all.push(Value::Seq((**t).clone(), holds));
             }
             // Longer ones are not tried: a sequence is split by samples.
@@ -378,23 +360,13 @@ fn cases(table: &mut Table, id: u32, of: &Type, domain: &dyn Domain, wanted: Opt
         }
         Type::Int => (samples.ints.iter().cloned().map(Value::Int).collect(), true),
         Type::Machine(m) => (machine_samples(m, &samples.ints), true),
-        Type::Real => (
-            [0, 1, -1]
-                .into_iter()
-                .map(|n| Value::Real(crate::simulation::Rational::integer(n)))
-                .collect(),
-            true,
-        ),
+        Type::Real => ([0, 1, -1].into_iter().map(|n| Value::Real(crate::simulation::Rational::integer(n))).collect(), true),
         Type::Encoded(_) => (samples.texts.iter().cloned().map(Value::Text).collect(), true),
         Type::Byte => (vec![Value::Byte(0), Value::Byte(b'a')], true),
         Type::Record(r) => (
             vec![Value::Record(
                 r.clone(),
-                r.fields
-                    .iter()
-                    .enumerate()
-                    .map(|(k, (_, t))| Value::Unknown(table.intern(Origin::Part(id, 0, k), t.clone())))
-                    .collect(),
+                r.fields.iter().enumerate().map(|(k, (_, t))| Value::Unknown(table.intern(Origin::Part(id, 0, k), t.clone()))).collect(),
             )],
             false,
         ),
@@ -432,13 +404,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings {
-            runs: 512,
-            samples: Samples::default(),
-            spread: 0,
-            order: Order::Depth,
-            values: Values::Near,
-        }
+        Settings { runs: 512, samples: Samples::default(), spread: 0, order: Order::Depth, values: Values::Near }
     }
 }
 
@@ -605,15 +571,10 @@ pub fn explore<T: Clone>(
     settings: &Settings,
     run: &dyn Fn(&Exact, &BTreeMap<String, Value>) -> Outcome<T, Undefined>,
 ) -> Explored<T> {
-    let table = Arc::new(std::sync::Mutex::new(Table {
-        samples: settings.samples.clone(),
-        ..Table::default()
-    }));
+    let table = Arc::new(std::sync::Mutex::new(Table { samples: settings.samples.clone(), ..Table::default() }));
     let inputs: BTreeMap<String, Value> = {
         let mut t = table.lock().unwrap_or_else(|e| e.into_inner());
-        free.iter()
-            .map(|(n, ty)| (n.clone(), Value::Unknown(t.intern(Origin::Input(n.clone()), ty.clone()))))
-            .collect()
+        free.iter().map(|(n, ty)| (n.clone(), Value::Unknown(t.intern(Origin::Input(n.clone()), ty.clone())))).collect()
     };
     // The paths to run, fewest cases away from the first first, up to
     // `spread` (limited discrepancy search, choice S10): a budget cut
@@ -646,11 +607,7 @@ pub fn explore<T: Clone>(
             wanted: BTreeMap::new(),
             touched: 0,
         });
-        let exact = Exact {
-            calls: calls.clone(),
-            log: Log::kept(),
-            run: handle.clone(),
-        };
+        let exact = Exact { calls: calls.clone(), log: Log::kept(), run: handle.clone() };
         let outcome = run(&exact, &inputs);
         let trace = exact.log.trace();
         // The promises of each opaque call, read in the same run.
@@ -722,12 +679,7 @@ pub fn explore<T: Clone>(
             }),
         }
     }
-    Explored {
-        paths,
-        cut,
-        stuck,
-        table,
-    }
+    Explored { paths, cut, stuck, table }
 }
 
 /// The unknowns the run's opaque calls gave, each with its origin.
@@ -749,14 +701,9 @@ fn broken_now(calls: &Arc<Calls>, handle: &Handle) -> Option<String> {
         let Origin::Call(f, args) = origin else { continue };
         let Some(callee) = calls.get(&f) else { continue };
         let Some(promises) = &callee.promises else { continue };
-        let mut values: BTreeMap<String, Value> =
-            callee.takes.iter().map(|(n, _)| n.clone()).zip(args.iter().cloned()).collect();
+        let mut values: BTreeMap<String, Value> = callee.takes.iter().map(|(n, _)| n.clone()).zip(args.iter().cloned()).collect();
         values.insert(promises.gives.clone(), Value::Unknown(id));
-        let exact = Exact {
-            calls: calls.clone(),
-            log: Default::default(),
-            run: handle.clone(),
-        };
+        let exact = Exact { calls: calls.clone(), log: Default::default(), run: handle.clone() };
         for (path, claim) in &promises.claims {
             let fixed = handle.with(|run| (run.fixed.clone(), run.order.clone()));
             let read = eval(&exact, &values, claim);
@@ -784,14 +731,9 @@ fn promises(calls: &Arc<Calls>, handle: &Handle) -> Result<Option<String>, Exact
         let Origin::Call(f, args) = origin else { continue };
         let Some(callee) = calls.get(&f) else { continue };
         let Some(promises) = &callee.promises else { continue };
-        let mut values: BTreeMap<String, Value> =
-            callee.takes.iter().map(|(n, _)| n.clone()).zip(args.iter().cloned()).collect();
+        let mut values: BTreeMap<String, Value> = callee.takes.iter().map(|(n, _)| n.clone()).zip(args.iter().cloned()).collect();
         values.insert(promises.gives.clone(), Value::Unknown(id));
-        let exact = Exact {
-            calls: calls.clone(),
-            log: Default::default(),
-            run: handle.clone(),
-        };
+        let exact = Exact { calls: calls.clone(), log: Default::default(), run: handle.clone() };
         for (path, claim) in &promises.claims {
             match eval(&exact, &values, claim) {
                 Ok(Value::Truth(true)) => {}
@@ -799,7 +741,10 @@ fn promises(calls: &Arc<Calls>, handle: &Handle) -> Result<Option<String>, Exact
                 // False: this path is not one the claim allows.
                 Ok(Value::Truth(false)) => {
                     if std::env::var_os("MITRA_SEARCH_TRACE").is_some() {
-                        let shown: Vec<String> = values.iter().map(|(n, v)| format!("{n} = {}", handle.deep(v).map(|v| crate::print::value(&v)).unwrap_or_else(|_| "?".into()))).collect();
+                        let shown: Vec<String> = values
+                            .iter()
+                            .map(|(n, v)| format!("{n} = {}", handle.deep(v).map(|v| crate::print::value(&v)).unwrap_or_else(|_| "?".into())))
+                            .collect();
                         eprintln!("promise {path} false: {}", shown.join(", "));
                     }
                     return Ok(Some(format!("`{path}` is false")));
@@ -942,11 +887,7 @@ impl<T> Explored<T> {
         p.called
             .iter()
             .filter_map(|id| match &t.made[*id as usize].0 {
-                Origin::Call(f, args) => Some((
-                    f.clone(),
-                    args.iter().map(|a| filled(&t, &p.fixed, a)).collect(),
-                    filled(&t, &p.fixed, &Value::Unknown(*id)),
-                )),
+                Origin::Call(f, args) => Some((f.clone(), args.iter().map(|a| filled(&t, &p.fixed, a)).collect(), filled(&t, &p.fixed, &Value::Unknown(*id)))),
                 _ => None,
             })
             .collect()
@@ -965,14 +906,7 @@ impl<T> Explored<T> {
 
 /// A record of no field: what a call made for what it does gives.
 pub fn unit() -> Value {
-    Value::Record(
-        Record {
-            name: String::new(),
-            args: vec![],
-            fields: vec![].into(),
-        },
-        vec![],
-    )
+    Value::Record(Record { name: String::new(), args: vec![], fields: vec![].into() }, vec![])
 }
 
 /// Whether an expression reads the calls of the run: a route form or
@@ -980,8 +914,6 @@ pub fn unit() -> Value {
 pub fn reads_trace(e: &crate::expression::Expression<Op>) -> bool {
     match e {
         crate::expression::Expression::Name(_) => false,
-        crate::expression::Expression::Apply(op, args) => {
-            matches!(op, Op::Calls(_) | Op::Route(_)) || args.iter().any(|a| reads_trace(&a.body))
-        }
+        crate::expression::Expression::Apply(op, args) => matches!(op, Op::Calls(_) | Op::Route(_)) || args.iter().any(|a| reads_trace(&a.body)),
     }
 }

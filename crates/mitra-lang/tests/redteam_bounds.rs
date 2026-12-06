@@ -19,16 +19,9 @@ use std::sync::Arc;
 fn term(names: &'static [&'static str]) -> impl Strategy<Value = String> {
     let leaf = prop_oneof![
         prop::sample::select(names).prop_map(str::to_string),
-        (-3i32..4).prop_map(|n| if n < 0 {
-            format!("(0 - {})", -n)
-        } else {
-            n.to_string()
-        }),
+        (-3i32..4).prop_map(|n| if n < 0 { format!("(0 - {})", -n) } else { n.to_string() }),
     ];
-    leaf.prop_recursive(3, 12, 2, |inner| {
-        (inner.clone(), inner, 0..3usize)
-            .prop_map(|(a, b, o)| format!("({a} {} {b})", ["+", "-", "*"][o]))
-    })
+    leaf.prop_recursive(3, 12, 2, |inner| (inner.clone(), inner, 0..3usize).prop_map(|(a, b, o)| format!("({a} {} {b})", ["+", "-", "*"][o])))
 }
 
 /// A comparison, often of a name or a square with a small number: where
@@ -39,41 +32,20 @@ fn cmp() -> impl Strategy<Value = String> {
         prop::sample::select(&["x", "z", "y"][..]).prop_map(|n| format!("{n} * {n}")),
         prop::sample::select(&["x", "z", "y"][..]).prop_map(str::to_string),
     ];
-    let small = (-3i32..4).prop_map(|n| {
-        if n < 0 {
-            format!("(0 - {})", -n)
-        } else {
-            n.to_string()
-        }
-    });
-    let pair = prop_oneof![
-        (side.clone(), small.clone()),
-        (small, side.clone()).prop_map(|(a, b)| (a, b)),
-        (side.clone(), side),
-    ];
+    let small = (-3i32..4).prop_map(|n| if n < 0 { format!("(0 - {})", -n) } else { n.to_string() });
+    let pair = prop_oneof![(side.clone(), small.clone()), (small, side.clone()).prop_map(|(a, b)| (a, b)), (side.clone(), side),];
     (pair, 0..3usize).prop_map(|((a, b), o)| format!("{a} {} {b}", ["<", "<=", "=="][o]))
 }
 
 fn claim() -> impl Strategy<Value = String> {
-    prop_oneof![
-        cmp(),
-        (cmp(), cmp()).prop_map(|(a, b)| format!("{a} && {b}")),
-    ]
+    prop_oneof![cmp(), (cmp(), cmp()).prop_map(|(a, b)| format!("{a} && {b}")),]
 }
 
 /// Every point of `x`, `z`, `y` from -6 to 6.
 fn points() -> impl Iterator<Item = BTreeMap<String, Value>> {
     let n = |i: i64| Value::Int(BigInt::from(i));
     (-6..=6).flat_map(move |x| {
-        (-6..=6).flat_map(move |z| {
-            (-6..=6).map(move |y| {
-                BTreeMap::from([
-                    ("x".to_string(), n(x)),
-                    ("z".to_string(), n(z)),
-                    ("y".to_string(), n(y)),
-                ])
-            })
-        })
+        (-6..=6).flat_map(move |z| (-6..=6).map(move |y| BTreeMap::from([("x".to_string(), n(x)), ("z".to_string(), n(z)), ("y".to_string(), n(y))])))
     })
 }
 
@@ -145,14 +117,9 @@ fn the_two_examples_of_finding_7() {
     }
 }";
     let (agreed, findings) = agree(&parse(text).unwrap(), &Settings::default());
-    let codes: Vec<String> = findings
-        .iter()
-        .map(|f| format!("{} at {}", f.code, f.at))
-        .collect();
+    let codes: Vec<String> = findings.iter().map(|f| format!("{} at {}", f.code, f.at)).collect();
     assert_eq!(codes, ["A004 at s::f"]);
-    assert!(agreed
-        .iter()
-        .any(|a| a.against == "claim `never_negative`" && a.agreement == Agreement::Holds));
+    assert!(agreed.iter().any(|a| a.against == "claim `never_negative`" && a.agreement == Agreement::Holds));
 }
 
 #[test]
@@ -181,13 +148,7 @@ fn cuts_away_from_zero() {
         claim b: q < 3;
     }
 }";
-    let (_, findings) = agree(
-        &parse(text).unwrap(),
-        &Settings {
-            points: 0,
-            ..Settings::default()
-        },
-    );
+    let (_, findings) = agree(&parse(text).unwrap(), &Settings { points: 0, ..Settings::default() });
     let codes: Vec<String> = findings.iter().map(|f| f.code.to_string()).collect();
     assert_eq!(codes, ["A004"]);
 }

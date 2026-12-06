@@ -11,9 +11,7 @@ pub struct Location {
 
 impl Location {
     pub fn at(path: &[&str]) -> Location {
-        Location {
-            path: path.iter().map(|p| p.to_string()).collect(),
-        }
+        Location { path: path.iter().map(|p| p.to_string()).collect() }
     }
 }
 

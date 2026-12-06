@@ -22,8 +22,7 @@ use std::sync::Arc;
 
 /// Whether `name` is the function a hole was made: `who._1`.
 pub fn is_hole(name: &str) -> bool {
-    name.rsplit_once("._")
-        .is_some_and(|(_, k)| !k.is_empty() && k.chars().all(|c| c.is_ascii_digit()))
+    name.rsplit_once("._").is_some_and(|(_, k)| !k.is_empty() && k.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// The function a hole was made in: `Identity::who` of `Identity::who._1`.
@@ -51,12 +50,7 @@ pub fn settle_holes(model: &mut Model) {
                 continue;
             }
             // Its inputs a hole reads: all but those that are functions.
-            let inputs: Vec<(String, Type)> = f
-                .takes
-                .iter()
-                .filter(|(_, t)| !matches!(t, Type::Fn(..)))
-                .cloned()
-                .collect();
+            let inputs: Vec<(String, Type)> = f.takes.iter().filter(|(_, t)| !matches!(t, Type::Fn(..))).cloned().collect();
             let mut k = 0;
             let mut holes = vec![];
             let mut body = filled(body, &part.name, &f.name, &inputs, &[], &mut k, &mut holes);
@@ -64,13 +58,7 @@ pub fn settle_holes(model: &mut Model) {
             for (n, _) in inputs.iter().rev() {
                 let apart = format!("{n}#input");
                 if reads(&body, &apart) {
-                    body = Expression::Apply(
-                        Op::Let,
-                        vec![
-                            Arg { binds: vec![], body: Expression::Name(n.clone()) },
-                            Arg { binds: vec![apart], body },
-                        ],
-                    );
+                    body = Expression::Apply(Op::Let, vec![Arg { binds: vec![], body: Expression::Name(n.clone()) }, Arg { binds: vec![apart], body }]);
                 }
             }
             f.body = Some(body);
@@ -130,10 +118,7 @@ fn filled(
             .map(|a| {
                 let mut inner = bound.to_vec();
                 inner.extend(a.binds.iter().cloned());
-                Arg {
-                    binds: a.binds.clone(),
-                    body: filled(&a.body, part, f, inputs, &inner, k, holes),
-                }
+                Arg { binds: a.binds.clone(), body: filled(&a.body, part, f, inputs, &inner, k, holes) }
             })
             .collect(),
     )
@@ -155,11 +140,7 @@ pub enum Fit {
 pub fn fit(calls: &Arc<Calls>, f: &str, args: &[Value], v: &Value, settings: &crate::symbolic::Settings) -> Fit {
     let (call, inputs) = crate::simulation::call_at(f, args);
     let explored = crate::symbolic::explore(calls, &vec![], settings, &|exact: &Exact, _| {
-        let exact = Exact {
-            calls: calls.clone(),
-            log: Default::default(),
-            run: exact.run.clone(),
-        };
+        let exact = Exact { calls: calls.clone(), log: Default::default(), run: exact.run.clone() };
         eval(&exact, &inputs, &call)
     });
     let mut sampled = explored.cut || !explored.stuck.is_empty();
@@ -201,9 +182,7 @@ fn fits(w: &Value, v: &Value) -> bool {
             e.name == f.name && i == j && xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| fits(x, y))
         }
         (Value::Seq(_, xs), Value::Seq(_, ys)) => xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| fits(x, y)),
-        (Value::Record(r, xs), Value::Record(s, ys)) => {
-            r.name == s.name && xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| fits(x, y))
-        }
+        (Value::Record(r, xs), Value::Record(s, ys)) => r.name == s.name && xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| fits(x, y)),
         (Value::Partial(r, xs), Value::Record(s, ys)) => {
             r.name == s.name && xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| x.as_ref().is_none_or(|x| fits(x, y)))
         }
@@ -235,12 +214,7 @@ pub fn partial(model: &Model) -> BTreeSet<String> {
     model
         .parts
         .iter()
-        .flat_map(|p| {
-            p.functions
-                .iter()
-                .filter(|f| is_hole(&f.name))
-                .filter_map(move |f| hole_of(&f.name).map(|g| format!("{}::{g}", p.name)))
-        })
+        .flat_map(|p| p.functions.iter().filter(|f| is_hole(&f.name)).filter_map(move |f| hole_of(&f.name).map(|g| format!("{}::{g}", p.name))))
         .collect()
 }
 
@@ -268,11 +242,7 @@ pub enum Read {
 /// `holds` over `takes`, each input free and each hole unknown.
 pub fn read_claim(calls: &Arc<Calls>, takes: &[(String, Type)], holds: &Expression<Op>, settings: &crate::symbolic::Settings) -> Read {
     let explored = crate::symbolic::explore(calls, &takes.to_vec(), settings, &|exact: &Exact, inputs| {
-        let exact = Exact {
-            calls: calls.clone(),
-            log: Default::default(),
-            run: exact.run.clone(),
-        };
+        let exact = Exact { calls: calls.clone(), log: Default::default(), run: exact.run.clone() };
         eval(&exact, inputs, holds)
     });
     let mut all = !explored.cut && explored.stuck.is_empty();

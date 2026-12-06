@@ -28,14 +28,7 @@ const SUBSCRIPTS: [char; 9] = ['₁', '₂', '₃', '₄', '₅', '₆', '₇', 
 pub fn stand_in(name: &str) -> Type {
     // `S::Op`'s are `op₁`, ….
     let lower = name.rsplit("::").next().unwrap_or(name).to_lowercase();
-    Type::Enum(Enum {
-        name: name.to_string(),
-        args: vec![],
-        variants: SUBSCRIPTS[..STAND_INS]
-            .iter()
-            .map(|s| (format!("{lower}{s}"), vec![]))
-            .collect(),
-    })
+    Type::Enum(Enum { name: name.to_string(), args: vec![], variants: SUBSCRIPTS[..STAND_INS].iter().map(|s| (format!("{lower}{s}"), vec![])).collect() })
 }
 
 /// `e` is the stand-in type of a parameter.
@@ -81,22 +74,14 @@ struct Tables {
 impl Tables {
     fn of(model: &Model) -> Tables {
         Tables {
-            assoc: model
-                .parts
-                .iter()
-                .flat_map(|p| p.implements.iter().map(move |i| ((p.name.clone(), i.contract.clone()), i.assoc.clone())))
-                .collect(),
+            assoc: model.parts.iter().flat_map(|p| p.implements.iter().map(move |i| ((p.name.clone(), i.contract.clone()), i.assoc.clone()))).collect(),
             types: model.contracts.iter().map(|c| (c.name.clone(), c.types.clone())).collect(),
             functions: model.contracts.iter().map(|c| (c.name.clone(), c.functions.clone())).collect(),
             laws: model.contracts.iter().map(|c| (c.name.clone(), c.claims.clone())).collect(),
             declaring: model
                 .contracts
                 .iter()
-                .flat_map(|c| {
-                    c.functions.iter().map(move |f| {
-                        ((c.name.clone(), f.name.clone()), crate::model::declaring(&model.contracts, &c.name, &f.name))
-                    })
-                })
+                .flat_map(|c| c.functions.iter().map(move |f| ((c.name.clone(), f.name.clone()), crate::model::declaring(&model.contracts, &c.name, &f.name))))
                 .collect(),
         }
     }
@@ -105,10 +90,7 @@ impl Tables {
 /// The name of the function `name` made at `types`: `size<integer>`. A
 /// path in a type is written with `.`, so the name stays one name.
 pub fn instance_name(name: &str, types: &[Type]) -> String {
-    let shown: Vec<String> = types
-        .iter()
-        .map(|t| crate::print::type_(t).replace("::", "."))
-        .collect();
+    let shown: Vec<String> = types.iter().map(|t| crate::print::type_(t).replace("::", ".")).collect();
     format!("{name}<{}>", shown.join(", "))
 }
 
@@ -122,22 +104,12 @@ struct Generic {
 
 impl Generic {
     fn types(&self, given: &BTreeMap<String, Type>) -> Vec<Type> {
-        self.function
-            .params
-            .iter()
-            .map(|(n, _)| given.get(n).cloned().unwrap_or_else(|| self.stand[n].clone()))
-            .collect()
+        self.function.params.iter().map(|(n, _)| given.get(n).cloned().unwrap_or_else(|| self.stand[n].clone())).collect()
     }
     /// Its parameters at `types`, with the associated types each part
     /// `impl` names, or the stand-in's own.
     fn given(&self, types: &[Type], tables: &Tables) -> BTreeMap<String, Type> {
-        let mut given: BTreeMap<String, Type> = self
-            .function
-            .params
-            .iter()
-            .map(|(n, _)| n.clone())
-            .zip(types.iter().cloned())
-            .collect();
+        let mut given: BTreeMap<String, Type> = self.function.params.iter().map(|(n, _)| n.clone()).zip(types.iter().cloned()).collect();
         for (p, c) in &self.function.contracts {
             match given.get(p).cloned() {
                 // The stand-in of a parameter `q` of a caller: `q`'s own.
@@ -146,8 +118,7 @@ impl Generic {
                         given.insert(format!("{p}::{x}"), stand_in(&format!("{}::{x}", e.name)));
                     }
                 }
-                Some(Type::Record(crate::simulation::Record { name, .. }))
-                | Some(Type::Enum(Enum { name, .. })) => {
+                Some(Type::Record(crate::simulation::Record { name, .. })) | Some(Type::Enum(Enum { name, .. })) => {
                     for (x, t) in tables.assoc.get(&(name, c.clone())).into_iter().flatten() {
                         given.insert(format!("{p}::{x}"), t.clone());
                     }
@@ -171,12 +142,7 @@ pub fn instances(model: &mut Model) {
             if !f.params.is_empty() {
                 generics.insert(
                     format!("{}::{}", part.name, f.name),
-                    Generic {
-                        part: k,
-                        part_name: part.name.clone(),
-                        stand: stand_ins(f, &tables),
-                        function: f.clone(),
-                    },
+                    Generic { part: k, part_name: part.name.clone(), stand: stand_ins(f, &tables), function: f.clone() },
                 );
             }
         }
@@ -184,18 +150,9 @@ pub fn instances(model: &mut Model) {
     if generics.is_empty() {
         return;
     }
-    model.generics = Generics {
-        list: generics.clone(),
-        tables: tables.clone(),
-    };
+    model.generics = Generics { list: generics.clone(), tables: tables.clone() };
     let mut asked: Vec<(String, Vec<Type>)> = vec![];
-    let mut fitter = Fitter {
-        generics: &generics,
-        asked: &mut asked,
-        tables: &tables,
-        part: String::new(),
-        stubs: BTreeMap::new(),
-    };
+    let mut fitter = Fitter { generics: &generics, asked: &mut asked, tables: &tables, part: String::new(), stubs: BTreeMap::new() };
     // The functions with none: their calls made calls of instances.
     for part in &mut model.parts {
         for f in &mut part.functions {
@@ -222,11 +179,8 @@ pub fn instances(model: &mut Model) {
             }
             let types = g.types(&learnt);
             let given = g.given(&types, &tables);
-            let row = Example {
-                takes: e.takes.iter().map(|v| fit_value(v, &given)).collect(),
-                gives: e.gives.as_ref().map(|v| fit_value(v, &given)),
-                ..e.clone()
-            };
+            let row =
+                Example { takes: e.takes.iter().map(|v| fit_value(v, &given)).collect(), gives: e.gives.as_ref().map(|v| fit_value(v, &given)), ..e.clone() };
             rows.entry((path.clone(), types)).or_default().push(row);
         }
     }
@@ -338,16 +292,8 @@ pub fn make(model: &mut Model, path: &str, types: &[Type]) -> Option<String> {
     let g = generics.get(path)?;
     let wanted = types.to_vec();
     let mut asked: Vec<(String, Vec<Type>)> = vec![(path.to_string(), types.to_vec())];
-    let mut fitter = Fitter {
-        generics: &generics,
-        asked: &mut vec![],
-        tables: &tables,
-        part: String::new(),
-        stubs: BTreeMap::new(),
-    };
-    let have = |model: &Model, part: &str, name: &str| {
-        model.parts.iter().any(|p| p.name == part && p.functions.iter().any(|f| f.name == name))
-    };
+    let mut fitter = Fitter { generics: &generics, asked: &mut vec![], tables: &tables, part: String::new(), stubs: BTreeMap::new() };
+    let have = |model: &Model, part: &str, name: &str| model.parts.iter().any(|p| p.name == part && p.functions.iter().any(|f| f.name == name));
     while let Some((at, types)) = asked.pop() {
         let Some(h) = generics.get(&at) else { continue };
         let name = match types == h.stand_types() {
@@ -452,14 +398,7 @@ impl Fitter<'_> {
             body: f.body.as_ref().map(|b| self.fit(b, &given)),
             examples: vec![],
             claims: match claims {
-                true => f
-                    .claims
-                    .iter()
-                    .map(|c| Claim {
-                        holds: self.fit(&c.holds, &given),
-                        ..c.clone()
-                    })
-                    .collect(),
+                true => f.claims.iter().map(|c| Claim { holds: self.fit(&c.holds, &given), ..c.clone() }).collect(),
                 false => vec![],
             },
             rules: match claims {
@@ -485,8 +424,7 @@ impl Fitter<'_> {
                     Op::Every(ts) => Op::Every(ts.iter().map(|t| t.given(given)).collect()),
                     Op::Hole(t) => Op::Hole(t.given(given)),
                     Op::Generic(f, told, site) => {
-                        let told: BTreeMap<String, Type> =
-                            told.iter().map(|(n, t)| (n.clone(), t.given(given))).collect();
+                        let told: BTreeMap<String, Type> = told.iter().map(|(n, t)| (n.clone(), t.given(given))).collect();
                         match self.generics.get(f) {
                             Some(g) => {
                                 let types = g.types(&told);
@@ -503,27 +441,22 @@ impl Fitter<'_> {
                             None => Op::Call(f.clone(), *site),
                         }
                     }
-                // A contract's method on a parameter: the part's own
-                // method, or at a stand-in, an opaque one of its own.
-                Op::Call(path, site) => match crate::generic::method_of(path) {
-                    Some((p, c, m)) => match given.get(p) {
-                        Some(Type::Enum(e)) if is_stand_in(e) => {
-                            let q = e.name.clone();
-                            Op::Call(self.stub(p, &q, c, m, given), *site)
-                        }
-                        Some(Type::Record(Record { name, .. })) | Some(Type::Enum(Enum { name, .. })) => {
-                            Op::Call(format!("{name}::{m}"), *site)
-                        }
-                        _ => op.clone(),
+                    // A contract's method on a parameter: the part's own
+                    // method, or at a stand-in, an opaque one of its own.
+                    Op::Call(path, site) => match crate::generic::method_of(path) {
+                        Some((p, c, m)) => match given.get(p) {
+                            Some(Type::Enum(e)) if is_stand_in(e) => {
+                                let q = e.name.clone();
+                                Op::Call(self.stub(p, &q, c, m, given), *site)
+                            }
+                            Some(Type::Record(Record { name, .. })) | Some(Type::Enum(Enum { name, .. })) => Op::Call(format!("{name}::{m}"), *site),
+                            _ => op.clone(),
+                        },
+                        None => op.clone(),
                     },
-                    None => op.clone(),
-                },
-                other => other.clone(),
+                    other => other.clone(),
                 };
-                let args = args.iter().map(|a| Arg {
-                    binds: a.binds.clone(),
-                    body: self.fit(&a.body, given),
-                });
+                let args = args.iter().map(|a| Arg { binds: a.binds.clone(), body: self.fit(&a.body, given) });
                 Expression::Apply(op, args.collect())
             }
         }
@@ -567,11 +500,7 @@ impl Fitter<'_> {
                 contracts: vec![],
                 fn_inputs: vec![],
                 // Not a method of the part: what it is called on, by name.
-                takes: sig
-                    .takes
-                    .iter()
-                    .map(|(n, t)| (if n == "self" { "value".to_string() } else { n.clone() }, t.given(&at)))
-                    .collect(),
+                takes: sig.takes.iter().map(|(n, t)| (if n == "self" { "value".to_string() } else { n.clone() }, t.given(&at))).collect(),
                 gives: (sig.gives.0.clone(), sig.gives.1.given(&at)),
                 body: None,
                 examples: vec![],
@@ -666,12 +595,7 @@ pub(crate) fn promise(law: &Law, path: &str, sig: &Signature) -> Option<Claim> {
         let n = if n == "self" { "value" } else { n.as_str() };
         holds = crate::expression::substitute(&holds, &temp(i), &Expression::Name(n.to_string()));
     }
-    Some(Claim {
-        name: law.name.clone(),
-        holds,
-        induction: None,
-        invariant: None,
-    })
+    Some(Claim { name: law.name.clone(), holds, induction: None, invariant: None })
 }
 
 /// `law` as a promise of its call of `path` on `args`, its variables
@@ -699,12 +623,8 @@ fn promise_over(law: &Law, path: &str, sig: &Signature, args: &[Arg<Op>]) -> Opt
         holds = crate::expression::substitute(&holds, n, &Expression::Name(temp(i)));
     }
     // The other variables apart from what the stand-in takes and gives.
-    let taken: BTreeSet<String> = sig
-        .takes
-        .iter()
-        .map(|(n, _)| if n == "self" { "value".to_string() } else { n.clone() })
-        .chain(std::iter::once(sig.gives.0.clone()))
-        .collect();
+    let taken: BTreeSet<String> =
+        sig.takes.iter().map(|(n, _)| if n == "self" { "value".to_string() } else { n.clone() }).chain(std::iter::once(sig.gives.0.clone())).collect();
     // The law's types at the stand-in's: each parameter as the
     // argument at its place takes it.
     let mut at: BTreeMap<String, Type> = BTreeMap::new();
@@ -735,12 +655,7 @@ fn promise_over(law: &Law, path: &str, sig: &Signature, args: &[Arg<Op>]) -> Opt
             vec![Arg { binds: rest.iter().map(|(n, _)| n.clone()).collect(), body: holds }],
         );
     }
-    Some(Claim {
-        name: law.name.clone(),
-        holds,
-        induction: None,
-        invariant: None,
-    })
+    Some(Claim { name: law.name.clone(), holds, induction: None, invariant: None })
 }
 
 /// `e` with each `this` written `with`.
@@ -749,12 +664,9 @@ fn replace_exact(e: &Expression<Op>, this: &Expression<Op>, with: &Expression<Op
         return with.clone();
     }
     match e {
-        Expression::Apply(op, args) => Expression::Apply(
-            op.clone(),
-            args.iter()
-                .map(|a| Arg { binds: a.binds.clone(), body: replace_exact(&a.body, this, with) })
-                .collect(),
-        ),
+        Expression::Apply(op, args) => {
+            Expression::Apply(op.clone(), args.iter().map(|a| Arg { binds: a.binds.clone(), body: replace_exact(&a.body, this, with) }).collect())
+        }
         other => other.clone(),
     }
 }
@@ -763,15 +675,9 @@ fn replace_exact(e: &Expression<Op>, this: &Expression<Op>, with: &Expression<Op
 fn replace_call(e: &Expression<Op>, path: &str, with: &Expression<Op>) -> Expression<Op> {
     match e {
         Expression::Apply(Op::Call(f, _), _) if f == path => with.clone(),
-        Expression::Apply(op, args) => Expression::Apply(
-            op.clone(),
-            args.iter()
-                .map(|a| Arg {
-                    binds: a.binds.clone(),
-                    body: replace_call(&a.body, path, with),
-                })
-                .collect(),
-        ),
+        Expression::Apply(op, args) => {
+            Expression::Apply(op.clone(), args.iter().map(|a| Arg { binds: a.binds.clone(), body: replace_call(&a.body, path, with) }).collect())
+        }
         other => other.clone(),
     }
 }
@@ -795,10 +701,7 @@ fn fit_value(v: &Value, given: &BTreeMap<String, Type>) -> Value {
     let all = |vs: &[Value]| vs.iter().map(|v| fit_value(v, given)).collect::<Vec<_>>();
     match v {
         Value::Record(r, vs) => Value::Record(record(r, given), all(vs)),
-        Value::Partial(r, vs) => Value::Partial(
-            record(r, given),
-            vs.iter().map(|v| v.as_ref().map(|v| fit_value(v, given))).collect(),
-        ),
+        Value::Partial(r, vs) => Value::Partial(record(r, given), vs.iter().map(|v| v.as_ref().map(|v| fit_value(v, given))).collect()),
         Value::Variant(e, i, vs) => Value::Variant(enum_(e, given), *i, all(vs)),
         Value::Seq(t, vs) => Value::Seq(t.given(given), all(vs)),
         Value::Any(t) => Value::Any(t.given(given)),
@@ -889,10 +792,5 @@ fn calls_renamed(e: &Expression<Op>, paths: &BTreeMap<String, String>) -> Expres
         },
         _ => op.clone(),
     };
-    Expression::Apply(
-        op,
-        args.iter()
-            .map(|a| Arg { binds: a.binds.clone(), body: calls_renamed(&a.body, paths) })
-            .collect(),
-    )
+    Expression::Apply(op, args.iter().map(|a| Arg { binds: a.binds.clone(), body: calls_renamed(&a.body, paths) }).collect())
 }

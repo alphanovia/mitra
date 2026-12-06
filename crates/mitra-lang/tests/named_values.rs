@@ -15,15 +15,8 @@ fn said(text: &str) -> Vec<String> {
         return errors;
     }
     let (agreed, findings) = agree(&m, &Settings::default());
-    let mut out: Vec<String> = findings
-        .iter()
-        .map(|f| f.to_string())
-        .filter(|f| !f.contains("A021"))
-        .collect();
-    let held = agreed
-        .iter()
-        .filter(|a| matches!(a.agreement, mitra_lang::agree::Agreement::Holds))
-        .count();
+    let mut out: Vec<String> = findings.iter().map(|f| f.to_string()).filter(|f| !f.contains("A021")).collect();
+    let held = agreed.iter().filter(|a| matches!(a.agreement, mitra_lang::agree::Agreement::Holds)).count();
     out.push(format!("{held} of {} hold", agreed.len()));
     out
 }
@@ -39,7 +32,8 @@ environment Coder {
 // mitra: supports simulation::named_values
 #[test]
 fn a_given_answers_the_named_value_it_is_written_at() {
-    let run = format!("{CODER}subject Factory {{
+    let run = format!(
+        "{CODER}subject Factory {{
     fn run() -> n: integer {{ Coder::score(Coder::fix(Coder::code())) }} where {{
         examples {{
             given Coder::code() -> #before, Coder::fix(#before) -> #after,
@@ -47,7 +41,8 @@ fn a_given_answers_the_named_value_it_is_written_at() {
             when () then 3
         }}
     }}
-}}");
+}}"
+    );
     let found = said(&run);
     // `score(#before)` is given and never called: the run scores the fixed tree.
     assert_eq!(found.len(), 2, "{found:?}");
@@ -62,14 +57,16 @@ fn a_given_answers_the_named_value_it_is_written_at() {
 // mitra: supports simulation::named_values
 #[test]
 fn one_name_is_one_value_and_two_names_two() {
-    let same = format!("{CODER}subject s {{
+    let same = format!(
+        "{CODER}subject s {{
     fn same(a: Tree, b: Tree) -> s: bool {{ a == b }} where {{
         examples {{ (#a, #a) -> true, (#a, #b) -> false, (Tree::#c, #d) -> false }}
     }}
     fn keep(a: Tree, _b: Tree) -> t: Tree {{ a }} where {{
         examples {{ (#a, #b) -> #a }}
     }}
-}}");
+}}"
+    );
     assert_eq!(said(&same), ["4 of 4 hold"]);
     let wrong = same.replace("(#a, #b) -> #a", "(#a, #b) -> #b");
     let found = said(&wrong);

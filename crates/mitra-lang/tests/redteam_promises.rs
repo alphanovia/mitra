@@ -20,30 +20,17 @@ fn int(n: i64) -> Value {
 }
 
 fn small() -> impl Strategy<Value = String> {
-    (-3i32..4).prop_map(|n| {
-        if n < 0 {
-            format!("(0 - {})", -n)
-        } else {
-            n.to_string()
-        }
-    })
+    (-3i32..4).prop_map(|n| if n < 0 { format!("(0 - {})", -n) } else { n.to_string() })
 }
 
 /// A term over `names`, small numbers and `+ - *`.
 fn term(names: &'static [&'static str]) -> impl Strategy<Value = String> {
-    let leaf = prop_oneof![
-        prop::sample::select(names).prop_map(str::to_string),
-        small()
-    ];
-    leaf.prop_recursive(2, 6, 2, |inner| {
-        (inner.clone(), inner, 0..3usize)
-            .prop_map(|(a, b, o)| format!("({a} {} {b})", ["+", "-", "*"][o]))
-    })
+    let leaf = prop_oneof![prop::sample::select(names).prop_map(str::to_string), small()];
+    leaf.prop_recursive(2, 6, 2, |inner| (inner.clone(), inner, 0..3usize).prop_map(|(a, b, o)| format!("({a} {} {b})", ["+", "-", "*"][o])))
 }
 
 fn cmp(names: &'static [&'static str]) -> impl Strategy<Value = String> {
-    (term(names), term(names), 0..3usize)
-        .prop_map(|(a, b, o)| format!("{a} {} {b}", ["<", "<=", "=="][o]))
+    (term(names), term(names), 0..3usize).prop_map(|(a, b, o)| format!("{a} {} {b}", ["<", "<=", "=="][o]))
 }
 
 /// A claim, often `!p || c`.
@@ -51,8 +38,7 @@ fn claim(names: &'static [&'static str]) -> impl Strategy<Value = String> {
     prop_oneof![
         cmp(names),
         (cmp(names), cmp(names)).prop_map(|(p, c)| format!("!({p}) || {c}")),
-        (cmp(names), cmp(names), cmp(names))
-            .prop_map(|(p, q, c)| format!("!({p}) || !({q}) || {c}")),
+        (cmp(names), cmp(names), cmp(names)).prop_map(|(p, q, c)| format!("!({p}) || !({q}) || {c}")),
     ]
 }
 
@@ -103,17 +89,8 @@ fn sound(text: &str) -> Result<bool, TestCaseError> {
     if !check(&model).is_empty() {
         return Ok(false);
     }
-    let (agreed, _) = agree(
-        &model,
-        &Settings {
-            points: 0,
-            ..Settings::default()
-        },
-    );
-    let Some(a) = agreed
-        .iter()
-        .find(|a| a.against == "claim `c`" && a.agreement == Agreement::Holds)
-    else {
+    let (agreed, _) = agree(&model, &Settings { points: 0, ..Settings::default() });
+    let Some(a) = agreed.iter().find(|a| a.against == "claim `c`" && a.agreement == Agreement::Holds) else {
         return Ok(false);
     };
     let given = !a.given.is_empty();
@@ -126,35 +103,14 @@ fn sound(text: &str) -> Result<bool, TestCaseError> {
             if eval(&Exact::default(), &at, &g.claims[0].holds) != Ok(Value::Truth(true)) {
                 continue;
             }
-            let world = library
-                .clone()
-                .given("env::g", vec![int(x)], int(w))
-                .unwrap();
-            let exact = Exact {
-                calls: Arc::new(world),
-                log: Default::default(),
-                run: Default::default(),
-            };
+            let world = library.clone().given("env::g", vec![int(x)], int(w)).unwrap();
+            let exact = Exact { calls: Arc::new(world), log: Default::default(), run: Default::default() };
             let x_only = BTreeMap::from([("x".to_string(), int(x))]);
             let y = eval(&exact, &x_only, f.body.as_ref().unwrap());
-            prop_assert!(
-                y.is_ok(),
-                "holds, yet no value at x = {}, g(x) = {}\n{}",
-                x,
-                w,
-                text
-            );
+            prop_assert!(y.is_ok(), "holds, yet no value at x = {}, g(x) = {}\n{}", x, w, text);
             let y = y.unwrap();
             let point = BTreeMap::from([("x".to_string(), int(x)), ("y".to_string(), y.clone())]);
-            prop_assert_eq!(
-                eval(&exact, &point, &f.claims[0].holds),
-                Ok(Value::Truth(true)),
-                "x = {}, g(x) = {}, y = {:?}\n{}",
-                x,
-                w,
-                y,
-                text
-            );
+            prop_assert_eq!(eval(&exact, &point, &f.claims[0].holds), Ok(Value::Truth(true)), "x = {}, g(x) = {}, y = {:?}\n{}", x, w, y, text);
         }
     }
     Ok(given)
@@ -210,10 +166,7 @@ fn the_example_of_finding_8_holds_given_bright() {
     let (agreed, findings) = agree(&parse(SUN).unwrap(), &Settings::default());
     assert_eq!(findings, vec![]);
     let shown: Vec<String> = hints(&agreed).iter().map(|h| h.to_string()).collect();
-    assert_eq!(
-        shown,
-        ["hint[A010]: claim `warm` holds, given `sun::light::bright`\n --> stone::heat"]
-    );
+    assert_eq!(shown, ["hint[A010]: claim `warm` holds, given `sun::light::bright`\n --> stone::heat"]);
 }
 
 #[test]
@@ -247,18 +200,10 @@ fn a_premise_on_a_name_a_let_binds_is_not_read() {
         claim c: !(0 <= y) || x <= 0;
     }
 }";
-    let (agreed, _) = agree(
-        &parse(text).unwrap(),
-        &Settings {
-            points: 0,
-            ..Settings::default()
-        },
-    );
+    let (agreed, _) = agree(&parse(text).unwrap(), &Settings { points: 0, ..Settings::default() });
     // True (y >= 0 means x <= 0), but bounds cannot see it through y:
     // not Holds by a wrong cut, and never a failure.
-    assert!(agreed
-        .iter()
-        .all(|a| !matches!(a.agreement, Agreement::Fails { .. })));
+    assert!(agreed.iter().all(|a| !matches!(a.agreement, Agreement::Fails { .. })));
 }
 
 /// By bounds alone, never a wrong `Holds`: what the guards of `implied`
@@ -275,13 +220,7 @@ fn bounds_alone_keep_out_what_faults_or_shadows() {
 }";
     let model = parse(text).unwrap();
     assert_eq!(check(&model), vec![]);
-    let (agreed, _) = agree(
-        &model,
-        &Settings {
-            points: 0,
-            ..Settings::default()
-        },
-    );
+    let (agreed, _) = agree(&model, &Settings { points: 0, ..Settings::default() });
     // `c` is false at x = -1: its premise is on the `x` the let binds,
     // not the input's. `d` has no value at x = 0: the premise divides by
     // it before `1.0 <= x` is read.
@@ -302,19 +241,7 @@ fn covers_lets_unknown_in_and_nothing_else() {
     use mitra_lang::expression::Fault;
     use mitra_lang::simulation::{covers, Bounds, Type, Undefined};
     let one = Bounds::exactly(&int(1));
-    assert!(covers(
-        &Type::Int,
-        &Ok(one.clone()),
-        &Err(Fault::Op(Undefined::Unknown("e::g".into())))
-    ));
-    assert!(!covers(
-        &Type::Int,
-        &Ok(one.clone()),
-        &Err(Fault::Op(Undefined::DivisionByZero))
-    ));
-    assert!(!covers(
-        &Type::Int,
-        &Ok(one),
-        &Err(Fault::Op(Undefined::Budget("b".into())))
-    ));
+    assert!(covers(&Type::Int, &Ok(one.clone()), &Err(Fault::Op(Undefined::Unknown("e::g".into())))));
+    assert!(!covers(&Type::Int, &Ok(one.clone()), &Err(Fault::Op(Undefined::DivisionByZero))));
+    assert!(!covers(&Type::Int, &Ok(one), &Err(Fault::Op(Undefined::Budget("b".into())))));
 }

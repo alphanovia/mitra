@@ -48,27 +48,14 @@ command = [\"cargo\", \"test\", \"--release\"]
     )
     .unwrap();
     assert_eq!(s.parse.depth, 50);
-    assert_eq!(
-        (s.agree.points, s.agree.splits, s.agree.length),
-        (100, 2, 5)
-    );
+    assert_eq!((s.agree.points, s.agree.splits, s.agree.length), (100, 2, 5));
     assert_eq!(s.agree.height, 2);
     assert_eq!((s.agree.budget.steps, s.agree.budget.depth), (1000, 20));
     // One budget, agree's and explain's.
     assert_eq!(s.explain.budget, s.agree.budget);
     assert_eq!(s.explain.points, s.agree.points);
-    assert_eq!(
-        (s.explain.rounds, s.explain.cases, s.explain.rests),
-        (8, 16, 32)
-    );
-    assert_eq!(
-        (
-            s.numbers.base_rate,
-            s.numbers.prior_weight,
-            s.numbers.checker
-        ),
-        (0.25, 4.0, 10.0)
-    );
+    assert_eq!((s.explain.rounds, s.explain.cases, s.explain.rests), (8, 16, 32));
+    assert_eq!((s.numbers.base_rate, s.numbers.prior_weight, s.numbers.checker), (0.25, 4.0, 10.0));
     assert_eq!(s.numbers.link, 0.25);
     assert_eq!(s.numbers.voices["human:ana"], 2.5);
     assert_eq!((s.blame.diagnoses, s.blame.tries), (3, 7));
@@ -78,18 +65,9 @@ command = [\"cargo\", \"test\", \"--release\"]
 /// The tests run are a program and its arguments, texts in a list.
 #[test]
 fn the_test_command_is_a_list_of_texts() {
-    for wrong in [
-        "command = \"cargo test\"",
-        "command = []",
-        "command = [\"cargo\", 1]",
-    ] {
+    for wrong in ["command = \"cargo test\"", "command = []", "command = [\"cargo\", 1]"] {
         let found = fails(&format!("[test]\n{wrong}\n"));
-        assert!(
-            found.starts_with(
-                "error[P015]: `test.command` is the program and its arguments, texts in a list"
-            ),
-            "{wrong}: {found}"
-        );
+        assert!(found.starts_with("error[P015]: `test.command` is the program and its arguments, texts in a list"), "{wrong}: {found}");
     }
 }
 
@@ -113,7 +91,10 @@ fn what_mitra_does_not_take_is_p015_where_it_is() {
 "
     );
     let out = fails("[check]\npoints = 3\n");
-    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic` and `test`"), "{out}");
+    assert!(
+        out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic` and `test`"),
+        "{out}"
+    );
     assert!(out.contains("mitra.toml:1:2"), "{out}");
     let out = fails("points = 3\n");
     assert!(out.contains("no section `points`"), "{out}");
@@ -127,40 +108,16 @@ fn what_mitra_does_not_take_is_p015_where_it_is() {
 #[test]
 fn a_value_is_of_its_kind_no_number_becomes_another() {
     for (text, says) in [
-        (
-            "[agree]\npoints = 0\n",
-            "`agree.points` takes a whole number of 1 or more, not `0`",
-        ),
-        (
-            "[agree]\nsplits = -1\n",
-            "`agree.splits` takes a whole number of 0 or more, not `-1`",
-        ),
-        (
-            "[agree]\nsplits = 2.0\n",
-            "`agree.splits` takes a whole number of 0 or more, not `2.0`",
-        ),
+        ("[agree]\npoints = 0\n", "`agree.points` takes a whole number of 1 or more, not `0`"),
+        ("[agree]\nsplits = -1\n", "`agree.splits` takes a whole number of 0 or more, not `-1`"),
+        ("[agree]\nsplits = 2.0\n", "`agree.splits` takes a whole number of 0 or more, not `2.0`"),
         ("[blame]\ntries = \"many\"\n", "not `\"many\"`"),
-        (
-            "[numbers]\nprior_weight = 2\n",
-            "`numbers.prior_weight` takes a number above 0, with its point (`2.0`), not `2`",
-        ),
-        (
-            "[numbers]\nchecker = 0.0\n",
-            "`numbers.checker` takes a number above 0",
-        ),
+        ("[numbers]\nprior_weight = 2\n", "`numbers.prior_weight` takes a number above 0, with its point (`2.0`), not `2`"),
+        ("[numbers]\nchecker = 0.0\n", "`numbers.checker` takes a number above 0"),
         ("[numbers]\nchecker = inf\n", "not `inf`"),
-        (
-            "[numbers]\nbase_rate = 1.5\n",
-            "`numbers.base_rate` takes a number from 0.0 to 1.0, not `1.5`",
-        ),
-        (
-            "[numbers.voices]\n\"human:ana\" = 0.0\n",
-            "`numbers.voices.\"human:ana\"` takes a number above 0",
-        ),
-        (
-            "[numbers]\nvoices = 2.0\n",
-            "`numbers.voices` is a section: `[numbers.voices]`",
-        ),
+        ("[numbers]\nbase_rate = 1.5\n", "`numbers.base_rate` takes a number from 0.0 to 1.0, not `1.5`"),
+        ("[numbers.voices]\n\"human:ana\" = 0.0\n", "`numbers.voices.\"human:ana\"` takes a number above 0"),
+        ("[numbers]\nvoices = 2.0\n", "`numbers.voices` is a section: `[numbers.voices]`"),
     ] {
         let out = fails(text);
         assert!(out.contains(says), "{text}: {out}");

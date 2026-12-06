@@ -34,35 +34,19 @@ fn input(x: &str) -> E {
     Expression::Name(x.to_string())
 }
 fn correct(f: &str, at: Term) -> Prop {
-    Prop::Correct {
-        function: f.to_string(),
-        at,
-    }
+    Prop::Correct { function: f.to_string(), at }
 }
 fn var(x: &str) -> Term {
     Term::Var(x.to_string())
 }
 fn all_in(x: &str, over: &Set, body: Prop) -> Prop {
-    Prop::All {
-        name: x.to_string(),
-        over: over.clone(),
-        body: Box::new(body),
-    }
+    Prop::All { name: x.to_string(), over: over.clone(), body: Box::new(body) }
 }
 fn any_in(x: &str, over: &Set, body: Prop) -> Prop {
-    Prop::Any {
-        name: x.to_string(),
-        over: over.clone(),
-        body: Box::new(body),
-    }
+    Prop::Any { name: x.to_string(), over: over.clone(), body: Box::new(body) }
 }
 fn take(p: &Prop, value: bool, by: &str) -> Taking {
-    Taking {
-        prop: p.clone(),
-        value,
-        count: 1,
-        by: by.to_string(),
-    }
+    Taking { prop: p.clone(), value, count: 1, by: by.to_string() }
 }
 fn opinion_of(p: &Prop, takings: Vec<Taking>) -> Value {
     Value::Opinion(Opinion::taken(p.clone(), takings).unwrap())
@@ -101,23 +85,7 @@ fn such(rng: &mut Rng, depth: u32) -> Sim {
             // (lo..hi).all(|x| p)
             let x = rng.pick(&names).to_string();
             let (lo, hi, p) = (s(rng), s(rng), s(rng));
-            Expression::Apply(
-                O::All,
-                vec![
-                    Arg {
-                        binds: vec![],
-                        body: lo,
-                    },
-                    Arg {
-                        binds: vec![],
-                        body: hi,
-                    },
-                    Arg {
-                        binds: vec![x],
-                        body: p,
-                    },
-                ],
-            )
+            Expression::Apply(O::All, vec![Arg { binds: vec![], body: lo }, Arg { binds: vec![], body: hi }, Arg { binds: vec![x], body: p }])
         }
         10 => sim(O::AtMost, vec![s(rng), s(rng)]),
         11 => sim(O::Not, vec![s(rng), s(rng)]), // wrong arity
@@ -140,11 +108,7 @@ fn int_set(rng: &mut Rng) -> Set {
         0 => None,
         _ => Some(such(rng, 3)),
     };
-    Set {
-        ranges,
-        such,
-        defs: Default::default(),
-    }
+    Set { ranges, such, defs: Default::default() }
 }
 
 /// Every point of the box of `s`, by an odometer of the test's own, and
@@ -152,9 +116,7 @@ fn int_set(rng: &mut Rng) -> Set {
 fn brute(s: &Set) -> Vec<Vec<V>> {
     let mut ends = vec![];
     for (_, lo, hi) in &s.ranges {
-        let (V::Int(lo), V::Int(hi)) = (lo, hi) else {
-            panic!("not whole")
-        };
+        let (V::Int(lo), V::Int(hi)) = (lo, hi) else { panic!("not whole") };
         let (lo, hi) = (i64::try_from(lo).unwrap(), i64::try_from(hi).unwrap());
         ends.push((lo, hi));
     }
@@ -174,12 +136,7 @@ fn brute(s: &Set) -> Vec<Vec<V>> {
         .filter(|p| match &s.such {
             None => true,
             Some(e) => {
-                let values: BTreeMap<String, V> = s
-                    .ranges
-                    .iter()
-                    .zip(p)
-                    .map(|((n, _, _), v)| (n.clone(), v.clone()))
-                    .collect();
+                let values: BTreeMap<String, V> = s.ranges.iter().zip(p).map(|((n, _, _), v)| (n.clone(), v.clone())).collect();
                 eval(&Exact::default(), &values, e) == Ok(V::Truth(true))
             }
         })
@@ -218,18 +175,12 @@ fn end(rng: &mut Rng) -> V {
 /// A random set of any kind, small, for comparing.
 fn any_set(rng: &mut Rng) -> Set {
     let names = ["a", "b"];
-    let ranges = (0..rng.below(3))
-        .map(|_| (rng.pick(&names).to_string(), end(rng), end(rng)))
-        .collect();
+    let ranges = (0..rng.below(3)).map(|_| (rng.pick(&names).to_string(), end(rng), end(rng))).collect();
     let such = match rng.below(3) {
         0 => None,
         _ => Some(such(rng, 2)),
     };
-    Set {
-        ranges,
-        such,
-        defs: Default::default(),
-    }
+    Set { ranges, such, defs: Default::default() }
 }
 
 fn any_prop(rng: &mut Rng, sets: &[Set], depth: u32) -> Prop {
@@ -243,21 +194,9 @@ fn any_prop(rng: &mut Rng, sets: &[Set], depth: u32) -> Prop {
     let d = depth - 1;
     match rng.below(4) {
         0 => Prop::Not(Box::new(any_prop(rng, sets, d))),
-        1 => all_in(
-            rng.pick(&["x", "y"]),
-            rng.pick(sets),
-            any_prop(rng, sets, d),
-        ),
-        2 => any_in(
-            rng.pick(&["x", "y"]),
-            rng.pick(sets),
-            any_prop(rng, sets, d),
-        ),
-        _ => Prop::Implies {
-            pre: vec![any_prop(rng, sets, d)],
-            subject: "s".to_string(),
-            post: vec![any_prop(rng, sets, d)],
-        },
+        1 => all_in(rng.pick(&["x", "y"]), rng.pick(sets), any_prop(rng, sets, d)),
+        2 => any_in(rng.pick(&["x", "y"]), rng.pick(sets), any_prop(rng, sets, d)),
+        _ => Prop::Implies { pre: vec![any_prop(rng, sets, d)], subject: "s".to_string(), post: vec![any_prop(rng, sets, d)] },
     }
 }
 
@@ -306,11 +245,7 @@ proptest! {
 
 /// A random point: of any length, any kind of value.
 fn any_point(rng: &mut Rng) -> Vec<V> {
-    let rec = simulation::Record {
-        args: vec![],
-        name: "R".to_string(),
-        fields: vec![("x".to_string(), simulation::Type::Int)].into(),
-    };
+    let rec = simulation::Record { args: vec![], name: "R".to_string(), fields: vec![("x".to_string(), simulation::Type::Int)].into() };
     (0..rng.below(4))
         .map(|_| match rng.below(10) {
             0 => V::Truth(rng.coin()),
@@ -343,19 +278,10 @@ fn any_expr(rng: &mut Rng, pool: &[Prop], wild: &[Prop], n: usize, depth: u32) -
         4 => Op::Not,
         5 => Op::Join,
         6 => Op::Reductio { of: q },
-        7 => Op::Ponens {
-            t: q,
-            post: rng.below(2),
-        },
-        _ => Op::Tollens {
-            t: q,
-            post: rng.below(2),
-            blame: rng.below(3),
-        },
+        7 => Op::Ponens { t: q, post: rng.below(2) },
+        _ => Op::Tollens { t: q, post: rng.below(2), blame: rng.below(3) },
     };
-    let mut args: Vec<E> = (0..rng.below(5))
-        .map(|_| any_expr(rng, pool, wild, n, depth - 1))
-        .collect();
+    let mut args: Vec<E> = (0..rng.below(5)).map(|_| any_expr(rng, pool, wild, n, depth - 1)).collect();
     if rng.below(3) > 0 {
         args.insert(rng.below(args.len() + 1), point);
     }
@@ -421,17 +347,12 @@ proptest! {
 fn subst(p: &Prop, x: &str, v: &[V]) -> Prop {
     let s = |q: &Prop| subst(q, x, v);
     match p {
-        Prop::Correct {
-            function,
-            at: Term::Var(y),
-        } if y == x => correct(function, Term::Point(v.to_vec())),
+        Prop::Correct { function, at: Term::Var(y) } if y == x => correct(function, Term::Point(v.to_vec())),
         Prop::Named(_) | Prop::Correct { .. } => p.clone(),
         Prop::Not(q) => Prop::Not(Box::new(s(q))),
-        Prop::Implies { pre, subject, post } => Prop::Implies {
-            pre: pre.iter().map(s).collect(),
-            subject: subject.clone(),
-            post: post.iter().map(s).collect(),
-        },
+        Prop::Implies { pre, subject, post } => {
+            Prop::Implies { pre: pre.iter().map(s).collect(), subject: subject.clone(), post: post.iter().map(s).collect() }
+        }
         Prop::All { name, .. } | Prop::Any { name, .. } if name == x => p.clone(),
         Prop::All { name, over, body } => all_in(name, over, s(body)),
         Prop::Any { name, over, body } => any_in(name, over, s(body)),
@@ -447,9 +368,7 @@ fn small_set(rng: &mut Rng) -> Set {
             .ranges
             .iter()
             .map(|(_, lo, hi)| match (lo, hi) {
-                (V::Int(lo), V::Int(hi)) => {
-                    (i64::try_from(hi).unwrap() - i64::try_from(lo).unwrap()).max(0)
-                }
+                (V::Int(lo), V::Int(hi)) => (i64::try_from(hi).unwrap() - i64::try_from(lo).unwrap()).max(0),
                 _ => 9,
             })
             .product();
@@ -489,20 +408,13 @@ impl Rich {
                 }
             }
         }
-        Rich {
-            vars: vars.into_iter().collect(),
-            rules: rules.into_iter().collect(),
-        }
+        Rich { vars: vars.into_iter().collect(), rules: rules.into_iter().collect() }
     }
     fn truth(&self, p: &Prop, bits: u64) -> bool {
         match p {
             Prop::Not(x) => !self.truth(x, bits),
-            Prop::All { name, over, body } => brute(over)
-                .iter()
-                .all(|v| self.truth(&subst(body, name, v), bits)),
-            Prop::Any { name, over, body } => brute(over)
-                .iter()
-                .any(|v| self.truth(&subst(body, name, v), bits)),
+            Prop::All { name, over, body } => brute(over).iter().all(|v| self.truth(&subst(body, name, v), bits)),
+            Prop::Any { name, over, body } => brute(over).iter().any(|v| self.truth(&subst(body, name, v), bits)),
             _ => {
                 let place = self.vars.iter().position(|v| v == p).expect("outside");
                 bits >> place & 1 == 1
@@ -511,21 +423,16 @@ impl Rich {
     }
     fn entails(&self, set: &BTreeSet<Taking>, x: &Prop, value: bool) -> bool {
         (0..1u64 << self.vars.len()).all(|bits| {
-            let lawful = self.rules.iter().all(|(t, pre, post)| {
-                !(self.truth(t, bits) && pre.iter().all(|p| self.truth(p, bits)))
-                    || post.iter().all(|q| self.truth(q, bits))
-            });
+            let lawful = self
+                .rules
+                .iter()
+                .all(|(t, pre, post)| !(self.truth(t, bits) && pre.iter().all(|p| self.truth(p, bits))) || post.iter().all(|q| self.truth(q, bits)));
             let holds = lawful && set.iter().all(|t| self.truth(&t.prop, bits) == t.value);
             !holds || self.truth(x, bits) == value
         })
     }
     fn sound(&self, o: &Opinion) -> bool {
-        o.rests_for()
-            .iter()
-            .all(|s| self.entails(s, o.about(), true))
-            && o.rests_against()
-                .iter()
-                .all(|s| self.entails(s, o.about(), false))
+        o.rests_for().iter().all(|s| self.entails(s, o.about(), true)) && o.rests_against().iter().all(|s| self.entails(s, o.about(), false))
     }
 }
 
@@ -545,10 +452,7 @@ fn derive(rng: &mut Rng, x: &Prop, pool: &[Prop], names: &BTreeMap<Prop, String>
             for v in brute(over) {
                 if &subst(body, name, &v) == x {
                     let point = apply(Op::Point(v.clone()), vec![]);
-                    ways.push(apply(
-                        Op::Instance { q: q.clone() },
-                        vec![derive(rng, q, pool, names, d), point],
-                    ));
+                    ways.push(apply(Op::Instance { q: q.clone() }, vec![derive(rng, q, pool, names, d), point]));
                 }
             }
         }
@@ -558,15 +462,9 @@ fn derive(rng: &mut Rng, x: &Prop, pool: &[Prop], names: &BTreeMap<Prop, String>
         if let Some(v) = points.get(rng.below(points.len().max(1))) {
             let at = subst(body, name, v);
             let point = apply(Op::Point(v.clone()), vec![]);
-            ways.push(apply(
-                Op::Witness { q: x.clone() },
-                vec![derive(rng, &at, pool, names, d), point],
-            ));
+            ways.push(apply(Op::Witness { q: x.clone() }, vec![derive(rng, &at, pool, names, d), point]));
         }
-        let cases = points
-            .iter()
-            .map(|v| derive(rng, &subst(body, name, v), pool, names, d))
-            .collect();
+        let cases = points.iter().map(|v| derive(rng, &subst(body, name, v), pool, names, d)).collect();
         ways.push(apply(Op::Cases { q: x.clone() }, cases));
     }
     if let Prop::Implies { .. } = x {
@@ -579,13 +477,7 @@ fn derive(rng: &mut Rng, x: &Prop, pool: &[Prop], names: &BTreeMap<Prop, String>
                 if p == x {
                     let mut args = vec![derive(rng, t, pool, names, d)];
                     args.extend(pre.iter().map(|p| derive(rng, p, pool, names, d)));
-                    ways.push(apply(
-                        Op::Ponens {
-                            t: t.clone(),
-                            post: k,
-                        },
-                        args,
-                    ));
+                    ways.push(apply(Op::Ponens { t: t.clone(), post: k }, args));
                 }
             }
             // Tollens blaming x, a premise of t.
@@ -599,14 +491,7 @@ fn derive(rng: &mut Rng, x: &Prop, pool: &[Prop], names: &BTreeMap<Prop, String>
                             args.push(derive(rng, p, pool, names, d));
                         }
                     }
-                    ways.push(apply(
-                        Op::Tollens {
-                            t: t.clone(),
-                            post: k,
-                            blame: b,
-                        },
-                        args,
-                    ));
+                    ways.push(apply(Op::Tollens { t: t.clone(), post: k, blame: b }, args));
                 }
             }
         }
@@ -628,18 +513,10 @@ fn small_q(rng: &mut Rng, sets: &[Set], depth: u32) -> Prop {
     let body = match (depth, rng.below(5)) {
         (0, _) | (_, 0) => correct("f", var(x)),
         (_, 1) => Prop::Not(Box::new(correct("f", var(x)))),
-        (_, 2) => Prop::Implies {
-            pre: vec![correct("f", var(x))],
-            subject: "k".to_string(),
-            post: vec![correct("g", var(x))],
-        },
+        (_, 2) => Prop::Implies { pre: vec![correct("f", var(x))], subject: "k".to_string(), post: vec![correct("g", var(x))] },
         (_, 3) => small_q(rng, sets, depth - 1),
         _ => {
-            let inner = Prop::Implies {
-                pre: vec![correct("f", var(x))],
-                subject: "k".to_string(),
-                post: vec![correct("g", var(other))],
-            };
+            let inner = Prop::Implies { pre: vec![correct("f", var(x))], subject: "k".to_string(), post: vec![correct("g", var(other))] };
             match rng.coin() {
                 true => all_in(other, rng.pick(sets), inner),
                 false => any_in(other, rng.pick(sets), inner),
@@ -685,8 +562,7 @@ struct Seen {
 fn count(e: &E, seen: &mut Seen) {
     if let Expression::Apply(op, args) = e {
         if let Op::Ponens { t, .. } | Op::Tollens { t, .. } = op {
-            if matches!(t, Prop::Implies { pre, .. } if pre.iter().any(|p| matches!(p, Prop::Correct { at: Term::Point(_), .. })))
-            {
+            if matches!(t, Prop::Implies { pre, .. } if pre.iter().any(|p| matches!(p, Prop::Correct { at: Term::Point(_), .. }))) {
                 seen.skipped += 1_000_000;
             }
         }
@@ -720,9 +596,7 @@ fn j1_rich_case(seed: u64, depth: u32, seen: &mut Seen) -> Result<(), String> {
     let (mut inputs, mut values, mut names) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
     for (i, p) in props.iter().enumerate() {
         let n = format!("o{i}");
-        let takings = (0..rng.below(3))
-            .map(|_| take(p, rng.below(3) > 0, rng.pick(&["u", "v"])))
-            .collect();
+        let takings = (0..rng.below(3)).map(|_| take(p, rng.below(3) > 0, rng.pick(&["u", "v"]))).collect();
         inputs.insert(n.clone(), Type::Opinion(p.clone()));
         values.insert(n.clone(), opinion_of(p, takings));
         names.insert(p.clone(), n);

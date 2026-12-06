@@ -35,10 +35,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings {
-            diagnoses: 10,
-            tries: 100_000,
-        }
+        Settings { diagnoses: 10, tries: 100_000 }
     }
 }
 
@@ -104,21 +101,13 @@ pub fn kind(explanation: &Explanation, s: &Suspect) -> u8 {
 pub fn blame(model: &Model, explanation: &Explanation, settings: &Settings) -> Blame {
     let index = Index::of(model);
     // What holds, given the model explains the system: its claims.
-    let fixed = |t: &Taking| {
-        explanation.sources.get(t) == Some(&Source::Model)
-            && matches!(&t.prop, Prop::Named(n) if is_claim(&index, n))
-    };
+    let fixed = |t: &Taking| explanation.sources.get(t) == Some(&Source::Model) && matches!(&t.prop, Prop::Named(n) if is_claim(&index, n));
     let mut findings = Vec::new();
     let mut found: BTreeSet<BTreeSet<Suspect>> = BTreeSet::new();
     for (prop, opinion) in &explanation.opinions {
         for r_for in opinion.rests_for() {
             for r_against in opinion.rests_against() {
-                let conflict: BTreeSet<Suspect> = r_for
-                    .iter()
-                    .chain(r_against)
-                    .filter(|t| !fixed(t))
-                    .map(|t| suspect(explanation, t))
-                    .collect();
+                let conflict: BTreeSet<Suspect> = r_for.iter().chain(r_against).filter(|t| !fixed(t)).map(|t| suspect(explanation, t)).collect();
                 if conflict.is_empty() {
                     findings.push(Finding {
                         code: B001,
@@ -145,10 +134,7 @@ pub fn blame(model: &Model, explanation: &Explanation, settings: &Settings) -> B
         findings.push(Finding {
             code: B002,
             at: Path::to(&["blame"]),
-            message: format!(
-                "the first {} diagnoses only: more may exist (`Settings::diagnoses`, `Settings::tries`)",
-                diagnoses.len()
-            ),
+            message: format!("the first {} diagnoses only: more may exist (`Settings::diagnoses`, `Settings::tries`)", diagnoses.len()),
         });
     }
     findings.sort();
@@ -156,12 +142,7 @@ pub fn blame(model: &Model, explanation: &Explanation, settings: &Settings) -> B
     let diagnoses: Vec<Diagnosis> = diagnoses
         .into_iter()
         .map(|suspects| {
-            let drop = explanation
-                .sources
-                .keys()
-                .filter(|t| suspects.contains(&suspect(explanation, t)))
-                .cloned()
-                .collect();
+            let drop = explanation.sources.keys().filter(|t| suspects.contains(&suspect(explanation, t))).cloned().collect();
             Diagnosis { suspects, drop }
         })
         .collect();
@@ -173,11 +154,8 @@ pub fn blame(model: &Model, explanation: &Explanation, settings: &Settings) -> B
             let Some(others) = explanation.alike.get(t) else {
                 continue;
             };
-            let kept: Vec<String> = others
-                .iter()
-                .filter(|o| !d.drop.contains(*o))
-                .map(|o| format!("`{}` by {}", crate::print::print_prop(&o.prop), o.by))
-                .collect();
+            let kept: Vec<String> =
+                others.iter().filter(|o| !d.drop.contains(*o)).map(|o| format!("`{}` by {}", crate::print::print_prop(&o.prop), o.by)).collect();
             if !kept.is_empty() && outlived.insert(t.clone()) {
                 findings.push(Finding {
                     code: B003,
@@ -194,12 +172,7 @@ pub fn blame(model: &Model, explanation: &Explanation, settings: &Settings) -> B
     }
     findings.sort();
     findings.dedup();
-    Blame {
-        conflicts,
-        diagnoses,
-        complete,
-        findings,
-    }
+    Blame { conflicts, diagnoses, complete, findings }
 }
 
 /// `name` is the path of a claim.
@@ -225,11 +198,7 @@ fn smallest(sets: BTreeSet<BTreeSet<Suspect>>) -> Vec<BTreeSet<Suspect>> {
 /// share no suspect are apart: each group's are found on their own,
 /// breadth first, and the first of all are taken one of each group's,
 /// best first.
-fn hitting_sets<K: Ord>(
-    conflicts: &[BTreeSet<Suspect>],
-    settings: &Settings,
-    rank: &impl Fn(&BTreeSet<Suspect>) -> K,
-) -> (Vec<BTreeSet<Suspect>>, bool) {
+fn hitting_sets<K: Ord>(conflicts: &[BTreeSet<Suspect>], settings: &Settings, rank: &impl Fn(&BTreeSet<Suspect>) -> K) -> (Vec<BTreeSet<Suspect>>, bool) {
     if conflicts.is_empty() {
         return (vec![], true);
     }
@@ -265,12 +234,7 @@ fn hitting_sets<K: Ord>(
         each.push(found);
     }
     // One of each group's, best first: the next best moves one group on.
-    let union = |at: &[usize]| -> BTreeSet<Suspect> {
-        at.iter()
-            .zip(&each)
-            .flat_map(|(i, found)| found[*i].iter().cloned())
-            .collect()
-    };
+    let union = |at: &[usize]| -> BTreeSet<Suspect> { at.iter().zip(&each).flat_map(|(i, found)| found[*i].iter().cloned()).collect() };
     let mut heap = BinaryHeap::new();
     let mut queued: BTreeSet<Vec<usize>> = BTreeSet::new();
     let start = vec![0; each.len()];
@@ -298,10 +262,7 @@ fn hitting_sets<K: Ord>(
 /// first (Reiter's tree): up to `settings.diagnoses`, trying at most
 /// `settings.tries` sets, each set queued counting as tried. Whether
 /// none was left out: blame looks for one more to know.
-fn group_hitting_sets(
-    conflicts: &[BTreeSet<Suspect>],
-    settings: &Settings,
-) -> (Vec<BTreeSet<Suspect>>, bool) {
+fn group_hitting_sets(conflicts: &[BTreeSet<Suspect>], settings: &Settings) -> (Vec<BTreeSet<Suspect>>, bool) {
     let mut found: Vec<BTreeSet<Suspect>> = Vec::new();
     let mut seen: BTreeSet<BTreeSet<Suspect>> = BTreeSet::new();
     let mut todo: VecDeque<BTreeSet<Suspect>> = VecDeque::from([BTreeSet::new()]);

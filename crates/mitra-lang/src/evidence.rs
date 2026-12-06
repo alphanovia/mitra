@@ -33,6 +33,11 @@ pub struct Measurement {
     /// lists them after the value (BDD step 2): each one the model's run
     /// does not make counts against it.
     pub effects: crate::model::Effects,
+    /// What the environment gave the run at several arguments of one
+    /// function, a row a call: function, arguments, value. Read as a
+    /// model's `given` is, each call by its arguments. A function the run
+    /// called at one point only is given as inputs, its ports, instead.
+    pub world: crate::judgement::World,
 }
 
 /// Someone says the claim, rule, require, ensure or tied item at `prop`
@@ -121,20 +126,10 @@ pub(crate) fn port<'m>(index: &Index<'m>, p: &Path) -> Option<Port<'m>> {
     let function = *index.functions.get(&format!("{part}::{f}"))?;
     let at = Path::to(&[part, f]);
     match function.takes.iter().find(|(n, _)| n == name) {
-        Some((_, t)) => Some(Port {
-            function,
-            at,
-            ty: t.clone(),
-            gives: false,
-        }),
+        Some((_, t)) => Some(Port { function, at, ty: t.clone(), gives: false }),
         None if &function.gives.0 == name => {
             let ty = function.gives.1.clone();
-            Some(Port {
-                function,
-                at,
-                ty,
-                gives: true,
-            })
+            Some(Port { function, at, ty, gives: true })
         }
         None => None,
     }
@@ -152,35 +147,18 @@ fn voice_error(by: &str) -> Option<String> {
     if by.is_empty() {
         return Some("it says no voice".to_string());
     }
-    if [
-        crate::explain::MODEL,
-        crate::explain::CHECK,
-        crate::explain::LINK,
-        crate::explain::PATH,
-        crate::explain::SHOWS,
-    ]
-    .contains(&by)
-    {
-        let message =
-            format!("`{by}` is Mitra's own voice: the ledger says who else saw or said it");
+    if [crate::explain::MODEL, crate::explain::CHECK, crate::explain::LINK, crate::explain::PATH, crate::explain::SHOWS].contains(&by) {
+        let message = format!("`{by}` is Mitra's own voice: the ledger says who else saw or said it");
         return Some(message);
     }
-    let kind = by
-        .split_once(':')
-        .filter(|(k, name)| KINDS.contains(k) && !name.is_empty());
-    kind.is_none().then(|| {
-        format!("`{by}` is no voice: `human:name`, `agent:name`, `machine:tool` or `test:name`")
-    })
+    let kind = by.split_once(':').filter(|(k, name)| KINDS.contains(k) && !name.is_empty());
+    kind.is_none().then(|| format!("`{by}` is no voice: `human:name`, `agent:name`, `machine:tool` or `test:name`"))
 }
 
 /// The model with the ties of the ledger it does not have yet, `None`
 /// when it has them all.
 pub fn with_ties(model: &Model, ledger: &Ledger) -> Option<Model> {
-    let new: Vec<&Tie> = ledger
-        .ties
-        .iter()
-        .filter(|t| !model.ties.contains(t))
-        .collect();
+    let new: Vec<&Tie> = ledger.ties.iter().filter(|t| !model.ties.contains(t)).collect();
     if new.is_empty() {
         return None;
     }
@@ -199,11 +177,7 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
     let mut errors = Vec::new();
     for (i, m) in ledger.measurements.iter().enumerate() {
         let at = Path::to(&["measurements", &i.to_string()]);
-        let error = |code, message: String| Error {
-            code,
-            at: at.clone(),
-            message,
-        };
+        let error = |code, message: String| Error { code, at: at.clone(), message };
         if m.count == 0 {
             errors.push(error(V004, "it counts no run".to_string()));
         }
@@ -220,10 +194,7 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
             let mut seen = BTreeSet::new();
             for (p, v) in ports.iter() {
                 let Some(port) = port(&index, p) else {
-                    errors.push(error(
-                        V001,
-                        format!("`{p}` is nothing a function takes or gives"),
-                    ));
+                    errors.push(error(V001, format!("`{p}` is nothing a function takes or gives")));
                     continue;
                 };
                 if !seen.insert(p) {
@@ -235,19 +206,13 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
                         errors.push(error(V001, message));
                     }
                     ("output", false) => {
-                        let message = format!(
-                            "`{p}` is what `{}` takes: an output is what a function gives",
-                            port.at
-                        );
+                        let message = format!("`{p}` is what `{}` takes: an output is what a function gives", port.at);
                         errors.push(error(V001, message));
                     }
                     _ => {}
                 }
                 if !Exact::default().has_type(v, &port.ty) {
-                    errors.push(error(
-                        V003,
-                        format!("the value of `{p}` is not of its type"),
-                    ));
+                    errors.push(error(V003, format!("the value of `{p}` is not of its type")));
                 } else if !crate::check::value_made(&index, v) {
                     let message = format!("the value of `{p}` makes a record other than as declared: no value of an opaque record is written");
                     errors.push(error(V003, message));
@@ -263,14 +228,17 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
                 through.insert(port.at);
             }
         }
+        // A function the run called at several arguments: through its
+        // tie too.
+        for (g, _, _) in &m.world.0 {
+            through.insert(Path::to(&g.split("::").collect::<Vec<_>>()));
+        }
         // What the system was given is not what it gave: a value on both
         // sides would be its own expected value.
         let outputs: BTreeSet<&Path> = m.outputs.iter().map(|(p, _)| p).collect();
         for (p, _) in &m.inputs {
             if outputs.contains(p) {
-                let message = format!(
-                    "`{p}` is both an input and an output: it would be its own expected value"
-                );
+                let message = format!("`{p}` is both an input and an output: it would be its own expected value");
                 errors.push(error(V001, message));
             }
         }
@@ -279,8 +247,7 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
             // A function made of a generic one is tied through it.
             let generic = crate::generic::generic_of(f);
             if !tied.contains(f) && !tied.contains(&part) && !generic.is_some_and(|g| tied.contains(&g)) {
-                let message =
-                    format!("`{f}` is tied to nothing: a measurement is always through a tie");
+                let message = format!("`{f}` is tied to nothing: a measurement is always through a tie");
                 errors.push(error(V002, message));
             }
         }
@@ -298,56 +265,32 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
             errors.push(Error {
                 code: V009,
                 at: at.clone(),
-                message: format!(
-                    "`{}` is no ensure: a test is tied to an ensure, what it shows in words",
-                    s.prop
-                ),
+                message: format!("`{}` is no ensure: a test is tied to an ensure, what it shows in words", s.prop),
             });
         }
         if !s.by.starts_with("test:") || voice_error(&s.by).is_some() {
-            errors.push(Error {
-                code: V007,
-                at,
-                message: format!("`{}` is no test: `test:name`", s.by),
-            });
+            errors.push(Error { code: V007, at, message: format!("`{}` is no test: `test:name`", s.by) });
         }
     }
     let mut said = BTreeSet::new();
     for (i, r) in ledger.reviews.iter().enumerate() {
         let at = Path::to(&["reviews", &i.to_string()]);
-        let error = |code, message: String| Error {
-            code,
-            at: at.clone(),
-            message,
-        };
-        let prop = matches!(
-            index.items.get(&r.prop),
-            Some(Item::Claim | Item::Rule(_) | Item::Require(_) | Item::Ensure(_))
-        );
+        let error = |code, message: String| Error { code, at: at.clone(), message };
+        let prop = matches!(index.items.get(&r.prop), Some(Item::Claim | Item::Rule(_) | Item::Require(_) | Item::Ensure(_)));
         if let Some(from) = &r.from {
             if !links(&index, &r.prop).contains(from) {
                 let list: Vec<String> = from.iter().map(|p| p.to_string()).collect();
-                let message = format!(
-                    "`{}` is not from ({}): a link reviewed is an ensure's `from` list, or a require's ensure",
-                    r.prop,
-                    list.join(", ")
-                );
+                let message = format!("`{}` is not from ({}): a link reviewed is an ensure's `from` list, or a require's ensure", r.prop, list.join(", "));
                 errors.push(error(V005, message));
             }
         } else if !prop && !tied.contains(&r.prop) {
-            let message = format!(
-                "`{}` is no claim, rule, require, ensure or tied item",
-                r.prop
-            );
+            let message = format!("`{}` is no claim, rule, require, ensure or tied item", r.prop);
             errors.push(error(V005, message));
         }
         if let Some(message) = voice_error(&r.by) {
             errors.push(error(V007, message));
         } else if r.by.starts_with("test:") {
-            let message = format!(
-                "`{}` is a test, and a test is no reviewer: it measures; write who reviewed, `seeing \"{}\"`",
-                r.by, r.by
-            );
+            let message = format!("`{}` is a test, and a test is no reviewer: it measures; write who reviewed, `seeing \"{}\"`", r.by, r.by);
             errors.push(error(V007, message));
         } else if !said.insert((&r.prop, &r.from, &r.by)) {
             let message = format!("`{}` reviews `{}` twice", r.by, r.said());

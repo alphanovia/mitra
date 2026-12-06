@@ -14,18 +14,9 @@ pub fn read(path: &Path) -> Result<String, String> {
 /// folder (the user's choice, 12:21).
 pub fn root(model: &Path) -> PathBuf {
     let full = std::fs::canonicalize(model).unwrap_or_else(|_| model.to_path_buf());
-    let here = full
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-    let up = |marker: &str| {
-        here.ancestors()
-            .find(|d| d.join(marker).exists())
-            .map(Path::to_path_buf)
-    };
-    up("mitra.toml")
-        .or_else(|| up(".git"))
-        .unwrap_or(here.clone())
+    let here = full.parent().map(Path::to_path_buf).unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+    let up = |marker: &str| here.ancestors().find(|d| d.join(marker).exists()).map(Path::to_path_buf);
+    up("mitra.toml").or_else(|| up(".git")).unwrap_or(here.clone())
 }
 
 /// Every `.mitra` file under `root`, by its path from it, but what the
@@ -47,10 +38,7 @@ pub fn project(root: &Path, model: &Path) -> Project {
                 continue;
             };
             let rel = rel.to_string_lossy().replace('\\', "/");
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default();
+            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             if name.starts_with('.') || ignored.iter().any(|p| p.ignores(&rel, &name)) {
                 continue;
             }
@@ -97,16 +85,11 @@ fn ignored(root: &Path) -> Vec<Ignore> {
     let text = std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default();
     text.lines()
         .map(str::trim)
-        .filter(|l| {
-            !l.is_empty() && !l.starts_with('#') && !l.starts_with('!') && !l.contains("**")
-        })
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with('!') && !l.contains("**"))
         .map(|l| {
             let l = l.trim_end_matches('/');
             let rooted = l.contains('/');
-            Ignore {
-                pattern: l.trim_start_matches('/').to_string(),
-                rooted,
-            }
+            Ignore { pattern: l.trim_start_matches('/').to_string(), rooted }
         })
         .collect()
 }
@@ -119,9 +102,7 @@ fn glob(pattern: &str, text: &str) -> bool {
             let Some(rest) = text.strip_prefix(head) else {
                 return false;
             };
-            (0..=rest.len())
-                .filter(|i| rest.is_char_boundary(*i) && !rest[..*i].contains('/'))
-                .any(|i| glob(tail, &rest[i..]))
+            (0..=rest.len()).filter(|i| rest.is_char_boundary(*i) && !rest[..*i].contains('/')).any(|i| glob(tail, &rest[i..]))
         }
     }
 }

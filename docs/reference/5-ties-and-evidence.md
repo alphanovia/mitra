@@ -242,6 +242,14 @@ Like any measurement, the environment's function needs a tie, here on
 the real thermometer (`// mitra: implements Room::temperature`). A
 given no row of its test follows is R014.
 
+A run may call the environment many times. The givens are read as a
+model's `given` is, a table matched by arguments: `Clock::hour(1) -> 9`
+and `Clock::hour(2) -> 17` are two rows, and the model's run reads the
+one at the arguments it calls with. The same call printed twice with
+the same answer is one row. The same call with two answers, a retry
+that fails then works, is R016: answers in turn are not read yet, and
+the run is refused rather than read in part.
+
 ## The store: evidence by hand
 
 Not all evidence comes from tests. A store is a file of measurements,
@@ -263,8 +271,10 @@ review calc::div::spec holds by "human:bo" seeing "test:tests::div_by_two";
   its own. An all over what a function takes holds in every world, so
   one world is an instance or a witness of it, never a case of a proof
   by cases. `when f(x) then y` alone is `f (x) -> y`. A given the store
-  cannot read (a function with a body, none of the model, given twice,
-  or not of its types) is R006.
+  cannot read (a function with a body, none of the model, or not of its
+  types) is R006. One function may be given at several arguments,
+  `given Clock::hour(1) -> 9, Clock::hour(2) -> 17`, each a row; the
+  same call with two answers is R016.
 - `measure when Notes::save("hi") then 2, Disk::write("notes.txt", "hi") by "voice";`
   says what the function gave, then the calls the system made to the
   environment. Each listed call the model's run does not make, `_` any

@@ -34,9 +34,7 @@ fn the_all(m: &mitra_lang::model::Model) -> Prop {
 fn the_set_is_read_by_the_model_function() {
     let m = parse(MODEL).unwrap();
     assert_eq!(check(&m), vec![]);
-    let Prop::All { over, .. } = the_all(&m) else {
-        panic!("an all")
-    };
+    let Prop::All { over, .. } = the_all(&m) else { panic!("an all") };
     let points: Vec<Vec<Value>> = over.points().unwrap().flatten().collect();
     let want: Vec<Vec<Value>> = (0..4).map(|a| vec![Value::Int(a.into())]).collect();
     assert_eq!(points, want);
@@ -48,19 +46,11 @@ fn four_tests_explain_the_all_three_do_not() {
     let m = parse(MODEL).unwrap();
     let m = mitra_lang::store::tied(&m, TIES).unwrap().0;
     let verdict = |n: i64| {
-        let store: String = (0..n)
-            .map(|a| format!("measure s::g ({a}) -> {a} by \"test:g{a}\";\n"))
-            .collect();
-        let ledger = mitra_lang::store::read_store("s", &store, &m, &m.ties)
-            .unwrap()
-            .0;
+        let store: String = (0..n).map(|a| format!("measure s::g ({a}) -> {a} by \"test:g{a}\";\n")).collect();
+        let ledger = mitra_lang::store::read_store("s", &store, &m, &m.ties).unwrap().0;
         let e = explain(&m, &ledger, &Settings::default());
         let q = the_all(&m);
-        e.verdicts
-            .iter()
-            .find(|v| v.prop == q)
-            .map(|v| v.verdict.clone())
-            .unwrap()
+        e.verdicts.iter().find(|v| v.prop == q).map(|v| v.verdict.clone()).unwrap()
     };
     assert_eq!(verdict(4), Verdict::Explained);
     assert_eq!(verdict(3), Verdict::Unsupported);
@@ -69,20 +59,11 @@ fn four_tests_explain_the_all_three_do_not() {
 #[test]
 fn a_function_with_no_body_is_refused() {
     let text = MODEL.replace("{ a + 1 }", ";");
-    let errors: Vec<String> = check(&parse(&text).unwrap())
-        .iter()
-        .map(|e| e.to_string())
-        .collect();
+    let errors: Vec<String> = check(&parse(&text).unwrap()).iter().map(|e| e.to_string()).collect();
     assert_eq!(errors, ["error[M023]: the conclusion: the condition of a set calls only functions with a body, read as their definition: `s::f` has no body; write the bound by hand, or give it a body\n --> s::g::r"]);
     // Through a call.
-    let text = MODEL.replace(
-        "fn f(a: integer) -> b: integer { a + 1 }",
-        "fn f(a: integer) -> b: integer { h(a) }\n    fn h(a: integer) -> b: integer;",
-    );
-    let errors: Vec<String> = check(&parse(&text).unwrap())
-        .iter()
-        .map(|e| e.to_string())
-        .collect();
+    let text = MODEL.replace("fn f(a: integer) -> b: integer { a + 1 }", "fn f(a: integer) -> b: integer { h(a) }\n    fn h(a: integer) -> b: integer;");
+    let errors: Vec<String> = check(&parse(&text).unwrap()).iter().map(|e| e.to_string()).collect();
     assert_eq!(errors, ["error[M023]: the conclusion: the condition of a set calls only functions with a body, read as their definition: `s::f` calls `s::h`, which has no body; write the bound by hand, or give it a body\n --> s::g::r"]);
 }
 
@@ -93,14 +74,9 @@ fn a_point_not_decided_is_said() {
     let text = MODEL.replace("{ a + 1 }", ";");
     let m = parse(&text).unwrap();
     let m = mitra_lang::store::tied(&m, TIES).unwrap().0;
-    let Prop::All { over, .. } = the_all(&m) else {
-        panic!("an all")
-    };
+    let Prop::All { over, .. } = the_all(&m) else { panic!("an all") };
     assert_eq!(over.undecided(), Some(vec![Value::Int(0.into())]));
     assert!(over.points().unwrap().any(|p| p.is_none()));
     let e = explain(&m, &Ledger::default(), &Settings::default());
-    assert!(e
-        .findings
-        .iter()
-        .any(|f| f.code.to_string() == "X009" && f.message.contains("not read to its end")));
+    assert!(e.findings.iter().any(|f| f.code.to_string() == "X009" && f.message.contains("not read to its end")));
 }

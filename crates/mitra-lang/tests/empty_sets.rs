@@ -30,9 +30,7 @@ fn codes(text: &str) -> (Vec<String>, Vec<String>, bool) {
     }
     let e = explain(&m, &Ledger::default(), &Settings::default());
     let findings = e.findings.iter().map(|f| f.code.to_string()).collect();
-    let explained = e.verdicts.iter().any(|v| {
-        matches!(v.prop, Prop::All { .. } | Prop::Any { .. }) && v.verdict == Verdict::Explained
-    });
+    let explained = e.verdicts.iter().any(|v| matches!(v.prop, Prop::All { .. } | Prop::Any { .. }) && v.verdict == Verdict::Explained);
     (vec![], findings, explained)
 }
 

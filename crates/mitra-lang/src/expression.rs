@@ -165,12 +165,7 @@ pub trait Reading {
     /// operation runs it as often as it needs: `let` once, at the value
     /// it binds. `Stuck`, unless the reading says otherwise.
     #[allow(clippy::type_complexity)]
-    fn bind(
-        &self,
-        op: &OpOf<Self>,
-        args: &[OutcomeOf<Self>],
-        run: &mut dyn FnMut(usize, &[OutcomeOf<Self>]) -> OutcomeOf<Self>,
-    ) -> OutcomeOf<Self> {
+    fn bind(&self, op: &OpOf<Self>, args: &[OutcomeOf<Self>], run: &mut dyn FnMut(usize, &[OutcomeOf<Self>]) -> OutcomeOf<Self>) -> OutcomeOf<Self> {
         let _ = (op, args, run);
         Err(Fault::Stuck)
     }
@@ -217,20 +212,11 @@ fn leave<X>(scope: &mut Scope<'_, X>, names: &[String]) {
 /// when it has none: a name neither bound nor in `inputs`, an argument
 /// that binds other names than its operation binds there, or an
 /// operation that does not take the types it is given.
-pub fn check<S: Standard>(
-    standard: &S,
-    inputs: &BTreeMap<String, S::Type>,
-    e: &Expression<S::Op>,
-) -> Option<S::Type> {
+pub fn check<S: Standard>(standard: &S, inputs: &BTreeMap<String, S::Type>, e: &Expression<S::Op>) -> Option<S::Type> {
     check_in(standard, inputs, &mut Scope::new(), e)
 }
 
-fn check_in<'e, S: Standard>(
-    standard: &S,
-    inputs: &BTreeMap<String, S::Type>,
-    scope: &mut Scope<'e, S::Type>,
-    e: &'e Expression<S::Op>,
-) -> Option<S::Type> {
+fn check_in<'e, S: Standard>(standard: &S, inputs: &BTreeMap<String, S::Type>, scope: &mut Scope<'e, S::Type>, e: &'e Expression<S::Op>) -> Option<S::Type> {
     match e {
         Expression::Name(name) => nearest(scope, name).or_else(|| inputs.get(name)).cloned(),
         Expression::Apply(op, args) => {
@@ -254,20 +240,11 @@ fn check_in<'e, S: Standard>(
 /// binds no name is evaluated, left to right, and the operation is given
 /// all of them; an operation with an argument that binds names also
 /// runs it.
-pub fn eval<R: Reading>(
-    reading: &R,
-    values: &BTreeMap<String, R::Value>,
-    e: &Expression<OpOf<R>>,
-) -> OutcomeOf<R> {
+pub fn eval<R: Reading>(reading: &R, values: &BTreeMap<String, R::Value>, e: &Expression<OpOf<R>>) -> OutcomeOf<R> {
     eval_in(reading, values, &mut Scope::new(), e)
 }
 
-fn eval_in<'e, R: Reading>(
-    reading: &R,
-    values: &BTreeMap<String, R::Value>,
-    scope: &mut Scope<'e, OutcomeOf<R>>,
-    e: &'e Expression<OpOf<R>>,
-) -> OutcomeOf<R> {
+fn eval_in<'e, R: Reading>(reading: &R, values: &BTreeMap<String, R::Value>, scope: &mut Scope<'e, OutcomeOf<R>>, e: &'e Expression<OpOf<R>>) -> OutcomeOf<R> {
     match e {
         Expression::Name(name) => read::<R>(values, scope, name),
         Expression::Apply(op, args) => {
@@ -290,11 +267,7 @@ fn eval_in<'e, R: Reading>(
 
 /// What a name stands for: its nearest binding, or else the input.
 #[inline(never)]
-fn read<R: Reading>(
-    values: &BTreeMap<String, R::Value>,
-    scope: &Scope<'_, OutcomeOf<R>>,
-    name: &str,
-) -> OutcomeOf<R> {
+fn read<R: Reading>(values: &BTreeMap<String, R::Value>, scope: &Scope<'_, OutcomeOf<R>>, name: &str) -> OutcomeOf<R> {
     match nearest(scope, name) {
         Some(outcome) => outcome.clone(),
         None => values.get(name).cloned().ok_or(Fault::Stuck),
@@ -325,16 +298,8 @@ fn bind<'e, R: Reading>(
 }
 
 /// Every input of `inputs` has a value of its type in `values`.
-pub fn fits<R: Reading>(
-    reading: &R,
-    inputs: &BTreeMap<String, TypeOf<R>>,
-    values: &BTreeMap<String, R::Value>,
-) -> bool {
-    inputs.iter().all(|(name, of)| {
-        values
-            .get(name)
-            .is_some_and(|value| reading.has_type(value, of))
-    })
+pub fn fits<R: Reading>(reading: &R, inputs: &BTreeMap<String, TypeOf<R>>, values: &BTreeMap<String, R::Value>) -> bool {
+    inputs.iter().all(|(name, of)| values.get(name).is_some_and(|value| reading.has_type(value, of)))
 }
 
 /// The values of all the arguments, or the first fault among them, left
@@ -347,11 +312,7 @@ pub fn strict<V: Clone, F: Clone>(args: &[Outcome<V, F>]) -> Result<Vec<V>, Faul
 /// argument binds a name free in `with`, and `name` is free in it, that
 /// name is first renamed, adding `'` until it is new, so that no name of
 /// `with` is caught.
-pub fn substitute<Op: Clone>(
-    e: &Expression<Op>,
-    name: &str,
-    with: &Expression<Op>,
-) -> Expression<Op> {
+pub fn substitute<Op: Clone>(e: &Expression<Op>, name: &str, with: &Expression<Op>) -> Expression<Op> {
     let Expression::Apply(op, args) = e else {
         return match e {
             Expression::Name(n) if n == name => with.clone(),

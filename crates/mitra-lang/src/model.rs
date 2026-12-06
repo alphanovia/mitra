@@ -37,9 +37,7 @@ pub struct Path {
 
 impl Path {
     pub fn to(names: &[&str]) -> Path {
-        Path {
-            names: names.iter().map(|n| n.to_string()).collect(),
-        }
+        Path { names: names.iter().map(|n| n.to_string()).collect() }
     }
     pub(crate) fn then(&self, name: &str) -> Path {
         let mut names = self.names.clone();
@@ -122,11 +120,7 @@ pub struct Part {
 pub enum Use {
     /// `use Sun::{light, shine};`, `use Ray;` (the whole part, its name
     /// its one name), `use Store::get from "memory/store";`.
-    Names {
-        part: String,
-        names: Vec<String>,
-        from: Option<String>,
-    },
+    Names { part: String, names: Vec<String>, from: Option<String> },
     /// `use Sun::*;`: all its functions.
     Glob { part: String, from: Option<String> },
 }
@@ -222,12 +216,7 @@ fn renamed_calls(e: &Expression<simulation::Op>, supers: &[String], own: &str) -
         },
         _ => op.clone(),
     };
-    Expression::Apply(
-        op,
-        args.iter()
-            .map(|a| crate::expression::Arg { binds: a.binds.clone(), body: renamed_calls(&a.body, supers, own) })
-            .collect(),
-    )
+    Expression::Apply(op, args.iter().map(|a| crate::expression::Arg { binds: a.binds.clone(), body: renamed_calls(&a.body, supers, own) }).collect())
 }
 
 /// The contract that declares `m` among `c` and those it extends: the
@@ -318,19 +307,13 @@ pub const REST: &str = "..";
 
 /// The type of `REST`: an opaque record no model can name.
 pub fn rest_type() -> Type {
-    Type::Record(crate::simulation::Record {
-        name: REST.to_string(),
-        args: vec![],
-        fields: vec![].into(),
-    })
+    Type::Record(crate::simulation::Record { name: REST.to_string(), args: vec![], fields: vec![].into() })
 }
 
 impl Record {
     /// It says `..`: the code may hold fields the model does not state.
     pub fn open(&self) -> bool {
-        self.fields
-            .as_ref()
-            .is_some_and(|f| f.last().is_some_and(|(n, _)| n == REST))
+        self.fields.as_ref().is_some_and(|f| f.last().is_some_and(|(n, _)| n == REST))
     }
 }
 
@@ -351,14 +334,7 @@ impl Enum {
     pub fn type_(&self) -> Type {
         Type::Enum(simulation::Enum {
             name: self.name.clone(),
-            args: self
-                .params
-                .iter()
-                .map(|(n, b)| Type::Param {
-                    name: n.clone(),
-                    bound: *b,
-                })
-                .collect(),
+            args: self.params.iter().map(|(n, b)| Type::Param { name: n.clone(), bound: *b }).collect(),
             variants: self.variants.clone().into(),
         })
     }
@@ -370,14 +346,7 @@ impl Record {
     pub fn type_(&self) -> Type {
         Type::Record(simulation::Record {
             name: self.name.clone(),
-            args: self
-                .params
-                .iter()
-                .map(|(n, b)| Type::Param {
-                    name: n.clone(),
-                    bound: *b,
-                })
-                .collect(),
+            args: self.params.iter().map(|(n, b)| Type::Param { name: n.clone(), bound: *b }).collect(),
             fields: self.fields.clone().unwrap_or_default().into(),
         })
     }
@@ -482,9 +451,7 @@ impl Claim {
     /// that gives `n` its last value.
     pub fn kept(&self) -> &Expression<simulation::Op> {
         match (&self.invariant, &self.holds) {
-            (Some(Invariant { turns: Some(n) }), Expression::Apply(simulation::Op::Let, args))
-                if args.len() == 2 && args[1].binds == [n.clone()] =>
-            {
+            (Some(Invariant { turns: Some(n) }), Expression::Apply(simulation::Op::Let, args)) if args.len() == 2 && args[1].binds == [n.clone()] => {
                 &args[1].body
             }
             _ => &self.holds,
@@ -520,15 +487,7 @@ pub enum Step {
 }
 
 impl Step {
-    pub const ALL: [Step; 7] = [
-        Step::Ponens,
-        Step::Tollens,
-        Step::Cases,
-        Step::Intro,
-        Step::Reductio,
-        Step::Instance,
-        Step::Witness,
-    ];
+    pub const ALL: [Step; 7] = [Step::Ponens, Step::Tollens, Step::Cases, Step::Intro, Step::Reductio, Step::Instance, Step::Witness];
     /// The word that writes it.
     pub fn word(self) -> &'static str {
         match self {
@@ -629,10 +588,7 @@ pub fn levels(model: &Model) -> Vec<(Path, Level)> {
             levels.push((at.then(own(&r.name)), level(r.fields.is_some(), said)));
         }
         for f in &part.functions {
-            let fits = part
-                .implements
-                .iter()
-                .any(|i| i.functions.first() == Some(&f.name));
+            let fits = part.implements.iter().any(|i| i.functions.first() == Some(&f.name));
             let said = !f.claims.is_empty() || !f.rules.is_empty() || !f.examples.is_empty();
             levels.push((at.then(&f.name), level(f.body.is_some(), said || fits)));
         }
@@ -663,18 +619,14 @@ pub fn props(model: &Model) -> Vec<(Path, Prop)> {
         match item {
             // A claim of a function made of a generic one is the generic
             // one's claim, read at other types: one proposition, its own.
-            Item::Claim
-                if at.names.len() >= 2
-                    && crate::generic::is_instance(&at.names[at.names.len() - 2]) => {}
+            Item::Claim if at.names.len() >= 2 && crate::generic::is_instance(&at.names[at.names.len() - 2]) => {}
             Item::Claim => props.push((at.clone(), named)),
             Item::Rule(rule) => {
                 let written = rule.premises.iter().enumerate();
                 let written = written.map(|(i, p)| (i.to_string(), p));
                 for (place, term) in written.chain([("then".to_string(), &rule.conclusion)]) {
                     match term {
-                        Term::Holds(_) => {
-                            props.push((at.clone(), Prop::Named(format!("{at}::{place}"))))
-                        }
+                        Term::Holds(_) => props.push((at.clone(), Prop::Named(format!("{at}::{place}")))),
                         Term::Prop(p) if p.well_formed() => props.push((at.clone(), p.clone())),
                         Term::At(_) | Term::Prop(_) => {}
                     }
@@ -703,9 +655,7 @@ pub fn props(model: &Model) -> Vec<(Path, Prop)> {
         }
     }
     for tie in &model.ties {
-        if let Some(Item::Part | Item::Record | Item::Enum | Item::Function) =
-            index.items.get(&tie.item)
-        {
+        if let Some(Item::Part | Item::Record | Item::Enum | Item::Function) = index.items.get(&tie.item) {
             props.push((tie.item.clone(), tie.prop()));
         }
     }
@@ -738,10 +688,7 @@ pub fn leaves(model: &Model) -> Vec<(Path, Prop)> {
             concluded.extend(posts.iter().cloned());
         }
     }
-    props
-        .into_iter()
-        .filter(|(_, p)| !concluded.contains(p))
-        .collect()
+    props.into_iter().filter(|(_, p)| !concluded.contains(p)).collect()
 }
 
 /// The link of the piece at `at` from the pieces `from`, as judgement
@@ -754,11 +701,7 @@ pub(crate) fn link(index: &Index, at: &Path, from: &[Path]) -> Option<Prop> {
 
 /// `{pre} at {post}`.
 fn implies(pre: Vec<Prop>, at: &Path, post: Prop) -> Prop {
-    Prop::Implies {
-        pre,
-        subject: at.to_string(),
-        post: vec![post],
-    }
+    Prop::Implies { pre, subject: at.to_string(), post: vec![post] }
 }
 
 /// What a path names.
@@ -845,24 +788,15 @@ impl<'m> Index<'m> {
                 index.add(&at.then(own(&e.name)), Item::Enum);
             }
             for f in &part.functions {
-                index
-                    .functions
-                    .entry(at.then(&f.name).to_string())
-                    .or_insert(f);
+                index.functions.entry(at.then(&f.name).to_string()).or_insert(f);
                 index.add_said(&at.then(&f.name), Item::Function, &f.claims, &f.rules);
             }
             for i in &part.implements {
-                let (Some(c), Some(first)) = (
-                    index.contracts.get(i.contract.as_str()),
-                    i.functions.first(),
-                ) else {
+                let (Some(c), Some(first)) = (index.contracts.get(i.contract.as_str()), i.functions.first()) else {
                     continue;
                 };
                 for law in &c.claims {
-                    index.add(
-                        &at.then(first).then(&i.contract).then(&law.name),
-                        Item::Claim,
-                    );
+                    index.add(&at.then(first).then(&i.contract).then(&law.name), Item::Claim);
                 }
             }
             for q in &part.requires {
@@ -916,9 +850,7 @@ impl<'m> Index<'m> {
     /// require or an ensure. `None` for anything else.
     pub(crate) fn prop_at(&self, at: &Path) -> Option<Prop> {
         match self.items.get(at)? {
-            Item::Claim | Item::Rule(_) | Item::Require(_) | Item::Ensure(_) => {
-                Some(Prop::Named(at.to_string()))
-            }
+            Item::Claim | Item::Rule(_) | Item::Require(_) | Item::Ensure(_) => Some(Prop::Named(at.to_string())),
             Item::Part | Item::Record | Item::Enum | Item::Function => None,
         }
     }
@@ -939,13 +871,7 @@ impl<'m> Index<'m> {
         let post = self.prop(at, "then", &rule.conclusion);
         let named = post.is_some() && pre.iter().all(Option::is_some);
         let pre = pre.into_iter().flatten().collect();
-        (
-            Definition {
-                pre,
-                post: post.into_iter().collect(),
-            },
-            named,
-        )
+        (Definition { pre, post: post.into_iter().collect() }, named)
     }
     /// Whether the proof of the rule at `at` shows it. It reads the
     /// rule's premises, each by its path or, written in place, by its
@@ -984,12 +910,7 @@ impl<'m> Index<'m> {
         }
         let mut values = BTreeMap::new();
         for (name, prop) in reads {
-            let taking = Taking {
-                prop: prop.clone(),
-                value: true,
-                count: 1,
-                by: name.clone(),
-            };
+            let taking = Taking { prop: prop.clone(), value: true, count: 1, by: name.clone() };
             let opinion = Opinion::taken(prop, vec![taking])?;
             values.insert(name, judgement::Value::Opinion(opinion));
         }
@@ -1029,9 +950,7 @@ impl Index<'_> {
         match step {
             Step::Ponens => {
                 for (_, t) in &atoms {
-                    let (Some(premises), Some(posts)) =
-                        (self.judgement.premises(t), self.judgement.posts(t))
-                    else {
+                    let (Some(premises), Some(posts)) = (self.judgement.premises(t), self.judgement.posts(t)) else {
                         continue;
                     };
                     for post in 0..posts.len() {
@@ -1042,9 +961,7 @@ impl Index<'_> {
             }
             Step::Tollens => {
                 for (_, t) in &atoms {
-                    let (Some(premises), Some(posts)) =
-                        (self.judgement.premises(t), self.judgement.posts(t))
-                    else {
+                    let (Some(premises), Some(posts)) = (self.judgement.premises(t), self.judgement.posts(t)) else {
                         continue;
                     };
                     for (post, q) in posts.iter().enumerate() {
@@ -1055,11 +972,7 @@ impl Index<'_> {
                             let mut takes = premises.clone();
                             takes.remove(blame);
                             let takes = [vec![q.clone()], takes].concat();
-                            let op = O::Tollens {
-                                t: t.clone(),
-                                post,
-                                blame,
-                            };
+                            let op = O::Tollens { t: t.clone(), post, blame };
                             let steps = fill(&op, &takes, &atoms);
                             found.extend(steps.into_iter().map(|e| one(O::Not, vec![e])));
                         }
@@ -1069,9 +982,7 @@ impl Index<'_> {
             Step::Cases => {
                 // No more points than premises: each case is one.
                 if let Some(bodies) = conclusion.case_bodies(rule.premises.len()) {
-                    let op = O::Cases {
-                        q: conclusion.clone(),
-                    };
+                    let op = O::Cases { q: conclusion.clone() };
                     found.extend(fill(&op, &bodies, &atoms));
                 }
             }
@@ -1088,9 +999,7 @@ impl Index<'_> {
                     for (e, p) in &atoms {
                         for point in p.points_in() {
                             let at = one(O::Point(point), vec![]);
-                            let op = O::Witness {
-                                q: conclusion.clone(),
-                            };
+                            let op = O::Witness { q: conclusion.clone() };
                             found.push(one(op, vec![e.clone(), at]));
                         }
                     }
@@ -1104,22 +1013,11 @@ impl Index<'_> {
                 let x = Expression::Name(name.clone());
                 let mut bodies: Vec<J> = atoms.iter().map(|(e, _)| e.clone()).collect();
                 for (e, q) in atoms.iter().filter(|(_, q)| quantified(q)) {
-                    bodies.push(one(
-                        O::Instance { q: q.clone() },
-                        vec![e.clone(), x.clone()],
-                    ));
+                    bodies.push(one(O::Instance { q: q.clone() }, vec![e.clone(), x.clone()]));
                 }
                 for body in bodies {
-                    let arg = Arg {
-                        binds: vec![name.clone()],
-                        body,
-                    };
-                    found.push(Expression::Apply(
-                        O::Intro {
-                            q: conclusion.clone(),
-                        },
-                        vec![arg],
-                    ));
+                    let arg = Arg { binds: vec![name.clone()], body };
+                    found.push(Expression::Apply(O::Intro { q: conclusion.clone() }, vec![arg]));
                 }
             }
             Step::Reductio => {
@@ -1127,9 +1025,7 @@ impl Index<'_> {
                 // of those about one proposition, joined.
                 let mut read: Vec<(J, Prop)> = atoms.clone();
                 for (_, t) in &atoms {
-                    let (Some(premises), Some(posts)) =
-                        (self.judgement.premises(t), self.judgement.posts(t))
-                    else {
+                    let (Some(premises), Some(posts)) = (self.judgement.premises(t), self.judgement.posts(t)) else {
                         continue;
                     };
                     for (post, gives) in posts.iter().enumerate() {
@@ -1148,12 +1044,7 @@ impl Index<'_> {
                     }
                 }
                 for (e, _) in &read {
-                    let against = one(
-                        O::Reductio {
-                            of: conclusion.not(),
-                        },
-                        vec![e.clone()],
-                    );
+                    let against = one(O::Reductio { of: conclusion.not() }, vec![e.clone()]);
                     found.push(one(O::Not, vec![against]));
                 }
             }
@@ -1175,10 +1066,7 @@ impl Index<'_> {
 
 /// `op` on `args`, none binding.
 fn one(op: judgement::Op, args: Vec<J>) -> J {
-    let args = args.into_iter().map(|body| Arg {
-        binds: vec![],
-        body,
-    });
+    let args = args.into_iter().map(|body| Arg { binds: vec![], body });
     Expression::Apply(op, args.collect())
 }
 
@@ -1192,16 +1080,7 @@ fn quantified(p: &Prop) -> bool {
 /// place one other that fits there, so that two ways to fill it are
 /// seen without trying every mix. None when a place has none.
 fn fill(op: &judgement::Op, takes: &[Prop], atoms: &[(J, Prop)]) -> Vec<J> {
-    let fits: Vec<Vec<&J>> = takes
-        .iter()
-        .map(|p| {
-            atoms
-                .iter()
-                .filter(|(_, q)| q == p)
-                .map(|(e, _)| e)
-                .collect()
-        })
-        .collect();
+    let fits: Vec<Vec<&J>> = takes.iter().map(|p| atoms.iter().filter(|(_, q)| q == p).map(|(e, _)| e).collect()).collect();
     if fits.iter().any(Vec::is_empty) {
         return vec![];
     }
@@ -1240,20 +1119,12 @@ pub fn calls(model: &Model) -> Result<Calls, BTreeSet<String>> {
     for part in &model.parts {
         for f in &part.functions {
             // A row in a world is what it gave there only.
-            let rows = f
-                .examples
-                .iter()
-                .filter(|e| e.given.0.is_empty())
-                .filter_map(|e| Some((e.takes.clone(), e.gives.clone()?)));
+            let rows = f.examples.iter().filter(|e| e.given.0.is_empty()).filter_map(|e| Some((e.takes.clone(), e.gives.clone()?)));
             let path = Path::to(&[&part.name, &f.name]);
             // With no body, its claims promise what it gives.
             let promises = f.body.is_none().then(|| simulation::Promises {
                 gives: f.gives.0.clone(),
-                claims: f
-                    .claims
-                    .iter()
-                    .map(|c| (path.then(&c.name).to_string(), c.holds.clone()))
-                    .collect(),
+                claims: f.claims.iter().map(|c| (path.then(&c.name).to_string(), c.holds.clone())).collect(),
             });
             let callee = Callee {
                 promises,
@@ -1261,10 +1132,7 @@ pub fn calls(model: &Model) -> Result<Calls, BTreeSet<String>> {
                 gives: f.gives.1.clone(),
                 body: f.body.clone(),
                 rows: rows.collect(),
-                ranges: simulation::Ranged {
-                    named: f.gives.0.clone(),
-                    ..f.ranges.clone()
-                },
+                ranges: simulation::Ranged { named: f.gives.0.clone(), ..f.ranges.clone() },
             };
             let path = Path::to(&[&part.name, &f.name]).to_string();
             callees.entry(path).or_insert(callee);
@@ -1277,11 +1145,7 @@ pub fn calls(model: &Model) -> Result<Calls, BTreeSet<String>> {
 /// by their bodies, as simulation calls them. None when `calls` refuses
 /// them: `check` says why.
 pub fn definitions(model: &Model, budget: simulation::Budget) -> judgement::Definitions {
-    judgement::Definitions(
-        calls(model)
-            .ok()
-            .map(|c| std::sync::Arc::new(c.budget(budget))),
-    )
+    judgement::Definitions(calls(model).ok().map(|c| std::sync::Arc::new(c.budget(budget))))
 }
 
 /// The definitions the sets of the model's rules carry: the first set
@@ -1311,26 +1175,13 @@ pub fn settle_worlds(model: &mut Model) {
     let mut paths: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for part in &model.parts {
         for f in &part.functions {
-            paths
-                .entry(f.name.clone())
-                .or_default()
-                .push(format!("{}::{}", part.name, f.name));
+            paths.entry(f.name.clone()).or_default().push(format!("{}::{}", part.name, f.name));
         }
     }
     // Each function of the model, by its whole path: what it takes and gives.
     type Signature = (Vec<(String, Type)>, (String, Type));
-    let functions: BTreeMap<String, Signature> = model
-        .parts
-        .iter()
-        .flat_map(|p| {
-            p.functions.iter().map(move |f| {
-                (
-                    format!("{}::{}", p.name, f.name),
-                    (f.takes.clone(), f.gives.clone()),
-                )
-            })
-        })
-        .collect();
+    let functions: BTreeMap<String, Signature> =
+        model.parts.iter().flat_map(|p| p.functions.iter().map(move |f| (format!("{}::{}", p.name, f.name), (f.takes.clone(), f.gives.clone())))).collect();
     // Each row `given g(args) -> v`: `g` by its whole path, and its
     // arguments and value read by the types `g` takes and gives, as an
     // input of `g` would be (`Ok(..)` of its `Result`, a bare variant).
@@ -1359,10 +1210,7 @@ pub fn settle_worlds(model: &mut Model) {
             if let Some([one]) = paths.get(g.as_str()).map(Vec::as_slice) {
                 *g = one.clone();
             }
-            if let Some((takes, _)) = functions
-                .get(g.as_str())
-                .filter(|(t, _)| t.len() == args.len())
-            {
+            if let Some((takes, _)) = functions.get(g.as_str()).filter(|(t, _)| t.len() == args.len()) {
                 for (a, (_, t)) in args.iter_mut().zip(takes) {
                     if let Some(a) = a {
                         *a = crate::parse::settle_value(a.clone(), t);
@@ -1464,12 +1312,8 @@ pub fn hypotheses(model: &Model) -> Vec<(String, Calls)> {
             let path = Path::to(&[&part.name, &f.name]);
             for c in f.claims.iter().filter(|c| c.induction.is_some()) {
                 let mut hypothesis = model.clone();
-                let g = hypothesis
-                    .parts
-                    .iter_mut()
-                    .find(|p| p.name == part.name)
-                    .and_then(|p| p.functions.iter_mut().find(|g| g.name == f.name))
-                    .expect("there");
+                let g =
+                    hypothesis.parts.iter_mut().find(|p| p.name == part.name).and_then(|p| p.functions.iter_mut().find(|g| g.name == f.name)).expect("there");
                 g.body = None;
                 g.claims = vec![c.clone()];
                 g.examples = vec![];
@@ -1511,12 +1355,7 @@ pub fn invariants(model: &Model) -> Vec<(String, Calls)> {
                     takes,
                     gives: f.gives.clone(),
                     body: None,
-                    claims: vec![Claim {
-                        name: c.name.clone(),
-                        holds: c.kept().clone(),
-                        induction: None,
-                        invariant: None,
-                    }],
+                    claims: vec![Claim { name: c.name.clone(), holds: c.kept().clone(), induction: None, invariant: None }],
                     rules: vec![],
                     examples: vec![],
                     ranges: f.ranges.clone(),
@@ -1541,34 +1380,24 @@ pub(crate) fn signatures(model: &Model) -> Calls {
     for part in &model.parts {
         for f in &part.functions {
             let path = Path::to(&[&part.name, &f.name]).to_string();
-            callees
-                .entry(path)
-                .or_insert_with(|| bare(&f.takes, &f.gives));
+            callees.entry(path).or_insert_with(|| bare(&f.takes, &f.gives));
         }
     }
     // Each contract's methods, `<Standard>::gives`: what a generic
     // function calls on a value of a parameter the contract bounds.
-    let bounds: BTreeSet<(&String, &String)> = model
-        .parts
-        .iter()
-        .flat_map(|p| p.functions.iter().flat_map(|f| f.contracts.iter().map(|(p, c)| (p, c))))
-        .collect();
+    let bounds: BTreeSet<(&String, &String)> =
+        model.parts.iter().flat_map(|p| p.functions.iter().flat_map(|f| f.contracts.iter().map(|(p, c)| (p, c)))).collect();
     for (p, name) in bounds {
         let Some(c) = model.contracts.iter().find(|c| c.name == *name) else {
             continue;
         };
         // `Self::Op` of the contract is `S::Op` of the parameter.
-        let at: BTreeMap<String, Type> = c
-            .types
-            .iter()
-            .map(|x| (format!("Self::{x}"), Type::Param { name: format!("{p}::{x}"), bound: simulation::Bound::Any }))
-            .collect();
+        let at: BTreeMap<String, Type> =
+            c.types.iter().map(|x| (format!("Self::{x}"), Type::Param { name: format!("{p}::{x}"), bound: simulation::Bound::Any })).collect();
         for f in c.functions.iter().filter(|f| f.takes.first().is_some_and(|(n, _)| n == "self")) {
             let takes: Vec<(String, Type)> = f.takes.iter().map(|(n, t)| (n.clone(), t.given(&at))).collect();
             let gives = (f.gives.0.clone(), f.gives.1.given(&at));
-            callees
-                .entry(crate::generic::method_path(p, &c.name, &f.name))
-                .or_insert_with(|| bare(&takes, &gives));
+            callees.entry(crate::generic::method_path(p, &c.name, &f.name)).or_insert_with(|| bare(&takes, &gives));
         }
     }
     Calls::with(callees).unwrap_or_default()
@@ -1579,9 +1408,7 @@ pub(crate) fn contract_calls(contract: &Contract) -> Calls {
     let mut callees = BTreeMap::new();
     for f in &contract.functions {
         let path = format!("{}::{}", contract.name, f.name);
-        callees
-            .entry(path)
-            .or_insert_with(|| bare(&f.takes, &f.gives));
+        callees.entry(path).or_insert_with(|| bare(&f.takes, &f.gives));
     }
     Calls::with(callees).unwrap_or_default()
 }
@@ -1597,9 +1424,7 @@ pub(crate) fn contract_calls_written(model: &Model, contract: &Contract) -> Call
             continue;
         }
         for f in &c.functions {
-            callees
-                .entry(format!("{}::{}", c.name, f.name))
-                .or_insert_with(|| bare(&f.takes, &f.gives));
+            callees.entry(format!("{}::{}", c.name, f.name)).or_insert_with(|| bare(&f.takes, &f.gives));
         }
         todo.extend(model.contracts.iter().filter(|s| c.supers.contains(&s.name)));
     }
@@ -1613,10 +1438,7 @@ fn bare(takes: &[(String, Type)], gives: &(String, Type)) -> Callee {
         gives: gives.1.clone(),
         body: None,
         rows: vec![],
-        ranges: simulation::Ranged {
-            named: gives.0.clone(),
-            ..simulation::Ranged::default()
-        },
+        ranges: simulation::Ranged { named: gives.0.clone(), ..simulation::Ranged::default() },
     }
 }
 
@@ -1654,25 +1476,12 @@ pub fn contract_claims(model: &Model) -> Vec<ContractClaim> {
                 .zip(i.types.iter().cloned())
                 .chain(i.assoc.iter().map(|(n, t)| (format!("Self::{n}"), t.clone())))
                 .collect();
-            let to: BTreeMap<String, String> = contract
-                .functions
-                .iter()
-                .zip(&i.functions)
-                .map(|(c, f)| {
-                    (
-                        format!("{}::{}", contract.name, c.name),
-                        at.then(f).to_string(),
-                    )
-                })
-                .collect();
+            let to: BTreeMap<String, String> =
+                contract.functions.iter().zip(&i.functions).map(|(c, f)| (format!("{}::{}", contract.name, c.name), at.then(f).to_string())).collect();
             for law in &contract.claims {
                 claims.push(ContractClaim {
                     at: at.then(first).then(&i.contract).then(&law.name),
-                    over: law
-                        .over
-                        .iter()
-                        .map(|(n, t)| (n.clone(), t.given(&given)))
-                        .collect(),
+                    over: law.over.iter().map(|(n, t)| (n.clone(), t.given(&given))).collect(),
                     holds: fitted(&law.holds, &to, &given),
                 });
             }
@@ -1683,11 +1492,7 @@ pub fn contract_claims(model: &Model) -> Vec<ContractClaim> {
 
 /// `e` with each call `to` names made a call of the function it gives,
 /// and each type parameter `given` names fixed, in what it makes.
-fn fitted(
-    e: &Expression<simulation::Op>,
-    to: &BTreeMap<String, String>,
-    given: &BTreeMap<String, Type>,
-) -> Expression<simulation::Op> {
+fn fitted(e: &Expression<simulation::Op>, to: &BTreeMap<String, String>, given: &BTreeMap<String, Type>) -> Expression<simulation::Op> {
     use simulation::Op;
     match e {
         Expression::Name(n) => Expression::Name(n.clone()),
@@ -1709,10 +1514,7 @@ fn fitted(
                 Op::Seq(t) => Op::Seq(t.given(given)),
                 _ => op.clone(),
             };
-            let args = args.iter().map(|a| Arg {
-                binds: a.binds.clone(),
-                body: fitted(&a.body, to, given),
-            });
+            let args = args.iter().map(|a| Arg { binds: a.binds.clone(), body: fitted(&a.body, to, given) });
             Expression::Apply(op, args.collect())
         }
     }

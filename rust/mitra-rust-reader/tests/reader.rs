@@ -6,25 +6,16 @@ use mitra_lang::location::Location;
 use mitra_lang::model::{Model, Path, Tie};
 use mitra_lang::parse::parse;
 use mitra_lang::simulation::Value;
-use mitra_rust_reader::reader::{
-    ledger, measurements, print_store, read_cargo_test, read_rust, read_store, Measurement,
-    Outcome, Review, TestRun,
-};
+use mitra_rust_reader::reader::{ledger, measurements, print_store, read_cargo_test, read_rust, read_store, Measurement, Outcome, Review, TestRun};
 
 fn div() -> Model {
-    let path = format!(
-        "{}/examples/div/tied.mitra",
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
-    );
+    let path = format!("{}/examples/div/tied.mitra", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let m = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let store = std::fs::read_to_string(path.replace("tied.mitra", "tied.store.mitra")).unwrap();
     mitra_lang::store::tied(&m, &store).unwrap().0
 }
 fn fall() -> Model {
-    let path = format!(
-        "{}/examples/fall/fall.mitra",
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
-    );
+    let path = format!("{}/examples/fall/fall.mitra", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     parse(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 fn path(p: &str) -> Path {
@@ -96,59 +87,28 @@ test result: FAILED. 2 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out
 #[test]
 fn ties_come_from_comments() {
     let reading = read_rust("src/lib.rs", LIB, &div());
-    let ties: Vec<String> = reading
-        .ties
-        .iter()
-        .map(|t| format!("{} at {}", t.item, t.at.path.join("/")))
-        .collect();
-    assert_eq!(
-        ties,
-        [
-            "calc::div at src/lib.rs/div",
-            "calc at src/lib.rs/Calc",
-            "calc::div at src/lib.rs/Calc/div"
-        ]
-    );
+    let ties: Vec<String> = reading.ties.iter().map(|t| format!("{} at {}", t.item, t.at.path.join("/"))).collect();
+    assert_eq!(ties, ["calc::div at src/lib.rs/div", "calc at src/lib.rs/Calc", "calc::div at src/lib.rs/Calc/div"]);
 }
 
 #[test]
 fn tests_say_what_they_measure() {
     let reading = read_rust("src/lib.rs", LIB, &div());
-    let points: Vec<String> = reading
-        .points
-        .iter()
-        .map(|p| {
-            format!(
-                "{} {} {:?}->{:?} line {}",
-                p.test, p.function, p.takes, p.gives, p.line
-            )
-        })
-        .collect();
+    let points: Vec<String> = reading.points.iter().map(|p| format!("{} {} {:?}->{:?} line {}", p.test, p.function, p.takes, p.gives, p.line)).collect();
     assert_eq!(points.len(), 3, "{points:?}");
     assert_eq!(reading.points[0].test, "tests::div_by_two");
     assert_eq!(reading.points[0].function, path("calc::div"));
     assert_eq!(reading.points[0].takes, vec![int(6), int(2)]);
     assert_eq!(reading.points[1].function, path("div"));
-    let findings: Vec<String> = reading
-        .findings
-        .iter()
-        .map(|f| format!("{} line {}", f.code, f.line))
-        .collect();
+    let findings: Vec<String> = reading.findings.iter().map(|f| format!("{} line {}", f.code, f.line)).collect();
     assert_eq!(findings, ["R003 line 34", "R001 line 37", "R002 line 41"]);
-    assert_eq!(
-        reading.findings[2].to_string(),
-        "finding[R002]: `calc::dvi` is no part, record or function of the model\n --> src/lib.rs:41"
-    );
+    assert_eq!(reading.findings[2].to_string(), "finding[R002]: `calc::dvi` is no part, record or function of the model\n --> src/lib.rs:41");
 }
 
 #[test]
 fn the_report_reads() {
     let runs = read_cargo_test(REPORT);
-    let run = |n: &str, outcome| TestRun {
-        name: n.to_string(),
-        outcome,
-        binary: String::new(),
-    };
+    let run = |n: &str, outcome| TestRun { name: n.to_string(), outcome, binary: String::new() };
     assert_eq!(
         runs,
         vec![
@@ -164,31 +124,17 @@ fn the_report_reads() {
 fn a_test_that_passed_saw_its_row_and_one_that_failed_did_not() {
     let model = div();
     let reading = read_rust("src/lib.rs", LIB, &model);
-    let (found, findings) = measurements(
-        &model,
-        &model.ties,
-        &reading.points,
-        &read_cargo_test(REPORT),
-    );
+    let (found, findings) = measurements(&model, &model.ties, &reading.points, &read_cargo_test(REPORT));
     let io = |a: i64, b: i64, q: i64, seen: bool, test: &str| Measurement {
-        inputs: vec![
-            (path("calc::div::a"), int(a)),
-            (path("calc::div::b"), int(b)),
-        ],
+        inputs: vec![(path("calc::div::a"), int(a)), (path("calc::div::b"), int(b))],
         outputs: vec![(path("calc::div::q"), int(q))],
         seen,
         count: 1,
         by: format!("test:tests::{test}"),
         effects: Default::default(),
+        world: Default::default(),
     };
-    assert_eq!(
-        found,
-        vec![
-            io(6, 2, 3, true, "div_by_two"),
-            io(7, 0, 0, false, "div_by_zero"),
-            io(0, 0, 0, false, "div_by_zero")
-        ]
-    );
+    assert_eq!(found, vec![io(6, 2, 3, true, "div_by_two"), io(7, 0, 0, false, "div_by_zero"), io(0, 0, 0, false, "div_by_zero")]);
     let findings: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
     assert_eq!(findings, ["finding[R004]: the test `tests::old` measures nothing the reader knows\n --> cargo test:0"]);
 }
@@ -197,20 +143,13 @@ fn a_test_that_passed_saw_its_row_and_one_that_failed_did_not() {
 fn a_measurement_is_through_a_tie() {
     let mut model = div();
     model.ties.clear();
-    let reading = read_rust(
-        "tests/div.rs",
-        "// mitra: measures calc::div (6, 2) -> 3\n#[test]\nfn t() {}\n",
-        &model,
-    );
+    let reading = read_rust("tests/div.rs", "// mitra: measures calc::div (6, 2) -> 3\n#[test]\nfn t() {}\n", &model);
     let runs = read_cargo_test("test t ... ok\n");
     let (found, findings) = measurements(&model, &model.ties, &reading.points, &runs);
     assert_eq!(found, vec![]);
     assert_eq!(findings[0].code.to_string(), "R007");
     // A tie in the code is a tie.
-    let tie = Tie {
-        item: path("calc::div"),
-        at: Location::at(&["src", "lib.rs", "div"]),
-    };
+    let tie = Tie { item: path("calc::div"), at: Location::at(&["src", "lib.rs", "div"]) };
     let (found, findings) = measurements(&model, &[tie], &reading.points, &runs);
     assert_eq!((found.len(), findings.len()), (1, 0));
 }
@@ -232,40 +171,16 @@ fn the_store_reads_and_comes_back() {
     let model = div();
     let (ledger, findings) = read_store("evidence.mitra", STORE, &model, &model.ties).unwrap();
     assert_eq!(ledger.measurements.len(), 3);
-    assert_eq!(
-        (ledger.measurements[1].count, ledger.measurements[2].seen),
-        (4, false)
-    );
+    assert_eq!((ledger.measurements[1].count, ledger.measurements[2].seen), (4, false));
     assert_eq!(
         ledger.reviews,
         vec![
-            Review {
-                from: None,
-                seeing: vec![],
-                prop: path("calc::div::spec"),
-                holds: true,
-                by: "human:ana".to_string()
-            },
-            Review {
-                from: None,
-                seeing: vec![],
-                prop: path("calc::inputs"),
-                holds: false,
-                by: "human:bo".to_string()
-            },
-            Review {
-                from: None,
-                seeing: vec![],
-                prop: path("calc::div"),
-                holds: true,
-                by: "human:ana".to_string()
-            },
+            Review { from: None, seeing: vec![], prop: path("calc::div::spec"), holds: true, by: "human:ana".to_string() },
+            Review { from: None, seeing: vec![], prop: path("calc::inputs"), holds: false, by: "human:bo".to_string() },
+            Review { from: None, seeing: vec![], prop: path("calc::div"), holds: true, by: "human:ana".to_string() },
         ]
     );
-    let findings: Vec<String> = findings
-        .iter()
-        .map(|f| format!("{} line {}", f.code, f.line))
-        .collect();
+    let findings: Vec<String> = findings.iter().map(|f| format!("{} line {}", f.code, f.line)).collect();
     assert_eq!(findings, ["R006 line 9", "R006 line 10"]);
     let text = print_store(&ledger);
     let (again, none) = read_store("evidence.mitra", &text, &model, &model.ties).unwrap();
@@ -275,17 +190,8 @@ fn the_store_reads_and_comes_back() {
 #[test]
 fn a_store_that_does_not_read_says_where() {
     let model = div();
-    let e = read_store(
-        "e.mitra",
-        "measure calc::div (6, 2) -> 3;\n",
-        &model,
-        &model.ties,
-    )
-    .unwrap_err();
-    assert_eq!(
-        e.to_string(),
-        "error[P003]: expected `by`, found `;`\n --> 1:30"
-    );
+    let e = read_store("e.mitra", "measure calc::div (6, 2) -> 3;\n", &model, &model.ties).unwrap_err();
+    assert_eq!(e.to_string(), "error[P003]: expected `by`, found `;`\n --> 1:30");
 }
 
 #[test]
@@ -295,13 +201,7 @@ fn the_whole_ledger() {
     // The drop's tie is the store's, read before the measure above it.
     let store = "measure stone::drop (5.0) -> 9.9 by \"human:timer\";\nreview stone::air holds by \"human:ana\";\ntie stone::drop at \"lab/tower/stone\";\n";
     let files = vec![("src/fall.rs".to_string(), code.to_string())];
-    let (ties, ledger, findings) = ledger(
-        &model,
-        &files,
-        Some(("report", "test at_five ... ok\n")),
-        Some(("evidence.mitra", store)),
-    )
-    .unwrap();
+    let (ties, ledger, findings) = ledger(&model, &files, Some(("report", "test at_five ... ok\n")), Some(("evidence.mitra", store))).unwrap();
     assert_eq!(ties.len(), 2);
     assert_eq!(ledger.measurements.len(), 2);
     assert_eq!(ledger.reviews.len(), 1);
@@ -329,16 +229,9 @@ error: test failed, to rerun pass `--test b`
 
 running 0 tests
 ";
-    let found: Vec<String> = mitra_rust_reader::reader::stopped("cargo test", report)
-        .iter()
-        .map(|f| f.to_string())
-        .collect();
+    let found: Vec<String> = mitra_rust_reader::reader::stopped("cargo test", report).iter().map(|f| f.to_string()).collect();
     assert_eq!(found.len(), 2, "{found:?}");
-    assert!(
-        found[0]
-            .starts_with("finding[R009]: the test binary `tests/b.rs` stopped before its result"),
-        "{found:?}"
-    );
+    assert!(found[0].starts_with("finding[R009]: the test binary `tests/b.rs` stopped before its result"), "{found:?}");
     assert!(found[0].contains("cargo test:7"), "{found:?}");
     assert!(found[1].contains("`div/doc` stopped"), "{found:?}");
 }
@@ -352,18 +245,9 @@ fn rows_are_measurements_through_ties() {
     )
     .unwrap();
     let ties = vec![
-        Tie {
-            item: path("calc::div"),
-            at: Location::at(&["src/lib.rs", "div"]),
-        },
-        Tie {
-            item: path("calc::half"),
-            at: Location::at(&["src/lib.rs", "calc", "half"]),
-        },
-        Tie {
-            item: path("geo::half"),
-            at: Location::at(&["src/lib.rs", "geo", "half"]),
-        },
+        Tie { item: path("calc::div"), at: Location::at(&["src/lib.rs", "div"]) },
+        Tie { item: path("calc::half"), at: Location::at(&["src/lib.rs", "calc", "half"]) },
+        Tie { item: path("geo::half"), at: Location::at(&["src/lib.rs", "geo", "half"]) },
     ];
     let report = "running 2 tests
 mitra: row div (1, 1) -> 1
@@ -384,32 +268,14 @@ successes:
 mitra: row div (2, 1) -> 2
 ";
     let (found, findings) = mitra_rust_reader::reader::rows(&model, &ties, "report", report);
-    let found: Vec<(String, String)> = found
-        .iter()
-        .map(|m| (m.outputs[0].0.to_string(), m.by.clone()))
-        .collect();
-    assert_eq!(
-        found,
-        [
-            ("calc::div::q".to_string(), "test:tests::two".to_string()),
-            ("calc::half::h".to_string(), "test:tests::two".to_string()),
-        ]
-    );
+    let found: Vec<(String, String)> = found.iter().map(|m| (m.outputs[0].0.to_string(), m.by.clone())).collect();
+    assert_eq!(found, [("calc::div::q".to_string(), "test:tests::two".to_string()), ("calc::half::h".to_string(), "test:tests::two".to_string()),]);
     let findings: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
     let starts = [
         ("finding[R001]: a row under no test's output", "report:2"),
-        (
-            "finding[R007]: the row's `half` is tied to `calc::half` and `geo::half`",
-            "report:10",
-        ),
-        (
-            "finding[R007]: the row's `mul` is no function tied to the model",
-            "report:11",
-        ),
-        (
-            "finding[R006]: `(6, true) -> 3` is not of `calc::div`",
-            "report:12",
-        ),
+        ("finding[R007]: the row's `half` is tied to `calc::half` and `geo::half`", "report:10"),
+        ("finding[R007]: the row's `mul` is no function tied to the model", "report:11"),
+        ("finding[R006]: `(6, true) -> 3` is not of `calc::div`", "report:12"),
         ("finding[R001]: `div` is no row", "report:13"),
         ("finding[R001]: a row under no test's output", "report:17"),
     ];
@@ -460,10 +326,7 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 #[test]
 fn every_test_binary_is_named_and_read() {
     let runs = read_cargo_test(WORKSPACE_REPORT);
-    let named: Vec<(&str, &str)> = runs
-        .iter()
-        .map(|r| (r.binary.as_str(), r.name.as_str()))
-        .collect();
+    let named: Vec<(&str, &str)> = runs.iter().map(|r| (r.binary.as_str(), r.name.as_str())).collect();
     assert_eq!(
         named,
         [
@@ -471,10 +334,7 @@ fn every_test_binary_is_named_and_read() {
             ("mitra_store/src/lib.rs", "numbers::tests::opinion"),
             ("tests/model.rs", "opinion"),
             ("examples/demo.rs", "opinion"),
-            (
-                "mitra_lang/doc",
-                "crates/mitra-lang/src/lib.rs - numbers::of (line 12)"
-            ),
+            ("mitra_lang/doc", "crates/mitra-lang/src/lib.rs - numbers::of (line 12)"),
         ]
     );
     assert!(mitra_rust_reader::reader::unread("cargo test", WORKSPACE_REPORT).is_empty());
@@ -490,39 +350,23 @@ fn a_unit_test_in_src_measures_by_its_crate_and_module() {
     };
     let runs = read_cargo_test(WORKSPACE_REPORT);
     // Same module path in two crates: each crate's own run.
-    for (file, seen) in [
-        ("crates/mitra-lang/src/numbers.rs", true),
-        ("crates/mitra-store/src/numbers.rs", false),
-    ] {
+    for (file, seen) in [("crates/mitra-lang/src/numbers.rs", true), ("crates/mitra-store/src/numbers.rs", false)] {
         let (found, findings) = measurements(&model, &model.ties, &test(file), &runs);
         assert_eq!(found.len(), 1, "{file}: {findings:?}");
         assert_eq!(found[0].seen, seen, "{file}");
         // A name two binaries share is said with its binary's.
         let krate = if seen { "mitra_lang" } else { "mitra_store" };
-        assert_eq!(
-            found[0].by,
-            format!("test:{krate}/src/lib.rs::numbers::tests::opinion")
-        );
+        assert_eq!(found[0].by, format!("test:{krate}/src/lib.rs::numbers::tests::opinion"));
     }
     // A test in `tests/model.rs` and one in an example, both `opinion`.
-    for file in [
-        "crates/mitra-lang/tests/model.rs",
-        "crates/mitra-lang/examples/demo.rs",
-    ] {
+    for file in ["crates/mitra-lang/tests/model.rs", "crates/mitra-lang/examples/demo.rs"] {
         let source = "// mitra: measures calc::div (6, 2) -> 3\n#[test]\nfn opinion() {}\n";
         let points = read_rust(file, source, &model).points;
         let (found, findings) = measurements(&model, &model.ties, &points, &runs);
-        assert_eq!(
-            (found.len(), found[0].seen),
-            (1, true),
-            "{file}: {findings:?}"
-        );
+        assert_eq!((found.len(), found[0].seen), (1, true), "{file}: {findings:?}");
         let binary = file.trim_start_matches("crates/mitra-lang/");
         assert_eq!(found[0].by, format!("test:{binary}::opinion"));
-        assert!(
-            findings.iter().all(|f| f.code.to_string() == "R004"),
-            "{findings:?}"
-        );
+        assert!(findings.iter().all(|f| f.code.to_string() == "R004"), "{findings:?}");
     }
 }
 
@@ -536,24 +380,11 @@ test two ... hello from two
 ok
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ";
-    let found: Vec<String> = mitra_rust_reader::reader::unread("cargo test", report)
-        .iter()
-        .map(|f| f.to_string())
-        .collect();
+    let found: Vec<String> = mitra_rust_reader::reader::unread("cargo test", report).iter().map(|f| f.to_string()).collect();
     assert_eq!(found.len(), 2, "{found:?}");
-    assert!(
-        found[0].starts_with(
-            "finding[R010]: `test two ... hello from two` is a test line Mitra cannot read"
-        ),
-        "{found:?}"
-    );
+    assert!(found[0].starts_with("finding[R010]: `test two ... hello from two` is a test line Mitra cannot read"), "{found:?}");
     assert!(found[0].contains("cargo test:5"), "{found:?}");
-    assert!(
-        found[1].starts_with(
-            "finding[R010]: the test binary `tests/b.rs` ran 2 tests and Mitra read 1"
-        ),
-        "{found:?}"
-    );
+    assert!(found[1].starts_with("finding[R010]: the test binary `tests/b.rs` ran 2 tests and Mitra read 1"), "{found:?}");
 }
 
 /// What `mitra::given!` printed since the test's last row is the world
@@ -565,14 +396,8 @@ fn givens_are_the_world_of_the_next_row() {
     )
     .unwrap();
     let ties = vec![
-        Tie {
-            item: path("calc::heat"),
-            at: Location::at(&["src/lib.rs", "heat"]),
-        },
-        Tie {
-            item: path("calc::label"),
-            at: Location::at(&["src/lib.rs", "label"]),
-        },
+        Tie { item: path("calc::heat"), at: Location::at(&["src/lib.rs", "heat"]) },
+        Tie { item: path("calc::label"), at: Location::at(&["src/lib.rs", "label"]) },
     ];
     let report = "running 2 tests
 mitra: given sun::light () -> 9
@@ -603,11 +428,7 @@ mitra: given sun::light () -> 7
     let found: Vec<String> = found
         .iter()
         .map(|m| {
-            let inputs: Vec<String> = m
-                .inputs
-                .iter()
-                .map(|(p, v)| format!("{p} = {}", mitra_lang::print::value(v)))
-                .collect();
+            let inputs: Vec<String> = m.inputs.iter().map(|(p, v)| format!("{p} = {}", mitra_lang::print::value(v))).collect();
             format!("{} {}", inputs.join(", "), m.by)
         })
         .collect();
@@ -624,24 +445,12 @@ mitra: given sun::light () -> 7
     );
     let starts = [
         ("finding[R001]: a given under no test's output", "report:2"),
-        (
-            "finding[R007]: the row's `cool` is no function tied",
-            "report:11",
-        ),
+        ("finding[R007]: the row's `cool` is no function tied", "report:11"),
         ("finding[R001]: `sun::light` is no given", "report:13"),
-        (
-            "finding[R014]: `sun::hour(\"(\") -> 3` is given and no row",
-            "report:12",
-        ),
-        (
-            "finding[R014]: `sun::light() -> 6` is given and no row",
-            "report:19",
-        ),
+        ("finding[R014]: `sun::hour(\"(\") -> 3` is given and no row", "report:12"),
+        ("finding[R014]: `sun::light() -> 6` is given and no row", "report:19"),
         ("finding[R001]: a row under no test's output", "report:22"),
-        (
-            "finding[R014]: `sun::light() -> 7` is given and no row",
-            "report:24",
-        ),
+        ("finding[R014]: `sun::light() -> 7` is given and no row", "report:24"),
     ];
     assert_eq!(findings.len(), starts.len(), "{findings:?}");
     for (f, (start, at)) in findings.iter().zip(starts) {
@@ -667,8 +476,7 @@ tie calc::div at \"src/main.rs/div\";
 tie calc::div at \"src/lib.rs/calc/divide\";
 tie calc::div at \"lab/bench\";
 ";
-    let (ties, ledger, findings) =
-        ledger(&model, &files, None, Some(("evidence.mitra", store))).unwrap();
+    let (ties, ledger, findings) = ledger(&model, &files, None, Some(("evidence.mitra", store))).unwrap();
     assert_eq!(ledger.measurements.len(), 1);
     let shown: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
     assert_eq!(
@@ -679,16 +487,8 @@ tie calc::div at \"lab/bench\";
             "finding[R015]: `calc::div` is tied to `src/lib.rs/calc/divide`, and `src/lib.rs` has no item there\n --> evidence.mitra:5",
         ]
     );
-    let at = |p: &str| Location {
-        path: p.split('/').map(str::to_string).collect(),
-    };
+    let at = |p: &str| Location { path: p.split('/').map(str::to_string).collect() };
     for place in ["src/lib.rs/calc/div", "lab/bench"] {
-        assert!(
-            ties.contains(&Tie {
-                item: Path::to(&["calc", "div"]),
-                at: at(place)
-            }),
-            "{place}: {ties:?}"
-        );
+        assert!(ties.contains(&Tie { item: Path::to(&["calc", "div"]), at: at(place) }), "{place}: {ties:?}");
     }
 }

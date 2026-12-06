@@ -21,10 +21,7 @@ subject enum Mode { Off, Heat(integer), Pair(bool, [~char]) }
 
 /// The model, with std mounted (`Option`).
 fn model() -> Model {
-    let project = Project {
-        files: vec![],
-        model: None,
-    };
+    let project = Project { files: vec![], model: None };
     load(MODEL, &project, &Default::default()).unwrap_or_else(|e| panic!("{}", e.error))
 }
 
@@ -32,21 +29,11 @@ fn run(code: &str) -> (Vec<(String, bool)>, Vec<String>) {
     let model = model();
     let reading = read_rust("src/lib.rs", code, &model);
     assert_eq!(reading.findings, vec![], "{:?}", reading.findings);
-    let (reviews, findings) = shapes(
-        &model,
-        &reading.ties,
-        &[("src/lib.rs".to_string(), code.to_string())],
-    );
+    let (reviews, findings) = shapes(&model, &reading.ties, &[("src/lib.rs".to_string(), code.to_string())]);
     for r in &reviews {
         assert_eq!(r.by, VOICE);
     }
-    (
-        reviews
-            .iter()
-            .map(|r| (r.prop.to_string(), r.holds))
-            .collect(),
-        findings.iter().map(|f| f.to_string()).collect(),
-    )
+    (reviews.iter().map(|r| (r.prop.to_string(), r.holds)).collect(), findings.iter().map(|f| f.to_string()).collect())
 }
 
 const GOOD: &str = r#"
@@ -80,14 +67,7 @@ pub enum Mode {
 fn shapes_that_agree_are_reviewed_as_holding() {
     let (reviews, findings) = run(GOOD);
     assert_eq!(findings, Vec::<String>::new());
-    assert_eq!(
-        reviews,
-        [
-            ("Heater".to_string(), true),
-            ("Mode".to_string(), true),
-            ("Thermostat".to_string(), true)
-        ]
-    );
+    assert_eq!(reviews, [("Heater".to_string(), true), ("Mode".to_string(), true), ("Thermostat".to_string(), true)]);
 }
 
 #[test]
@@ -98,43 +78,26 @@ fn a_field_on_one_side_is_r011_unless_the_record_has_rest() {
         findings,
         ["finding[R011]: field `cache` of struct `Heater` is not in the model's `Heater`: model it, or end the record with `..`, the fields the model does not state\n --> src/lib.rs:4"]
     );
-    assert!(
-        reviews.contains(&("Heater".to_string(), false)),
-        "{reviews:?}"
-    );
+    assert!(reviews.contains(&("Heater".to_string(), false)), "{reviews:?}");
     // A field of the model the struct lacks; a renamed one is both.
-    let code = GOOD.replace(
-        "    pub last: Option<i32>,\n",
-        "    pub latest: Option<i32>,\n",
-    );
+    let code = GOOD.replace("    pub last: Option<i32>,\n", "    pub latest: Option<i32>,\n");
     let (_, findings) = run(&code);
     assert_eq!(findings.len(), 1, "{findings:?}");
-    assert!(
-        findings[0].starts_with(
-            "finding[R011]: field `last` of the model's `Thermostat` is not in struct `Thermostat`"
-        ),
-        "{findings:?}"
-    );
+    assert!(findings[0].starts_with("finding[R011]: field `last` of the model's `Thermostat` is not in struct `Thermostat`"), "{findings:?}");
 }
 
 #[test]
 fn a_type_that_holds_other_values_is_r012() {
     let code = GOOD.replace("pub target: i64", "pub target: String");
     let (reviews, findings) = run(&code);
-    assert_eq!(
-        findings,
-        ["finding[R012]: field `target` of struct `Heater` is `String`: not every value of it is of `integer`\n --> src/lib.rs:4"]
-    );
+    assert_eq!(findings, ["finding[R012]: field `target` of struct `Heater` is `String`: not every value of it is of `integer`\n --> src/lib.rs:4"]);
     assert!(reviews.contains(&("Heater".to_string(), false)));
     let code = GOOD.replace("Heat(u16)", "Heat(u16, u16)");
     let (_, findings) = run(&code);
     assert!(findings[0].starts_with("finding[R012]: variant `Heat` holds 1 values in the model's `Mode`, and 2 in enum `Mode`"), "{findings:?}");
     let code = GOOD.replace("Pair(bool, &'static str)", "Pair(bool, char)");
     let (_, findings) = run(&code);
-    assert!(
-        findings[0].contains("value 1 of variant `Pair` of enum `Mode` is `char`"),
-        "{findings:?}"
-    );
+    assert!(findings[0].contains("value 1 of variant `Pair` of enum `Mode` is `char`"), "{findings:?}");
 }
 
 #[test]
@@ -144,21 +107,12 @@ fn a_form_mitra_cannot_write_is_r013_and_no_review() {
     assert_eq!(findings.len(), 1);
     assert!(findings[0].starts_with("finding[R013]: field `target` of struct `Heater` is `f64`: Mitra has no form for a float yet"), "{findings:?}");
     assert!(!reviews.iter().any(|(p, _)| p == "Heater"), "{reviews:?}");
-    let code = GOOD.replace(
-        "pub struct Heater {\n    pub target: i64,\n    on: bool,\n}",
-        "pub struct Heater(i64, bool);",
-    );
+    let code = GOOD.replace("pub struct Heater {\n    pub target: i64,\n    on: bool,\n}", "pub struct Heater(i64, bool);");
     let (_, findings) = run(&code);
-    assert!(
-        findings[0].contains("struct `Heater` is a tuple struct"),
-        "{findings:?}"
-    );
+    assert!(findings[0].contains("struct `Heater` is a tuple struct"), "{findings:?}");
     let code = GOOD.replace("Heat(u16),", "Heat { level: u16 },");
     let (_, findings) = run(&code);
-    assert!(
-        findings[0].contains("variant `Heat` of enum `Mode` has named fields"),
-        "{findings:?}"
-    );
+    assert!(findings[0].contains("variant `Heat` of enum `Mode` has named fields"), "{findings:?}");
 }
 
 /// Type parameters match by place (the user's topic 1, E): a struct with
@@ -167,23 +121,15 @@ fn a_form_mitra_cannot_write_is_r013_and_no_review() {
 fn type_parameters_match_by_place() {
     let code = GOOD.replace("pub struct Heater {", "pub struct Heater<T> {");
     let (reviews, findings) = run(&code);
-    assert!(
-        findings[0].starts_with("finding[R012]: the model's `Heater` has 0 type parameters, and `Heater` 1"),
-        "{findings:?}"
-    );
+    assert!(findings[0].starts_with("finding[R012]: the model's `Heater` has 0 type parameters, and `Heater` 1"), "{findings:?}");
     assert!(reviews.contains(&("Heater".to_string(), false)), "{reviews:?}");
 }
 
 #[test]
 fn a_struct_of_another_name_is_its_record_through_its_tie() {
     let model = model();
-    let code = GOOD
-        .replace("pub struct Heater {", "pub struct Boiler {")
-        .replace("Box<Heater>", "Box<Boiler>");
-    let tie = |item: &str, rust: &str| Tie {
-        item: Path::to(&[item]),
-        at: Location::at(&["src", "lib.rs", rust]),
-    };
+    let code = GOOD.replace("pub struct Heater {", "pub struct Boiler {").replace("Box<Heater>", "Box<Boiler>");
+    let tie = |item: &str, rust: &str| Tie { item: Path::to(&[item]), at: Location::at(&["src", "lib.rs", rust]) };
     let ties = [tie("Heater", "Boiler"), tie("Thermostat", "Thermostat")];
     let (reviews, findings) = shapes(&model, &ties, &[("src/lib.rs".to_string(), code)]);
     assert_eq!(findings.len(), 0, "{findings:?}");
@@ -210,10 +156,7 @@ fn a_row_of_a_record_with_rest_is_read_in_part() {
         "subject Heater {\n    record { target: integer, on: bool, .. }\n    fn decide(self, t: integer) -> h: Heater { Heater { on: t < self.target, ..self } }\n}\n",
     )
     .unwrap_or_else(|e| panic!("{e}"));
-    let ties = [Tie {
-        item: Path::to(&["Heater", "decide"]),
-        at: Location::at(&["src", "lib.rs", "Heater", "decide"]),
-    }];
+    let ties = [Tie { item: Path::to(&["Heater", "decide"]), at: Location::at(&["src", "lib.rs", "Heater", "decide"]) }];
     let report = "---- tests::warms stdout ----\nmitra: row Heater::decide (Heater { target: 20, on: false, cache: [1, 2] }, 18) -> Heater { target: 20, on: true, cache: [1, 2] }\n\ntest result: ok. 1 passed; 0 failed\n";
     let (found, findings) = mitra_rust_reader::reader::rows(&model, &ties, "cargo test", report);
     assert_eq!(findings, vec![]);
@@ -221,11 +164,7 @@ fn a_row_of_a_record_with_rest_is_read_in_part() {
     let shown = mitra_lang::print::value(&found[0].outputs[0].1);
     assert_eq!(shown, "Heater { target: 20, on: true, .. }");
     // Explained by the model: the update keeps what is known.
-    let ledger = mitra_lang::evidence::Ledger {
-        ties: vec![],
-        measurements: found,
-        ..Default::default()
-    };
+    let ledger = mitra_lang::evidence::Ledger { ties: vec![], measurements: found, ..Default::default() };
     let mut tied = model.clone();
     tied.ties = ties.to_vec();
     let explained = mitra_lang::explain::explain(&tied, &ledger, &Default::default());
@@ -253,15 +192,8 @@ fn comments_lifetimes_and_functions_are_read_as_written() {
     // can name it, so leaving it out is R011.
     let code = GOOD.replace("    on: bool,\n}", "    on: bool,\n    by: String,\n}");
     let (reviews, findings) = run(&code);
-    assert!(
-        findings[0]
-            .starts_with("finding[R011]: field `by` of struct `Heater` is not in the model's"),
-        "{findings:?}"
-    );
-    assert!(
-        reviews.contains(&("Heater".to_string(), false)),
-        "{reviews:?}"
-    );
+    assert!(findings[0].starts_with("finding[R011]: field `by` of struct `Heater` is not in the model's"), "{findings:?}");
+    assert!(reviews.contains(&("Heater".to_string(), false)), "{reviews:?}");
 }
 
 /// A data part nested in a part with functions (finding 13): its record
@@ -269,34 +201,21 @@ fn comments_lifetimes_and_functions_are_read_as_written() {
 #[test]
 fn a_nested_data_part_is_tied_by_its_whole_path() {
     use mitra_lang::parse::parse;
-    let model = parse(
-        "subject agree {\n    subject record Settings { points: integer }\n    fn defaults() -> s: Settings { Settings { points: 64 } }\n}\n",
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
+    let model = parse("subject agree {\n    subject record Settings { points: integer }\n    fn defaults() -> s: Settings { Settings { points: 64 } }\n}\n")
+        .unwrap_or_else(|e| panic!("{e}"));
     let tie = "tie agree::Settings::Settings at \"src/lib.rs/Settings\";";
     let model = mitra_lang::store::tied(&model, tie).unwrap().0;
     let good = "pub struct Settings {\n    pub points: u32,\n}\n";
     let files = |code: &str| [("src/lib.rs".to_string(), code.to_string())];
     let (reviews, findings) = shapes(&model, &model.ties, &files(good));
     assert_eq!(findings.len(), 0, "{findings:?}");
-    let said: Vec<(String, bool)> = reviews
-        .iter()
-        .map(|r| (r.prop.to_string(), r.holds))
-        .collect();
+    let said: Vec<(String, bool)> = reviews.iter().map(|r| (r.prop.to_string(), r.holds)).collect();
     assert_eq!(said, [("agree::Settings::Settings".to_string(), true)]);
     // A field the model states is missing: R011, at the whole path.
-    let (reviews, findings) = shapes(
-        &model,
-        &model.ties,
-        &files("pub struct Settings {\n    pub depth: u32,\n}\n"),
-    );
+    let (reviews, findings) = shapes(&model, &model.ties, &files("pub struct Settings {\n    pub depth: u32,\n}\n"));
     assert!(reviews.iter().all(|r| !r.holds), "{reviews:?}");
     let text: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
-    assert!(
-        text.iter().any(|f| f.contains("R011")
-            && f.contains("`points` of the model's `agree::Settings::Settings`")),
-        "{text:?}"
-    );
+    assert!(text.iter().any(|f| f.contains("R011") && f.contains("`points` of the model's `agree::Settings::Settings`")), "{text:?}");
 }
 
 /// A nested data part tied to a struct of another name: a field of its
@@ -311,11 +230,7 @@ fn a_nested_record_of_another_name_is_read_in_a_field() {
     let ties = "tie agree::Settings::Settings at \"src/lib.rs/AgreeSettings\";\ntie All::All at \"src/lib.rs/All\";";
     let model = mitra_lang::store::tied(&model, ties).unwrap().0;
     let code = "pub struct AgreeSettings {\n    pub points: u32,\n}\npub struct All {\n    pub agree: AgreeSettings,\n}\n";
-    let (reviews, findings) = shapes(
-        &model,
-        &model.ties,
-        &[("src/lib.rs".to_string(), code.to_string())],
-    );
+    let (reviews, findings) = shapes(&model, &model.ties, &[("src/lib.rs".to_string(), code.to_string())]);
     let text: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
     assert_eq!(text, Vec::<String>::new());
     assert_eq!(reviews.len(), 2);

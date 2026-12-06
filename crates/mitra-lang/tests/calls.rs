@@ -38,12 +38,7 @@ fn with(rows: &str, whole: &str) -> String {
 fn shown(text: &str) -> Vec<String> {
     let m = parse(text).unwrap_or_else(|e| panic!("{e}"));
     let mut all: Vec<String> = check(&m).iter().map(|e| e.to_string()).collect();
-    all.extend(
-        agree(&m, &Default::default())
-            .1
-            .iter()
-            .map(|f| f.to_string()),
-    );
+    all.extend(agree(&m, &Default::default()).1.iter().map(|f| f.to_string()));
     all
 }
 
@@ -86,15 +81,8 @@ fn a_call_not_of_the_environment_is_m022() {
         let e = shown(&with(&format!("when (\"ab\") then 2, {call}"), GOOD_WHOLE));
         assert!(e.iter().any(|e| e.starts_with(starts)), "{call}: {e:?}");
     }
-    let e = shown(&with(
-        GOOD_ROWS,
-        "when Notes::save(\"\") then Notes::save(_)",
-    ));
-    assert!(
-        e.iter()
-            .any(|e| e.starts_with("error[M022]: `Notes::save(_)` in `then`")),
-        "{e:?}"
-    );
+    let e = shown(&with(GOOD_ROWS, "when Notes::save(\"\") then Notes::save(_)"));
+    assert!(e.iter().any(|e| e.starts_with("error[M022]: `Notes::save(_)` in `then`")), "{e:?}");
 }
 
 #[test]
@@ -141,20 +129,11 @@ fn verdicts(store: &str) -> (Vec<(String, Verdict)>, Vec<String>) {
     let m = mitra_lang::store::tied(&m, TIES).unwrap().0;
     let (ledger, findings) = read_store("s", store, &m, &m.ties).unwrap();
     let e = explain(&m, &ledger, &Settings::default());
-    (
-        e.verdicts
-            .iter()
-            .map(|v| (print_prop(&v.prop), v.verdict.clone()))
-            .collect(),
-        findings.iter().map(|f| f.to_string()).collect(),
-    )
+    (e.verdicts.iter().map(|v| (print_prop(&v.prop), v.verdict.clone())).collect(), findings.iter().map(|f| f.to_string()).collect())
 }
 
 fn of(v: &[(String, Verdict)], p: &str) -> Verdict {
-    v.iter()
-        .find(|(q, _)| q == p)
-        .map(|(_, v)| v.clone())
-        .unwrap_or_else(|| panic!("no verdict on {p}: {v:?}"))
+    v.iter().find(|(q, _)| q == p).map(|(_, v)| v.clone()).unwrap_or_else(|| panic!("no verdict on {p}: {v:?}"))
 }
 
 // mitra: supports explain::measured
@@ -169,19 +148,11 @@ measure when Notes::save(\"gh\") then 2, Disk::write(\"b.txt\", \"gh\") by \"tes
     assert_eq!(findings, Vec::<String>::new());
     assert_eq!(of(&v, "correct(Notes::save, (\"cd\"))"), Verdict::Explained);
     assert_eq!(of(&v, "correct(Notes::save, (\"ef\"))"), Verdict::Explained);
-    assert!(matches!(
-        of(&v, "correct(Notes::save, (\"gh\"))"),
-        Verdict::Contradicted { .. }
-    ));
+    assert!(matches!(of(&v, "correct(Notes::save, (\"gh\"))"), Verdict::Contradicted { .. }));
     // The model's own example `("") -> 0` is for it; the call is against.
-    let (v, _) = verdicts(
-        "measure when Notes::save(\"\") then 0, Disk::write(\"a.txt\", \"\") by \"test:empty\";",
-    );
+    let (v, _) = verdicts("measure when Notes::save(\"\") then 0, Disk::write(\"a.txt\", \"\") by \"test:empty\";");
     let (w, _) = verdicts("measure when Notes::save(\"\") then 0 by \"test:empty\";");
-    assert!(matches!(
-        of(&v, "correct(Notes::save, (\"\"))"),
-        Verdict::Contradicted { .. }
-    ));
+    assert!(matches!(of(&v, "correct(Notes::save, (\"\"))"), Verdict::Contradicted { .. }));
     assert_eq!(of(&w, "correct(Notes::save, (\"\"))"), Verdict::Explained);
 }
 
@@ -189,25 +160,14 @@ measure when Notes::save(\"gh\") then 2, Disk::write(\"b.txt\", \"gh\") by \"tes
 fn the_store_reads_back_what_it_prints() {
     let m = parse(&with(GOOD_ROWS, GOOD_WHOLE)).unwrap();
     let m = mitra_lang::store::tied(&m, TIES).unwrap().0;
-    let text =
-        "measure when Notes::save(\"cd\") then 2, Disk::write(\"a.txt\", _) by \"test:wrote\";\n";
+    let text = "measure when Notes::save(\"cd\") then 2, Disk::write(\"a.txt\", _) by \"test:wrote\";\n";
     let (ledger, findings) = read_store("s", text, &m, &m.ties).unwrap();
     assert_eq!(findings, vec![]);
     assert_eq!(print_store(&ledger), text);
     let (again, _) = read_store("s", &print_store(&ledger), &m, &m.ties).unwrap();
     assert_eq!(again, ledger);
     // Two measurements alike but for their calls are two.
-    assert_ne!(
-        read_store(
-            "s",
-            "measure when Notes::save(\"cd\") then 2 by \"t\";",
-            &m,
-            &m.ties
-        )
-        .unwrap()
-        .0,
-        ledger
-    );
+    assert_ne!(read_store("s", "measure when Notes::save(\"cd\") then 2 by \"t\";", &m, &m.ties).unwrap().0, ledger);
 }
 
 #[test]
@@ -224,25 +184,13 @@ fn a_call_the_store_cannot_read() {
         let (ledger, findings) = read_store("s", &text, &m, &m.ties).unwrap();
         assert!(ledger.measurements.is_empty(), "{call}");
         assert!(
-            findings.len() == 1
-                && findings[0].to_string().starts_with("finding[R006]")
-                && findings[0].to_string().contains(starts),
+            findings.len() == 1 && findings[0].to_string().starts_with("finding[R006]") && findings[0].to_string().contains(starts),
             "{call}: {findings:?}"
         );
     }
     // The value first: a measurement says what the function gave.
-    let e = read_store(
-        "s",
-        "measure when Notes::save(\"cd\") then Disk::write(_, _) by \"t\";",
-        &m,
-        &m.ties,
-    )
-    .unwrap_err();
-    assert!(
-        e.to_string()
-            .starts_with("error[P003]: a measurement's `then` says what the function gave first"),
-        "{e}"
-    );
+    let e = read_store("s", "measure when Notes::save(\"cd\") then Disk::write(_, _) by \"t\";", &m, &m.ties).unwrap_err();
+    assert!(e.to_string().starts_with("error[P003]: a measurement's `then` says what the function gave first"), "{e}");
     let _ = parse_prop;
 }
 
@@ -270,8 +218,5 @@ fn measurements_alike_but_for_their_calls_are_two() {
         "measure when Notes::save(\"cd\") then 2 by \"test:t\";
 measure when Notes::save(\"cd\") then 2, Disk::append(_, _) by \"test:t\";",
     );
-    assert!(matches!(
-        of(&v, "correct(Notes::save, (\"cd\"))"),
-        Verdict::Contradicted { .. }
-    ));
+    assert!(matches!(of(&v, "correct(Notes::save, (\"cd\"))"), Verdict::Contradicted { .. }));
 }

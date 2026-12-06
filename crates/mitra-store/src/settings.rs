@@ -79,9 +79,7 @@ pub struct Test {
 impl Default for Test {
     fn default() -> Test {
         let command = ["cargo", "test", "--no-fail-fast", "--", "--show-output"];
-        Test {
-            command: command.iter().map(|a| a.to_string()).collect(),
-        }
+        Test { command: command.iter().map(|a| a.to_string()).collect() }
     }
 }
 
@@ -92,10 +90,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("agree", &["points", "splits", "length", "height"]),
     ("budget", &["steps", "depth"]),
     ("explain", &["rounds", "cases", "rests", "runs", "asks", "e2e"]),
-    (
-        "numbers",
-        &["base_rate", "prior_weight", "checker", "link", "voices"],
-    ),
+    ("numbers", &["base_rate", "prior_weight", "checker", "link", "voices"]),
     ("blame", &["diagnoses", "tries"]),
     ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach", "order", "values"]),
     ("test", &["command"]),
@@ -106,11 +101,7 @@ type Result<T> = std::result::Result<T, ParseError>;
 /// The settings `text`, a `mitra.toml`, gives.
 pub fn read(text: &str) -> Result<Settings> {
     let at = |span: Range<usize>| pos(text, span.start);
-    let fail = |span: Range<usize>, message: String| ParseError {
-        code: P015,
-        at: at(span),
-        message,
-    };
+    let fail = |span: Range<usize>, message: String| ParseError { code: P015, at: at(span), message };
     let table = DeTable::parse(text).map_err(|e| {
         let message = e.message().trim_end().to_string();
         fail(e.span().unwrap_or(0..0), format!("not TOML: {message}"))
@@ -121,31 +112,15 @@ pub fn read(text: &str) -> Result<Settings> {
         let keys = SECTIONS.iter().find(|(n, _)| *n == name.get_ref().as_ref());
         let Some((section_name, keys)) = keys else {
             let names: Vec<&str> = SECTIONS.iter().map(|(n, _)| *n).collect();
-            return Err(fail(
-                name.span(),
-                format!(
-                    "no section `{}`: mitra.toml has {}",
-                    name.get_ref(),
-                    list(&names)
-                ),
-            ));
+            return Err(fail(name.span(), format!("no section `{}`: mitra.toml has {}", name.get_ref(), list(&names))));
         };
         let DeValue::Table(entries) = section.get_ref() else {
-            return Err(fail(
-                name.span(),
-                format!("`{section_name}` is a section: `[{section_name}]`"),
-            ));
+            return Err(fail(name.span(), format!("`{section_name}` is a section: `[{section_name}]`")));
         };
         for (key, value) in entries {
             let key_name = key.get_ref().as_ref();
             if !keys.contains(&key_name) {
-                return Err(fail(
-                    key.span(),
-                    format!(
-                        "no setting `{key_name}` in `[{section_name}]`: it has {}",
-                        list(keys)
-                    ),
-                ));
+                return Err(fail(key.span(), format!("no setting `{key_name}` in `[{section_name}]`: it has {}", list(keys))));
             }
             let at = format!("{section_name}.{key_name}");
             let count = |least: usize| whole(value, least, &at, &fail);
@@ -194,18 +169,11 @@ pub fn read(text: &str) -> Result<Settings> {
                 ("explain", "runs") => {
                     s.explain.runs = match value.get_ref() {
                         DeValue::Boolean(b) => *b,
-                        _ => {
-                            return Err(fail(
-                                value.span(),
-                                format!("`{at}` is `true` or `false`, not `{}`", shown(value)),
-                            ))
-                        }
+                        _ => return Err(fail(value.span(), format!("`{at}` is `true` or `false`, not `{}`", shown(value)))),
                     }
                 }
                 ("numbers", "base_rate") => s.numbers.base_rate = weight(value, &at, true, &fail)?,
-                ("numbers", "prior_weight") => {
-                    s.numbers.prior_weight = weight(value, &at, false, &fail)?
-                }
+                ("numbers", "prior_weight") => s.numbers.prior_weight = weight(value, &at, false, &fail)?,
                 ("numbers", "checker") => s.numbers.checker = weight(value, &at, false, &fail)?,
                 ("numbers", "link") => s.numbers.link = weight(value, &at, false, &fail)?,
                 ("numbers", _) => {
@@ -238,10 +206,7 @@ pub fn read(text: &str) -> Result<Settings> {
                     s.test.command = words.ok_or_else(|| {
                         fail(
                             value.span(),
-                            format!(
-                                "`test.command` is the program and its arguments, texts in a list: `[\"cargo\", \"test\"]`, not `{}`",
-                                shown(value)
-                            ),
+                            format!("`test.command` is the program and its arguments, texts in a list: `[\"cargo\", \"test\"]`, not `{}`", shown(value)),
                         )
                     })?;
                 }
@@ -270,12 +235,7 @@ fn list(names: &[&str]) -> String {
 }
 
 /// One of these words, written as a text: `"wrap"`.
-fn one_of<T: Copy>(
-    value: &Spanned<DeValue>,
-    at: &str,
-    ways: &[(&str, T)],
-    fail: &impl Fn(Range<usize>, String) -> ParseError,
-) -> Result<T> {
+fn one_of<T: Copy>(value: &Spanned<DeValue>, at: &str, ways: &[(&str, T)], fail: &impl Fn(Range<usize>, String) -> ParseError) -> Result<T> {
     let word = match value.get_ref() {
         DeValue::String(w) => ways.iter().find(|(n, _)| *n == w.as_ref()),
         _ => None,
@@ -285,54 +245,31 @@ fn one_of<T: Copy>(
         None => {
             let names: Vec<String> = ways.iter().map(|(n, _)| format!("\"{n}\"")).collect();
             let names: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
-            Err(fail(
-                value.span(),
-                format!("`{at}` takes {}, not `{}`", list(&names).replace(" and ", " or "), shown(value)),
-            ))
+            Err(fail(value.span(), format!("`{at}` takes {}, not `{}`", list(&names).replace(" and ", " or "), shown(value))))
         }
     }
 }
 
 /// A count: a whole number, at least `least`.
-fn whole(
-    value: &Spanned<DeValue>,
-    least: usize,
-    at: &str,
-    fail: &impl Fn(Range<usize>, String) -> ParseError,
-) -> Result<usize> {
+fn whole(value: &Spanned<DeValue>, least: usize, at: &str, fail: &impl Fn(Range<usize>, String) -> ParseError) -> Result<usize> {
     let n = match value.get_ref() {
         DeValue::Integer(i) => {
             let digits = i.as_str().replace('_', "");
             let digits = digits.trim_start_matches('+');
-            let digits = digits
-                .strip_prefix("0x")
-                .or_else(|| digits.strip_prefix("0o"))
-                .or_else(|| digits.strip_prefix("0b"))
-                .unwrap_or(digits);
+            let digits = digits.strip_prefix("0x").or_else(|| digits.strip_prefix("0o")).or_else(|| digits.strip_prefix("0b")).unwrap_or(digits);
             usize::from_str_radix(digits, i.radix()).ok()
         }
         _ => None,
     };
     match n {
         Some(n) if n >= least => Ok(n),
-        _ => Err(fail(
-            value.span(),
-            format!(
-                "`{at}` takes a whole number of {least} or more, not `{}`",
-                shown(value)
-            ),
-        )),
+        _ => Err(fail(value.span(), format!("`{at}` takes a whole number of {least} or more, not `{}`", shown(value)))),
     }
 }
 
 /// A weight: a number written with its point, above 0 (`unit`: at
 /// most 1, and 0 allowed).
-fn weight(
-    value: &Spanned<DeValue>,
-    at: &str,
-    unit: bool,
-    fail: &impl Fn(Range<usize>, String) -> ParseError,
-) -> Result<f64> {
+fn weight(value: &Spanned<DeValue>, at: &str, unit: bool, fail: &impl Fn(Range<usize>, String) -> ParseError) -> Result<f64> {
     let w = match value.get_ref() {
         DeValue::Float(f) => f.as_str().replace('_', "").parse::<f64>().ok(),
         _ => None,
@@ -347,10 +284,7 @@ fn weight(
     };
     match w {
         Some(w) if fits(w) => Ok(w),
-        _ => Err(fail(
-            value.span(),
-            format!("`{at}` takes {takes}, not `{}`", shown(value)),
-        )),
+        _ => Err(fail(value.span(), format!("`{at}` takes {takes}, not `{}`", shown(value)))),
     }
 }
 

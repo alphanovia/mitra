@@ -6,9 +6,7 @@
 use mitra_lang::expression::{eval, Arg, Expression, Fault};
 use mitra_lang::parse::parse;
 use mitra_lang::print::print;
-use mitra_lang::simulation::{
-    covers, same, Bounds, Exact, Op, Ranges, Record, Type, Undefined, Value,
-};
+use mitra_lang::simulation::{covers, same, Bounds, Exact, Op, Ranges, Record, Type, Undefined, Value};
 use num_bigint::BigInt;
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -16,43 +14,23 @@ use std::collections::BTreeMap;
 type E = Expression<Op>;
 
 fn r() -> Record {
-    Record {
-        args: vec![],
-        name: "R".to_string(),
-        fields: ["a", "b", "c"]
-            .iter()
-            .map(|n| (n.to_string(), Type::Int))
-            .collect(),
-    }
+    Record { args: vec![], name: "R".to_string(), fields: ["a", "b", "c"].iter().map(|n| (n.to_string(), Type::Int)).collect() }
 }
 
 fn apply(op: Op, args: Vec<E>) -> E {
-    Expression::Apply(
-        op,
-        args.into_iter()
-            .map(|body| Arg {
-                binds: vec![],
-                body,
-            })
-            .collect(),
-    )
+    Expression::Apply(op, args.into_iter().map(|body| Arg { binds: vec![], body }).collect())
 }
 
 /// An `Int` expression over the fields of `x` and `y`, both `R`.
 fn int_expr() -> BoxedStrategy<E> {
     let leaf = prop_oneof![
-        (0..2usize, 0..3usize).prop_map(|(v, f)| apply(
-            Op::Field(["a", "b", "c"][f].to_string()),
-            vec![Expression::Name(["x", "y"][v].to_string())]
-        )),
+        (0..2usize, 0..3usize).prop_map(|(v, f)| apply(Op::Field(["a", "b", "c"][f].to_string()), vec![Expression::Name(["x", "y"][v].to_string())])),
         (-2i64..3).prop_map(|n| apply(Op::Int(BigInt::from(n)), vec![])),
     ];
     leaf.prop_recursive(3, 12, 3, |inner| {
         prop_oneof![
-            (inner.clone(), inner.clone(), 0..3usize)
-                .prop_map(|(a, b, o)| apply([Op::Add, Op::Sub, Op::Mul][o].clone(), vec![a, b])),
-            (truth(inner.clone()), inner.clone(), inner)
-                .prop_map(|(c, a, b)| apply(Op::If, vec![c, a, b])),
+            (inner.clone(), inner.clone(), 0..3usize).prop_map(|(a, b, o)| apply([Op::Add, Op::Sub, Op::Mul][o].clone(), vec![a, b])),
+            (truth(inner.clone()), inner.clone(), inner).prop_map(|(c, a, b)| apply(Op::If, vec![c, a, b])),
         ]
     })
     .boxed()
@@ -62,31 +40,19 @@ fn truth(int: BoxedStrategy<E>) -> BoxedStrategy<E> {
     prop_oneof![
         (int.clone(), int.clone()).prop_map(|(a, b)| apply(Op::Less, vec![a, b])),
         (int.clone(), int).prop_map(|(a, b)| apply(Op::Equal, vec![a, b])),
-        Just(apply(
-            Op::Equal,
-            vec![Expression::Name("x".into()), Expression::Name("y".into())]
-        )),
+        Just(apply(Op::Equal, vec![Expression::Name("x".into()), Expression::Name("y".into())])),
     ]
     .boxed()
 }
 
 /// A record known where `mask` says, and one that fills in the rest.
 fn known_and_filled() -> impl Strategy<Value = (Value, Value)> {
-    (
-        prop::collection::vec(-2i64..3, 3),
-        prop::collection::vec(-2i64..3, 3),
-        0u8..8,
-    )
-        .prop_map(|(known, filled, mask)| {
-            let int = |n: i64| Value::Int(BigInt::from(n));
-            let fields = (0..3)
-                .map(|i| (mask & (1 << i) != 0).then(|| int(known[i])))
-                .collect::<Vec<_>>();
-            let full = (0..3)
-                .map(|i| fields[i].clone().unwrap_or_else(|| int(filled[i])))
-                .collect();
-            (Value::partial(r(), fields), Value::Record(r(), full))
-        })
+    (prop::collection::vec(-2i64..3, 3), prop::collection::vec(-2i64..3, 3), 0u8..8).prop_map(|(known, filled, mask)| {
+        let int = |n: i64| Value::Int(BigInt::from(n));
+        let fields = (0..3).map(|i| (mask & (1 << i) != 0).then(|| int(known[i]))).collect::<Vec<_>>();
+        let full = (0..3).map(|i| fields[i].clone().unwrap_or_else(|| int(filled[i]))).collect();
+        (Value::partial(r(), fields), Value::Record(r(), full))
+    })
 }
 
 proptest! {
@@ -150,15 +116,14 @@ fn known_in_part_is_written_only_of_a_declared_record() {
     let refused = [
         ("subject s {\n    fn f(x: integer) -> y: integer where { examples { (Q { a: 1, .. }) -> 1 } }\n}", "must be a record of the model"),
         ("subject record P { a: integer }\nsubject s {\n    fn f(p: P) -> y: integer where { examples { (P { z: 1, .. }) -> 1 } }\n}", "`P` has no field `z`"),
-        ("subject record P { a: integer, b: integer }\nsubject s {\n    fn f(p: P) -> y: integer where { examples { (P { a: 1, a: 2, .. }) -> 1 } }\n}", "field `a` is given twice"),
+        (
+            "subject record P { a: integer, b: integer }\nsubject s {\n    fn f(p: P) -> y: integer where { examples { (P { a: 1, a: 2, .. }) -> 1 } }\n}",
+            "field `a` is given twice",
+        ),
     ];
     for (text, says) in refused {
         let e = parse(text).unwrap_err();
-        assert!(
-            e.render("t", text).contains(says),
-            "{}",
-            e.render("t", text)
-        );
+        assert!(e.render("t", text).contains(says), "{}", e.render("t", text));
     }
 }
 

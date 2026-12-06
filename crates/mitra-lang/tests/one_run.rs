@@ -22,11 +22,7 @@ fn findings(functions: &str) -> Vec<String> {
     let text = format!("{DISK}{functions}\n}}");
     let m = parse(&text).unwrap();
     assert_eq!(check(&m), vec![], "{text}");
-    agree(&m, &Settings::default())
-        .1
-        .iter()
-        .map(|f| f.to_string())
-        .collect()
+    agree(&m, &Settings::default()).1.iter().map(|f| f.to_string()).collect()
 }
 
 /// The row of the locate report: the test the wrong way round sends the
@@ -46,7 +42,9 @@ fn a_row_down_another_path_fails() {
     let right = findings("    fn route(n: integer) -> r: integer { if n < 10 { Disk::small(n) } else { Disk::big(n) } } where {\n        examples { given Disk::small(3) -> 30 when (3) then 30 }\n    }");
     assert_eq!(right, Vec::<String>::new());
     // Other arguments to the same function: no value at those.
-    let off = findings("    fn route(n: integer) -> r: integer { Disk::small(n + 1) } where {\n        examples { given Disk::small(3) -> 30 when (3) then 30 }\n    }");
+    let off = findings(
+        "    fn route(n: integer) -> r: integer { Disk::small(n + 1) } where {\n        examples { given Disk::small(3) -> 30 when (3) then 30 }\n    }",
+    );
     assert!(off.iter().any(|f| f.starts_with("finding[A014]: example 0: fails: no value for `Disk::small(4)`")), "{off:?}");
     assert!(off.iter().any(|f| f.starts_with("finding[A015]")), "{off:?}");
 }
@@ -60,14 +58,8 @@ fn what_gives_a_value() {
         findings("    fn a(n: integer) -> r: integer { Disk::small(n) } where {\n        examples { given Disk::small(_) -> 5 when (3) then 5 }\n    }"),
         Vec::<String>::new()
     );
-    assert_eq!(
-        findings("    fn b(n: integer) -> r: integer { Disk::known(n) } where {\n        examples { (3) -> 7 }\n    }"),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        findings("    fn c(n: integer) -> r: integer { twice(n) } where {\n        examples { (3) -> 6 }\n    }"),
-        Vec::<String>::new()
-    );
+    assert_eq!(findings("    fn b(n: integer) -> r: integer { Disk::known(n) } where {\n        examples { (3) -> 7 }\n    }"), Vec::<String>::new());
+    assert_eq!(findings("    fn c(n: integer) -> r: integer { twice(n) } where {\n        examples { (3) -> 6 }\n    }"), Vec::<String>::new());
 }
 
 /// A callee's claim that keeps the run from the value expected: A017.
@@ -91,10 +83,7 @@ fn an_example_is_never_unknown() {
     let text = format!("{DISK}    fn f(n: integer) -> r: integer {{ Disk::big(n) + Disk::small(n) }} where {{\n        examples {{ (1) -> 2, given Disk::big(1) -> 1 when (1) then 2 }}\n    }}\n}}");
     let m = parse(&text).unwrap();
     let (agreed, _) = agree(&m, &Settings::default());
-    assert!(agreed
-        .iter()
-        .filter(|a| a.against.starts_with("example"))
-        .all(|a| !matches!(a.agreement, Agreement::Unknown { .. })));
+    assert!(agreed.iter().filter(|a| a.against.starts_with("example")).all(|a| !matches!(a.agreement, Agreement::Unknown { .. })));
 }
 
 /// A record known in part, `S { a: 1, .. }`: not one run, read as a
@@ -120,7 +109,10 @@ fn a_row_of_the_model_is_one_run() {
     let (_, found) = agree(&m, &Settings::default());
     let found: Vec<String> = found.iter().map(|f| f.to_string()).collect();
     assert!(found.iter().any(|f| f.starts_with("finding[A014]: `R::route::r`: fails: no value for `Disk::big(3)`")), "{found:?}");
-    assert!(found.iter().any(|f| f.starts_with("finding[A015]: the example: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`")), "{found:?}");
+    assert!(
+        found.iter().any(|f| f.starts_with("finding[A015]: the example: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`")),
+        "{found:?}"
+    );
     assert!(!found.iter().any(|f| f.starts_with("finding[A007]") || f.starts_with("finding[A009]")), "{found:?}");
 }
 
@@ -156,11 +148,7 @@ fn shop(rest: &str) -> Vec<String> {
     let text = format!("{SHOP}{rest}");
     let m = parse(&text).unwrap();
     assert_eq!(check(&m), vec![], "{text}");
-    agree(&m, &Settings::default())
-        .1
-        .iter()
-        .map(|f| f.to_string())
-        .collect()
+    agree(&m, &Settings::default()).1.iter().map(|f| f.to_string()).collect()
 }
 
 /// Finding 39 F: a value given that a claim of its function refuses is
@@ -183,8 +171,14 @@ fn a_given_the_callee_rules_out_is_said() {
     );
     // Its input read too: at 3, 5000 breaks `cap`; at 200 it keeps it.
     let found = shop("    fn f(n: integer) -> t: integer { total(n) } where {\n        examples { given Shop::price(3) -> 5000 when (3) then 10000, given Shop::price(200) -> 5000 when (200) then 10000 }\n    }\n}");
-    assert_eq!(found, ["finding[A018]: example 0: `given Shop::price(3) -> 5000` breaks claim `Shop::price::cap`: the world given is one the model rules out\n --> R::f"]);
+    assert_eq!(
+        found,
+        ["finding[A018]: example 0: `given Shop::price(3) -> 5000` breaks claim `Shop::price::cap`: the world given is one the model rules out\n --> R::f"]
+    );
     // `_`: `cap` reads `n`, not known, and is quiet; `positive` is not.
     let found = shop("    fn f(n: integer) -> t: integer { total(n) } where {\n        examples { given Shop::price(_) -> 5000 when (3) then 10000, given Shop::price(_) -> 0 when (4) then 0 }\n    }\n}");
-    assert_eq!(found, ["finding[A018]: example 1: `given Shop::price(_) -> 0` breaks claim `Shop::price::positive`: the world given is one the model rules out\n --> R::f"]);
+    assert_eq!(
+        found,
+        ["finding[A018]: example 1: `given Shop::price(_) -> 0` breaks claim `Shop::price::positive`: the world given is one the model rules out\n --> R::f"]
+    );
 }

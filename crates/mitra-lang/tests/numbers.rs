@@ -17,18 +17,10 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
 fn taking(value: bool, count: u64, by: &str) -> Taking {
-    Taking {
-        prop: Prop::Named("p".to_string()),
-        value,
-        count,
-        by: by.to_string(),
-    }
+    Taking { prop: Prop::Named("p".to_string()), value, count, by: by.to_string() }
 }
 fn div() -> Model {
-    let path = format!(
-        "{}/examples/div/tied.mitra",
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
-    );
+    let path = format!("{}/examples/div/tied.mitra", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let model = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
     // Its ties are in its store: the model writes none.
     let store = path.replace("div/tied.mitra", "div/tied.store.mitra").replace("fall/fall.mitra", "fall/evidence.mitra");
@@ -39,15 +31,13 @@ fn div() -> Model {
 fn divided(a: i64, b: i64, q: i64, count: u64) -> Measurement {
     let path = |p: &str| Path::to(&p.split("::").collect::<Vec<_>>());
     Measurement {
-        inputs: vec![
-            (path("calc::div::a"), Value::Int(a.into())),
-            (path("calc::div::b"), Value::Int(b.into())),
-        ],
+        inputs: vec![(path("calc::div::a"), Value::Int(a.into())), (path("calc::div::b"), Value::Int(b.into()))],
         outputs: vec![(path("calc::div::q"), Value::Int(q.into()))],
         seen: true,
         count,
         by: format!("test:div_{a}_{b}"),
         effects: Default::default(),
+        world: Default::default(),
     }
 }
 
@@ -56,10 +46,7 @@ fn divided(a: i64, b: i64, q: i64, count: u64) -> Measurement {
 #[test]
 fn takings_fused() {
     let s = Settings::default();
-    let b = fused(
-        &[taking(true, 97, "test:a"), taking(false, 3, "test:a")],
-        &s,
-    );
+    let b = fused(&[taking(true, 97, "test:a"), taking(false, 3, "test:a")], &s);
     assert!(near(b.b, 97.0 / 102.0));
     assert!(near(b.d, 3.0 / 102.0));
     assert!(near(b.u, 2.0 / 102.0));
@@ -68,10 +55,7 @@ fn takings_fused() {
     let m = fused(&[taking(true, 0, MODEL)], &s);
     assert_eq!((m.b, m.u, m.expected()), (0.0, 1.0, 0.5));
     // A voice weighed twice: one count is two runs.
-    let heavy = Settings {
-        voices: [("human:ana".to_string(), 2.0)].into(),
-        ..Settings::default()
-    };
+    let heavy = Settings { voices: [("human:ana".to_string(), 2.0)].into(), ..Settings::default() };
     let h = fused(&[taking(true, 1, "human:ana")], &heavy);
     assert!(near(h.b, 2.0 / 4.0));
 }
@@ -88,10 +72,7 @@ fn the_checker_and_what_is_assumed_weigh_as_set() {
         let l = fused(&[taking(true, 1, by)], &s);
         assert!(near(l.b, 0.5 / 2.5), "{by}: {l:?}");
     }
-    let told = Settings {
-        voices: [(CHECK.to_string(), 3.0)].into(),
-        ..Settings::default()
-    };
+    let told = Settings { voices: [(CHECK.to_string(), 3.0)].into(), ..Settings::default() };
     assert!(near(fused(&[taking(true, 1, CHECK)], &told).b, 3.0 / 5.0));
 }
 
@@ -110,19 +91,12 @@ fn propositions_from_their_rests() {
     }
     let e = explain(&model, &ledger, &explain::Settings::default());
     let n = Numbers::of(&e, &Settings::default());
-    let at = Prop::Correct {
-        function: "calc::div".to_string(),
-        at: Term::Point(vec![Value::Int(6.into()), Value::Int(2.into())]),
-    };
+    let at = Prop::Correct { function: "calc::div".to_string(), at: Term::Point(vec![Value::Int(6.into()), Value::Int(2.into())]) };
     let b = n.prop(&at);
     assert!(near(b.b, 1.0 / 3.0), "{b:?}");
     assert!(near(b.expected(), 2.0 / 3.0));
     // The all: a conjunction of a hundred uncertain points, uncertain.
-    let all = e
-        .verdicts
-        .iter()
-        .find(|v| matches!(v.prop, Prop::All { .. }))
-        .unwrap();
+    let all = e.verdicts.iter().find(|v| matches!(v.prop, Prop::All { .. })).unwrap();
     let b = n.prop(&all.prop);
     assert!(b.b < 1e-3, "{b:?}");
     assert!(near(b.b + b.d + b.u, 1.0));
@@ -134,12 +108,7 @@ fn propositions_from_their_rests() {
 #[test]
 fn a_contradiction_through_what_the_model_alone_says() {
     let model = div();
-    let ledger = Ledger {
-        ties: vec![],
-        measurements: vec![divided(7, 2, 4, 1)],
-        reviews: vec![],
-        supports: vec![],
-    };
+    let ledger = Ledger { ties: vec![], measurements: vec![divided(7, 2, 4, 1)], reviews: vec![], supports: vec![] };
     let e = explain(&model, &ledger, &explain::Settings::default());
     let n = Numbers::of(&e, &Settings::default());
     let spec = n.prop(&Prop::Named("calc::div::spec".to_string()));
@@ -154,38 +123,22 @@ fn a_contradiction_through_what_the_model_alone_says() {
 #[test]
 fn blame_ranked_by_doubt() {
     let model = div();
-    let ledger = Ledger {
-        ties: vec![],
-        measurements: vec![divided(7, 2, 4, 1), divided(6, 2, 3, 1)],
-        reviews: vec![],
-        supports: vec![],
-    };
+    let ledger = Ledger { ties: vec![], measurements: vec![divided(7, 2, 4, 1), divided(6, 2, 3, 1)], reviews: vec![], supports: vec![] };
     let e = explain(&model, &ledger, &explain::Settings::default());
     let b = blame(&model, &e, &mitra_lang::blame::Settings::default());
     let n = Numbers::of(&e, &Settings::default());
     let ranked = n.rank(&b);
-    assert_eq!(
-        ranked[0].0.suspects,
-        BTreeSet::from([Suspect::Measurement(0)])
-    );
+    assert_eq!(ranked[0].0.suspects, BTreeSet::from([Suspect::Measurement(0)]));
     assert!(near(ranked[0].1, 1.0 / 3.0), "{}", ranked[0].1);
     // Now 97 runs at the failed point say div gives 3: the one that saw
     // 4 is the least likely right, and the first suspect.
     let mut many = divided(7, 2, 3, 97);
     many.by = "test:div_7_2_again".to_string();
-    let ledger = Ledger {
-        ties: vec![],
-        measurements: vec![divided(7, 2, 4, 1), many],
-        reviews: vec![],
-        supports: vec![],
-    };
+    let ledger = Ledger { ties: vec![], measurements: vec![divided(7, 2, 4, 1), many], reviews: vec![], supports: vec![] };
     let e = explain(&model, &ledger, &explain::Settings::default());
     let b = blame(&model, &e, &mitra_lang::blame::Settings::default());
     let n = Numbers::of(&e, &Settings::default());
     let ranked = n.rank(&b);
-    assert_eq!(
-        ranked[0].0.suspects,
-        BTreeSet::from([Suspect::Measurement(0)])
-    );
+    assert_eq!(ranked[0].0.suspects, BTreeSet::from([Suspect::Measurement(0)]));
     assert!(ranked[0].1 > 0.9, "{}", ranked[0].1);
 }

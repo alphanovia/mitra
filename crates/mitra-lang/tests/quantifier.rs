@@ -11,11 +11,7 @@ fn findings(text: &str) -> Vec<String> {
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     let errors = check(&model);
     assert!(errors.is_empty(), "{errors:?}");
-    agree(&model, &Settings::default())
-        .1
-        .iter()
-        .map(|f| f.to_string())
-        .collect()
+    agree(&model, &Settings::default()).1.iter().map(|f| f.to_string()).collect()
 }
 
 fn errors(text: &str) -> Vec<String> {
@@ -41,17 +37,12 @@ fn a_broken_all_is_refuted_at_a_value_drawn_from_the_inputs() {
     assert!(found.iter().any(|f| f.contains("A001") && f.contains("claim `kept`")), "{found:?}");
     // Kept, it is not read through every text, and says so.
     let found = findings(NAMES);
-    assert!(
-        found.iter().any(|f| f.contains("claim `kept`: unknown") && f.contains("`all` over [~char] is not read through every value")),
-        "{found:?}"
-    );
+    assert!(found.iter().any(|f| f.contains("claim `kept`: unknown") && f.contains("`all` over [~char] is not read through every value")), "{found:?}");
 }
 
 #[test]
 fn an_all_over_a_finite_type_is_read_whole() {
-    let found = findings(
-        "subject S { record { } claim swap: all a: bool, b: bool { (a && b) == (b && a) }; claim not: all a: bool { a }; }",
-    );
+    let found = findings("subject S { record { } claim swap: all a: bool, b: bool { (a && b) == (b && a) }; claim not: all a: bool { a }; }");
     assert_eq!(found, ["finding[A001]: claim `not`: false where a = false\n --> S"], "{found:?}");
 }
 
@@ -71,9 +62,7 @@ fn a_claim_of_a_part_relates_two_functions() {
 
 #[test]
 fn a_name_an_all_binds_is_apart_from_an_input() {
-    let found = findings(
-        "subject S { record { } fn f(x: integer) -> y: integer { x } where { claim c: x == 0 || all x: integer { x != 0 }; } }",
-    );
+    let found = findings("subject S { record { } fn f(x: integer) -> y: integer { x } where { claim c: x == 0 || all x: integer { x != 0 }; } }");
     assert!(found.iter().any(|f| f.contains("A001") && f.contains("claim `c`")), "{found:?}");
 }
 
@@ -113,10 +102,7 @@ fn a_reading_is_a_standard_and_its_law_relates_the_two() {
 #[test]
 fn an_impl_says_the_contracts_it_extends() {
     let found = errors(&READING.replace("    impl Standard { type Op = integer; }\n", ""));
-    assert!(
-        found.iter().any(|e| e.contains("M037") && e.contains("`Reading` extends `Standard`")),
-        "{found:?}"
-    );
+    assert!(found.iter().any(|e| e.contains("M037") && e.contains("`Reading` extends `Standard`")), "{found:?}");
 }
 
 #[test]

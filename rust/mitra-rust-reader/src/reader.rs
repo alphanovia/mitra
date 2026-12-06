@@ -98,11 +98,7 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
     let mut depth: i64 = 0;
     let mut pending: Vec<(Pending, usize)> = vec![];
     let mut test = false;
-    let base: Vec<String> = file
-        .split('/')
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .collect();
+    let base: Vec<String> = file.split('/').filter(|s| !s.is_empty()).map(str::to_string).collect();
     for (i, text) in source.lines().enumerate() {
         let line = i + 1;
         let trimmed = text.trim();
@@ -130,12 +126,7 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
             let kind = kind(trimmed);
             let counted = ["fn", "struct", "enum", "trait", "type"].contains(&kind);
             if !test && !cfg_test && tests_from.is_none() && counted {
-                reading.items.push(CodeItem {
-                    at: Location { path: path.clone() },
-                    kind: kind.to_string(),
-                    public: trimmed.starts_with("pub"),
-                    line,
-                });
+                reading.items.push(CodeItem { at: Location { path: path.clone() }, kind: kind.to_string(), public: trimmed.starts_with("pub"), line });
             }
             reading.places.push(Location { path });
         }
@@ -144,33 +135,19 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
                 names.push(name.clone());
                 for (p, at) in pending.drain(..) {
                     match p {
-                        Pending::Implements(path) => {
-                            implements(&mut reading, model, file, at, path, &base, &names)
-                        }
+                        Pending::Implements(path) => implements(&mut reading, model, file, at, path, &base, &names),
                         Pending::Measures(function, takes, gives) if test => {
-                            reading.points.push(TestPoint {
-                                test: names.join("::"),
-                                file: file.to_string(),
-                                line: at,
-                                function,
-                                takes,
-                                gives,
-                            })
+                            reading.points.push(TestPoint { test: names.join("::"), file: file.to_string(), line: at, function, takes, gives })
                         }
                         Pending::Measures(..) => {
-                            let message =
-                                format!("`measures` is above `fn {name}`, which is no `#[test]`");
+                            let message = format!("`measures` is above `fn {name}`, which is no `#[test]`");
                             reading.findings.push(finding(R003, file, at, message));
                         }
-                        Pending::Supports(prop) if test => reading.supports.push(TestSupport {
-                            test: names.join("::"),
-                            file: file.to_string(),
-                            line: at,
-                            prop,
-                        }),
+                        Pending::Supports(prop) if test => {
+                            reading.supports.push(TestSupport { test: names.join("::"), file: file.to_string(), line: at, prop })
+                        }
                         Pending::Supports(_) => {
-                            let message =
-                                format!("`supports` is above `fn {name}`, which is no `#[test]`");
+                            let message = format!("`supports` is above `fn {name}`, which is no `#[test]`");
                             reading.findings.push(finding(R003, file, at, message));
                         }
                     }
@@ -180,9 +157,7 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
                 names.push(name.clone());
                 for (p, at) in pending.drain(..) {
                     match p {
-                        Pending::Implements(path) => {
-                            implements(&mut reading, model, file, at, path, &base, &names)
-                        }
+                        Pending::Implements(path) => implements(&mut reading, model, file, at, path, &base, &names),
                         Pending::Measures(..) => {
                             let message = format!("`measures` is above `{name}`, which is no test");
                             reading.findings.push(finding(R003, file, at, message));
@@ -201,8 +176,7 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
                         Pending::Measures(..) => (R003, "`measures`"),
                         Pending::Supports(..) => (R003, "`supports`"),
                     };
-                    let message =
-                        format!("{what} is above no `fn`, `struct` or `enum`: `{trimmed}`");
+                    let message = format!("{what} is above no `fn`, `struct` or `enum`: `{trimmed}`");
                     reading.findings.push(finding(code, file, at, message));
                 }
             }
@@ -233,33 +207,16 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
             Pending::Measures(..) => (R003, "`measures`"),
             Pending::Supports(..) => (R003, "`supports`"),
         };
-        reading.findings.push(finding(
-            what.0,
-            file,
-            at,
-            format!("{} is above nothing", what.1),
-        ));
+        reading.findings.push(finding(what.0, file, at, format!("{} is above nothing", what.1)));
     }
     reading
 }
 
 /// A tie of `item`, when the model has it: a part, record or function.
-fn implements(
-    reading: &mut RustReading,
-    model: &Model,
-    file: &str,
-    line: usize,
-    item: Path,
-    base: &[String],
-    names: &[String],
-) {
+fn implements(reading: &mut RustReading, model: &Model, file: &str, line: usize, item: Path, base: &[String], names: &[String]) {
     let known = model.parts.iter().any(|p| match &item.names[..] {
         [part] => *part == p.name,
-        [part, name] => {
-            *part == p.name
-                && (p.records.iter().any(|r| r.name == *name)
-                    || p.functions.iter().any(|f| f.name == *name))
-        }
+        [part, name] => *part == p.name && (p.records.iter().any(|r| r.name == *name) || p.functions.iter().any(|f| f.name == *name)),
         _ => false,
     });
     match known {
@@ -274,10 +231,7 @@ fn implements(
 fn tie(item: Path, base: &[String], names: &[String]) -> Tie {
     let mut path = base.to_vec();
     path.extend(names.iter().cloned());
-    Tie {
-        item,
-        at: Location { path },
-    }
+    Tie { item, at: Location { path } }
 }
 
 enum Item {
@@ -291,13 +245,8 @@ enum Item {
 /// `div`; `impl Point {` and `impl Shape for Point {` are `Scope`,
 /// `Point`.
 fn item(line: &str) -> Option<(Item, String)> {
-    let words: Vec<&str> = line
-        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .filter(|w| !w.is_empty())
-        .collect();
-    let modifiers = [
-        "pub", "crate", "super", "self", "in", "async", "const", "unsafe", "extern", "C",
-    ];
+    let words: Vec<&str> = line.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect();
+    let modifiers = ["pub", "crate", "super", "self", "in", "async", "const", "unsafe", "extern", "C"];
     let mut rest = words.iter().skip_while(|w| modifiers.contains(w));
     let keyword = *rest.next()?;
     let name = rest.next().map(|s| s.to_string());
@@ -316,10 +265,7 @@ fn item(line: &str) -> Option<(Item, String)> {
                 Some((_, t)) => t,
                 None => after_impl,
             };
-            let name: String = target
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
+            let name: String = target.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
             (!name.is_empty()).then_some((Item::Scope, name))
         }
         _ => None,
@@ -329,10 +275,7 @@ fn item(line: &str) -> Option<(Item, String)> {
 /// What an item line declares: `fn`, `struct`, `enum`, `trait`, `type`,
 /// `mod`, `impl`, `const` or `static`.
 fn kind(line: &str) -> &'static str {
-    let words: Vec<&str> = line
-        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .filter(|w| !w.is_empty())
-        .collect();
+    let words: Vec<&str> = line.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect();
     let skip = ["pub", "crate", "super", "self", "in", "async", "unsafe", "extern", "C"];
     let mut rest = words.iter().filter(|w| !skip.contains(w));
     match rest.next() {
@@ -355,17 +298,10 @@ fn kind(line: &str) -> &'static str {
 /// The name of a `const` or `static`: a place a store's tie may name,
 /// though no comment ties it.
 fn value(line: &str) -> Option<String> {
-    let words: Vec<&str> = line
-        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .filter(|w| !w.is_empty())
-        .collect();
-    let mut rest = words
-        .iter()
-        .skip_while(|w| ["pub", "crate", "super", "self", "in"].contains(w));
+    let words: Vec<&str> = line.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect();
+    let mut rest = words.iter().skip_while(|w| ["pub", "crate", "super", "self", "in"].contains(w));
     match (rest.next(), rest.next()) {
-        (Some(&"const" | &"static"), Some(name)) if *name != "fn" && *name != "mut" => {
-            Some(name.to_string())
-        }
+        (Some(&"const" | &"static"), Some(name)) if *name != "fn" && *name != "mut" => Some(name.to_string()),
         (Some(&"static"), Some(&"mut")) => rest.next().map(|n| n.to_string()),
         _ => None,
     }
@@ -395,10 +331,7 @@ fn binary_of(line: &str) -> Option<String> {
     };
     // Only a library's or binary's unit tests bear the crate's name; an
     // example's or bench's bear their own.
-    let krate = deps
-        .filter(|_| unit && file.starts_with("src/"))
-        .and_then(|d| d.rsplit(['/', '\\']).next())
-        .and_then(|d| d.rsplit_once('-').map(|(k, _)| k));
+    let krate = deps.filter(|_| unit && file.starts_with("src/")).and_then(|d| d.rsplit(['/', '\\']).next()).and_then(|d| d.rsplit_once('-').map(|(k, _)| k));
     Some(match krate {
         Some(k) => format!("{k}/{file}"),
         None => file.to_string(),
@@ -442,11 +375,7 @@ fn read_test_lines(report: &str) -> (Vec<TestRun>, Vec<(usize, String)>) {
         };
         // `name - should panic`: the test is `name`.
         let name = name.strip_suffix(" - should panic").unwrap_or(name);
-        runs.push(TestRun {
-            name: name.to_string(),
-            outcome,
-            binary: binary.clone(),
-        });
+        runs.push(TestRun { name: name.to_string(), outcome, binary: binary.clone() });
     }
     (runs, unread)
 }
@@ -461,9 +390,7 @@ pub fn unread(file: &str, report: &str) -> Vec<ReaderFinding> {
     let mut found: Vec<ReaderFinding> = lines
         .iter()
         .map(|(line, text)| {
-            let message = format!(
-                "`{text}` is a test line Mitra cannot read: it gives no `ok`, `FAILED` or `ignored` after ` ... `"
-            );
+            let message = format!("`{text}` is a test line Mitra cannot read: it gives no `ok`, `FAILED` or `ignored` after ` ... `");
             finding(R010, file, *line, message)
         })
         .collect();
@@ -477,10 +404,7 @@ pub fn unread(file: &str, report: &str) -> Vec<ReaderFinding> {
             continue;
         };
         let Some(result) = rest.strip_prefix("result: ") else {
-            if rest
-                .rsplit_once(" ... ")
-                .is_some_and(|(_, r)| r == "ok" || r == "FAILED" || r.starts_with("ignored"))
-            {
+            if rest.rsplit_once(" ... ").is_some_and(|(_, r)| r == "ok" || r == "FAILED" || r.starts_with("ignored")) {
                 read += 1;
             }
             continue;
@@ -489,19 +413,13 @@ pub fn unread(file: &str, report: &str) -> Vec<ReaderFinding> {
         let counted: usize = result
             .split(';')
             .filter_map(|part| {
-                let part = part
-                    .trim()
-                    .trim_start_matches(|c: char| !c.is_ascii_digit());
+                let part = part.trim().trim_start_matches(|c: char| !c.is_ascii_digit());
                 let (n, what) = part.split_once(' ')?;
-                ["passed", "failed", "ignored", "measured"]
-                    .contains(&what.trim())
-                    .then(|| n.parse::<usize>().ok())?
+                ["passed", "failed", "ignored", "measured"].contains(&what.trim()).then(|| n.parse::<usize>().ok())?
             })
             .sum();
         if counted > read {
-            let message = format!(
-                "the test binary `{binary}` ran {counted} tests and Mitra read {read}: the others measure nothing and see nothing"
-            );
+            let message = format!("the test binary `{binary}` ran {counted} tests and Mitra read {read}: the others measure nothing and see nothing");
             found.push(finding(R010, file, i + 1, message));
         }
         read = 0;
@@ -521,31 +439,21 @@ pub fn unread(file: &str, report: &str) -> Vec<ReaderFinding> {
 /// `mitra: given Sun::light () -> 2.0`, is the world of its next row:
 /// `measure given Sun::light() -> 2.0 when f(a) then got` (finding 16).
 /// A given no row of its test follows is R014.
-pub fn rows(
-    model: &Model,
-    ties: &[Tie],
-    file: &str,
-    report: &str,
-) -> (Vec<Measurement>, Vec<ReaderFinding>) {
+pub fn rows(model: &Model, ties: &[Tie], file: &str, report: &str) -> (Vec<Measurement>, Vec<ReaderFinding>) {
     let (mut found, mut findings) = (vec![], vec![]);
     let mut test: Option<String> = None;
     // The givens since the test's last row: line, and `path(args) -> v`.
     let mut given: Vec<(usize, String)> = vec![];
     let unread = |given: &mut Vec<(usize, String)>, findings: &mut Vec<ReaderFinding>| {
         for (line, g) in given.drain(..) {
-            let message = format!(
-                "`{g}` is given and no row of its test follows: write the row its run gave with `mitra::check_eq!` after it"
-            );
+            let message = format!("`{g}` is given and no row of its test follows: write the row its run gave with `mitra::check_eq!` after it");
             findings.push(finding(R014, file, line, message));
         }
     };
     for (i, line) in report.lines().enumerate() {
         let line_no = i + 1;
         let trimmed = line.trim();
-        if let Some(name) = trimmed
-            .strip_prefix("---- ")
-            .and_then(|r| r.strip_suffix(" stdout ----"))
-        {
+        if let Some(name) = trimmed.strip_prefix("---- ").and_then(|r| r.strip_suffix(" stdout ----")) {
             unread(&mut given, &mut findings);
             test = Some(name.to_string());
             continue;
@@ -558,18 +466,14 @@ pub fn rows(
         if let Some(g) = trimmed.strip_prefix("mitra: given ") {
             match (&test, g.split_once(' ')) {
                 (None, _) => {
-                    let message = "a given under no test's output: run `cargo test -- --show-output`, not `--nocapture`, so each given is under its test".to_string();
+                    let message =
+                        "a given under no test's output: run `cargo test -- --show-output`, not `--nocapture`, so each given is under its test".to_string();
                     findings.push(finding(R001, file, line_no, message));
                 }
                 (Some(_), Some((path, rest))) if rest.starts_with('(') => {
                     given.push((line_no, format!("{path}{rest}")));
                 }
-                (Some(_), _) => findings.push(finding(
-                    R001,
-                    file,
-                    line_no,
-                    format!("`{g}` is no given: `path (inputs) -> output`"),
-                )),
+                (Some(_), _) => findings.push(finding(R001, file, line_no, format!("`{g}` is no given: `path (inputs) -> output`"))),
             }
             continue;
         }
@@ -585,12 +489,7 @@ pub fn rows(
             continue;
         };
         let Some((rust, values)) = row.split_once(' ') else {
-            findings.push(finding(
-                R001,
-                file,
-                line_no,
-                format!("`{row}` is no row: `path (inputs) -> output`"),
-            ));
+            findings.push(finding(R001, file, line_no, format!("`{row}` is no row: `path (inputs) -> output`")));
             continue;
         };
         let item = match tied_function(model, ties, rust) {
@@ -601,19 +500,13 @@ pub fn rows(
             }
         };
         let text = match (world.is_empty(), split_row(values)) {
-            (false, Some((inputs, output))) => format!(
-                "measure given {} when {item}{inputs} then {output} by \"test:{test}\";",
-                world.join(", ")
-            ),
+            (false, Some((inputs, output))) => format!("measure given {} when {item}{inputs} then {output} by \"test:{test}\";", world.join(", ")),
             _ => format!("measure {item} {values} by \"test:{test}\";"),
         };
         match read_printed(file, &text, model, ties) {
             Ok((ledger, more)) => {
                 found.extend(ledger.measurements);
-                findings.extend(
-                    more.into_iter()
-                        .map(|f| ReaderFinding { line: line_no, ..f }),
-                );
+                findings.extend(more.into_iter().map(|f| ReaderFinding { line: line_no, ..f }));
             }
             Err(e) => {
                 let message = format!("`{values}` is no row of Mitra values: {}", e.message);
@@ -658,10 +551,7 @@ fn split_row(values: &str) -> Option<(&str, &str)> {
 /// the ties whose place ends with the longest end of the path, one.
 fn tied_function(model: &Model, ties: &[Tie], rust: &str) -> Result<Path, String> {
     let names: Vec<&str> = rust.split("::").collect();
-    let functions: Vec<&Tie> = ties
-        .iter()
-        .filter(|t| function_at(model, &t.item).is_some_and(|(at, _)| at == t.item))
-        .collect();
+    let functions: Vec<&Tie> = ties.iter().filter(|t| function_at(model, &t.item).is_some_and(|(at, _)| at == t.item)).collect();
     for k in (1..=names.len()).rev() {
         let end = &names[names.len() - k..];
         let mut at: Vec<&Tie> = functions
@@ -669,13 +559,7 @@ fn tied_function(model: &Model, ties: &[Tie], rust: &str) -> Result<Path, String
             .copied()
             // A file is its module: `expression::check` ends
             // `src/expression.rs/check`.
-            .filter(|t| {
-                t.at.path.len() >= k
-                    && t.at.path[t.at.path.len() - k..]
-                        .iter()
-                        .zip(end)
-                        .all(|(p, n)| p.strip_suffix(".rs").unwrap_or(p) == *n)
-            })
+            .filter(|t| t.at.path.len() >= k && t.at.path[t.at.path.len() - k..].iter().zip(end).all(|(p, n)| p.strip_suffix(".rs").unwrap_or(p) == *n))
             .collect();
         at.dedup_by(|a, b| a.item == b.item);
         match at[..] {
@@ -683,16 +567,11 @@ fn tied_function(model: &Model, ties: &[Tie], rust: &str) -> Result<Path, String
             [one] => return Ok(one.item.clone()),
             _ => {
                 let items: Vec<String> = at.iter().map(|t| format!("`{}`", t.item)).collect();
-                return Err(format!(
-                    "the row's `{rust}` is tied to {}: name it whole in the call",
-                    items.join(" and ")
-                ));
+                return Err(format!("the row's `{rust}` is tied to {}: name it whole in the call", items.join(" and ")));
             }
         }
     }
-    Err(format!(
-        "the row's `{rust}` is no function tied to the model: a measurement is always through a tie (`// mitra: implements …` above it)"
-    ))
+    Err(format!("the row's `{rust}` is no function tied to the model: a measurement is always through a tie (`// mitra: implements …` above it)"))
 }
 
 /// Each test binary of a `cargo test` report that began and gave no
@@ -704,9 +583,7 @@ pub fn stopped(file: &str, report: &str) -> Vec<ReaderFinding> {
     let mut running: Option<(usize, String)> = None;
     let mut stop = |running: &mut Option<(usize, String)>| {
         if let Some((line, name)) = running.take() {
-            let message = format!(
-                "the test binary `{name}` stopped before its result: its tests after the last one reported did not run, or ran unseen"
-            );
+            let message = format!("the test binary `{name}` stopped before its result: its tests after the last one reported did not run, or ran unseen");
             found.push(finding(R009, file, line, message));
         }
     };
@@ -730,11 +607,7 @@ pub fn stopped(file: &str, report: &str) -> Vec<ReaderFinding> {
 /// that binary's root (`numbers` for `src/numbers.rs`).
 fn place_of(file: &str) -> (Option<&str>, String, String) {
     let parts: Vec<&str> = file.split('/').collect();
-    let at = parts.iter().rposition(|p| *p == "src").or_else(|| {
-        parts
-            .iter()
-            .rposition(|p| ["tests", "examples", "benches"].contains(p))
-    });
+    let at = parts.iter().rposition(|p| *p == "src").or_else(|| parts.iter().rposition(|p| ["tests", "examples", "benches"].contains(p)));
     let Some(at) = at else {
         return (None, String::new(), String::new());
     };
@@ -743,12 +616,7 @@ fn place_of(file: &str) -> (Option<&str>, String, String) {
     if parts[at] != "src" {
         // `tests/x.rs` is a binary; `tests/x/y.rs` a module of `tests/x/main.rs`.
         let binary = format!("{}/{}", parts[at], inside[0]);
-        let module = inside[1..]
-            .iter()
-            .map(|m| m.trim_end_matches(".rs"))
-            .filter(|m| *m != "mod" && *m != "main")
-            .collect::<Vec<_>>()
-            .join("::");
+        let module = inside[1..].iter().map(|m| m.trim_end_matches(".rs")).filter(|m| *m != "mod" && *m != "main").collect::<Vec<_>>().join("::");
         return (krate, binary, module);
     }
     let mut module: Vec<&str> = inside.iter().map(|m| m.trim_end_matches(".rs")).collect();
@@ -771,9 +639,7 @@ fn runs_of(point: &TestPoint, runs: &[TestRun]) -> Vec<usize> {
 
 /// The runs of the test `test` written in `file`.
 fn runs_named(test: &str, file: &str, runs: &[TestRun]) -> Vec<usize> {
-    let mut matching: Vec<usize> = (0..runs.len())
-        .filter(|&i| runs[i].name == test || runs[i].name.ends_with(&format!("::{}", test)))
-        .collect();
+    let mut matching: Vec<usize> = (0..runs.len()).filter(|&i| runs[i].name == test || runs[i].name.ends_with(&format!("::{}", test))).collect();
     let (krate, binary, module) = place_of(file);
     let full = match module.as_str() {
         "" => test.to_string(),
@@ -784,22 +650,12 @@ fn runs_named(test: &str, file: &str, runs: &[TestRun]) -> Vec<usize> {
         // `geo/src/lib.rs` and `src/lib.rs` are both in `src`.
         let b = b
             .split_once('/')
-            .filter(|(k, _)| {
-                !k.contains('.')
-                    && *k != "src"
-                    && *k != "tests"
-                    && *k != "examples"
-                    && *k != "benches"
-            })
+            .filter(|(k, _)| !k.contains('.') && *k != "src" && *k != "tests" && *k != "examples" && *k != "benches")
             .map_or(b, |(_, rest)| rest);
         b.to_string()
     };
     let narrow = |matching: &mut Vec<usize>, keep: &dyn Fn(&TestRun) -> bool| {
-        let kept: Vec<usize> = matching
-            .iter()
-            .copied()
-            .filter(|&i| keep(&runs[i]))
-            .collect();
+        let kept: Vec<usize> = matching.iter().copied().filter(|&i| keep(&runs[i])).collect();
         if !kept.is_empty() {
             *matching = kept;
         }
@@ -818,11 +674,7 @@ fn runs_named(test: &str, file: &str, runs: &[TestRun]) -> Vec<usize> {
         });
     }
     if let (true, Some(k)) = (matching.len() > 1, krate) {
-        narrow(&mut matching, &|r| {
-            r.binary
-                .split_once('/')
-                .is_some_and(|(c, _)| norm(c) == norm(k))
-        });
+        narrow(&mut matching, &|r| r.binary.split_once('/').is_some_and(|(c, _)| norm(c) == norm(k)));
     }
     matching
 }
@@ -831,12 +683,7 @@ fn runs_named(test: &str, file: &str, runs: &[TestRun]) -> Vec<usize> {
 /// row; one that failed saw something else at its inputs. `points` are
 /// from `read_rust`; `ties` all the ties known, the model's and the
 /// code's: a measurement is always through a tie.
-pub fn measurements(
-    model: &Model,
-    ties: &[Tie],
-    points: &[TestPoint],
-    runs: &[TestRun],
-) -> (Vec<Measurement>, Vec<ReaderFinding>) {
+pub fn measurements(model: &Model, ties: &[Tie], points: &[TestPoint], runs: &[TestRun]) -> (Vec<Measurement>, Vec<ReaderFinding>) {
     let (mut found, mut findings) = (vec![], vec![]);
     let mut used = vec![false; runs.len()];
     for point in points {
@@ -860,10 +707,7 @@ pub fn measurements(
             Outcome::Passed => true,
             Outcome::Failed => false,
             Outcome::Ignored => {
-                let message = format!(
-                    "the test `{}` was ignored: it measured nothing",
-                    runs[run].name
-                );
+                let message = format!("the test `{}` was ignored: it measured nothing", runs[run].name);
                 findings.push(finding(R005, &point.file, point.line, message));
                 continue;
             }
@@ -874,16 +718,7 @@ pub fn measurements(
             true => format!("test:{}::{}", runs[run].binary, runs[run].name),
             false => format!("test:{}", runs[run].name),
         };
-        match measured(
-            model,
-            ties,
-            &point.function,
-            &point.takes,
-            &point.gives,
-            seen,
-            1,
-            by,
-        ) {
+        match measured(model, ties, &point.function, &point.takes, &point.gives, seen, 1, by) {
             Ok(m) => found.push(m),
             Err((code, message)) => findings.push(finding(code, &point.file, point.line, message)),
         }
@@ -904,10 +739,7 @@ pub fn supports(tied: &[TestSupport], runs: &[TestRun]) -> (Vec<Support>, Vec<Re
 }
 
 /// `supports`, and the name of each run it used.
-fn supports_used(
-    tied: &[TestSupport],
-    runs: &[TestRun],
-) -> ((Vec<Support>, Vec<ReaderFinding>), BTreeSet<String>) {
+fn supports_used(tied: &[TestSupport], runs: &[TestRun]) -> ((Vec<Support>, Vec<ReaderFinding>), BTreeSet<String>) {
     let (mut found, mut findings, mut used) = (vec![], vec![], BTreeSet::new());
     for s in tied {
         let matching = runs_named(&s.test, &s.file, runs);
@@ -929,10 +761,7 @@ fn supports_used(
             Outcome::Passed => true,
             Outcome::Failed => false,
             Outcome::Ignored => {
-                let message = format!(
-                    "the test `{}` was ignored: it showed nothing of `{}`",
-                    runs[run].name, s.prop
-                );
+                let message = format!("the test `{}` was ignored: it showed nothing of `{}`", runs[run].name, s.prop);
                 findings.push(finding(R005, &s.file, s.line, message));
                 continue;
             }
@@ -943,11 +772,7 @@ fn supports_used(
             false => format!("test:{}", runs[run].name),
         };
         used.insert(runs[run].name.clone());
-        found.push(Support {
-            prop: s.prop.clone(),
-            by,
-            passed,
-        });
+        found.push(Support { prop: s.prop.clone(), by, passed });
     }
     ((found, findings), used)
 }
@@ -997,24 +822,14 @@ pub fn ledger(
         findings.extend(more);
         let (found, more) = rows(model, &ties, report_file, report);
         // A test that printed a row measured: no R004 for it.
-        let rowed: BTreeSet<String> = found
-            .iter()
-            .map(|m| {
-                format!(
-                    "the test `{}` measures nothing the reader knows",
-                    m.by.trim_start_matches("test:")
-                )
-            })
-            .collect();
+        let rowed: BTreeSet<String> =
+            found.iter().map(|m| format!("the test `{}` measures nothing the reader knows", m.by.trim_start_matches("test:"))).collect();
         findings.retain(|f| !(f.code == R004 && rowed.contains(&f.message)));
         ledger.measurements.extend(found);
         findings.extend(more);
         let ((found, more), used) = supports_used(&tied, &runs);
         // A test tied to an ensure is used: no R004 for it.
-        let used: BTreeSet<String> = used
-            .iter()
-            .map(|name| format!("the test `{name}` measures nothing the reader knows"))
-            .collect();
+        let used: BTreeSet<String> = used.iter().map(|name| format!("the test `{name}` measures nothing the reader knows")).collect();
         findings.retain(|f| !(f.code == R004 && used.contains(&f.message)));
         ledger.supports.extend(found);
         findings.extend(more);
@@ -1035,12 +850,7 @@ pub fn ledger(
 /// read does not hold: a file not read, or no item of that name in it.
 /// A place that is no Rust file (`lab/tower/stone`) is not code: an
 /// actor checks it.
-pub fn placed(
-    store: &str,
-    ties: &[(Tie, usize)],
-    files: &[(String, String)],
-    places: &BTreeSet<Location>,
-) -> Vec<ReaderFinding> {
+pub fn placed(store: &str, ties: &[(Tie, usize)], files: &[(String, String)], places: &BTreeSet<Location>) -> Vec<ReaderFinding> {
     let mut findings = vec![];
     for (tie, line) in ties {
         let Some(k) = tie.at.path.iter().position(|p| p.ends_with(".rs")) else {
@@ -1049,14 +859,8 @@ pub fn placed(
         let file = tie.at.path[..=k].join("/");
         let at = tie.at.path.join("/");
         let message = match files.iter().any(|(f, _)| *f == file) {
-            false => format!(
-                "`{}` is tied to `{at}`, and `{file}` is in no code read (`--code`)",
-                tie.item
-            ),
-            true if k + 1 < tie.at.path.len() && !places.contains(&tie.at) => format!(
-                "`{}` is tied to `{at}`, and `{file}` has no item there",
-                tie.item
-            ),
+            false => format!("`{}` is tied to `{at}`, and `{file}` is in no code read (`--code`)", tie.item),
+            true if k + 1 < tie.at.path.len() && !places.contains(&tie.at) => format!("`{}` is tied to `{at}`, and `{file}` has no item there", tie.item),
             true => continue,
         };
         findings.push(finding(R015, store, *line, message));

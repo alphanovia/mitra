@@ -4,19 +4,15 @@
 //! reads taken true.
 
 use crate::catalogue::{
-    Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M011, M012, M013,
-    M014, M015, M016, M017, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
-    M030, M031, M032, M033, M034, M035, M036, M037, M038, M039,
+    Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M011, M012, M013, M014, M015, M016, M017, M019, M020, M021, M022, M023, M024, M025,
+    M026, M027, M028, M029, M030, M031, M032, M033, M034, M035, M036, M037, M038, M039,
 };
 use crate::expression::Reading;
 use crate::expression::{check as typed, Expression};
 use crate::graph::components;
 use crate::judgement::{self, Prop};
 use crate::model::own;
-use crate::model::{
-    contract_calls, signatures, Claim, Contract, Function, Implements, Index, Item, Model, Part,
-    Path, Record, Rule, Source, Step, Term, Use,
-};
+use crate::model::{contract_calls, signatures, Claim, Contract, Function, Implements, Index, Item, Model, Part, Path, Record, Rule, Source, Step, Term, Use};
 use crate::simulation::{self, Bound, Exact, Simulation, Type, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -33,9 +29,7 @@ use std::sync::Arc;
 /// through itself.
 pub fn check(model: &Model) -> Vec<Error> {
     let index = Index::of(model);
-    let standard = Simulation {
-        calls: Arc::new(signatures(model)),
-    };
+    let standard = Simulation { calls: Arc::new(signatures(model)) };
     let mut errors = names(model);
     for contract in &model.contracts {
         errors.extend(contract_errors(&index, contract));
@@ -45,38 +39,15 @@ pub fn check(model: &Model) -> Vec<Error> {
         errors.extend(uses(&index, part));
         for e in &part.enums {
             let here = at.then(own(&e.name));
-            let holds: Vec<(String, Type)> = e
-                .variants
-                .iter()
-                .flat_map(|(v, ts)| {
-                    ts.iter()
-                        .enumerate()
-                        .map(move |(k, t)| (format!("{v}::{k}"), t.clone()))
-                })
-                .collect();
+            let holds: Vec<(String, Type)> =
+                e.variants.iter().flat_map(|(v, ts)| ts.iter().enumerate().map(move |(k, t)| (format!("{v}::{k}"), t.clone()))).collect();
             typed_in(&index, &here, holds.iter(), &e.params, &mut errors);
         }
         for record in &part.records {
             let here = at.then(own(&record.name));
-            let known = typed_in(
-                &index,
-                &here,
-                record.fields.iter().flatten(),
-                &record.params,
-                &mut errors,
-            );
+            let known = typed_in(&index, &here, record.fields.iter().flatten(), &record.params, &mut errors);
             let (of, claims, rules) = (Of::Record(record), &record.claims, &record.rules);
-            said(
-                &index,
-                &standard,
-                part,
-                &here,
-                of,
-                known,
-                claims,
-                rules,
-                &mut errors,
-            );
+            said(&index, &standard, part, &here, of, known, claims, rules, &mut errors);
         }
         for function in &part.functions {
             let here = at.then(&function.name);
@@ -93,33 +64,18 @@ pub fn check(model: &Model) -> Vec<Error> {
                 let takes = function.takes.iter().cloned().collect();
                 let gives = &function.gives;
                 if known && calls && typed(&standard, &takes, body).as_ref() != Some(&gives.1) {
-                    let why = Mistyped {
-                        index: &index,
-                        part: Some(&part.name),
-                        contract: None,
-                        standard: &standard,
-                    }
-                    .explain(&takes, body, &gives.1);
+                    let why = Mistyped { index: &index, part: Some(&part.name), contract: None, standard: &standard }.explain(&takes, body, &gives.1);
                     let message = format!("the body is not of the type of `{}`{why}", gives.0);
                     errors.push(error(M005, &here, message));
                 }
                 if !made(&index, body) {
-                    errors.push(error(
-                        M004,
-                        &here,
-                        "the body makes a record other than as declared",
-                    ));
+                    errors.push(error(M004, &here, "the body makes a record other than as declared"));
                 }
             }
             let of_types = |e: &crate::model::Example| {
                 e.takes.len() == function.takes.len()
-                    && e.takes
-                        .iter()
-                        .zip(&function.takes)
-                        .all(|(v, (_, t))| Exact::default().has_type(v, t))
-                    && e.gives
-                        .as_ref()
-                        .is_none_or(|v| Exact::default().has_type(v, &function.gives.1))
+                    && e.takes.iter().zip(&function.takes).all(|(v, (_, t))| Exact::default().has_type(v, t))
+                    && e.gives.as_ref().is_none_or(|v| Exact::default().has_type(v, &function.gives.1))
             };
             // Each range holds a number (M025); each example lies in them (M026).
             errors.extend(empty_ranges(function, &here));
@@ -129,10 +85,7 @@ pub fn check(model: &Model) -> Vec<Error> {
                 for (n, v) in named.chain(gives) {
                     if let Some(range) = range_of(function, n) {
                         if !range.holds(v) && matches!(v, Value::Int(_)) {
-                            let message = format!(
-                                "example {i} has `{n}` = {}, outside its range {range}",
-                                crate::print::value(v)
-                            );
+                            let message = format!("example {i} has `{n}` = {}, outside its range {range}", crate::print::value(v));
                             errors.push(error(M026, &here, message));
                         }
                     }
@@ -166,9 +119,7 @@ pub fn check(model: &Model) -> Vec<Error> {
                     errors.push(error(M022, &here, format!("example {i}: {message}")));
                 }
                 // In one world: two worlds may give two values.
-                let first = function.examples[..i]
-                    .iter()
-                    .all(|e| e.takes != example.takes || e.given != example.given);
+                let first = function.examples[..i].iter().all(|e| e.takes != example.takes || e.given != example.given);
                 let others = function.examples.iter().enumerate().skip(i + 1);
                 for (j, other) in others.filter(|(_, o)| first && fits && of_types(o)) {
                     let (Some(a), Some(b)) = (&example.gives, &other.gives) else {
@@ -186,17 +137,7 @@ pub fn check(model: &Model) -> Vec<Error> {
                 }
             }
             let (of, claims, rules) = (Of::Function(function), &function.claims, &function.rules);
-            said(
-                &index,
-                &standard,
-                part,
-                &here,
-                of,
-                known,
-                claims,
-                rules,
-                &mut errors,
-            );
+            said(&index, &standard, part, &here, of, known, claims, rules, &mut errors);
         }
         for i in &part.implements {
             if let Some(message) = misfit(&index, part, i) {
@@ -238,16 +179,11 @@ pub fn check(model: &Model) -> Vec<Error> {
                         let item = index.items.get(names);
                         let fits = match first == part.name {
                             true => matches!(item, Some(Item::Require(_))),
-                            false => {
-                                part.inner.iter().any(|i| i == first)
-                                    && matches!(item, Some(Item::Ensure(_)))
-                            }
+                            false => part.inner.iter().any(|i| i == first) && matches!(item, Some(Item::Ensure(_))),
                         };
                         if !fits {
-                            let message = format!(
-                                "`{names}`: `{}` holds parts, and its ensures rest only on its parts' ensures and its own requires",
-                                part.name
-                            );
+                            let message =
+                                format!("`{names}`: `{}` holds parts, and its ensures rest only on its parts' ensures and its own requires", part.name);
                             errors.push(error(M029, &here, message));
                         }
                         continue;
@@ -267,11 +203,7 @@ pub fn check(model: &Model) -> Vec<Error> {
     // A route naming no function is said once, as M036: its claim's type
     // follows from it.
     let unnamed = routes(model);
-    let at_unnamed: Vec<String> = unnamed
-        .iter()
-        .filter(|e| e.code == M036)
-        .map(|e| e.at.to_string())
-        .collect();
+    let at_unnamed: Vec<String> = unnamed.iter().filter(|e| e.code == M036).map(|e| e.at.to_string()).collect();
     errors.retain(|e| !(e.code == M006 && at_unnamed.contains(&e.at.to_string())));
     errors.extend(unnamed);
     errors.extend(declared_wrong(model));
@@ -288,18 +220,13 @@ pub fn check(model: &Model) -> Vec<Error> {
 }
 
 fn error(code: Code, at: &Path, message: impl Into<String>) -> Error {
-    Error {
-        code,
-        at: at.clone(),
-        message: message.into(),
-    }
+    Error { code, at: at.clone(), message: message.into() }
 }
 
 /// Letters, digits and `_`, and not first a digit.
 fn word(name: &str) -> bool {
     let mut chars = name.chars();
-    chars.next().is_some_and(|c| c.is_alphabetic() || c == '_')
-        && chars.all(|c| c.is_alphanumeric() || c == '_')
+    chars.next().is_some_and(|c| c.is_alphabetic() || c == '_') && chars.all(|c| c.is_alphanumeric() || c == '_')
 }
 
 /// M027 for each enum with no variant, each type parameter a record or
@@ -323,12 +250,7 @@ fn declared_wrong(model: &Model) -> Vec<Error> {
             }
             params.push((here.then(own(&e.name)), &e.params, types.clone()));
             holds.entry(&e.name).or_insert(types);
-            by_variant.entry(&e.name).or_insert(
-                e.variants
-                    .iter()
-                    .map(|(_, ts)| ts.iter().collect())
-                    .collect(),
-            );
+            by_variant.entry(&e.name).or_insert(e.variants.iter().map(|(_, ts)| ts.iter().collect()).collect());
             at.entry(&e.name).or_insert(here.then(own(&e.name)));
         }
         for r in &part.records {
@@ -341,8 +263,7 @@ fn declared_wrong(model: &Model) -> Vec<Error> {
     for (here, ps, types) in params {
         for (p, _) in ps {
             if !types.iter().any(|t| names_param(t, p)) {
-                let message =
-                    format!("the type parameter `{p}` is used by nothing it holds: Rust's E0392");
+                let message = format!("the type parameter `{p}` is used by nothing it holds: Rust's E0392");
                 errors.push(error(M027, &here, message));
             }
         }
@@ -365,12 +286,8 @@ fn declared_wrong(model: &Model) -> Vec<Error> {
         }
         if itself && !ending.contains(name) {
             let message = match enums.contains(name) {
-                true => format!(
-                    "`{name}` holds itself in every variant: no value of it ends; give it a variant that does not hold it, as a tree's `Leaf`"
-                ),
-                false => format!(
-                    "`{name}` holds itself: no value of it ends; a tree is an enum with a variant that does not hold it"
-                ),
+                true => format!("`{name}` holds itself in every variant: no value of it ends; give it a variant that does not hold it, as a tree's `Leaf`"),
+                false => format!("`{name}` holds itself: no value of it ends; a tree is an enum with a variant that does not hold it"),
             };
             errors.push(error(M027, here, message));
         }
@@ -380,10 +297,7 @@ fn declared_wrong(model: &Model) -> Vec<Error> {
 
 /// The records and enums of which a value ends: an enum with a variant
 /// all it holds ends, a record all its fields end (trees, 12:33).
-fn ends<'m>(
-    holds: &BTreeMap<&'m str, Vec<&'m Type>>,
-    variants: &BTreeMap<&'m str, Vec<Vec<&'m Type>>>,
-) -> BTreeSet<&'m str> {
+fn ends<'m>(holds: &BTreeMap<&'m str, Vec<&'m Type>>, variants: &BTreeMap<&'m str, Vec<Vec<&'m Type>>>) -> BTreeSet<&'m str> {
     fn ok(t: &Type, ending: &BTreeSet<&str>) -> bool {
         match t {
             Type::Record(r) if r.name.is_empty() => r.fields.iter().all(|(_, t)| ok(t, ending)),
@@ -414,11 +328,7 @@ fn ends<'m>(
 fn names_param(t: &Type, p: &str) -> bool {
     match t {
         Type::Param { name, .. } => name == p,
-        Type::Record(r) => r
-            .args
-            .iter()
-            .chain(r.fields.iter().map(|(_, t)| t))
-            .any(|t| names_param(t, p)),
+        Type::Record(r) => r.args.iter().chain(r.fields.iter().map(|(_, t)| t)).any(|t| names_param(t, p)),
         Type::Enum(e) => e.args.iter().any(|t| names_param(t, p)),
         Type::Seq(t) | Type::Encoded(t) => names_param(t, p),
         _ => false,
@@ -463,14 +373,8 @@ fn names(model: &Model) -> Vec<Error> {
                 errors.push(twice(&here));
             }
             declared.push(here.clone());
-            errors.extend(listed(
-                &here,
-                e.variants.iter().map(|(v, _)| (v, &Type::Truth)),
-            ));
-            errors.extend(listed(
-                &here,
-                e.params.iter().map(|(n, _)| (n, &Type::Truth)),
-            ));
+            errors.extend(listed(&here, e.variants.iter().map(|(v, _)| (v, &Type::Truth))));
+            errors.extend(listed(&here, e.params.iter().map(|(n, _)| (n, &Type::Truth))));
         }
         for r in &part.records {
             let here = at.then(own(&r.name));
@@ -479,51 +383,31 @@ fn names(model: &Model) -> Vec<Error> {
             }
             declared.push(here.clone());
             declared.extend(said_at(&here, &r.claims, &r.rules));
-            errors.extend(listed(
-                &here,
-                r.fields.iter().flatten().map(|(n, t)| (n, t)),
-            ));
+            errors.extend(listed(&here, r.fields.iter().flatten().map(|(n, t)| (n, t))));
         }
         for f in &part.functions {
             let here = at.then(&f.name);
             declared.push(here.clone());
             declared.extend(said_at(&here, &f.claims, &f.rules));
-            errors.extend(listed(
-                &here,
-                f.takes.iter().chain([&f.gives]).map(|(n, t)| (n, t)),
-            ));
+            errors.extend(listed(&here, f.takes.iter().chain([&f.gives]).map(|(n, t)| (n, t))));
         }
         declared.extend(part.requires.iter().map(|q| at.then(&q.name)));
         declared.extend(part.ensures.iter().map(|e| at.then(&e.name)));
         // An impl is declared in the function it is of, beside its claims.
-        declared.extend(
-            part.implements
-                .iter()
-                .filter(|i| !i.functions.is_empty())
-                .map(|i| impl_at(part, i)),
-        );
+        declared.extend(part.implements.iter().filter(|i| !i.functions.is_empty()).map(|i| impl_at(part, i)));
     }
     // A contract is named as a part is: `Monotone::f` is a path.
     for c in &model.contracts {
         let here = Path::to(&[&c.name]);
         declared.push(here.clone());
-        errors.extend(listed(
-            &here,
-            c.params.iter().map(|(n, _)| (n, &Type::Truth)),
-        ));
+        errors.extend(listed(&here, c.params.iter().map(|(n, _)| (n, &Type::Truth))));
         for f in &c.functions {
             declared.push(here.then(&f.name));
-            errors.extend(listed(
-                &here.then(&f.name),
-                f.takes.iter().chain([&f.gives]).map(|(n, t)| (n, t)),
-            ));
+            errors.extend(listed(&here.then(&f.name), f.takes.iter().chain([&f.gives]).map(|(n, t)| (n, t))));
         }
         for law in &c.claims {
             declared.push(here.then(&law.name));
-            errors.extend(listed(
-                &here.then(&law.name),
-                law.over.iter().map(|(n, t)| (n, t)),
-            ));
+            errors.extend(listed(&here.then(&law.name), law.over.iter().map(|(n, t)| (n, t))));
         }
     }
     let mut seen = BTreeSet::new();
@@ -540,9 +424,7 @@ fn names(model: &Model) -> Vec<Error> {
 /// `here`.
 fn said_at(here: &Path, claims: &[Claim], rules: &[Rule]) -> Vec<Path> {
     let claims = claims.iter().map(|c| here.then(&c.name));
-    claims
-        .chain(rules.iter().map(|r| here.then(&r.name)))
-        .collect()
+    claims.chain(rules.iter().map(|r| here.then(&r.name))).collect()
 }
 
 fn misnamed(at: &Path) -> Option<Error> {
@@ -588,23 +470,12 @@ fn listed<'a>(at: &Path, names: impl Iterator<Item = (&'a String, &'a Type)>) ->
 
 /// M003 for each name of `names`, in the item at `at`, whose type is
 /// not known. Whether all are.
-fn types<'a>(
-    index: &Index,
-    at: &Path,
-    names: impl Iterator<Item = &'a (String, Type)>,
-    errors: &mut Vec<Error>,
-) -> bool {
+fn types<'a>(index: &Index, at: &Path, names: impl Iterator<Item = &'a (String, Type)>, errors: &mut Vec<Error>) -> bool {
     typed_in(index, at, names, &[], errors)
 }
 
 /// `types`, in a contract with these parameters.
-fn typed_in<'a>(
-    index: &Index,
-    at: &Path,
-    names: impl Iterator<Item = &'a (String, Type)>,
-    params: &[(String, Bound)],
-    errors: &mut Vec<Error>,
-) -> bool {
+fn typed_in<'a>(index: &Index, at: &Path, names: impl Iterator<Item = &'a (String, Type)>, params: &[(String, Bound)], errors: &mut Vec<Error>) -> bool {
     let mut all = true;
     for (name, t) in names.filter(|(_, t)| !known_in(index, t, params)) {
         // `self` of a part with no record: M030 says it.
@@ -615,12 +486,10 @@ fn typed_in<'a>(
         let message = match t.open() && params.is_empty() {
             true => format!("the type of `{name}` is a type parameter: only a contract, a record or an enum names one"),
             false => match std_named(t) {
-                Some(n) => format!(
-                    "the type of `{name}` names `{n}`, which no part of the model declares: it is in Mitra's standard model, `use {n} from \"std\";`"
-                ),
-                None => format!(
-                    "the type of `{name}` names no record or enum of the model as declared"
-                ),
+                Some(n) => {
+                    format!("the type of `{name}` names `{n}`, which no part of the model declares: it is in Mitra's standard model, `use {n} from \"std\";`")
+                }
+                None => format!("the type of `{name}` names no record or enum of the model as declared"),
             },
         };
         errors.push(error(M003, &at.then(name), message));
@@ -637,13 +506,8 @@ fn std_named(t: &Type) -> Option<String> {
         Type::Seq(t) | Type::Encoded(t) => return std_named(t),
         _ => return None,
     };
-    let declares = |text: &str| {
-        crate::parse::parse(text).is_ok_and(|m| m.parts.iter().any(|p| p.name == name))
-    };
-    crate::parse::STD
-        .iter()
-        .any(|(_, text)| declares(text))
-        .then_some(name)
+    let declares = |text: &str| crate::parse::parse(text).is_ok_and(|m| m.parts.iter().any(|p| p.name == name));
+    crate::parse::STD.iter().any(|(_, text)| declares(text)).then_some(name)
 }
 
 /// `t` is a type: a truth, a number, a tuple of types, or the type of a
@@ -665,13 +529,8 @@ fn known_in(index: &Index, t: &Type, params: &[(String, Bound)]) -> bool {
             let mut fields = r.fields.iter().enumerate();
             let labels: BTreeSet<&String> = r.fields.iter().map(|(n, _)| n).collect();
             match r.labelled() {
-                true => {
-                    labels.len() == r.fields.len()
-                        && r.fields.len() > 1
-                        && r.fields.iter().all(|(_, t)| known_in(index, t, params))
-                }
-                false => fields
-                    .all(|(i, (name, t))| *name == i.to_string() && known_in(index, t, params)),
+                true => labels.len() == r.fields.len() && r.fields.len() > 1 && r.fields.iter().all(|(_, t)| known_in(index, t, params)),
+                false => fields.all(|(i, (name, t))| *name == i.to_string() && known_in(index, t, params)),
             }
         }
         // One that holds itself is M027's, not M003's.
@@ -683,16 +542,13 @@ fn known_in(index: &Index, t: &Type, params: &[(String, Bound)]) -> bool {
         // arguments tell the rest.
         Type::Record(r)
             if r.fields.is_empty()
-                && index.records.get(r.name.as_str()).is_some_and(|d| {
-                    d.fields.as_ref().is_some_and(|f| !f.is_empty()) && d.params.len() == r.args.len()
-                }) =>
+                && index.records.get(r.name.as_str()).is_some_and(|d| d.fields.as_ref().is_some_and(|f| !f.is_empty()) && d.params.len() == r.args.len()) =>
         {
             r.args.iter().all(|t| known_in(index, t, params))
         }
         Type::Record(r) => {
             let declared = index.records.get(r.name.as_str());
-            declared.is_some_and(|d| instance_of(&d.type_(), &d.params, &r.args, t, params))
-                && r.fields.iter().all(|(_, t)| known_in(index, t, params))
+            declared.is_some_and(|d| instance_of(&d.type_(), &d.params, &r.args, t, params)) && r.fields.iter().all(|(_, t)| known_in(index, t, params))
         }
         // A type parameter's stand-in, which a function with type
         // parameters is checked at.
@@ -700,10 +556,7 @@ fn known_in(index: &Index, t: &Type, params: &[(String, Bound)]) -> bool {
         Type::Enum(e) => {
             let declared = index.enums.get(e.name.as_str());
             declared.is_some_and(|d| instance_of(&d.type_(), &d.params, &e.args, t, params))
-                && e.variants
-                    .iter()
-                    .flat_map(|(_, ts)| ts)
-                    .all(|t| known_in(index, t, params))
+                && e.variants.iter().flat_map(|(_, ts)| ts).all(|t| known_in(index, t, params))
         }
     }
 }
@@ -715,11 +568,7 @@ fn holds_itself(t: &Type, name: &str, here: bool) -> bool {
         Type::Record(r) if here && r.name == name => true,
         Type::Enum(e) if here && e.name == name => true,
         Type::Record(r) => r.fields.iter().any(|(_, t)| holds_itself(t, name, true)),
-        Type::Enum(e) => e
-            .variants
-            .iter()
-            .flat_map(|(_, ts)| ts)
-            .any(|t| holds_itself(t, name, true)),
+        Type::Enum(e) => e.variants.iter().flat_map(|(_, ts)| ts).any(|t| holds_itself(t, name, true)),
         // A sequence of itself is a tree: not in this round (finding 3).
         Type::Seq(t) | Type::Encoded(t) => holds_itself(t, name, here),
         _ => false,
@@ -728,26 +577,12 @@ fn holds_itself(t: &Type, name: &str, here: bool) -> bool {
 
 /// `t` is the type `declared` declares, each of its parameters given the
 /// type `args` gives it, in order, one its bound admits and known.
-fn instance_of(
-    declared: &Type,
-    declared_params: &[(String, Bound)],
-    args: &[Type],
-    t: &Type,
-    params: &[(String, Bound)],
-) -> bool {
+fn instance_of(declared: &Type, declared_params: &[(String, Bound)], args: &[Type], t: &Type, params: &[(String, Bound)]) -> bool {
     if args.len() != declared_params.len() {
         return false;
     }
-    let given: BTreeMap<String, Type> = declared_params
-        .iter()
-        .map(|(n, _)| n.clone())
-        .zip(args.iter().cloned())
-        .collect();
-    declared_params
-        .iter()
-        .zip(args)
-        .all(|((_, b), a)| b.admits(a) && (!a.open() || declared_in(a, params)))
-        && declared.given(&given) == *t
+    let given: BTreeMap<String, Type> = declared_params.iter().map(|(n, _)| n.clone()).zip(args.iter().cloned()).collect();
+    declared_params.iter().zip(args).all(|((_, b), a)| b.admits(a) && (!a.open() || declared_in(a, params))) && declared.given(&given) == *t
 }
 
 /// Each type parameter `t` names, in its arguments too, is one of
@@ -756,11 +591,7 @@ fn declared_in(t: &Type, params: &[(String, Bound)]) -> bool {
     match t {
         Type::Param { name, bound } => params.iter().any(|(n, c)| n == name && c == bound),
         Type::Record(r) => r.args.iter().chain(r.fields.iter().map(|(_, t)| t)).all(|t| declared_in(t, params)),
-        Type::Enum(e) => e
-            .args
-            .iter()
-            .chain(e.variants.iter().flat_map(|(_, ts)| ts))
-            .all(|t| declared_in(t, params)),
+        Type::Enum(e) => e.args.iter().chain(e.variants.iter().flat_map(|(_, ts)| ts)).all(|t| declared_in(t, params)),
         Type::Seq(t) | Type::Encoded(t) => declared_in(t, params),
         _ => true,
     }
@@ -780,12 +611,9 @@ fn made_in(index: &Index, e: &Expression<simulation::Op>, params: &[(String, Bou
     let fits = match op {
         simulation::Op::Make(r) => {
             let declared = index.records.get(r.name.as_str());
-            (r.name.is_empty() || declared.is_some_and(|d| d.fields.is_some()))
-                && known_in(index, &Type::Record(r.clone()), params)
+            (r.name.is_empty() || declared.is_some_and(|d| d.fields.is_some())) && known_in(index, &Type::Record(r.clone()), params)
         }
-        simulation::Op::Variant(e, _) | simulation::Op::Match(e) => {
-            known_in(index, &Type::Enum(e.clone()), params)
-        }
+        simulation::Op::Variant(e, _) | simulation::Op::Match(e) => known_in(index, &Type::Enum(e.clone()), params),
         _ => true,
     };
     fits && args.iter().all(|arg| made_in(index, &arg.body, params))
@@ -796,7 +624,7 @@ fn made_in(index: &Index, e: &Expression<simulation::Op>, params: &[(String, Bou
 pub(crate) fn value_made(index: &Index, v: &Value) -> bool {
     match v {
         // A function by its path: of the model, which the parser saw.
-Value::Fn(_) => true,
+        Value::Fn(_) => true,
         Value::Record(r, values) => {
             let declared = index.records.get(r.name.as_str());
             let known = r.name.is_empty() || declared.is_some_and(|d| d.fields.is_some());
@@ -806,14 +634,12 @@ Value::Fn(_) => true,
         // may be of an opaque record (finding 2).
         Value::Partial(r, values) => {
             let declared = index.records.get(r.name.as_str());
-            declared.is_some_and(|d| d.fields.is_some())
-                && values.iter().flatten().all(|v| value_made(index, v))
+            declared.is_some_and(|d| d.fields.is_some()) && values.iter().flatten().all(|v| value_made(index, v))
         }
         // A type the parser could not tell (`None`, `[]` given where no
         // such value goes) is the types' error, M015, not this one.
         Value::Variant(e, _, holds) => {
-            let ok = index.enums.contains_key(e.name.as_str())
-                && (untold(&Type::Enum(e.clone())) || known(index, &Type::Enum(e.clone())));
+            let ok = index.enums.contains_key(e.name.as_str()) && (untold(&Type::Enum(e.clone())) || known(index, &Type::Enum(e.clone())));
             ok && holds.iter().all(|v| value_made(index, v))
         }
         Value::Seq(t, holds) => {
@@ -837,11 +663,7 @@ Value::Fn(_) => true,
 fn step_wrong(index: &Index, f: &Function) -> Option<String> {
     let start = f.steps.as_ref()?;
     let [(_, state), _] = f.takes.as_slice() else {
-        return Some(format!(
-            "a step takes a state and an event, two inputs: `{}` takes {}",
-            f.name,
-            f.takes.len()
-        ));
+        return Some(format!("a step takes a state and an event, two inputs: `{}` takes {}", f.name, f.takes.len()));
     };
     if f.gives.1 != *state {
         return Some(format!(
@@ -858,10 +680,7 @@ fn step_wrong(index: &Index, f: &Function) -> Option<String> {
         return Some(format!("`steps from {start}`: `{start}` is no function of the model"));
     };
     if !g.takes.is_empty() || g.gives.1 != *state {
-        return Some(format!(
-            "`steps from {start}`: `{start}` takes nothing and gives the state, a `{}`",
-            crate::print::type_(state)
-        ));
+        return Some(format!("`steps from {start}`: `{start}` takes nothing and gives the state, a `{}`", crate::print::type_(state)));
     }
     None
 }
@@ -872,9 +691,7 @@ fn named_wrong<'v>(index: &Index, row: impl Iterator<Item = &'v Value>) -> Vec<S
     fn each<'v>(v: &'v Value, out: &mut Vec<(&'v String, &'v Type)>) {
         match v {
             Value::Named(t, n) => out.push((n, t)),
-            Value::Record(_, vs) | Value::Variant(_, _, vs) | Value::Seq(_, vs) => {
-                vs.iter().for_each(|v| each(v, out))
-            }
+            Value::Record(_, vs) | Value::Variant(_, _, vs) | Value::Seq(_, vs) => vs.iter().for_each(|v| each(v, out)),
             Value::Partial(_, vs) => vs.iter().flatten().for_each(|v| each(v, out)),
             _ => {}
         }
@@ -882,10 +699,7 @@ fn named_wrong<'v>(index: &Index, row: impl Iterator<Item = &'v Value>) -> Vec<S
     let mut named = Vec::new();
     row.for_each(|v| each(v, &mut named));
     let nameable = |t: &Type| match t {
-        Type::Record(r) => index
-            .records
-            .get(r.name.as_str())
-            .is_some_and(|d| d.fields.is_none() || d.open()),
+        Type::Record(r) => index.records.get(r.name.as_str()).is_some_and(|d| d.fields.is_none() || d.open()),
         Type::Enum(e) => crate::generic::is_stand_in(e),
         Type::Param { .. } => true,
         _ => false,
@@ -903,11 +717,9 @@ fn named_wrong<'v>(index: &Index, row: impl Iterator<Item = &'v Value>) -> Vec<S
             ));
         }
         match types.get(n) {
-            Some(u) if *u != t => messages.push(format!(
-                "`#{n}` is a `{}` and a `{}`: one name is one value, of one type",
-                crate::print::type_(u),
-                crate::print::type_(t)
-            )),
+            Some(u) if *u != t => {
+                messages.push(format!("`#{n}` is a `{}` and a `{}`: one name is one value, of one type", crate::print::type_(u), crate::print::type_(t)))
+            }
             Some(_) => {}
             None => _ = types.insert(n, t),
         }
@@ -964,13 +776,7 @@ pub(crate) fn data_only(part: &Part) -> bool {
 /// Whether `part` holds a part that is more than its data: then it holds
 /// only parts, requires, ensures and examples (M028, M029).
 pub(crate) fn working(model: &Model, part: &Part) -> bool {
-    part.inner.iter().any(|i| {
-        model
-            .parts
-            .iter()
-            .find(|p| &p.name == i)
-            .is_some_and(|p| !data_only(p))
-    })
+    part.inner.iter().any(|i| model.parts.iter().find(|p| &p.name == i).is_some_and(|p| !data_only(p)))
 }
 
 /// M028 for a part holding parts that holds more than parts, requires,
@@ -1012,14 +818,8 @@ fn nesting(model: &Model, part: &Part, at: &Path) -> Vec<Error> {
             }
             let why = match (k, own) {
                 (0, true) => continue,
-                (0, false) => format!(
-                    "`{}` takes `self`, and `{}` has no record of its own: write `record {{ … }}` in it",
-                    f.name, part.name
-                ),
-                _ => format!(
-                    "`self` is taken by `{}` in place {k}: a method takes `self` first, and nothing else is so named",
-                    f.name
-                ),
+                (0, false) => format!("`{}` takes `self`, and `{}` has no record of its own: write `record {{ … }}` in it", f.name, part.name),
+                _ => format!("`self` is taken by `{}` in place {k}: a method takes `self` first, and nothing else is so named", f.name),
             };
             errors.push(error(M030, &at.then(&f.name), why));
         }
@@ -1042,30 +842,14 @@ fn names_wrong(index: &Index, at: &Path, names: &Path) -> Option<Error> {
 /// The claims and rules of the record or function at `at`. Their types
 /// are checked only when the types they read are `known`.
 #[allow(clippy::too_many_arguments)]
-fn said(
-    index: &Index,
-    standard: &Simulation,
-    part: &Part,
-    at: &Path,
-    of: Of,
-    known: bool,
-    claims: &[Claim],
-    rules: &[Rule],
-    errors: &mut Vec<Error>,
-) {
+fn said(index: &Index, standard: &Simulation, part: &Part, at: &Path, of: Of, known: bool, claims: &[Claim], rules: &[Rule], errors: &mut Vec<Error>) {
     let scope = scope(of);
     // M006, M004 and M017 for an expression read as a claim, at `here`.
     let claim = |here: &Path, e, what: &str, errors: &mut Vec<Error>| {
         let read = reads(index, part, here, e);
         let calls = !read.iter().any(|e| e.code == M017);
         if known && calls && typed(standard, &scope, e) != Some(Type::Truth) {
-            let why = Mistyped {
-                index,
-                part: Some(&part.name),
-                contract: None,
-                standard,
-            }
-            .explain(&scope, e, &Type::Truth);
+            let why = Mistyped { index, part: Some(&part.name), contract: None, standard }.explain(&scope, e, &Type::Truth);
             errors.push(error(M006, here, format!("{what} is not a truth{why}")));
         }
         if !made(index, e) {
@@ -1076,19 +860,11 @@ fn said(
     };
     for c in claims {
         // `by invariant n` of no `fold`: `n` has no last value (M033).
-        let turns = matches!(
-            &c.invariant,
-            Some(crate::model::Invariant { turns: Some(_) })
-        );
+        let turns = matches!(&c.invariant, Some(crate::model::Invariant { turns: Some(_) }));
         if turns && std::ptr::eq(c.kept(), &c.holds) {
             continue;
         }
-        claim(
-            &at.then(&c.name),
-            &c.holds,
-            &format!("`{}`", c.name),
-            errors,
-        );
+        claim(&at.then(&c.name), &c.holds, &format!("`{}`", c.name), errors);
     }
     for rule in rules {
         let here = at.then(&rule.name);
@@ -1126,21 +902,10 @@ fn short_wrong(index: &Index, here: &Path, rule: &Rule, step: Step) -> Option<Er
     };
     let message = match fills.as_slice() {
         [_] => return None,
-        [] => format!(
-            "no `{w}` of the premises shows `{}`: write the proof in full, {full}",
-            rule.name
-        ),
+        [] => format!("no `{w}` of the premises shows `{}`: write the proof in full, {full}", rule.name),
         [..] => {
-            let ways: Vec<String> = fills
-                .iter()
-                .map(|p| format!("`by {}`", crate::print::print_proof(p)))
-                .collect();
-            format!(
-                "`by {w}` shows `{}` {} ways: {}; write the one you mean",
-                rule.name,
-                ways.len(),
-                ways.join(", ")
-            )
+            let ways: Vec<String> = fills.iter().map(|p| format!("`by {}`", crate::print::print_proof(p))).collect();
+            format!("`by {w}` shows `{}` {} ways: {}; write the one you mean", rule.name, ways.len(), ways.join(", "))
         }
     };
     Some(error(M032, here, message))
@@ -1159,9 +924,7 @@ fn rests_on_itself(index: &Index) -> Vec<Error> {
                     Term::At(p) => p.clone(),
                     Term::Holds(_) => at.then(&place),
                     // One proposition, whichever rule writes it.
-                    Term::Prop(p) => Path {
-                        names: vec![format!("{p:?}")],
-                    },
+                    Term::Prop(p) => Path { names: vec![format!("{p:?}")] },
                 };
                 let then = node("then".to_string(), &rule.conclusion);
                 for (i, p) in rule.premises.iter().enumerate() {
@@ -1245,8 +1008,7 @@ fn uses(index: &Index, part: &Part) -> Vec<Error> {
             for name in names {
                 let item = index.items.get(&there.then(name));
                 if !matches!(item, Some(Item::Function | Item::Record | Item::Enum)) {
-                    let message =
-                        format!("`{of}::{name}` is no function, record or enum of `{of}`");
+                    let message = format!("`{of}::{name}` is no function, record or enum of `{of}`");
                     errors.push(error(M016, &at, message));
                 } else if !used.insert((of, name)) {
                     let message = format!("`{of}::{name}` is used twice");
@@ -1270,9 +1032,7 @@ fn reads(index: &Index, part: &Part, at: &Path, e: &Expression<simulation::Op>) 
             continue;
         };
         match op {
-            simulation::Op::Call(f, _) if !index.functions.contains_key(f) => {
-                errors.push(error(M017, at, no_function(index, part, f)))
-            }
+            simulation::Op::Call(f, _) if !index.functions.contains_key(f) => errors.push(error(M017, at, no_function(index, part, f))),
             _ => {}
         }
         todo.extend(args.iter().map(|a| &a.body));
@@ -1295,10 +1055,7 @@ fn no_function(index: &Index, part: &Part, f: &str) -> String {
         .into_iter()
         .collect();
     match read.as_slice() {
-        [_, _, ..] if !f.contains("::") => format!(
-            "`{f}` names several functions its uses read, `{}`: write which",
-            read.join("`, `")
-        ),
+        [_, _, ..] if !f.contains("::") => format!("`{f}` names several functions its uses read, `{}`: write which", read.join("`, `")),
         _ => format!("`{f}` names no function of the model"),
     }
 }
@@ -1322,22 +1079,14 @@ fn inductions(model: &Model) -> Vec<Error> {
                 let tree = f.takes.iter().find(|(n, _)| n == t).map(|(_, ty)| ty);
                 let place = f.takes.iter().position(|(n, _)| n == t);
                 let path = Path::to(&[&part.name, &f.name]).to_string();
-                let on = |k: usize| {
-                    f.body
-                        .as_ref()
-                        .is_none_or(|b| simulation::decreasing(&f.takes, b, &path).contains(&k))
-                };
+                let on = |k: usize| f.body.as_ref().is_none_or(|b| simulation::decreasing(&f.takes, b, &path).contains(&k));
                 let message = match tree {
                     None => format!("`{t}` is no input of `{}`: `by induction` names the input the claim is shown on", f.name),
                     Some(ty @ Type::Enum(e)) if holds_itself(ty, &e.name, false) && place.is_some_and(on) => continue,
-                    Some(Type::Enum(e)) if holds_itself(&Type::Enum(e.clone()), &e.name, false) => format!(
-                        "`{}` calls itself on what is not a part of `{t}`: the claim is shown on the input every call takes apart",
-                        f.name
-                    ),
-                    Some(ty) => format!(
-                        "`{t}` is {}, not a tree: `by induction` is on an input whose enum holds itself",
-                        crate::print::type_(ty)
-                    ),
+                    Some(Type::Enum(e)) if holds_itself(&Type::Enum(e.clone()), &e.name, false) => {
+                        format!("`{}` calls itself on what is not a part of `{t}`: the claim is shown on the input every call takes apart", f.name)
+                    }
+                    Some(ty) => format!("`{t}` is {}, not a tree: `by induction` is on an input whose enum holds itself", crate::print::type_(ty)),
                 };
                 errors.push(error(M031, &at, message));
             }
@@ -1364,10 +1113,7 @@ fn routes(model: &Model) -> Vec<Error> {
             let Expression::Apply(op, args) = e else { continue };
             todo.extend(args.iter().map(|a| &a.body));
             let patterns: Vec<(&str, Option<usize>)> = match op {
-                simulation::Op::Route(r) => std::iter::once(&r.call)
-                    .chain(r.after.iter())
-                    .map(|p| (p.f.as_str(), Some(p.args.len())))
-                    .collect(),
+                simulation::Op::Route(r) => std::iter::once(&r.call).chain(r.after.iter()).map(|p| (p.f.as_str(), Some(p.args.len()))).collect(),
                 simulation::Op::Calls(f) => vec![(f.as_str(), None)],
                 _ => continue,
             };
@@ -1375,11 +1121,9 @@ fn routes(model: &Model) -> Vec<Error> {
             for (f, n) in patterns {
                 match functions.get(f) {
                     None => errors.push(error(M036, at, format!("`{f}` is no function of the model"))),
-                    Some(k) if n.is_some_and(|n| n != *k) => errors.push(error(
-                        M036,
-                        at,
-                        format!("`{f}` takes {k}, and the route gives {} patterns", n.unwrap_or(0)),
-                    )),
+                    Some(k) if n.is_some_and(|n| n != *k) => {
+                        errors.push(error(M036, at, format!("`{f}` takes {k}, and the route gives {} patterns", n.unwrap_or(0))))
+                    }
                     _ => {}
                 }
             }
@@ -1440,9 +1184,7 @@ fn invariants(model: &Model) -> Vec<Error> {
                 let Some(n) = &invariant.turns else { continue };
                 let message = if !fold {
                     format!("`by invariant {n}` counts the turns of a `fold`; an `until` has no count to end at: write `by invariant`")
-                } else if f.takes.iter().chain([&f.gives]).any(|(name, _)| name == n)
-                    || binds.contains(n)
-                {
+                } else if f.takes.iter().chain([&f.gives]).any(|(name, _)| name == n) || binds.contains(n) {
                     format!("`{n}` is already a name of `{}` or of its loop: the turns take a name of their own", f.name)
                 } else {
                     continue;
@@ -1466,12 +1208,7 @@ fn calls_itself(model: &Model) -> Vec<Error> {
             functions.push(f);
         }
     }
-    let number: BTreeMap<String, usize> = paths
-        .iter()
-        .enumerate()
-        .rev()
-        .map(|(i, p)| (p.to_string(), i))
-        .collect();
+    let number: BTreeMap<String, usize> = paths.iter().enumerate().rev().map(|(i, p)| (p.to_string(), i)).collect();
     let mut out = vec![Vec::new(); paths.len()];
     for (i, body) in bodies.iter().enumerate() {
         let mut todo: Vec<&Expression<simulation::Op>> = body.iter().copied().collect();
@@ -1488,11 +1225,7 @@ fn calls_itself(model: &Model) -> Vec<Error> {
     let mut errors = Vec::new();
     for (i, at) in paths.iter().enumerate() {
         let shared = component.iter().filter(|&&c| c == component[i]).count() > 1;
-        let own = out[i].contains(&i)
-            && !functions[i]
-                .body
-                .as_ref()
-                .is_some_and(|b| simulation::structural(&functions[i].takes, b, &at.to_string()));
+        let own = out[i].contains(&i) && !functions[i].body.as_ref().is_some_and(|b| simulation::structural(&functions[i].takes, b, &at.to_string()));
         if shared || own {
             let message = match shared {
                 true => format!("`{at}` calls itself, through its body"),
@@ -1513,9 +1246,7 @@ fn contract_errors(index: &Index, c: &Contract) -> Vec<Error> {
     let here = Path::to(&[&c.name]);
     // Its associated types are parameters too, `Self::Op`.
     let mut with_types = c.clone();
-    with_types
-        .params
-        .extend(c.types.iter().map(|t| (format!("Self::{t}"), Bound::Any)));
+    with_types.params.extend(c.types.iter().map(|t| (format!("Self::{t}"), Bound::Any)));
     let c = &with_types;
     let mut errors = Vec::new();
     let mut known = true;
@@ -1523,9 +1254,7 @@ fn contract_errors(index: &Index, c: &Contract) -> Vec<Error> {
         let names = f.takes.iter().chain([&f.gives]);
         known &= typed_in(index, &here.then(&f.name), names, &c.params, &mut errors);
     }
-    let standard = Simulation {
-        calls: Arc::new(contract_calls(c)),
-    };
+    let standard = Simulation { calls: Arc::new(contract_calls(c)) };
     for law in &c.claims {
         let at = here.then(&law.name);
         let ok = typed_in(index, &at, law.over.iter(), &c.params, &mut errors);
@@ -1545,18 +1274,8 @@ fn contract_errors(index: &Index, c: &Contract) -> Vec<Error> {
             }
         }
         if known && ok && calls && typed(&standard, &scope, &law.holds) != Some(Type::Truth) {
-            let why = Mistyped {
-                index,
-                part: None,
-                contract: Some(&c.name),
-                standard: &standard,
-            }
-            .explain(&scope, &law.holds, &Type::Truth);
-            errors.push(error(
-                M006,
-                &at,
-                format!("`{}` is not a truth{why}", law.name),
-            ));
+            let why = Mistyped { index, part: None, contract: Some(&c.name), standard: &standard }.explain(&scope, &law.holds, &Type::Truth);
+            errors.push(error(M006, &at, format!("`{}` is not a truth{why}", law.name)));
         }
         if !made_in(index, &law.holds, &c.params) {
             let message = format!("`{}` makes a record other than as declared", law.name);
@@ -1574,18 +1293,10 @@ pub(crate) fn misfit(index: &Index, part: &Part, i: &Implements) -> Option<Strin
         return Some(format!("`{}` names no contract", i.contract));
     };
     if i.functions.is_empty() {
-        return Some(format!(
-            "`for ()` names no function: the claims of `{}` are read of the functions an impl names",
-            c.name
-        ));
+        return Some(format!("`for ()` names no function: the claims of `{}` are read of the functions an impl names", c.name));
     }
     if i.types.len() != c.params.len() {
-        return Some(format!(
-            "`{}` takes {} types, given {}",
-            c.name,
-            c.params.len(),
-            i.types.len()
-        ));
+        return Some(format!("`{}` takes {} types, given {}", c.name, c.params.len(), i.types.len()));
     }
     for ((name, bound), t) in c.params.iter().zip(&i.types) {
         if !known(index, t) || !bound.admits(t) {
@@ -1593,37 +1304,18 @@ pub(crate) fn misfit(index: &Index, part: &Part, i: &Implements) -> Option<Strin
                 Bound::Number => format!("`{name}: Number`"),
                 Bound::Any => format!("`{name}`"),
             };
-            return Some(format!(
-                "`{}` cannot be {wanted} of `{}`",
-                crate::print::type_(t),
-                c.name
-            ));
+            return Some(format!("`{}` cannot be {wanted} of `{}`", crate::print::type_(t), c.name));
         }
     }
     if i.functions.len() != c.functions.len() {
-        let message = format!(
-            "`{}` has {} functions, given {}",
-            c.name,
-            c.functions.len(),
-            i.functions.len()
-        );
+        let message = format!("`{}` has {} functions, given {}", c.name, c.functions.len(), i.functions.len());
         return Some(message);
     }
-    let mut given: BTreeMap<String, Type> = c
-        .params
-        .iter()
-        .map(|(n, _)| n.clone())
-        .zip(i.types.iter().cloned())
-        .collect();
+    let mut given: BTreeMap<String, Type> = c.params.iter().map(|(n, _)| n.clone()).zip(i.types.iter().cloned()).collect();
     // Each associated type named once, and only those of the contract.
     for t in &c.types {
         match i.assoc.iter().filter(|(n, _)| n == t).count() {
-            0 => {
-                return Some(format!(
-                    "the impl names no `type {t} = …;`: `{}` has the associated type `{t}`",
-                    c.name
-                ))
-            }
+            0 => return Some(format!("the impl names no `type {t} = …;`: `{}` has the associated type `{t}`", c.name)),
             1 => {}
             _ => return Some(format!("the impl names `type {t}` twice")),
         }
@@ -1642,14 +1334,9 @@ pub(crate) fn misfit(index: &Index, part: &Part, i: &Implements) -> Option<Strin
             return Some(format!("`{name}` is no function of `{}`", part.name));
         };
         let takes: Vec<Type> = wanted.takes.iter().map(|(_, t)| t.given(&given)).collect();
-        let fits = f.takes.len() == takes.len()
-            && f.takes.iter().zip(&takes).all(|((_, a), b)| a == b)
-            && f.gives.1 == wanted.gives.1.given(&given);
+        let fits = f.takes.len() == takes.len() && f.takes.iter().zip(&takes).all(|((_, a), b)| a == b) && f.gives.1 == wanted.gives.1.given(&given);
         if !fits {
-            return Some(format!(
-                "`{name}` does not take and give what `{}::{}` does",
-                c.name, wanted.name
-            ));
+            return Some(format!("`{name}` does not take and give what `{}::{}` does", c.name, wanted.name));
         }
     }
     None
@@ -1669,17 +1356,10 @@ fn range_of<'f>(f: &'f Function, n: &str) -> Option<&'f simulation::Range> {
 
 /// M025: a range type that holds no number, `9..=0`.
 fn empty_ranges(f: &Function, here: &Path) -> Vec<Error> {
-    let all = f
-        .ranges
-        .takes
-        .iter()
-        .chain(f.ranges.gives.iter().map(|(q, r)| (q, r)));
+    let all = f.ranges.takes.iter().chain(f.ranges.gives.iter().map(|(q, r)| (q, r)));
     all.filter(|(_, r)| r.low > r.high)
         .map(|(n, r)| {
-            let message = format!(
-                "`{n}: {r}` holds no number: a range is written low end first, `{}..={}`",
-                r.high, r.low
-            );
+            let message = format!("`{n}: {r}` holds no number: a range is written low end first, `{}..={}`", r.high, r.low);
             error(M025, here, message)
         })
         .collect()
@@ -1689,18 +1369,9 @@ fn model_example(index: &Index, i: usize, example: &crate::model::ModelExample) 
     let at = Path::to(&["examples", &i.to_string()]);
     let mut errors = Vec::new();
     // `when f(x)` left as written: `f` is no function taking as many.
-    let named = |f: &Path, n: usize| {
-        index
-            .functions
-            .get(f.to_string().as_str())
-            .is_some_and(|g| g.takes.len() == n)
-    };
+    let named = |f: &Path, n: usize| index.functions.get(f.to_string().as_str()).is_some_and(|g| g.takes.len() == n);
     if let Some((f, args, _)) = example.when.as_ref().filter(|(f, a, _)| !named(f, a.len())) {
-        let message = format!(
-            "`when {f}{}`: `{f}` is no function of the model taking {} arguments",
-            crate::print::values(args),
-            args.len()
-        );
+        let message = format!("`when {f}{}`: `{f}` is no function of the model taking {} arguments", crate::print::values(args), args.len());
         errors.push(error(M021, &at, message));
         return errors;
     }
@@ -1731,18 +1402,12 @@ fn model_example(index: &Index, i: usize, example: &crate::model::ModelExample) 
         let takes = function.takes.iter().find(|(n, _)| n == name);
         match takes {
             Some((_, t)) => Some((function, Path::to(&[part, f]), t.clone(), false)),
-            None if &function.gives.0 == name => Some((
-                function,
-                Path::to(&[part, f]),
-                function.gives.1.clone(),
-                true,
-            )),
+            None if &function.gives.0 == name => Some((function, Path::to(&[part, f]), function.gives.1.clone(), true)),
             None => None,
         }
     };
     if example.outputs.is_empty() && example.effects.0.is_empty() && example.effects.1.is_empty() {
-        let message =
-            "it states no output: an example of the model says what the model gives, or calls";
+        let message = "it states no output: an example of the model says what the model gives, or calls";
         errors.push(error(M021, &at, message.to_string()));
     }
     // What the model is given is not what it gives: a value on both
@@ -1750,8 +1415,7 @@ fn model_example(index: &Index, i: usize, example: &crate::model::ModelExample) 
     let outputs: BTreeSet<&Path> = example.outputs.iter().map(|(p, _)| p).collect();
     for (p, _) in &example.inputs {
         if outputs.contains(p) {
-            let message =
-                format!("`{p}` is both an input and an output: it would be its own expected value");
+            let message = format!("`{p}` is both an input and an output: it would be its own expected value");
             errors.push(error(M021, &at, message));
         }
     }
@@ -1761,11 +1425,7 @@ fn model_example(index: &Index, i: usize, example: &crate::model::ModelExample) 
         let mut seen = BTreeSet::new();
         for (p, v) in ports.iter() {
             let Some((function, f, t, gives)) = port(p) else {
-                errors.push(error(
-                    M021,
-                    &at,
-                    format!("`{p}` is nothing a function takes or gives"),
-                ));
+                errors.push(error(M021, &at, format!("`{p}` is nothing a function takes or gives")));
                 continue;
             };
             if !seen.insert(p.clone()) {
@@ -1777,8 +1437,7 @@ fn model_example(index: &Index, i: usize, example: &crate::model::ModelExample) 
                     errors.push(error(M021, &at, message));
                 }
                 ("output", false) => {
-                    let message =
-                        format!("`{p}` is what `{f}` takes: an output is what a function gives");
+                    let message = format!("`{p}` is what `{f}` takes: an output is what a function gives");
                     errors.push(error(M021, &at, message));
                 }
                 _ => {}
@@ -1792,28 +1451,17 @@ fn model_example(index: &Index, i: usize, example: &crate::model::ModelExample) 
                 needs.push((f, function));
             }
             if known(index, &t) && !Exact::default().has_type(v, &t) {
-                errors.push(error(
-                    M022,
-                    &at,
-                    format!("the value of `{p}` is not of its type"),
-                ));
+                errors.push(error(M022, &at, format!("the value of `{p}` is not of its type")));
             }
             let name = p.names.last().map(String::as_str).unwrap_or_default();
             if let Some(range) = range_of(function, name) {
                 if matches!(v, Value::Int(_)) && !range.holds(v) {
-                    let message = format!(
-                        "`{p}` = {}, outside its range {range}",
-                        crate::print::value(v)
-                    );
+                    let message = format!("`{p}` = {}, outside its range {range}", crate::print::value(v));
                     errors.push(error(M026, &at, message));
                 }
             }
             if !value_made(index, v) {
-                errors.push(error(
-                    M004,
-                    &at,
-                    format!("the value of `{p}` makes a record other than as declared"),
-                ));
+                errors.push(error(M004, &at, format!("the value of `{p}` makes a record other than as declared")));
             }
         }
     }
@@ -1849,9 +1497,7 @@ fn correct_wrong(index: &Index, at: &Path, place: &str, p: &Prop) -> Vec<Error> 
         }
     }
     if !p.well_formed() {
-        errors.push(wrong(
-            "a name no all or any binds, or a set that is not well formed".to_string(),
-        ));
+        errors.push(wrong("a name no all or any binds, or a set that is not well formed".to_string()));
         return errors;
     }
     // Each proposition with the sets of the names bound around it.
@@ -1867,25 +1513,16 @@ fn correct_wrong(index: &Index, at: &Path, place: &str, p: &Prop) -> Vec<Error> 
             }
             Prop::Correct { function, at: term } => {
                 let Some(f) = index.functions.get(function) else {
-                    errors.push(wrong(format!(
-                        "`{function}` names no function of the model"
-                    )));
+                    errors.push(wrong(format!("`{function}` names no function of the model")));
                     continue;
                 };
-                if function.rsplit_once("::").map(|(p, _)| p)
-                    != at.names.first().map(String::as_str)
-                {
-                    let message = format!(
-                        "`{function}` is of another part: parts meet only through requires"
-                    );
+                if function.rsplit_once("::").map(|(p, _)| p) != at.names.first().map(String::as_str) {
+                    let message = format!("`{function}` is of another part: parts meet only through requires");
                     errors.push(error(M008, at, message));
                 }
-                if let judgement::Term::Point(values)
-                | judgement::Term::Given { point: values, .. } = term
-                {
+                if let judgement::Term::Point(values) | judgement::Term::Given { point: values, .. } = term {
                     if !values.iter().all(|v| value_made(index, v)) {
-                        let message =
-                            format!("{place}: a point makes a record other than as declared");
+                        let message = format!("{place}: a point makes a record other than as declared");
                         errors.push(error(M004, at, message));
                     }
                 }
@@ -1896,10 +1533,7 @@ fn correct_wrong(index: &Index, at: &Path, place: &str, p: &Prop) -> Vec<Error> 
                         let fits = index.functions.get(g.as_str()).is_some_and(|g| {
                             g.body.is_none()
                                 && args.len() == g.takes.len()
-                                && args
-                                    .iter()
-                                    .zip(&g.takes)
-                                    .all(|(a, (_, t))| Exact::default().has_type(a, t))
+                                && args.iter().zip(&g.takes).all(|(a, (_, t))| Exact::default().has_type(a, t))
                                 && Exact::default().has_type(v, &g.gives.1)
                         });
                         if !fits {
@@ -1910,36 +1544,23 @@ fn correct_wrong(index: &Index, at: &Path, place: &str, p: &Prop) -> Vec<Error> 
                     }
                 }
                 let fits = match term {
-                    judgement::Term::Point(values)
-                    | judgement::Term::Given { point: values, .. } => {
-                        values.len() == f.takes.len()
-                            && values
-                                .iter()
-                                .zip(&f.takes)
-                                .all(|(v, (_, t))| Exact::default().has_type(v, t))
+                    judgement::Term::Point(values) | judgement::Term::Given { point: values, .. } => {
+                        values.len() == f.takes.len() && values.iter().zip(&f.takes).all(|(v, (_, t))| Exact::default().has_type(v, t))
                     }
                     judgement::Term::Var(x) => {
                         let set = bound.iter().rev().find(|(n, _)| n == x).map(|(_, s)| s);
                         set.is_some_and(|s| {
-                            s.ranges.len() == f.takes.len()
-                                && s.ranges
-                                    .iter()
-                                    .zip(&f.takes)
-                                    .all(|((_, lo, _), (_, t))| Exact::default().has_type(lo, t))
+                            s.ranges.len() == f.takes.len() && s.ranges.iter().zip(&f.takes).all(|((_, lo, _), (_, t))| Exact::default().has_type(lo, t))
                         })
                     }
                     judgement::Term::Arbitrary { .. } => false,
                 };
                 if !fits {
-                    errors.push(wrong(format!(
-                        "`{function}` is not said correct at a point of what it takes"
-                    )));
+                    errors.push(wrong(format!("`{function}` is not said correct at a point of what it takes")));
                 }
             }
             Prop::Named(_) | Prop::Implies { .. } => {
-                errors.push(wrong(
-                    "only `correct`, `all`, `any` and `!` are written in place".to_string(),
-                ));
+                errors.push(wrong("only `correct`, `all`, `any` and `!` are written in place".to_string()));
             }
         }
     }
@@ -2010,34 +1631,21 @@ fn given_wrong(index: &Index, given: &crate::model::Given) -> Vec<String> {
         // One answer for each call: a second for the same arguments
         // would leave which one the run read to the order.
         if !seen.insert((g, args)) {
-            let row = crate::print::givens(&crate::model::Given(vec![(
-                g.clone(),
-                args.clone(),
-                v.clone(),
-            )]));
+            let row = crate::print::givens(&crate::model::Given(vec![(g.clone(), args.clone(), v.clone())]));
             let row = row.trim_start().trim_start_matches("given ");
             let call = row.split(" -> ").next().unwrap_or(row);
-            wrong.push(format!(
-                "`{call}` is given twice in one row: a run reads one answer for each call"
-            ));
+            wrong.push(format!("`{call}` is given twice in one row: a run reads one answer for each call"));
             continue;
         }
         let fits = index.functions.get(g.as_str()).is_some_and(|g| {
             // Or a partial body, its `_` given (the user's topic 2, F).
             g.body.as_ref().is_none_or(crate::holes::calls_hole)
                 && args.len() == g.takes.len()
-                && args
-                    .iter()
-                    .zip(&g.takes)
-                    .all(|(a, (_, t))| a.as_ref().is_none_or(|a| Exact::default().has_type(a, t)))
+                && args.iter().zip(&g.takes).all(|(a, (_, t))| a.as_ref().is_none_or(|a| Exact::default().has_type(a, t)))
                 && Exact::default().has_type(v, &g.gives.1)
         });
         if !fits {
-            let row = crate::print::givens(&crate::model::Given(vec![(
-                g.clone(),
-                args.clone(),
-                v.clone(),
-            )]));
+            let row = crate::print::givens(&crate::model::Given(vec![(g.clone(), args.clone(), v.clone())]));
             wrong.push(format!(
                 "`{}` in `given` is not what a function with no body or a partial body of the model gives, by its whole path, as it takes and gives",
                 row.trim_start().trim_start_matches("given ")
@@ -2055,10 +1663,7 @@ fn effects_wrong(index: &Index, effects: &crate::model::Effects) -> Vec<String> 
         let fits = index.functions.get(f.as_str()).is_some_and(|g| {
             g.body.is_none()
                 && args.len() == g.takes.len()
-                && args
-                    .iter()
-                    .zip(&g.takes)
-                    .all(|(a, (_, t))| a.as_ref().is_none_or(|a| Exact::default().has_type(a, t)))
+                && args.iter().zip(&g.takes).all(|(a, (_, t))| a.as_ref().is_none_or(|a| Exact::default().has_type(a, t)))
         });
         if !fits {
             wrong.push(format!(
@@ -2081,20 +1686,11 @@ fn empty_set(at: &Path, place: &str, over: &judgement::Set) -> Vec<Error> {
         let written = format!("{n}: {}..{}", value(lo), value(hi));
         let why = match (lo, hi) {
             _ if lo == hi => match lo {
-                V::Int(l) => format!(
-                    "a range leaves its high end out, as in Rust: did you mean `{n}: {l}..{}`, the one point {l}?",
-                    l + 1
-                ),
+                V::Int(l) => format!("a range leaves its high end out, as in Rust: did you mean `{n}: {l}..{}`, the one point {l}?", l + 1),
                 _ => "a range leaves its high end out, as in Rust".to_string(),
             },
-            (V::Int(l), V::Int(h)) if l > h => format!(
-                "a range is written low end first: did you mean `{n}: {h}..{l}`?"
-            ),
-            (V::Real(l), V::Real(h)) if l > h => format!(
-                "a range is written low end first: did you mean `{n}: {}..{}`?",
-                value(hi),
-                value(lo)
-            ),
+            (V::Int(l), V::Int(h)) if l > h => format!("a range is written low end first: did you mean `{n}: {h}..{l}`?"),
+            (V::Real(l), V::Real(h)) if l > h => format!("a range is written low end first: did you mean `{n}: {}..{}`?", value(hi), value(lo)),
             _ => continue,
         };
         let message = format!("{place}: `{written}` holds no point: {why}");
@@ -2145,11 +1741,7 @@ impl Mistyped<'_> {
                             format!("`{a}` is {t} where `{n}` is {w}")
                         })
                         .collect(),
-                    None => args
-                        .iter()
-                        .zip(&takes)
-                        .map(|(a, t)| format!("`{}` is {}", self.show(&a.body), type_(t)))
-                        .collect(),
+                    None => args.iter().zip(&takes).map(|(a, t)| format!("`{}` is {}", self.show(&a.body), type_(t))).collect(),
                 };
                 let label = match each.split_last() {
                     Some((last, [])) => last.clone(),
@@ -2173,11 +1765,7 @@ impl Mistyped<'_> {
         let shown = self.show(part);
         let column = whole.find(&shown).map_or(0, |b| whole[..b].chars().count());
         let width = shown.chars().count().max(1);
-        let mut out = format!(
-            "\n  |\n  | {whole}\n  | {}{} {label}",
-            " ".repeat(column),
-            "^".repeat(width)
-        );
+        let mut out = format!("\n  |\n  | {whole}\n  | {}{} {label}", " ".repeat(column), "^".repeat(width));
         for note in notes {
             out.push_str(&format!("\n  = {note}"));
         }
@@ -2186,11 +1774,7 @@ impl Mistyped<'_> {
 
     /// The innermost part of `e` whose arguments each have a type, but
     /// not ones its operation takes, with those types.
-    fn innermost<'e>(
-        &self,
-        scope: &BTreeMap<String, Type>,
-        e: &'e Sim,
-    ) -> Option<(&'e Sim, Vec<Type>)> {
+    fn innermost<'e>(&self, scope: &BTreeMap<String, Type>, e: &'e Sim) -> Option<(&'e Sim, Vec<Type>)> {
         use crate::expression::Standard;
         let Expression::Apply(op, args) = e else {
             return None;
@@ -2216,12 +1800,7 @@ impl Mistyped<'_> {
     fn wanted(&self, op: &simulation::Op) -> Option<Vec<(String, Type)>> {
         match op {
             simulation::Op::Make(r) => Some(r.fields.to_vec()),
-            simulation::Op::Variant(e, i) => e.variants.get(*i).map(|(_, ts)| {
-                ts.iter()
-                    .enumerate()
-                    .map(|(k, t)| (k.to_string(), t.clone()))
-                    .collect()
-            }),
+            simulation::Op::Variant(e, i) => e.variants.get(*i).map(|(_, ts)| ts.iter().enumerate().map(|(k, t)| (k.to_string(), t.clone())).collect()),
             simulation::Op::Call(f, _) => self.standard.calls.get(f).map(|c| c.takes.clone()),
             _ => None,
         }
@@ -2229,12 +1808,7 @@ impl Mistyped<'_> {
 
     /// What `op` takes, and a help when a whole number meets a `Real`
     /// or a type parameter.
-    fn notes(
-        &self,
-        op: &simulation::Op,
-        args: &[crate::expression::Arg<simulation::Op>],
-        takes: &[Type],
-    ) -> Vec<String> {
+    fn notes(&self, op: &simulation::Op, args: &[crate::expression::Arg<simulation::Op>], takes: &[Type]) -> Vec<String> {
         use simulation::Op;
         const SAME: &str = "of one type: integer, rational, a machine type (`i64`…), or one `T: Number`";
         let takes_what = match op {
@@ -2360,22 +1934,14 @@ impl Mistyped<'_> {
                 continue;
             }
             if meets.contains(&Type::Real) {
-                helps.insert(format!(
-                    "help: Mitra converts no number; write `{n}.0` for a rational"
-                ));
+                helps.insert(format!("help: Mitra converts no number; write `{n}.0` for a rational"));
             }
             if let Some(Type::Param { name, .. }) = meets.iter().find(|t| t.open()) {
-                helps.insert(format!(
-                    "help: Mitra converts no number; a {name} comes from a function that gives one, declared beside the others"
-                ));
+                helps.insert(format!("help: Mitra converts no number; a {name} comes from a function that gives one, declared beside the others"));
             }
         }
         // `+` on two texts or two sequences: they are joined with `++`.
-        if *op == Op::Add
-            && takes.len() == 2
-            && takes[0] == takes[1]
-            && matches!(takes[0], Type::Seq(_) | Type::Encoded(_))
-        {
+        if *op == Op::Add && takes.len() == 2 && takes[0] == takes[1] && matches!(takes[0], Type::Seq(_) | Type::Encoded(_)) {
             helps.insert("help: two texts or two sequences are joined with `++`".to_string());
         }
         notes.extend(helps);
@@ -2385,9 +1951,5 @@ impl Mistyped<'_> {
 
 /// The types a loop carries, as written: `integer, bool`.
 fn carried_types(start: &Type) -> String {
-    simulation::carried(start)
-        .iter()
-        .map(crate::print::type_)
-        .collect::<Vec<_>>()
-        .join(", ")
+    simulation::carried(start).iter().map(crate::print::type_).collect::<Vec<_>>().join(", ")
 }

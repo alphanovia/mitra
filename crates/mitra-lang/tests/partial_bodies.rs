@@ -11,11 +11,7 @@ fn findings(text: &str) -> Vec<String> {
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     let errors = check(&model);
     assert!(errors.is_empty(), "{errors:?}");
-    agree(&model, &Settings::default())
-        .1
-        .iter()
-        .map(|f| f.to_string())
-        .collect()
+    agree(&model, &Settings::default()).1.iter().map(|f| f.to_string()).collect()
 }
 
 fn refused(text: &str) -> String {
@@ -47,12 +43,11 @@ fn a_claim_holds_whatever_the_holes_give() {
 // mitra: supports holes::claims_for_every
 #[test]
 fn a_claim_that_rests_on_a_hole_names_it() {
-    let found = findings(&WHO.replace(
-        "claim unvouched: recognised || p.role == Role::Stranger;",
-        "claim owner: !recognised || p.role == Role::Owner;",
-    ));
+    let found = findings(&WHO.replace("claim unvouched: recognised || p.role == Role::Stranger;", "claim owner: !recognised || p.role == Role::Owner;"));
     assert!(
-        found.iter().any(|f| f.contains("A007") && f.contains("claim `owner`") && f.contains("rests on what the body's `_` gives") && f.contains("Identity::who._1")),
+        found
+            .iter()
+            .any(|f| f.contains("A007") && f.contains("claim `owner`") && f.contains("rests on what the body's `_` gives") && f.contains("Identity::who._1")),
         "{found:?}"
     );
 }
@@ -72,10 +67,7 @@ fn a_row_no_hole_can_give_is_contradicted() {
     }
 }",
     );
-    assert!(
-        found.iter().any(|f| f.contains("A002") && f.contains("whatever its `_` give") && f.contains("never Ok(2)")),
-        "{found:?}"
-    );
+    assert!(found.iter().any(|f| f.contains("A002") && f.contains("whatever its `_` give") && f.contains("never Ok(2)")), "{found:?}");
     assert!(!found.iter().any(|f| f.contains("example 0")), "{found:?}");
 }
 
@@ -86,10 +78,7 @@ fn a_given_the_partial_body_cannot_give_counts_against() {
         "given Identity::who(true, 1) -> Person { role: Role::Owner } when (true) then true",
         "given Identity::who(false, 1) -> Person { role: Role::Owner } when (false) then true",
     ));
-    assert!(
-        found.iter().any(|f| f.starts_with("finding[A027]") && f.contains("whatever its `_` give, it gives Person { role: Stranger }")),
-        "{found:?}"
-    );
+    assert!(found.iter().any(|f| f.starts_with("finding[A027]") && f.contains("whatever its `_` give, it gives Person { role: Stranger }")), "{found:?}");
 }
 
 // mitra: supports holes::same_inputs

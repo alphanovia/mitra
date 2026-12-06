@@ -43,22 +43,15 @@ fn measured(f: &str, x: i64, y: i64, seen: bool) -> Measurement {
         count: 1,
         by: format!("test:{f}_{x}"),
         effects: Default::default(),
+        world: Default::default(),
     }
 }
 fn ledger(ms: Vec<Measurement>) -> Ledger {
-    Ledger {
-        ties: vec![],
-        measurements: ms,
-        reviews: vec![],
-        supports: vec![],
-    }
+    Ledger { ties: vec![], measurements: ms, reviews: vec![], supports: vec![] }
 }
 fn of(e: &Explanation, prop: &str) -> Option<Verdict> {
     let prop = Prop::Named(prop.to_string());
-    e.verdicts
-        .iter()
-        .find(|v| v.prop == prop)
-        .map(|v| v.verdict.clone())
+    e.verdicts.iter().find(|v| v.prop == prop).map(|v| v.verdict.clone())
 }
 const AT_8: &str = "s::half::smaller at (-8.0) on the way of s::quarter at (-8.0)";
 const AT_4: &str = "s::half::smaller at (-4.0) on the way of s::quarter at (-8.0)";
@@ -68,41 +61,16 @@ const AT_4: &str = "s::half::smaller at (-4.0) on the way of s::quarter at (-8.0
 #[test]
 fn a_callee_claim_the_run_breaks_is_contradicted() {
     let m = model(QUARTER);
-    let e = explain(
-        &m,
-        &ledger(vec![measured("quarter", -8, -2, true)]),
-        &Settings::default(),
-    );
-    assert!(
-        matches!(
-            of(&e, "s::half::smaller"),
-            Some(Verdict::Contradicted { .. })
-        ),
-        "{:?}",
-        e.verdicts
-    );
+    let e = explain(&m, &ledger(vec![measured("quarter", -8, -2, true)]), &Settings::default());
+    assert!(matches!(of(&e, "s::half::smaller"), Some(Verdict::Contradicted { .. })), "{:?}", e.verdicts);
     for at in [AT_8, AT_4] {
-        assert!(
-            matches!(of(&e, at), Some(Verdict::Contradicted { .. })),
-            "{at}"
-        );
-        let taking = e
-            .sources
-            .iter()
-            .find(|(t, _)| t.prop == Prop::Named(at.to_string()));
+        assert!(matches!(of(&e, at), Some(Verdict::Contradicted { .. })), "{at}");
+        let taking = e.sources.iter().find(|(t, _)| t.prop == Prop::Named(at.to_string()));
         let (t, source) = taking.unwrap();
-        assert_eq!(
-            (t.by.as_str(), t.value, source),
-            (PATH, false, &Source::Path(0))
-        );
+        assert_eq!((t.by.as_str(), t.value, source), (PATH, false, &Source::Path(0)));
     }
     let b = blame(&m, &e, &Default::default());
-    let ways: Vec<&Suspect> = b
-        .diagnoses
-        .iter()
-        .flat_map(|d| &d.suspects)
-        .filter(|s| matches!(s, Suspect::Taking(t) if t.by == PATH))
-        .collect();
+    let ways: Vec<&Suspect> = b.diagnoses.iter().flat_map(|d| &d.suspects).filter(|s| matches!(s, Suspect::Taking(t) if t.by == PATH)).collect();
     assert!(!ways.is_empty(), "{:?}", b.diagnoses);
 }
 
@@ -110,21 +78,9 @@ fn a_callee_claim_the_run_breaks_is_contradicted() {
 #[test]
 fn a_callee_claim_the_run_keeps_is_assumed() {
     let m = model(QUARTER);
-    let e = explain(
-        &m,
-        &ledger(vec![measured("quarter", 8, 2, true)]),
-        &Settings::default(),
-    );
+    let e = explain(&m, &ledger(vec![measured("quarter", 8, 2, true)]), &Settings::default());
     let at = "s::half::smaller at (8.0) on the way of s::quarter at (8.0)";
-    assert_eq!(
-        of(&e, at),
-        Some(Verdict::Assumed {
-            links: vec![],
-            requires: vec![],
-            paths: vec![Prop::Named(at.to_string())],
-            tests: vec![],
-        })
-    );
+    assert_eq!(of(&e, at), Some(Verdict::Assumed { links: vec![], requires: vec![], paths: vec![Prop::Named(at.to_string())], tests: vec![] }));
     // The claim itself is not lifted by one way.
     assert_eq!(of(&e, "s::half::smaller"), Some(Verdict::Unsupported));
 }
@@ -133,20 +89,10 @@ fn a_callee_claim_the_run_keeps_is_assumed() {
 #[test]
 fn a_point_a_test_saw_is_left_to_it() {
     let m = model(QUARTER);
-    let e = explain(
-        &m,
-        &ledger(vec![
-            measured("quarter", -8, -2, true),
-            measured("half", -8, -4, true),
-        ]),
-        &Settings::default(),
-    );
+    let e = explain(&m, &ledger(vec![measured("quarter", -8, -2, true), measured("half", -8, -4, true)]), &Settings::default());
     assert_eq!(of(&e, AT_8), None);
     assert!(of(&e, AT_4).is_some());
-    assert!(matches!(
-        of(&e, "s::half::smaller at (-8.0)"),
-        Some(Verdict::Contradicted { .. })
-    ));
+    assert!(matches!(of(&e, "s::half::smaller at (-8.0)"), Some(Verdict::Contradicted { .. })));
 }
 
 /// Where the system gave another value than the model, or the test
@@ -154,18 +100,9 @@ fn a_point_a_test_saw_is_left_to_it() {
 #[test]
 fn no_way_is_read_where_the_model_and_the_system_part() {
     let m = model(QUARTER);
-    for wrong in [
-        measured("quarter", -8, -3, true),
-        measured("quarter", -8, -2, false),
-    ] {
+    for wrong in [measured("quarter", -8, -3, true), measured("quarter", -8, -2, false)] {
         let e = explain(&m, &ledger(vec![wrong]), &Settings::default());
-        assert!(
-            e.verdicts
-                .iter()
-                .all(|v| !format!("{:?}", v.prop).contains("on the way")),
-            "{:?}",
-            e.verdicts
-        );
+        assert!(e.verdicts.iter().all(|v| !format!("{:?}", v.prop).contains("on the way")), "{:?}", e.verdicts);
     }
 }
 
@@ -187,18 +124,12 @@ fn a_callee_record_is_read_on_the_way() {
         count: 1,
         by: "test:w".to_string(),
         effects: Default::default(),
+        world: Default::default(),
     }];
     let e = explain(&m, &ledger(ms), &Settings::default());
     let at = "s::Span::Span::ordered of what s::around(3.0) gave on the way of s::width at (3.0)";
-    assert!(
-        matches!(of(&e, at), Some(Verdict::Contradicted { .. })),
-        "{:?}",
-        e.verdicts
-    );
-    assert!(matches!(
-        of(&e, "s::Span::Span::ordered"),
-        Some(Verdict::Contradicted { .. })
-    ));
+    assert!(matches!(of(&e, at), Some(Verdict::Contradicted { .. })), "{:?}", e.verdicts);
+    assert!(matches!(of(&e, "s::Span::Span::ordered"), Some(Verdict::Contradicted { .. })));
 }
 
 /// `assumed:path` is Mitra's own voice: no ledger says it.
@@ -208,22 +139,11 @@ fn the_path_voice_is_mitras_own() {
     let l = Ledger {
         ties: vec![],
         measurements: vec![],
-        reviews: vec![Review {
-            prop: p("s::half::smaller"),
-            from: None,
-            holds: true,
-            by: PATH.to_string(),
-            seeing: vec![],
-        }],
+        reviews: vec![Review { prop: p("s::half::smaller"), from: None, holds: true, by: PATH.to_string(), seeing: vec![] }],
         supports: vec![],
     };
     let errors = evidence::check(&m, &l);
-    assert!(
-        errors
-            .iter()
-            .any(|e| e.message.contains("`assumed:path` is Mitra's own voice")),
-        "{errors:?}"
-    );
+    assert!(errors.iter().any(|e| e.message.contains("`assumed:path` is Mitra's own voice")), "{errors:?}");
 }
 
 /// A function that calls itself: the top call is left to its test, the
@@ -241,17 +161,11 @@ fn a_function_calling_itself_is_read_below_its_top() {
         }",
     );
     let store = "measure s::size (Node(Node(Leaf, 1, Leaf), 2, Leaf)) -> 2 by \"test:size\";";
-    let l = mitra_lang::store::read_store("s", store, &m, &m.ties)
-        .unwrap()
-        .0;
+    let l = mitra_lang::store::read_store("s", store, &m, &m.ties).unwrap().0;
     let e = explain(&m, &l, &Settings::default());
     let way = " on the way of s::size at (Node(Node(Leaf, 1, Leaf), 2, Leaf))";
     let below = format!("s::size::small at (Node(Leaf, 1, Leaf)){way}");
-    assert!(
-        matches!(of(&e, &below), Some(Verdict::Assumed { .. })),
-        "{below}: {:?}",
-        e.verdicts
-    );
+    assert!(matches!(of(&e, &below), Some(Verdict::Assumed { .. })), "{below}: {:?}", e.verdicts);
     let top = format!("s::size::small at (Node(Node(Leaf, 1, Leaf), 2, Leaf)){way}");
     assert_eq!(of(&e, &top), None);
 }
@@ -260,18 +174,10 @@ fn a_function_calling_itself_is_read_below_its_top() {
 #[test]
 fn the_way_rests_on_the_run() {
     let m = model(QUARTER);
-    let e = explain(
-        &m,
-        &ledger(vec![measured("quarter", -8, -2, true)]),
-        &Settings::default(),
-    );
+    let e = explain(&m, &ledger(vec![measured("quarter", -8, -2, true)]), &Settings::default());
     let b = blame(&m, &e, &Default::default());
     assert!(
-        b.conflicts
-            .iter()
-            .any(|c| c.contains(&Suspect::Measurement(0))
-                && c.iter()
-                    .any(|s| matches!(s, Suspect::Taking(t) if t.by == PATH))),
+        b.conflicts.iter().any(|c| c.contains(&Suspect::Measurement(0)) && c.iter().any(|s| matches!(s, Suspect::Taking(t) if t.by == PATH))),
         "{:?}",
         b.conflicts
     );
@@ -281,16 +187,9 @@ fn the_way_rests_on_the_run() {
 #[test]
 fn a_way_weighs_as_a_link() {
     let m = model(QUARTER);
-    let e = explain(
-        &m,
-        &ledger(vec![measured("quarter", 8, 2, true)]),
-        &Settings::default(),
-    );
+    let e = explain(&m, &ledger(vec![measured("quarter", 8, 2, true)]), &Settings::default());
     let (t, _) = e.sources.iter().find(|(t, _)| t.by == PATH).unwrap();
-    let none = mitra_lang::numbers::Settings {
-        link: 0.0,
-        ..Default::default()
-    };
+    let none = mitra_lang::numbers::Settings { link: 0.0, ..Default::default() };
     assert_eq!(mitra_lang::numbers::fused([t], &none).b, 0.0);
     let half = mitra_lang::numbers::fused([t], &Default::default()).b;
     assert!((half - 0.2).abs() < 1e-9, "{half}");
