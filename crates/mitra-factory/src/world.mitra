@@ -29,8 +29,9 @@ environment Mitra {
     fn check(m: Model) -> r: Result<Model, Log>;
     // `mitra explain`: a verdict for each thing it judges, from the
     // code, its tests as the factory ran them and the model's store; the
-    // model's own runs (check, mc); and the end-to-end examples no
-    // measured run gave. A model Mitra cannot read explains nothing.
+    // model's own runs (check, mc, the model column); every ask, by kind
+    // (`mitra asks`); and the end-to-end examples no measured run gave.
+    // A model Mitra cannot read explains nothing.
     fn explain(m: Model, t: Tree, r: Tests) -> y: Tally;
     // The promises of `old` that `new` no longer states as written.
     fn lost(old: Model, new: Model) -> ps: [Promise];
