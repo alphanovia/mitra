@@ -118,7 +118,6 @@ impl File {
 mod tests {
     use super::*;
 
-    // mitra: supports Budget::Budget::counted
     #[test]
     fn the_example_settings_read() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("factory.example.toml");
