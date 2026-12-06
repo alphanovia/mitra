@@ -239,6 +239,7 @@ fn asks(
         from: None,
         message,
         line,
+        blocking: false,
     };
     let mut out = Vec::new();
     // A case of a function whose claims the model holds, no measured run

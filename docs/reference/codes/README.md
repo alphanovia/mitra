@@ -158,6 +158,7 @@ example, and the fix. The letter says which step found it.
 - [X018](X018.md): a case the model breaks: a test to keep once the model is fixed
 - [X019](X019.md): a promise the model needs that nothing makes: claim it, test it
 - [X020](X020.md): an invariant of the model: a property to test over the code
+- [X021](X021.md): an end to end example of the model never run on the system
 
 ## B (blame): diagnoses
 

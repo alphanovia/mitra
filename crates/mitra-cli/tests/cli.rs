@@ -68,6 +68,37 @@ fn asks_lists_every_ask_by_kind() {
     assert!(!out.contains("explained    "), "{out}");
 }
 
+// mitra: supports explain::ladder
+#[test]
+fn explain_and_asks_end_with_the_ladder() {
+    let mut args = vec!["explain", "examples/div/model.mitra"];
+    args.extend(EVIDENCE);
+    let (_, out) = mitra(&args);
+    let last = out.trim_end().lines().last().unwrap_or_default();
+    assert_eq!(last, "ladder: clean, tested, consistent: 6 contradicted in the system and 0 in the model, e2e 0/0, cases 0/0, reviewed 0/1 (stands on tested; next: consistent)", "{out}");
+}
+
+// mitra: supports explain::end_to_end
+#[test]
+fn a_blocking_ask_exits_with_3() {
+    let dir = std::env::temp_dir().join(format!("mitra-e2e-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("model.mitra"), "subject Sign {\n    fn sign(n: integer) -> s: integer { if n < 0 { -1 } else { 1 } }\n}\nexamples {\n    when Sign::sign(5) then 1\n}\n").unwrap();
+    let model = dir.join("model.mitra");
+    let model = model.to_str().unwrap();
+    std::fs::write(dir.join("mitra.toml"), "").unwrap();
+    let (code, out) = mitra(&["asks", model, "--no-test"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("ask[X021]: end to end example 0"), "{out}");
+    std::fs::write(dir.join("mitra.toml"), "[explain]\ne2e = \"blocking\"\n").unwrap();
+    let (code, out) = mitra(&["asks", model, "--no-test"]);
+    assert_eq!(code, 3, "{out}");
+    assert!(out.contains("ask[X021, blocking]: end to end example 0"), "{out}");
+    assert!(out.contains("  = help: a test of the system: when Sign::sign(5) then 1"), "{out}");
+    let (code, _) = mitra(&["explain", model, "--no-test"]);
+    assert_eq!(code, 3);
+}
+
 // mitra: supports blame::order
 #[test]
 fn blame_doubts_the_measurement_taken_wrong_first() {
@@ -385,7 +416,7 @@ fn rows_and_reviews_seeing_a_test() {
         "{out}"
     );
     assert!(out.contains("explained    correct(Heater::decide, (Heater { target: 20, on: false }, 18)) 0.67 (b 0.33, d 0.00, u 0.67: 1 for, 0 against, test:tests::heats_below_the_target)"), "{out}");
-    assert!(out.ends_with(", 0 reviews asked\n"), "{out}");
+    assert!(out.contains(", 0 reviews asked\nladder: "), "{out}");
     // What the fake room gave its test, `mitra::given!`: the world of the
     // row (finding 16).
     assert!(out.contains("explained    correct(Heater::tick, (Heater { target: 20, on: false }) given Room::temperature() -> 18) 0.67"), "{out}");

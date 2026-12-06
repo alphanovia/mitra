@@ -24,7 +24,7 @@
 
 use crate::catalogue::{
     Ask, Finding, Hint, X001, X002, X003, X004, X005, X006, X007, X008, X009, X010, X011, X012,
-    X013, X014, X015, X016,
+    X013, X014, X015, X016, X021,
 };
 use crate::evidence::{self, port, Ledger, Measurement};
 use crate::expression::{eval, Arg, Expression, Fault};
@@ -86,6 +86,9 @@ pub struct Settings {
     pub asks: usize,
     /// How check and mc read the model: `[agree]`, `[symbolic]`.
     pub agree: crate::agree::Settings,
+    /// An end to end example never run on the system blocks
+    /// (`[explain] e2e = "blocking"`), or is advice (the default).
+    pub e2e_blocking: bool,
 }
 
 impl Default for Settings {
@@ -99,6 +102,7 @@ impl Default for Settings {
             runs: true,
             asks: 20,
             agree: crate::agree::Settings::default(),
+            e2e_blocking: false,
         }
     }
 }
@@ -199,6 +203,13 @@ pub struct Explanation {
     /// The reviews of the model, by place in the ledger: they name no
     /// test and no tie, so they count in the model column only.
     pub model_reviews: Vec<usize>,
+    /// Each end to end example of the model (`examples::i`), and whether
+    /// a measured run of the system took it and agreed (the user's A,
+    /// 2026-12-06).
+    pub e2e: Vec<(Path, bool)>,
+    /// The reviews the model needs: those answered, and all of them
+    /// (answered and asked, X012).
+    pub reviewed: (usize, usize),
 }
 
 /// Explain the system: the model, assuming the evidence.
@@ -351,10 +362,31 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     }
     // The model column, and what it lends the system: a claim the model
     // proves on every case, each case measured agreeing.
-    let side = match settings.runs {
+    let mut side = match settings.runs {
         true => crate::columns::side(model, &index, ledger, &model_reviews, &given.ways, settings),
         false => crate::columns::Side::default(),
     };
+    side.shown = settings.asks;
+    // The end to end examples no measured run took: first of the tests
+    // the model asks for (the user's B and E, 2026-12-06).
+    let e2e = end_to_end(model, ledger, &refused);
+    let never: Vec<Ask> = e2e
+        .iter()
+        .zip(&model.examples)
+        .filter(|((_, took), _)| !took)
+        .map(|((at, _), e)| Ask {
+            code: X021,
+            at: at.clone(),
+            from: None,
+            message: format!(
+                "end to end example {} of the model was never run on the system: no measured run took its inputs and givens and saw its result",
+                at.names.last().cloned().unwrap_or_default()
+            ),
+            line: row_text(e),
+            blocking: settings.e2e_blocking,
+        })
+        .collect();
+    side.asks.splice(0..0, never);
     for c in side.columns.iter().filter(|c| c.lent) {
         given.take(Prop::Named(c.at.to_string()), true, 1, PATH, Source::Lent);
     }
@@ -481,7 +513,8 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     findings.sort();
     findings.dedup();
     // The links to review first are those the most verdicts assume.
-    let mut asks = asks(model, ledger, &refused);
+    let (mut asks, answered) = asked(model, ledger, &refused);
+    let reviewed = (answered, answered + asks.len());
     let assuming = |link: &Prop| {
         verdicts
             .iter()
@@ -508,6 +541,167 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         asks,
         model: side,
         model_reviews,
+        e2e,
+        reviewed,
+    }
+}
+
+/// Each end to end example of the model, and whether a measured run of
+/// the system took it: a run that saw a value, with every input and
+/// every given of the row, and that gave what the row says (`_`, `#a`
+/// and a record known in part match what they do not contradict).
+pub fn end_to_end(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> Vec<(Path, bool)> {
+    let index = Index::of(model);
+    let fits = |said: &Value, seen: &Value| matches(seen, said) != Ok(false);
+    let has = |ports: &[(Path, Value)], p: &Path, v: &Value| ports.iter().any(|(q, w)| q == p && fits(v, w));
+    model
+        .examples
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            let took = ledger.measurements.iter().enumerate().any(|(j, m)| {
+                if !m.seen || refused.contains(&Path::to(&["measurements", &j.to_string()])) {
+                    return false;
+                }
+                let inputs = e.inputs.iter().all(|(p, v)| has(&m.inputs, p, v));
+                let outputs = e.outputs.iter().all(|(p, v)| has(&m.outputs, p, v));
+                // A given: what the function with no body took and gave,
+                // as the measurement's inputs hold it.
+                let givens = e.given.0.iter().all(|(g, args, v)| {
+                    let Some(f) = index.functions.get(g.as_str()) else { return false };
+                    let at = Path::to(&g.split("::").collect::<Vec<_>>());
+                    has(&m.inputs, &at.then(&f.gives.0), v)
+                        && f.takes.iter().zip(args).all(|((n, _), a)| match a {
+                            Some(a) => has(&m.inputs, &at.then(n), a),
+                            None => true,
+                        })
+                });
+                !e.inputs.is_empty() && inputs && outputs && givens
+            });
+            (Path::to(&["examples", &i.to_string()]), took)
+        })
+        .collect()
+}
+
+/// An end to end example as a row: `given … when f(…) then …`.
+fn row_text(e: &crate::model::ModelExample) -> String {
+    let given: Vec<String> = e
+        .given
+        .0
+        .iter()
+        .map(|(g, args, v)| {
+            let args: Vec<String> = args.iter().map(|a| a.as_ref().map_or("_".to_string(), print::value)).collect();
+            format!("{g}({}) -> {}", args.join(", "), print::value(v))
+        })
+        .collect();
+    let given = match given.is_empty() {
+        true => String::new(),
+        false => format!("given {} ", given.join(", ")),
+    };
+    match &e.when {
+        Some((f, args, gives)) => format!(
+            "{given}when {f}{}{}",
+            print::values(args),
+            gives.as_ref().map_or(String::new(), |v| format!(" then {}", print::value(v)))
+        ),
+        // Settled into ports: of one function, written as its call.
+        None => {
+            let owner = |p: &Path| Path { names: p.names[..p.names.len().saturating_sub(1)].to_vec() };
+            let f = e.inputs.first().map(|(p, _)| owner(p));
+            let one = f.as_ref().is_some_and(|f| e.inputs.iter().chain(&e.outputs).all(|(p, _)| &owner(p) == f));
+            match (f, one) {
+                (Some(f), true) => {
+                    let args: Vec<Value> = e.inputs.iter().map(|(_, v)| v.clone()).collect();
+                    let then = e.outputs.first().map_or(String::new(), |(_, v)| format!(" then {}", print::value(v)));
+                    format!("{given}when {f}{}{then}", print::values(&args))
+                }
+                _ => {
+                    let ports = |ps: &[(Path, Value)]| ps.iter().map(|(p, v)| format!("{p} = {}", print::value(v))).collect::<Vec<_>>().join(", ");
+                    format!("{given}inputs {} outputs {}", ports(&e.inputs), ports(&e.outputs))
+                }
+            }
+        }
+    }
+}
+
+/// How far the evidence climbs, rung by rung (the user's D and E,
+/// 2026-12-06): each counts only once the ones below it are complete.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ladder {
+    /// Well formed, and no evidence refused: how many refused.
+    pub refused: usize,
+    /// The tests that ran, and those that failed; none when none ran.
+    pub tests: Option<(usize, usize)>,
+    /// Contradictions: of the system, of the model.
+    pub contradicted: (usize, usize),
+    /// End to end examples measured and agreeing, of all.
+    pub e2e: (usize, usize),
+    /// Cases of proved claims measured agreeing, of all, each function's
+    /// once.
+    pub cases: (usize, usize),
+    /// Reviews answered, of those the model needs.
+    pub reviewed: (usize, usize),
+}
+
+impl Ladder {
+    pub fn of(e: &Explanation, refused: usize, tests: Option<(usize, usize)>) -> Ladder {
+        let system = e.verdicts.iter().filter(|v| matches!(v.verdict, Verdict::Contradicted { .. })).count();
+        let model = e.model.columns.iter().filter(|c| matches!(c.said, crate::columns::Said::Contradicted { .. })).count();
+        let mut cases: BTreeMap<Path, (usize, usize)> = BTreeMap::new();
+        for c in e.model.columns.iter().filter(|c| c.said == crate::columns::Said::Proved) {
+            if let Some(k) = &c.cases {
+                let owner = Path { names: c.at.names[..c.at.names.len() - 1].to_vec() };
+                cases.insert(owner, (k.measured, k.read));
+            }
+        }
+        let sum = cases.values().fold((0, 0), |(a, b), (m, n)| (a + m, b + n));
+        Ladder {
+            refused,
+            tests,
+            contradicted: (system, model),
+            e2e: (e.e2e.iter().filter(|(_, m)| *m).count(), e.e2e.len()),
+            cases: sum,
+            reviewed: e.reviewed,
+        }
+    }
+    /// Each rung, said, and whether it is complete.
+    pub fn rungs(&self) -> Vec<(String, bool)> {
+        let count = |name: &str, (m, n): (usize, usize)| (format!("{name} {m}/{n}"), m == n);
+        vec![
+            match self.refused {
+                0 => ("clean".to_string(), true),
+                n => (format!("clean: {n} refused"), false),
+            },
+            match self.tests {
+                None => ("tested: no test ran".to_string(), false),
+                Some((_, 0)) => ("tested".to_string(), true),
+                Some((_, f)) => (format!("tested: {f} failed"), false),
+            },
+            match self.contradicted {
+                (0, 0) => ("consistent".to_string(), true),
+                (s, m) => (format!("consistent: {s} contradicted in the system and {m} in the model"), false),
+            },
+            count("e2e", self.e2e),
+            count("cases", self.cases),
+            count("reviewed", self.reviewed),
+        ]
+    }
+}
+
+impl std::fmt::Display for Ladder {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let rungs = self.rungs();
+        let said: Vec<&str> = rungs.iter().map(|(s, _)| s.as_str()).collect();
+        let stands = rungs.iter().take_while(|(_, done)| *done).count();
+        let at = match stands {
+            0 => "stands on nothing yet".to_string(),
+            k => format!("stands on {}", rungs[k - 1].0.split([':', ' ']).next().unwrap_or_default()),
+        };
+        let next = match rungs.get(stands) {
+            Some((s, _)) => format!("; next: {}", s.split([':', ' ']).next().unwrap_or_default()),
+            None => String::new(),
+        };
+        write!(f, "ladder: {} ({at}{next})", said.join(", "))
     }
 }
 
@@ -518,6 +712,12 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
 /// not asked for. A review that holds or fails
 /// answers it: someone looked. A refused one does not.
 pub fn asks(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> Vec<Ask> {
+    asked(model, ledger, refused).0
+}
+
+/// The reviews asked, and how many the ledger already answers.
+fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>, usize) {
+    let mut answered = 0;
     let index = Index::of(model);
     let reviewed: BTreeSet<(&Path, &Option<Vec<Path>>)> = ledger
         .reviews
@@ -537,7 +737,11 @@ pub fn asks(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> Vec<Ask
         };
         for list in &links {
             let from = Some(list.clone());
-            if reviewed.contains(&(at, &from)) || model::link(&index, at, list).is_none() {
+            if model::link(&index, at, list).is_none() {
+                continue;
+            }
+            if reviewed.contains(&(at, &from)) {
+                answered += 1;
                 continue;
             }
             let names: Vec<String> = list.iter().map(|p| p.to_string()).collect();
@@ -556,6 +760,7 @@ pub fn asks(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> Vec<Ask
                 from,
                 message: format!("Mitra takes {what} as written, with no review: what rests on it is assumed; review the link"),
                 line: format!("review {at} {written} holds by \"human:<name>\";"),
+                blocking: false,
             });
         }
         // A test tied to it: that it shows the sentence, until a
@@ -570,6 +775,7 @@ pub fn asks(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> Vec<Ask
             });
             tied = true;
             if seen {
+                answered += 1;
                 continue;
             }
             let name = s.by.trim_start_matches("test:");
@@ -581,9 +787,13 @@ pub fn asks(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> Vec<Ask
                     "Mitra assumes the test `{name}` shows `{at}`, as its comment ties it, with no review: what rests on it is assumed; review that it does"
                 ),
                 line: format!("review {at} holds by \"human:<name>\" seeing \"{}\";", s.by),
+                blocking: false,
             });
         }
         if let Item::Ensure(e) = item {
+            if e.from.is_empty() && !tied && reviewed.contains(&(at, &None)) {
+                answered += 1;
+            }
             if e.from.is_empty() && !tied && !reviewed.contains(&(at, &None)) {
                 asks.push(Ask {
                     code: X012,
@@ -593,11 +803,12 @@ pub fn asks(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> Vec<Ask
                         "only words say `{at}`, and nothing below gives it: review it, seeing the test that shows it if one does"
                     ),
                     line: format!("review {at} holds by \"human:<name>\" seeing \"test:<name>\";"),
+                    blocking: false,
                 });
             }
         }
     }
-    asks
+    (asks, answered)
 }
 
 /// Two measurements that say the same, by the same voice, whatever

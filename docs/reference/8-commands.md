@@ -79,10 +79,12 @@ ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc:
   = help: once reviewed, write in the store `review calc::divides from holds by "human:<name>";`
 
 asks: 1 (1 X012); not shown here: 0 findings of explain, 0 of reading the code and the report (`mitra explain` shows them)
+ladder: clean, tested, consistent: 6 contradicted in the system and 0 in the model, e2e 0/0, cases 0/0, reviewed 0/1 (stands on tested; next: consistent)
 ```
 
 Explain shows at most `[explain] asks` of the tests (20); `mitra asks`
-shows them all.
+shows them all. Both end with the ladder
+([chapter 5](5-ties-and-evidence.md#end-to-end-and-the-ladder)).
 
 ## blame
 
@@ -222,6 +224,7 @@ cases = 1024           # the most points an `all` or `any` is decided on
 rests = 1024           # the most sets of evidence a rule combines, duplicates removed
 runs = true            # run check and mc on the model for the model column; false turns it off
 asks = 20              # the most tests the model asks for that explain shows; the others are counted (`mitra asks` shows all)
+e2e = "advice"         # an end to end example never run on the system (X021): "advice", or "blocking" (exit code 3)
 [numbers]
 base_rate = 0.5        # what a statement is expected to be with no evidence
 prior_weight = 2.0     # how many runs uncertainty weighs as
@@ -257,6 +260,7 @@ A section, a key or a value Mitra does not take is
 | 0 | done; findings and verdicts are answers, not faults |
 | 1 | something is not well formed: the model, the evidence or `mitra.toml` |
 | 2 | a wrong command line, or a file that cannot be read |
+| 3 | `explain` or `asks`: a blocking ask stands (`[explain] e2e = "blocking"`) |
 | 101 | a fault of Mitra itself (please report it), as Rust gives for a panic |
 
 Messages are written as `rustc` writes them: `error[M005]` or

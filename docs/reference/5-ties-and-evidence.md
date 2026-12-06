@@ -348,6 +348,38 @@ At most `[explain] asks` of them are shown (20), the others counted;
 `mitra asks` lists every ask, by kind ([chapter 8](8-commands.md#asks)).
 `[explain] runs = false` turns the model column off.
 
+## End to end and the ladder
+
+An example of the model (not of a function) says what the whole system
+does. Explain looks for a measured run that took it: the same function
+called with the same inputs and givens, a value seen, and what the row
+says given. An example no run took is asked for first of all the tests
+([X021](codes/X021.md)), with the row to write as a test. With
+`[explain] e2e = "blocking"`, it is a blocking ask: `explain` and
+`asks` exit with 3 while one stands (the default, `"advice"`, never
+blocks).
+
+The last line of `explain` and `asks` is the **ladder**: how far the
+evidence climbs, a rung at a time.
+
+```text
+ladder: clean, tested, consistent, e2e 3/5, cases 12/15, reviewed 27/54 (stands on consistent; next: e2e)
+```
+
+| Rung | Complete when |
+|---|---|
+| clean | no evidence refused |
+| tested | tests ran, and none failed |
+| consistent | nothing contradicted, in the system or in the model column |
+| e2e m/n | every end to end example of the model was run on the system, agreeing |
+| cases m/n | every case of every proved claim was measured, agreeing |
+| reviewed m/n | every review the model needs is written (links, words, tied tests) |
+
+A rung counts only once those below it are complete: the line says what
+the evidence stands on and the next rung. End to end comes before
+cases: a system run whole first, then every branch. The ladder is a
+count: it changes no verdict and no number.
+
 **Which column a review counts in.** A review that names a test
 (`seeing "test:…"`), a tie (a review of a tied item), or a link (`from`)
 is of the system. Any other review is of the model: someone read the

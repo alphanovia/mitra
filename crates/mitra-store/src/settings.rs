@@ -91,7 +91,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("parse", &["depth"]),
     ("agree", &["points", "splits", "length", "height"]),
     ("budget", &["steps", "depth"]),
-    ("explain", &["rounds", "cases", "rests", "runs", "asks"]),
+    ("explain", &["rounds", "cases", "rests", "runs", "asks", "e2e"]),
     (
         "numbers",
         &["base_rate", "prior_weight", "checker", "link", "voices"],
@@ -187,6 +187,10 @@ pub fn read(text: &str) -> Result<Settings> {
                 ("explain", "cases") => s.explain.cases = count(0)?,
                 ("explain", "rests") => s.explain.rests = count(0)?,
                 ("explain", "asks") => s.explain.asks = count(0)?,
+                ("explain", "e2e") => {
+                    let ways = [("advice", false), ("blocking", true)];
+                    s.explain.e2e_blocking = one_of(value, &at, &ways, &fail)?
+                }
                 ("explain", "runs") => {
                     s.explain.runs = match value.get_ref() {
                         DeValue::Boolean(b) => *b,

@@ -20,8 +20,9 @@
 //! write them: `src/lib.rs/div`, however the folders are spelled on
 //! the command line. The exit code is 1 when something is not well
 //! formed (an error), 2 when the command line is wrong or a file cannot
-//! be read, 101 on a fault of Mitra itself, 0 otherwise: findings are
-//! verdicts, not faults.
+//! be read, 3 when explain or asks leaves a blocking ask (`[explain]
+//! e2e = "blocking"`), 101 on a fault of Mitra itself, 0 otherwise:
+//! findings are verdicts, not faults.
 
 use mitra_lang::blame::{self, Suspect};
 use mitra_lang::catalogue::{Error, Finding, R005};
@@ -354,6 +355,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ),
         None => (String::new(), None),
     };
+    let mut tests: Option<(usize, usize)> = None;
     if let Some(text) = &report {
         let runs = reader::read_cargo_test(text);
         let passed = runs
@@ -373,6 +375,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             runs.len(),
             runs.len() - passed - failed
         );
+        tests = Some((runs.len(), failed));
     }
     // Code read with no report: its tests ran in none, and say so.
     let unreported = report.is_none() && !files.is_empty();
@@ -436,14 +439,21 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ledger.reviews.len(),
         model.ties.len()
     );
+    let ladder = explain::Ladder::of(&e, refused.len(), tests.filter(|(n, _)| *n > 0));
     match given.command.as_str() {
-        "explain" => explain_out(&e, &n),
+        "explain" => explain_out(&e, &n, read_findings),
         "asks" => asks_out(&e, read_findings),
         _ => blame_out(&model, &ledger, &e, &n, &settings.blame),
     }
-    Ok(match refused.is_empty() {
-        true => ExitCode::SUCCESS,
-        false => ExitCode::from(1),
+    if given.command != "blame" {
+        out!("{ladder}");
+    }
+    // A blocking ask that stands: 3 (the user's C, 2026-12-06).
+    let blocked = e.model.asks.iter().any(|a| a.blocking);
+    Ok(match (refused.is_empty(), blocked && given.command != "blame") {
+        (false, _) => ExitCode::from(1),
+        (true, true) => ExitCode::from(3),
+        (true, false) => ExitCode::SUCCESS,
     })
 }
 
@@ -592,7 +602,7 @@ fn rest_summary(rest: Option<&std::collections::BTreeSet<Taking>>) -> (u64, Vec<
 }
 
 /// Question 2.
-fn explain_out(e: &Explanation, n: &Numbers) {
+fn explain_out(e: &Explanation, n: &Numbers, read: usize) {
     let (mut explained, mut contradicted, mut unsupported) = (0, 0, 0);
     let (mut assumed_n, mut waiting) = (0, 0);
     for v in &e.verdicts {
@@ -718,7 +728,9 @@ fn explain_out(e: &Explanation, n: &Numbers) {
     out!(
         "explain: {} propositions, {explained} explained, {assumed_n} assumed ({waiting} waiting on a review), {contradicted} contradicted, {unsupported} unsupported; {} findings, {} hints, {} reviews asked",
         e.verdicts.len(),
-        e.findings.len(),
+        // Of explain and of reading the code and the report, both
+        // printed above (finding 58 B).
+        e.findings.len() + read,
         e.hints.len(),
         e.asks.len()
     );

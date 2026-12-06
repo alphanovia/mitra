@@ -196,6 +196,7 @@ pub const X017: Code = explain(17);
 pub const X018: Code = explain(18);
 pub const X019: Code = explain(19);
 pub const X020: Code = explain(20);
+pub const X021: Code = explain(21);
 
 const fn blame(number: u16) -> Code {
     Code {
@@ -452,6 +453,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(X018, "a case the model breaks: a test to keep once the model is fixed"),
     entry(X019, "a promise the model needs that nothing makes: claim it, test it"),
     entry(X020, "an invariant of the model: a property to test over the code"),
+    entry(X021, "an end to end example of the model never run on the system"),
     entry(B001, "a conflict the model's claims alone hold"),
     entry(B002, "more diagnoses than blame looked for"),
     entry(B003, "a diagnosis a proof by cases may outlive"),
@@ -548,17 +550,24 @@ pub struct Ask {
     pub from: Option<Vec<Path>>,
     pub message: String,
     pub line: String,
+    /// The project counts it as blocking (`[explain] e2e = "blocking"`):
+    /// explain and asks exit with 3 while it stands.
+    pub blocking: bool,
 }
 
 impl std::fmt::Display for Ask {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         // The tests the model says to run (X017 to X020): the row or
         // the property to test; the others, a review to write.
-        let help = match self.code.suit == Suit::Explain && (17..=20).contains(&self.code.number) {
+        let help = match self.code.suit == Suit::Explain && (17..=21).contains(&self.code.number) {
             true => format!("a test of the system: {}", self.line),
             false => format!("once reviewed, write in the store `{}`", self.line),
         };
-        write!(f, "ask[{}]: {}\n --> {}\n  = help: {help}", self.code, self.message, self.at)
+        let blocking = match self.blocking {
+            true => ", blocking",
+            false => "",
+        };
+        write!(f, "ask[{}{blocking}]: {}\n --> {}\n  = help: {help}", self.code, self.message, self.at)
     }
 }
 

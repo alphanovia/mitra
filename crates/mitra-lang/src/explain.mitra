@@ -135,6 +135,9 @@ subject explain {
 
     // Shown by tests/model_column.rs (the user's A to I, 2026-12-05).
     ensure model_column: "what Mitra's runs on the model say is kept in a column of its own and never moves the system's verdict, but for a claim the model proves, which counts for the system, as assumed, once a measured run agreeing with the model took each of its cases; and the model asks for the tests that would check the system matches it";
+    // Shown by tests/end_to_end.rs and tests/cli.rs (the user's A to E, 2026-12-06).
+    ensure end_to_end: "each end to end example of the model that no measured run of the system took, agreeing, is asked for as a test, first of all, and blocks when the project says so";
+    ensure ladder: "explain ends with how far the evidence climbs, rung by rung, each counted only once those below are complete: clean, tested, consistent, end to end, cases, reviewed";
     // Shown by tests/cli.rs.
     ensure all_asks: "`mitra asks` lists every ask explain makes, by kind, none left out";
 
