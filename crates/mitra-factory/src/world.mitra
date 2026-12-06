@@ -28,24 +28,27 @@ environment Mitra {
     // comments only) is refused too: there is nothing to build.
     fn check(m: Model) -> r: Result<Model, Log>;
     // `mitra explain`: a verdict for each thing it judges, from the
-    // code, its tests as the factory ran them and the model's store. A
-    // model Mitra cannot read explains nothing.
+    // code, its tests as the factory ran them and the model's store; the
+    // model's own runs (check, mc); and the end-to-end examples no
+    // measured run gave. A model Mitra cannot read explains nothing.
     fn explain(m: Model, t: Tree, r: Tests) -> y: Tally;
     // The promises of `old` that `new` no longer states as written.
     fn lost(old: Model, new: Model) -> ps: [Promise];
 
-    ensure judges: "Mitra gives each thing a model promises a verdict, from the code, its tests and the store";
+    ensure judges: "Mitra gives each thing a model promises a verdict, from the code, its tests and the store, and counts the end-to-end examples of the model that no test of the built program measured";
     ensure compares: "Mitra lists each promise of a model that another no longer states as it does";
 }
 
 environment Build {
 
-    // The build and every test it offers, run by the factory itself.
+    // The build, its static checks (the format, the lints with warnings
+    // denied, the compiler's warnings) and every test it offers, run by
+    // the factory itself.
     fn run(t: Tree) -> r: Tests;
     // The code and model's size: their lines, blank lines and comments aside.
     fn size(m: Model, t: Tree) -> n: integer;
 
-    ensure tested: "the factory builds the code and runs its tests itself";
+    ensure tested: "the factory builds the code, checks its format, lints and warnings, and runs its tests itself";
 }
 
 // A coding harness: Claude Code, opencode, a command (any program: the
@@ -87,13 +90,20 @@ subject Briefing {
     // what the model's comments ask of another language or tool is not
     // followed, and the session says so in its summary. The model may be
     // changed where it is wrong, the change said in the summary.
+    // Each brief has the asks guide: Mitra's asks sorted into those that
+    // block done (a failed test or static check, a contradiction, a test
+    // tied to a promise that failed, a case the model breaks, an
+    // end-to-end example not measured) and advice (a link or words to
+    // review, a case no run took, a promise to claim, an invariant to
+    // test, a test that measures nothing the model knows): blocking asks
+    // first, advice when they are met.
     // Intuition: the role's prompt, the ask, and the state (the tests and
-    // what they said, Mitra's verdicts and what it says is not
-    // explained, the last cycle's log). It may review in the store, in
-    // its own voice, what it checked itself: a tie against its test, a
-    // link against what it rests on, a claim against the code. It ends
-    // with `VERDICT: done` or `VERDICT: go on`, then `FOCUS:` and where
-    // to look.
+    // what they said, the static checks, Mitra's verdicts and asks, the
+    // last cycle's log). It may review in the store, in its own voice,
+    // what it checked itself: a tie against its test, a link against
+    // what it rests on, a claim against the code; no review is needed
+    // for done. It ends with `VERDICT: done` or `VERDICT: go on`, then
+    // `FOCUS:` and where to look.
     fn intuition(p: Prompt, ask: Prompt, f: Folder, w: Run) -> b: Brief;
     // Search: the focus, the failing tests and what Mitra says.
     fn search(p: Prompt, ask: Prompt, focus: Focus, f: Folder, w: Run) -> b: Brief;
@@ -101,4 +111,5 @@ subject Briefing {
     fn compress(p: Prompt, ask: Prompt, last: Diff, f: Folder, w: Run) -> b: Brief;
 
     ensure told: "each session is told its role, the ask and the state it starts from: Intuition the whole state, Search its focus, Compress what the search changed";
+    ensure guided: "each session is told which of Mitra's asks block done and which are only advice, and to meet the blocking ones first";
 }

@@ -19,8 +19,9 @@
 //   Compress makes the code and the model simpler, nudged by what the
 //     search just changed.
 //
-// The factory, not an agent, builds, tests and asks Mitra after every
-// session. Done is hard on purpose: Mitra explains everything it judges.
+// The factory, not an agent, builds, checks, tests and asks Mitra after
+// every session. Done is hard on purpose: a working, verified and
+// validated program (judge.mitra), with the model as its guide.
 //
 // Lean, YAGNI, KISS (user): a session is trusted to do what the
 // factory's brief says, and the factory makes sure it has the right
@@ -53,11 +54,17 @@ subject record Request { model: Model, ask: Prompt, at: Revision, output: Locati
 // ---- What the factory reads after a session.
 
 // The build and its tests, as the factory ran them. A build that fails
-// is a failed test. Beside these, the run's whole output, for Mitra.
-subject record Tests { run: integer, failed: integer, said: Log, .. }
+// is a failed test. `lint`: the static checks that failed (the format,
+// the lints, the compiler's warnings). Beside these, the run's whole
+// output, for Mitra.
+subject record Tests { run: integer, failed: integer, lint: integer, said: Log, .. }
 // Mitra's verdicts, one for each thing it judges: an ensure, a require,
-// a claim, a rule, a link and a tie; and what it says is not explained.
-subject record Tally { explained: integer, assumed: integer, contradicted: integer, unsupported: integer, said: Log }
+// a claim, a rule, a link and a tie. `contradicted` counts the
+// system's contradictions and the model's own (a claim its runs break).
+// `unmeasured`: the end-to-end examples of the model's outer parts that
+// no measured run of the built program gave. `said`: Mitra's asks, as
+// it wrote them.
+subject record Tally { explained: integer, assumed: integer, contradicted: integer, unsupported: integer, unmeasured: integer, said: Log }
 // One promise of a model, as written.
 subject record Promise { .. }
 // Git's diff: between two models, or what a session changed.
@@ -87,7 +94,7 @@ subject record Budget { cycles: integer, tokens: integer, seconds: integer, stal
 // sessions need, git failed, or Mitra refused the requested model.
 subject enum Failure { Harness, Environment, Git, ModelRefused }
 subject enum Stop {
-    Done,          // Intuition said done, and Mitra explains everything
+    Done,          // Intuition said done, and the program is checked, tested and validated
     OutOfBudget,   // cycles, tokens or time used up
     Stalled,       // too many cycles in a row changed nothing
     Failed(Failure)

@@ -17,6 +17,7 @@ subject Factory {
     require tested: Build::tested;
     require works: Coder::works;
     require told: Briefing::told;
+    require guided: Briefing::guided;
     require ready: Machine::ready;
     require strict: Judge::strict;
     require bounded: Judge::bounded;
@@ -162,19 +163,19 @@ subject Factory {
     // Completeness: the model in, explained as much as it can be.
     ensure explained: "the report gives Mitra's verdicts on the output model, against the code and tests the factory ran"
         from (judges, tested);
-    ensure focused: "each search works on where Intuition said to look, and Intuition sees the whole state"
-        from (told);
+    ensure focused: "each search works on where Intuition said to look, Intuition sees the whole state, and every session knows which of Mitra's asks block done"
+        from (told, guided);
 
-    // Correctness: done means everything explained, and the model's
-    // changes shown.
-    ensure only_checked: "the run is done only when Intuition says so and, on what is committed, the code builds, some test ran and all pass, and Mitra explains everything it judges"
+    // Correctness: done means a working, verified and validated
+    // program, and the model's changes shown.
+    ensure only_checked: "the run is done only when Intuition says so and, on what is committed, the program builds clean, some test ran and all pass, nothing is contradicted, and every end-to-end example of the model was measured on it"
         from (verdict::done_only_held, strict);
     ensure faithful: "the report lists every promise of the requested model the output no longer states, and the diff between them"
         from (compares);
 
     // Interface: how a run is asked for and read, kept so that any
     // factory built from this model can be evaluated the same way.
-    ensure usage: "the factory runs as `mitra-factory --settings FILE --model DIR --entry FILE --at REV --output BRANCH [--ask TEXT | --ask-file FILE] [--report FILE]`, with settings as factory.example.toml shows (harness claude, opencode or command); --report writes the report as JSON: branch (name, from, tip, or null), stop (Done, OutOfBudget, Stalled or Failed(cause)), cycles, spent (tokens, seconds), tests (run, failed), tally (explained, assumed, contradicted, unsupported), lost, change, and log, a line per session that starts `cycle N Role: T tokens, S s;`"
+    ensure usage: "the factory runs as `mitra-factory --settings FILE --model DIR --entry FILE --at REV --output BRANCH [--ask TEXT | --ask-file FILE] [--report FILE]`, with settings as factory.example.toml shows (harness claude, opencode or command); --report writes the report as JSON: branch (name, from, tip, or null), stop (Done, OutOfBudget, Stalled or Failed(cause)), cycles, spent (tokens, seconds), tests (run, failed, lint), tally (explained, assumed, contradicted, unsupported, unmeasured), lost, change, and log, a line per session that starts `cycle N Role: T tokens, S s;`"
         from (traced);
 
     // Observability: the input and output, and a line per session.
