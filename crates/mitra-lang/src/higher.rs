@@ -28,7 +28,10 @@ impl FnContract {
     /// The type of a function that fulfils it at `types`.
     pub fn at(&self, types: &[Type]) -> Type {
         let given: BTreeMap<String, Type> = self.params.iter().cloned().zip(types.iter().cloned()).collect();
-        Type::Fn(self.function.takes.iter().map(|(_, t)| t.given(&given)).collect(), Box::new(self.function.gives.1.given(&given)))
+        Type::Fn(
+            self.function.takes.iter().map(|(_, t)| t.given(&given)).collect(),
+            Box::new(self.function.gives.1.given(&given)),
+        )
     }
 }
 
@@ -42,7 +45,13 @@ pub fn fn_contracts(model: &Model) -> BTreeMap<String, FnContract> {
             if f.takes.first().is_some_and(|(n, _)| n == "self") {
                 return None;
             }
-            Some((c.name.clone(), FnContract { params: c.params.iter().map(|(n, _)| n.clone()).collect(), function: f.clone() }))
+            Some((
+                c.name.clone(),
+                FnContract {
+                    params: c.params.iter().map(|(n, _)| n.clone()).collect(),
+                    function: f.clone(),
+                },
+            ))
         })
         .collect()
 }
@@ -89,16 +98,34 @@ pub fn instances(model: &mut Model) -> Result<(), Refused> {
     let mut higher: BTreeMap<String, Higher> = BTreeMap::new();
     for (k, part) in model.parts.iter().enumerate() {
         for f in &part.functions {
-            let places: Vec<usize> = f.takes.iter().enumerate().filter(|(_, (_, t))| matches!(t, Type::Fn(..))).map(|(i, _)| i).collect();
+            let places: Vec<usize> = f
+                .takes
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, t))| matches!(t, Type::Fn(..)))
+                .map(|(i, _)| i)
+                .collect();
             if !places.is_empty() {
-                higher.insert(format!("{}::{}", part.name, f.name), Higher { part: k, function: f.clone(), places });
+                higher.insert(
+                    format!("{}::{}", part.name, f.name),
+                    Higher {
+                        part: k,
+                        function: f.clone(),
+                        places,
+                    },
+                );
             }
         }
     }
     if higher.is_empty() {
         return Ok(());
     }
-    let mut maker = Maker { higher: &higher, asked: vec![], model, refused: None };
+    let mut maker = Maker {
+        higher: &higher,
+        asked: vec![],
+        model,
+        refused: None,
+    };
     // The functions that take none: their calls made calls of instances.
     let mut bodies: Vec<(usize, usize, Function)> = vec![];
     for (k, part) in maker.model.parts.iter().enumerate() {
@@ -113,7 +140,14 @@ pub fn instances(model: &mut Model) -> Result<(), Refused> {
         let file = file_of(maker.model, k);
         let none = BTreeMap::new();
         let body = f.body.as_ref().map(|b| maker.fit(b, &none, &file));
-        let claims: Vec<Claim> = f.claims.iter().map(|c| Claim { holds: maker.fit(&c.holds, &none, &file), ..c.clone() }).collect();
+        let claims: Vec<Claim> = f
+            .claims
+            .iter()
+            .map(|c| Claim {
+                holds: maker.fit(&c.holds, &none, &file),
+                ..c.clone()
+            })
+            .collect();
         let g = &mut maker.model.parts[k].functions[j];
         g.body = body;
         g.claims = claims;
@@ -159,7 +193,16 @@ pub fn instances(model: &mut Model) -> Result<(), Refused> {
                 continue;
             }
             maker.asked.push((path.clone(), given.clone(), Site::default()));
-            let row = Example { takes: e.takes.iter().enumerate().filter(|(i, _)| !h.places.contains(i)).map(|(_, v)| v.clone()).collect(), ..e.clone() };
+            let row = Example {
+                takes: e
+                    .takes
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| !h.places.contains(i))
+                    .map(|(_, v)| v.clone())
+                    .collect(),
+                ..e.clone()
+            };
             pending_rows(&mut made, path, &given).push(row);
         }
     }
@@ -171,7 +214,12 @@ pub fn instances(model: &mut Model) -> Result<(), Refused> {
         }
         let file = file_of(maker.model, h.part);
         maker.bound(h, &given, site, &file);
-        let sub: BTreeMap<String, String> = h.places.iter().map(|&i| h.function.takes[i].0.clone()).zip(given.iter().cloned()).collect();
+        let sub: BTreeMap<String, String> = h
+            .places
+            .iter()
+            .map(|&i| h.function.takes[i].0.clone())
+            .zip(given.iter().cloned())
+            .collect();
         let name = instance_name(&h.function.name, &given);
         let mut f = maker.function(h, &sub, name, &file);
         if let Some(rows) = made.remove(&key) {
@@ -250,12 +298,24 @@ fn stub(model: &Model, f: &Function, n: &str, t: &Type) -> Function {
         (Some(c), Some((_, _, _types))) if c.functions.len() == 1 => {
             let sig = &c.functions[0];
             let named: Vec<(String, Type)> = sig.takes.iter().map(|(n, _)| n.clone()).zip(takes.iter().cloned()).collect();
-            let here = Signature { name: sig.name.clone(), takes: named.clone(), gives: (sig.gives.0.clone(), (**gives).clone()) };
+            let here = Signature {
+                name: sig.name.clone(),
+                takes: named.clone(),
+                gives: (sig.gives.0.clone(), (**gives).clone()),
+            };
             let path = format!("{}::{}", c.name, sig.name);
-            let claims = c.claims.iter().filter_map(|law| crate::generic::promise(law, &path, &here)).collect();
+            let claims = c
+                .claims
+                .iter()
+                .filter_map(|law| crate::generic::promise(law, &path, &here))
+                .collect();
             (named, (sig.gives.0.clone(), (**gives).clone()), claims)
         }
-        _ => (takes.iter().enumerate().map(|(i, t)| (format!("x{}", i + 1), t.clone())).collect(), ("y".to_string(), (**gives).clone()), vec![]),
+        _ => (
+            takes.iter().enumerate().map(|(i, t)| (format!("x{}", i + 1), t.clone())).collect(),
+            ("y".to_string(), (**gives).clone()),
+            vec![],
+        ),
     };
     let kind = bound.map_or("fn".to_string(), |(_, c, _)| c.clone());
     Function {
@@ -291,11 +351,24 @@ impl Maker<'_> {
             params: f.params.clone(),
             contracts: f.contracts.clone(),
             fn_inputs: vec![],
-            takes: f.takes.iter().enumerate().filter(|(i, _)| !h.places.contains(i)).map(|(_, t)| t.clone()).collect(),
+            takes: f
+                .takes
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !h.places.contains(i))
+                .map(|(_, t)| t.clone())
+                .collect(),
             gives: f.gives.clone(),
             body: f.body.as_ref().map(|b| self.fit(b, sub, file)),
             examples: vec![],
-            claims: f.claims.iter().map(|c| Claim { holds: self.fit(&c.holds, sub, file), ..c.clone() }).collect(),
+            claims: f
+                .claims
+                .iter()
+                .map(|c| Claim {
+                    holds: self.fit(&c.holds, sub, file),
+                    ..c.clone()
+                })
+                .collect(),
             rules: f.rules.clone(),
             ranges: f.ranges.clone(),
             steps: f.steps.clone(),
@@ -309,12 +382,11 @@ impl Maker<'_> {
             let n = &h.function.takes[i].0;
             let Some((_, c, types)) = h.function.fn_inputs.iter().find(|(x, _, _)| x == n) else { continue };
             let (part, name) = p.rsplit_once("::").unwrap_or(("", p));
-            let fulfils = self
-                .model
-                .parts
-                .iter()
-                .filter(|q| q.name == part)
-                .any(|q| q.implements.iter().any(|m| m.contract == *c && m.types == *types && m.functions.iter().any(|f| f == name)));
+            let fulfils = self.model.parts.iter().filter(|q| q.name == part).any(|q| {
+                q.implements
+                    .iter()
+                    .any(|m| m.contract == *c && m.types == *types && m.functions.iter().any(|f| f == name))
+            });
             if !fulfils && self.refused.is_none() {
                 let shown: Vec<String> = types.iter().map(crate::print::type_).collect();
                 let at = match shown.is_empty() {
@@ -324,7 +396,10 @@ impl Maker<'_> {
                 self.refused = Some(Refused {
                     file: file.to_string(),
                     site,
-                    message: format!("`{}` takes `{n}: {at}`, and `{name}` has no `impl {at} for {name}`", h.function.name),
+                    message: format!(
+                        "`{}` takes `{n}: {at}`, and `{name}` has no `impl {at} for {name}`",
+                        h.function.name
+                    ),
                 });
             }
         }
@@ -335,7 +410,13 @@ impl Maker<'_> {
     /// at what it is given.
     fn fit(&mut self, e: &Expression<Op>, sub: &BTreeMap<String, String>, file: &str) -> Expression<Op> {
         let Expression::Apply(op, args) = e else { return e.clone() };
-        let fitted: Vec<Arg<Op>> = args.iter().map(|a| Arg { binds: a.binds.clone(), body: self.fit(&a.body, sub, file) }).collect();
+        let fitted: Vec<Arg<Op>> = args
+            .iter()
+            .map(|a| Arg {
+                binds: a.binds.clone(),
+                body: self.fit(&a.body, sub, file),
+            })
+            .collect();
         match op {
             Op::CallInput(n, _) => match sub.get(n) {
                 Some(p) => Expression::Apply(Op::Call(p.clone(), Site::default()), fitted),
@@ -357,7 +438,12 @@ impl Maker<'_> {
                 }
                 let (part, name) = g.rsplit_once("::").unwrap_or(("", g));
                 self.asked.push((g.clone(), given.clone(), *site));
-                let rest = fitted.into_iter().enumerate().filter(|(i, _)| !h.places.contains(i)).map(|(_, a)| a).collect();
+                let rest = fitted
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(i, _)| !h.places.contains(i))
+                    .map(|(_, a)| a)
+                    .collect();
                 Expression::Apply(Op::Call(format!("{part}::{}", instance_name(name, &given)), *site), rest)
             }
             _ => Expression::Apply(op.clone(), fitted),
@@ -372,5 +458,10 @@ fn calls_to(e: &Expression<Op>, from: &str, to: &str) -> Expression<Op> {
         Op::Call(f, site) if f == from => Op::Call(to.to_string(), *site),
         _ => op.clone(),
     };
-    Expression::Apply(op, args.iter().map(|a| Arg { binds: a.binds.clone(), body: calls_to(&a.body, from, to) }).collect())
+    Expression::Apply(
+        op,
+        args.iter()
+            .map(|a| Arg { binds: a.binds.clone(), body: calls_to(&a.body, from, to) })
+            .collect(),
+    )
 }

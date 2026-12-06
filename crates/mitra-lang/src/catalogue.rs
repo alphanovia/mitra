@@ -70,7 +70,10 @@ pub struct Entry {
 }
 
 const fn model(number: u16) -> Code {
-    Code { suit: Suit::Model, number }
+    Code {
+        suit: Suit::Model,
+        number,
+    }
 }
 
 pub const M001: Code = model(1);
@@ -114,7 +117,10 @@ pub const M038: Code = model(38);
 pub const M039: Code = model(39);
 
 const fn agree(number: u16) -> Code {
-    Code { suit: Suit::Agree, number }
+    Code {
+        suit: Suit::Agree,
+        number,
+    }
 }
 
 pub const A001: Code = agree(1);
@@ -147,7 +153,10 @@ pub const A027: Code = agree(27);
 pub const A028: Code = agree(28);
 
 const fn evidence(number: u16) -> Code {
-    Code { suit: Suit::Evidence, number }
+    Code {
+        suit: Suit::Evidence,
+        number,
+    }
 }
 
 pub const V001: Code = evidence(1);
@@ -161,7 +170,10 @@ pub const V008: Code = evidence(8);
 pub const V009: Code = evidence(9);
 
 const fn explain(number: u16) -> Code {
-    Code { suit: Suit::Explain, number }
+    Code {
+        suit: Suit::Explain,
+        number,
+    }
 }
 
 pub const X001: Code = explain(1);
@@ -187,7 +199,10 @@ pub const X020: Code = explain(20);
 pub const X021: Code = explain(21);
 
 const fn blame(number: u16) -> Code {
-    Code { suit: Suit::Blame, number }
+    Code {
+        suit: Suit::Blame,
+        number,
+    }
 }
 
 pub const B001: Code = blame(1);
@@ -195,7 +210,10 @@ pub const B002: Code = blame(2);
 pub const B003: Code = blame(3);
 
 const fn parse(number: u16) -> Code {
-    Code { suit: Suit::Parse, number }
+    Code {
+        suit: Suit::Parse,
+        number,
+    }
 }
 
 pub const P001: Code = parse(1);
@@ -226,7 +244,10 @@ pub const P025: Code = parse(25);
 pub const P026: Code = parse(26);
 
 const fn reader(number: u16) -> Code {
-    Code { suit: Suit::Reader, number }
+    Code {
+        suit: Suit::Reader,
+        number,
+    }
 }
 
 pub const R001: Code = reader(1);
@@ -247,13 +268,21 @@ pub const R015: Code = reader(15);
 pub const R016: Code = reader(16);
 
 const fn entry(code: Code, title: &'static str) -> Entry {
-    Entry { code, title, retired: false }
+    Entry {
+        code,
+        title,
+        retired: false,
+    }
 }
 
 /// A code no longer given, kept so that it is never given to anything
 /// else.
 const fn retired(code: Code, title: &'static str) -> Entry {
-    Entry { code, title, retired: true }
+    Entry {
+        code,
+        title,
+        retired: true,
+    }
 }
 
 /// Every code, in order. Nothing is ever taken out: a code no longer
@@ -274,24 +303,60 @@ pub const CATALOGUE: &[Entry] = &[
     entry(M013, "a declaration that rests on itself"),
     entry(M014, "a rule named through itself"),
     entry(M015, "an example not of its function's types"),
-    entry(M016, "a use that names nothing of another part, or a name twice"),
+    entry(
+        M016,
+        "a use that names nothing of another part, or a name twice",
+    ),
     entry(M017, "a call of no function"),
     retired(M018, "a function or record of another part, not used"),
-    entry(M019, "a function that calls itself, not on a part of its input"),
-    entry(M020, "an impl that does not fit its contract, or names no function"),
-    entry(M021, "a model example that names no input or output, or states no output"),
-    entry(M022, "a model example not of its types, or missing an input"),
+    entry(
+        M019,
+        "a function that calls itself, not on a part of its input",
+    ),
+    entry(
+        M020,
+        "an impl that does not fit its contract, or names no function",
+    ),
+    entry(
+        M021,
+        "a model example that names no input or output, or states no output",
+    ),
+    entry(
+        M022,
+        "a model example not of its types, or missing an input",
+    ),
     entry(M023, "a correct, all or any a rule cannot write"),
     entry(M024, "two examples at one point that differ"),
     entry(M025, "a range type that holds no number"),
     entry(M026, "an example outside the range of its type"),
-    entry(M027, "an enum or a record declared so that no value fits it"),
-    entry(M028, "a part holding parts that holds more than parts, requires, ensures and examples"),
-    entry(M029, "an ensure of a part holding parts that rests on what is not its parts' ensures"),
-    entry(M030, "a `self` that is not the first of a method of a part with a record"),
-    entry(M031, "a claim `by induction` on what is not an input that is a tree"),
-    entry(M032, "a proof written as its step alone that no proof, or two, fill in"),
-    entry(M033, "a claim `by invariant` of what is not a loop's function"),
+    entry(
+        M027,
+        "an enum or a record declared so that no value fits it",
+    ),
+    entry(
+        M028,
+        "a part holding parts that holds more than parts, requires, ensures and examples",
+    ),
+    entry(
+        M029,
+        "an ensure of a part holding parts that rests on what is not its parts' ensures",
+    ),
+    entry(
+        M030,
+        "a `self` that is not the first of a method of a part with a record",
+    ),
+    entry(
+        M031,
+        "a claim `by induction` on what is not an input that is a tree",
+    ),
+    entry(
+        M032,
+        "a proof written as its step alone that no proof, or two, fill in",
+    ),
+    entry(
+        M033,
+        "a claim `by invariant` of what is not a loop's function",
+    ),
     entry(M034, "a set of a rule whose range holds no point"),
     entry(M035, "a route claim of a function with no body"),
     entry(M036, "a route naming no function of the model"),
@@ -308,9 +373,18 @@ pub const CATALOGUE: &[Entry] = &[
     // Now M024: a model with it is not well formed.
     retired(A008, "two examples at one point that differ"),
     entry(A009, "an input of a model example no output reads"),
-    entry(A010, "a comparison that holds given the claims of a function with no body"),
-    entry(A011, "a call a row's `then` lists that the run does not make"),
-    entry(A012, "a value written in a row that breaks its record's claims"),
+    entry(
+        A010,
+        "a comparison that holds given the claims of a function with no body",
+    ),
+    entry(
+        A011,
+        "a call a row's `then` lists that the run does not make",
+    ),
+    entry(
+        A012,
+        "a value written in a row that breaks its record's claims",
+    ),
     entry(A013, "a loop that never ends"),
     entry(A014, "an example whose run calls for a value nothing gives"),
     entry(A015, "a given an example's run never calls"),
@@ -329,27 +403,51 @@ pub const CATALOGUE: &[Entry] = &[
     entry(A028, "a `use` that changes nothing"),
     entry(V001, "a measurement that names no input or output"),
     entry(V002, "a measurement through no tie"),
-    entry(V003, "a measured value not of its type, or of an opaque record"),
+    entry(
+        V003,
+        "a measured value not of its type, or of an opaque record",
+    ),
     entry(V004, "a measurement of no run"),
     entry(V005, "a review of nothing a review can name"),
     entry(V006, "a measurement missing an input, or with no output"),
-    entry(V007, "a voice missing, not of a kind, Mitra's own, or saying twice"),
+    entry(
+        V007,
+        "a voice missing, not of a kind, Mitra's own, or saying twice",
+    ),
     retired(V008, "a measured value outside the range of its type"),
     entry(V009, "a test tied to what is no ensure"),
-    entry(X001, "a measurement nothing in the model says what to expect of"),
-    entry(X002, "a failed test whose expected value the model does not give"),
+    entry(
+        X001,
+        "a measurement nothing in the model says what to expect of",
+    ),
+    entry(
+        X002,
+        "a failed test whose expected value the model does not give",
+    ),
     entry(X003, "a claim a measurement does not decide"),
     entry(X004, "an output the model cannot compute from the inputs"),
     entry(X005, "an input nothing measured reads"),
     entry(X006, "judging stopped before it was done"),
     entry(X007, "an opaque function measured the same each time"),
-    entry(X008, "two measurements that say one thing, by one voice and count"),
+    entry(
+        X008,
+        "two measurements that say one thing, by one voice and count",
+    ),
     entry(X009, "a budget of steps or depth reached"),
-    entry(X010, "a value known in part, where only what is not known could tell"),
+    entry(
+        X010,
+        "a value known in part, where only what is not known could tell",
+    ),
     entry(X011, "a measured value outside the range of its type"),
-    entry(X012, "a link, or a piece said only in words, no voice reviewed"),
+    entry(
+        X012,
+        "a link, or a piece said only in words, no voice reviewed",
+    ),
     entry(X013, "an all or an any over a set no point is in"),
-    entry(X014, "a measured value that breaks, or may break, its record's claims"),
+    entry(
+        X014,
+        "a measured value that breaks, or may break, its record's claims",
+    ),
     entry(X015, "a test tied to an ensure that failed"),
     entry(X016, "a measured point at which a loop never ends"),
     entry(X017, "a case the model holds its claims on that no measured run took"),
@@ -366,13 +464,19 @@ pub const CATALOGUE: &[Entry] = &[
     entry(P004, "a tuple or record whose type cannot be told"),
     entry(P005, "a fraction with zero below"),
     entry(P006, "a `match` that misses a variant, or names one twice"),
-    entry(P007, "an unknown variant, or one given the wrong number of values"),
+    entry(
+        P007,
+        "an unknown variant, or one given the wrong number of values",
+    ),
     entry(P008, "a type given the wrong type arguments"),
     entry(P009, "a value whose type cannot be told here"),
     entry(P010, "a part no file of the project declares"),
     entry(P011, "a text nested past the parser's depth budget"),
     entry(P012, "a part reopened as another kind"),
-    entry(P013, "a method call on a value whose part has no such method"),
+    entry(
+        P013,
+        "a method call on a value whose part has no such method",
+    ),
     entry(P014, "a part a `use` names that two folders declare"),
     entry(P015, "a `mitra.toml` Mitra cannot read"),
     entry(P016, "a value `;` drops that is not `()`"),
@@ -391,13 +495,19 @@ pub const CATALOGUE: &[Entry] = &[
     entry(R003, "a `measures` comment on no test"),
     entry(R004, "a test that measures nothing the reader knows"),
     entry(R005, "a measuring test that did not run"),
-    entry(R006, "what names nothing of the model, or is not of its types"),
+    entry(
+        R006,
+        "what names nothing of the model, or is not of its types",
+    ),
     entry(R007, "a measurement through no tie"),
     entry(R008, "a review seeing a test that did not pass"),
     entry(R009, "a test binary that stopped before its result"),
     entry(R010, "a test Mitra could not read in the report"),
     entry(R011, "a field or variant on one side of a tie only"),
-    entry(R012, "a field whose Rust type holds values its model type does not"),
+    entry(
+        R012,
+        "a field whose Rust type holds values its model type does not",
+    ),
     entry(R013, "a Rust form Mitra cannot write yet"),
     entry(R014, "a given no row follows"),
     entry(R015, "a tie to nothing"),
@@ -486,6 +596,10 @@ impl std::fmt::Display for Error {
 /// `finding[A001]: …`, then where.
 impl std::fmt::Display for Finding {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "finding[{}]: {}\n --> {}", self.code, self.message, self.at)
+        write!(
+            f,
+            "finding[{}]: {}\n --> {}",
+            self.code, self.message, self.at
+        )
     }
 }

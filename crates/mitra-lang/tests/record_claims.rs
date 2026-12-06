@@ -34,18 +34,49 @@ const SPAN: &str = "subject Span {
 fn a_record_claim_is_read_where_a_value_is_made() {
     let (agreed, _) = agree(&model(SPAN), &Settings::default());
     let of = |f: &str| -> Vec<(&str, &Agreement)> {
-        agreed.iter().filter(|a| a.at.to_string() == format!("Span::{f}")).map(|a| (a.against.as_str(), &a.agreement)).collect()
+        agreed
+            .iter()
+            .filter(|a| a.at.to_string() == format!("Span::{f}"))
+            .map(|a| (a.against.as_str(), &a.agreement))
+            .collect()
     };
-    assert!(matches!(of("make")[..], [("claim `Span::ordered` of what it gives", Agreement::Fails { .. })]), "{:?}", of("make"));
-    assert!(matches!(of("unit")[..], [("claim `Span::ordered` of what it gives", Agreement::Holds)]), "{:?}", of("unit"));
+    assert!(
+        matches!(
+            of("make")[..],
+            [(
+                "claim `Span::ordered` of what it gives",
+                Agreement::Fails { .. }
+            )]
+        ),
+        "{:?}",
+        of("make")
+    );
+    assert!(
+        matches!(
+            of("unit")[..],
+            [("claim `Span::ordered` of what it gives", Agreement::Holds)]
+        ),
+        "{:?}",
+        of("unit")
+    );
     // Bounds lose that both fields are `a`: unknown, and said (A007).
-    assert!(matches!(of("point")[..], [(_, Agreement::Unknown { .. })]), "{:?}", of("point"));
+    assert!(
+        matches!(of("point")[..], [(_, Agreement::Unknown { .. })]),
+        "{:?}",
+        of("point")
+    );
     // `widen` breaks it for d < 0: `self` here is what it was given.
-    assert!(matches!(of("widen")[..], [(_, Agreement::Fails { .. })]), "{:?}", of("widen"));
+    assert!(
+        matches!(of("widen")[..], [(_, Agreement::Fails { .. })]),
+        "{:?}",
+        of("widen")
+    );
     assert!(of("low").is_empty());
     let out = said(SPAN);
     assert!(
-        out.iter().any(|f| f.starts_with("finding[A001]: the body breaks claim `Span::ordered` of what it gives at a = ") && f.ends_with("--> Span::make")),
+        out.iter().any(|f| f.starts_with(
+            "finding[A001]: the body breaks claim `Span::ordered` of what it gives at a = "
+        ) && f.ends_with("--> Span::make")),
         "{out:?}"
     );
 }
@@ -62,7 +93,13 @@ fn a_nested_record_is_read_where_another_part_makes_it() {
             fn flip(a: integer, b: integer) -> r: geo::Range { geo::Range { lo: b, hi: a } }
         }",
     );
-    assert!(out.iter().any(|f| f.contains("claim `geo::Range::ordered` of what it gives") && f.contains("--> make::flip")), "{out:?}");
+    assert!(
+        out.iter().any(
+            |f| f.contains("claim `geo::Range::ordered` of what it gives")
+                && f.contains("--> make::flip")
+        ),
+        "{out:?}"
+    );
 }
 
 const MONOTONE: &str = "contract Monotone<T: Number> {
@@ -88,9 +125,15 @@ fn a_law_every_impl_breaks_is_said_once() {
         "finding[A005]: every impl of `Monotone` breaks it: `A::down` false at a = 0, b = 1; `B::neg` false at a = 0, b = 1; the claim, or every impl, is to look at\n --> Monotone::rises"
     );
     // One impl that keeps it: each that breaks it is said, at the impl.
-    let out = said(&format!("{MONOTONE}\nsubject C {{\n    fn same(_p: integer) -> q: integer {{ 7 }}\n    impl Monotone<integer> for same;\n}}"));
+    let out = said(&format!(
+        "{MONOTONE}\nsubject C {{\n    fn same(_p: integer) -> q: integer {{ 7 }}\n    impl Monotone<integer> for same;\n}}"
+    ));
     let at: Vec<&str> = out.iter().filter_map(|f| f.split("--> ").nth(1)).collect();
-    assert_eq!(at, ["A::down::Monotone::rises", "B::neg::Monotone::rises"], "{out:?}");
+    assert_eq!(
+        at,
+        ["A::down::Monotone::rises", "B::neg::Monotone::rises"],
+        "{out:?}"
+    );
     // One impl alone: said at it, as before.
     let one = MONOTONE.split("subject B").next().unwrap();
     let out = said(one);
@@ -111,7 +154,10 @@ fn a_record_claim_is_read_in_the_ranges_of_what_is_taken() {
         ),
         &Settings::default(),
     );
-    assert!(matches!(agreed[..], [ref a] if a.agreement == Agreement::Holds), "{agreed:?}");
+    assert!(
+        matches!(agreed[..], [ref a] if a.agreement == Agreement::Holds),
+        "{agreed:?}"
+    );
 }
 
 /// What takes a record counts on its claims: what relates two of its
@@ -129,12 +175,23 @@ fn what_takes_a_record_counts_on_its_claims() {
         ),
         &Settings::default(),
     );
-    let of = |f: &str| agreed.iter().find(|a| a.at.to_string() == format!("Span::{f}")).map(|a| a.agreement.clone());
+    let of = |f: &str| {
+        agreed
+            .iter()
+            .find(|a| a.at.to_string() == format!("Span::{f}"))
+            .map(|a| a.agreement.clone())
+    };
     assert_eq!(of("width"), Some(Agreement::Holds));
     assert_eq!(of("width_of"), Some(Agreement::Holds));
     // `self` in the promise is what `widen` takes, not what it gives.
     let shown: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
-    assert!(shown.iter().any(|f| f.contains("at self = Span { lo: 0, hi: 0 }, d = -1") && f.ends_with("--> Span::widen")), "{shown:?}");
+    assert!(
+        shown
+            .iter()
+            .any(|f| f.contains("at self = Span { lo: 0, hi: 0 }, d = -1")
+                && f.ends_with("--> Span::widen")),
+        "{shown:?}"
+    );
 }
 
 const ROWS: &str = "environment Ruler {
@@ -173,7 +230,11 @@ fn a_value_written_in_a_row_is_checked() {
     ];
     // `first` gives a Span its Pair holds: kept, as the Pair was checked
     // where it entered.
-    assert!(!out.iter().any(|f| f.contains("A007") && f.contains("Span::first")), "{out:?}");
+    assert!(
+        !out.iter()
+            .any(|f| f.contains("A007") && f.contains("Span::first")),
+        "{out:?}"
+    );
     assert_eq!(a012, expect.iter().collect::<Vec<_>>(), "{out:?}");
 }
 
@@ -201,7 +262,10 @@ fn a_measured_value_is_checked() {
     let ties = "tie Ruler at \"src/ruler.rs\";\ntie Span at \"src/span.rs\";";
     let m = mitra_lang::store::tied(&m, ties).unwrap().0;
     let span = |lo: i64, hi: i64| {
-        let r = match &m.parts.iter().find(|p| p.name == "Span").unwrap().functions[2].gives.1 {
+        let r = match &m.parts.iter().find(|p| p.name == "Span").unwrap().functions[2]
+            .gives
+            .1
+        {
             mitra_lang::simulation::Type::Record(r) => r.clone(),
             t => panic!("{t:?}"),
         };
@@ -220,17 +284,38 @@ fn a_measured_value_is_checked() {
     let ledger = Ledger {
         ties: vec![],
         measurements: vec![
-            measured(vec![(p("Ruler::measure::s"), span(5, 0))], vec![(p("Span::read::w"), Value::Int((-5).into()))], true),
-            measured(vec![(p("Span::flip::s"), span(3, 1))], vec![(p("Span::flip::r"), span(1, 3))], true),
-            measured(vec![(p("Span::flip::s"), span(1, 3))], vec![(p("Span::flip::r"), span(3, 1))], true),
-            measured(vec![(p("Span::flip::s"), span(1, 3))], vec![(p("Span::flip::r"), span(3, 1))], false),
+            measured(
+                vec![(p("Ruler::measure::s"), span(5, 0))],
+                vec![(p("Span::read::w"), Value::Int((-5).into()))],
+                true,
+            ),
+            measured(
+                vec![(p("Span::flip::s"), span(3, 1))],
+                vec![(p("Span::flip::r"), span(1, 3))],
+                true,
+            ),
+            measured(
+                vec![(p("Span::flip::s"), span(1, 3))],
+                vec![(p("Span::flip::r"), span(3, 1))],
+                true,
+            ),
+            measured(
+                vec![(p("Span::flip::s"), span(1, 3))],
+                vec![(p("Span::flip::r"), span(3, 1))],
+                false,
+            ),
         ],
         reviews: vec![],
         supports: vec![],
     };
     let e = explain(&m, &ledger, &Explaining::default());
     assert_eq!(mitra_lang::evidence::check(&m, &ledger), vec![]);
-    let x014: Vec<String> = e.findings.iter().filter(|f| f.code.to_string() == "X014").map(|f| format!("{}: {}", f.at, f.message)).collect();
+    let x014: Vec<String> = e
+        .findings
+        .iter()
+        .filter(|f| f.code.to_string() == "X014")
+        .map(|f| format!("{}: {}", f.at, f.message))
+        .collect();
     assert_eq!(
         x014,
         [
@@ -256,7 +341,12 @@ fn a_claim_is_read_where_the_promise_holds() {
         ),
         &Settings::default(),
     );
-    let of = |f: &str| agreed.iter().find(|a| a.at.to_string() == format!("Flags::{f}")).map(|a| a.agreement.clone());
+    let of = |f: &str| {
+        agreed
+            .iter()
+            .find(|a| a.at.to_string() == format!("Flags::{f}"))
+            .map(|a| a.agreement.clone())
+    };
     assert_eq!(of("holds"), Some(Agreement::Holds), "{agreed:?}");
     assert_eq!(of("same"), Some(Agreement::Holds), "{agreed:?}");
 }
@@ -285,8 +375,16 @@ fn records_held_anywhere_in_a_row_are_checked() {
             }
         }",
     );
-    for (bad, at) in [("lo: 4, hi: 2", "Span::count"), ("lo: 6, hi: 5", "Span::some"), ("lo: 8, hi: 7", "Span::log")] {
-        assert!(out.iter().any(|f| f.contains("A012") && f.contains(bad) && f.ends_with(at)), "{bad}: {out:?}");
+    for (bad, at) in [
+        ("lo: 4, hi: 2", "Span::count"),
+        ("lo: 6, hi: 5", "Span::some"),
+        ("lo: 8, hi: 7", "Span::log"),
+    ] {
+        assert!(
+            out.iter()
+                .any(|f| f.contains("A012") && f.contains(bad) && f.ends_with(at)),
+            "{bad}: {out:?}"
+        );
     }
 }
 
@@ -302,7 +400,12 @@ fn what_a_model_row_expects_is_checked() {
             when Span::flip(Span { lo: 1, hi: 3 }) then Span { lo: 3, hi: 1 }
         }",
     );
-    assert!(out.iter().any(|f| f.contains("A012") && f.contains("Span { lo: 3, hi: 1 }") && f.ends_with("examples::0")), "{out:?}");
+    assert!(
+        out.iter().any(|f| f.contains("A012")
+            && f.contains("Span { lo: 3, hi: 1 }")
+            && f.ends_with("examples::0")),
+        "{out:?}"
+    );
 }
 
 /// A record a body makes and passes on is read where it is made: what
@@ -322,16 +425,36 @@ fn a_record_made_on_the_way_is_read_where_it_is_made() {
     }";
     let (agreed, _) = agree(&model(text), &Settings::default());
     let of = |f: &str| -> Vec<(String, Agreement)> {
-        agreed.iter().filter(|a| a.at.to_string() == format!("Span::{f}")).map(|a| (a.against.clone(), a.agreement.clone())).collect()
+        agreed
+            .iter()
+            .filter(|a| a.at.to_string() == format!("Span::{f}"))
+            .map(|a| (a.against.clone(), a.agreement.clone()))
+            .collect()
     };
     let made = "claim `Span::ordered` of the `Span` it makes".to_string();
-    assert!(matches!(&of("arg")[..], [(m, Agreement::Fails { .. })] if *m == made), "{:?}", of("arg"));
-    assert!(matches!(&of("bound")[..], [(m, Agreement::Fails { .. })] if *m == made), "{:?}", of("bound"));
+    assert!(
+        matches!(&of("arg")[..], [(m, Agreement::Fails { .. })] if *m == made),
+        "{:?}",
+        of("arg")
+    );
+    assert!(
+        matches!(&of("bound")[..], [(m, Agreement::Fails { .. })] if *m == made),
+        "{:?}",
+        of("bound")
+    );
     // Under its `if`: only where `a <= b`.
     assert_eq!(of("guarded"), [(made.clone(), Agreement::Holds)]);
-    assert!(matches!(&of("update")[..], [(m, Agreement::Fails { .. })] if *m == made), "{:?}", of("update"));
+    assert!(
+        matches!(&of("update")[..], [(m, Agreement::Fails { .. })] if *m == made),
+        "{:?}",
+        of("update")
+    );
     // Of a name a `match` binds: not read, and said.
-    assert!(matches!(&of("arm")[..], [(m, Agreement::Unknown { why })] if *m == made && why.contains("`x`")), "{:?}", of("arm"));
+    assert!(
+        matches!(&of("arm")[..], [(m, Agreement::Unknown { why })] if *m == made && why.contains("`x`")),
+        "{:?}",
+        of("arm")
+    );
     // What it gives is read once, as what it gives.
     let given = of("given");
     assert_eq!(given.len(), 1, "{given:?}");
@@ -356,7 +479,11 @@ fn where_a_record_is_made_is_read_exactly() {
     }";
     let (agreed, _) = agree(&model(text), &Settings::default());
     let of = |f: &str| -> Vec<(String, Agreement)> {
-        agreed.iter().filter(|a| a.at.to_string() == format!("Span::{f}")).map(|a| (a.against.clone(), a.agreement.clone())).collect()
+        agreed
+            .iter()
+            .filter(|a| a.at.to_string() == format!("Span::{f}"))
+            .map(|a| (a.against.clone(), a.agreement.clone()))
+            .collect()
     };
     let made = "claim `Span::ordered` of the `Span` it makes".to_string();
     assert_eq!(of("let_holds"), [(made.clone(), Agreement::Holds)]);
@@ -368,5 +495,9 @@ fn where_a_record_is_made_is_read_exactly() {
         assert_eq!(said.len(), 1, "{f}: {said:?}");
         assert_eq!(said[0].0, "claim `Span::ordered` of what it gives");
     }
-    assert!(matches!(&of("pair")[..], [(m, Agreement::Fails { .. })] if *m == made), "{:?}", of("pair"));
+    assert!(
+        matches!(&of("pair")[..], [(m, Agreement::Fails { .. })] if *m == made),
+        "{:?}",
+        of("pair")
+    );
 }

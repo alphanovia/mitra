@@ -13,7 +13,10 @@ use crate::simulation::Value;
 /// at that point. `None` when `q` is neither, or its set is not of
 /// whole numbers. There are as many cases as points: a large set is
 /// taken or refuted instead.
-pub fn cases(q: &Prop, mut case: impl FnMut(&Prop, &[Value]) -> Expression<Op>) -> Option<Expression<Op>> {
+pub fn cases(
+    q: &Prop,
+    mut case: impl FnMut(&Prop, &[Value]) -> Expression<Op>,
+) -> Option<Expression<Op>> {
     let (Prop::All { over, .. } | Prop::Any { over, .. }) = q else {
         return None;
     };
@@ -22,7 +25,10 @@ pub fn cases(q: &Prop, mut case: impl FnMut(&Prop, &[Value]) -> Expression<Op>) 
         let point = point?;
         let goal = q.at(&point)?;
         let body = case(&goal, &point);
-        args.push(Arg { binds: vec![], body });
+        args.push(Arg {
+            binds: vec![],
+            body,
+        });
     }
     Some(Expression::Apply(Op::Cases { q: q.clone() }, args))
 }
@@ -32,8 +38,18 @@ pub fn cases(q: &Prop, mut case: impl FnMut(&Prop, &[Value]) -> Expression<Op>) 
 /// body of `q` at `at`, the point the intro binds, which the proof
 /// names `name`. One proof, whatever the size of the set. `None` when
 /// `q` is neither.
-pub fn intro(q: &Prop, name: &str, body: impl FnOnce(&Prop, &Term) -> Expression<Op>) -> Option<Expression<Op>> {
+pub fn intro(
+    q: &Prop,
+    name: &str,
+    body: impl FnOnce(&Prop, &Term) -> Expression<Op>,
+) -> Option<Expression<Op>> {
     let (goal, at) = (q.introduced()?, q.arbitrary_point()?);
     let body = body(&goal, &at);
-    Some(Expression::Apply(Op::Intro { q: q.clone() }, vec![Arg { binds: vec![name.to_string()], body }]))
+    Some(Expression::Apply(
+        Op::Intro { q: q.clone() },
+        vec![Arg {
+            binds: vec![name.to_string()],
+            body,
+        }],
+    ))
 }

@@ -15,7 +15,10 @@ use mitra_lang::simulation::Value;
 const TIE: &str = "calc::div at src/lib.rs/div";
 
 fn div() -> Model {
-    let path = format!("{}/examples/div/tied.mitra", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let path = format!(
+        "{}/examples/div/tied.mitra",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
+    );
     let model = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
     // Its ties are in its store: the model writes none.
     let store = path.replace("div/tied.mitra", "div/tied.store.mitra").replace("fall/fall.mitra", "fall/evidence.mitra");
@@ -31,7 +34,10 @@ fn int(n: i64) -> Value {
 }
 fn divided(a: i64, b: i64, q: i64, count: u64) -> Measurement {
     Measurement {
-        inputs: vec![(path("calc::div::a"), int(a)), (path("calc::div::b"), int(b))],
+        inputs: vec![
+            (path("calc::div::a"), int(a)),
+            (path("calc::div::b"), int(b)),
+        ],
         outputs: vec![(path("calc::div::q"), int(q))],
         seen: true,
         count,
@@ -41,10 +47,19 @@ fn divided(a: i64, b: i64, q: i64, count: u64) -> Measurement {
     }
 }
 fn tie_reviewed() -> Review {
-    Review { from: None, seeing: vec![], prop: path("calc::div"), holds: true, by: "agent:a".to_string() }
+    Review {
+        from: None,
+        seeing: vec![],
+        prop: path("calc::div"),
+        holds: true,
+        by: "agent:a".to_string(),
+    }
 }
 fn correct(a: i64, b: i64) -> Prop {
-    Prop::Correct { function: "calc::div".to_string(), at: Term::Point(vec![int(a), int(b)]) }
+    Prop::Correct {
+        function: "calc::div".to_string(),
+        at: Term::Point(vec![int(a), int(b)]),
+    }
 }
 fn voices(e: &Explanation, p: &Prop) -> Vec<String> {
     let n = Numbers::of(e, &numbers::Settings::default());
@@ -60,10 +75,19 @@ fn voices(e: &Explanation, p: &Prop) -> Vec<String> {
 #[test]
 fn the_test_is_in_what_the_check_gives() {
     let m = div();
-    let ledger = Ledger { ties: vec![], measurements: vec![divided(6, 2, 3, 1)], reviews: vec![tie_reviewed()], supports: vec![] };
+    let ledger = Ledger {
+        ties: vec![],
+        measurements: vec![divided(6, 2, 3, 1)],
+        reviews: vec![tie_reviewed()],
+        supports: vec![],
+    };
     let e = explain(&m, &ledger, &Settings::default());
     let p = correct(6, 2);
-    assert!(voices(&e, &p).contains(&"test:div_6_2".to_string()), "{:?}", voices(&e, &p));
+    assert!(
+        voices(&e, &p).contains(&"test:div_6_2".to_string()),
+        "{:?}",
+        voices(&e, &p)
+    );
     let n = Numbers::of(&e, &numbers::Settings::default());
     // One run of a test, alone: 0.67. The rule no longer lifts it to 0.78.
     let b = n.prop(&p);
@@ -71,8 +95,15 @@ fn the_test_is_in_what_the_check_gives() {
     // The claim's instance too: what the run gave is one of its premises.
     let spec = Prop::Named("calc::div::spec at (6, 2)".to_string());
     let rules = &e.opinions[&spec];
-    assert!(rules.rests_for().iter().any(|r| r.iter().any(|t| t.by == CHECK)));
-    assert!(rules.rests_for().iter().filter(|r| r.iter().any(|t| t.by == CHECK)).all(|r| r.iter().any(|t| t.by == "test:div_6_2")));
+    assert!(rules
+        .rests_for()
+        .iter()
+        .any(|r| r.iter().any(|t| t.by == CHECK)));
+    assert!(rules
+        .rests_for()
+        .iter()
+        .filter(|r| r.iter().any(|t| t.by == CHECK))
+        .all(|r| r.iter().any(|t| t.by == "test:div_6_2")));
 }
 
 /// What the run gave is taken by the test, with its count, as part of
@@ -80,19 +111,36 @@ fn the_test_is_in_what_the_check_gives() {
 #[test]
 fn what_the_run_gave_is_the_tests() {
     let m = div();
-    let ledger = Ledger { ties: vec![], measurements: vec![divided(6, 2, 3, 3)], reviews: vec![], supports: vec![] };
+    let ledger = Ledger {
+        ties: vec![],
+        measurements: vec![divided(6, 2, 3, 3)],
+        reviews: vec![],
+        supports: vec![],
+    };
     let e = explain(&m, &ledger, &Settings::default());
     let gave = Prop::Named("measurements::0 gave calc::div at (6, 2)".to_string());
-    let taken: Vec<(&str, u64, Source)> = e.sources.iter().filter(|(t, _)| t.prop == gave).map(|(t, s)| (t.by.as_str(), t.count, *s)).collect();
+    let taken: Vec<(&str, u64, Source)> = e
+        .sources
+        .iter()
+        .filter(|(t, _)| t.prop == gave)
+        .map(|(t, s)| (t.by.as_str(), t.count, *s))
+        .collect();
     assert_eq!(taken, vec![("test:div_6_2", 3, Source::Measurement(0))]);
     // It gives no verdict line of its own.
     assert!(!e.verdicts.iter().any(|v| v.prop == gave));
     // The written rule has it as a premise, with the tie.
-    let rule = e.verdicts.iter().find(|v| matches!(&v.prop, Prop::Correct { .. })).unwrap();
+    let rule = e
+        .verdicts
+        .iter()
+        .find(|v| matches!(&v.prop, Prop::Correct { .. }))
+        .unwrap();
     assert_eq!(rule.prop, correct(6, 2));
     let tie = Prop::Named(TIE.to_string());
     let o = &e.opinions[&correct(6, 2)];
-    assert!(o.rests_for().iter().any(|r| r.iter().any(|t| t.prop == gave) && r.iter().any(|t| t.prop == tie)));
+    assert!(o
+        .rests_for()
+        .iter()
+        .any(|r| r.iter().any(|t| t.prop == gave) && r.iter().any(|t| t.prop == tie)));
 }
 
 /// A function with no value in the model, decided by its claims: what
@@ -127,8 +175,15 @@ fn claims_alone_take_what_the_run_gave() {
     assert!(e.sources.keys().any(|t| t.prop == gave && t.by == "test:t"));
     let instance = Prop::Named("s::f::up at (1)".to_string());
     let o = &e.opinions[&instance];
-    assert!(o.rests_for().iter().any(|r| r.iter().any(|t| t.by == CHECK)));
-    assert!(o.rests_for().iter().filter(|r| r.iter().any(|t| t.by == CHECK)).all(|r| r.iter().any(|t| t.prop == gave)));
+    assert!(o
+        .rests_for()
+        .iter()
+        .any(|r| r.iter().any(|t| t.by == CHECK)));
+    assert!(o
+        .rests_for()
+        .iter()
+        .filter(|r| r.iter().any(|t| t.by == CHECK))
+        .all(|r| r.iter().any(|t| t.prop == gave)));
 }
 
 /// A claim the run could not decide leaves the function's correctness
@@ -163,7 +218,10 @@ fn a_claim_undecided_still_takes_what_the_run_gave() {
     };
     let e = explain(&m, &ledger, &Settings::default());
     assert!(!e.findings.is_empty());
-    assert!(!e.verdicts.iter().any(|v| matches!(&v.prop, Prop::Correct { .. })));
+    assert!(!e
+        .verdicts
+        .iter()
+        .any(|v| matches!(&v.prop, Prop::Correct { .. })));
     let gave = Prop::Named("measurements::0 gave s::f at (1)".to_string());
     assert!(e.sources.keys().any(|t| t.prop == gave && t.by == "test:t"));
 }

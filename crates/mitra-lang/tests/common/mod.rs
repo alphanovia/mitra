@@ -33,15 +33,29 @@ use mitra_lang::expression::{substitute, Arg, Expression};
 /// `op` on arguments that bind no name.
 #[allow(dead_code)]
 pub fn apply<Op>(op: Op, args: Vec<Expression<Op>>) -> Expression<Op> {
-    let args = args.into_iter().map(|body| Arg { binds: vec![], body });
+    let args = args.into_iter().map(|body| Arg {
+        binds: vec![],
+        body,
+    });
     Expression::Apply(op, args.collect())
 }
 
 /// `let name = value; body`, where `op` is the standard's `let`.
 #[allow(dead_code)]
-pub fn let_in<Op>(op: Op, name: &str, value: Expression<Op>, body: Expression<Op>) -> Expression<Op> {
-    let value = Arg { binds: vec![], body: value };
-    let body = Arg { binds: vec![name.to_string()], body };
+pub fn let_in<Op>(
+    op: Op,
+    name: &str,
+    value: Expression<Op>,
+    body: Expression<Op>,
+) -> Expression<Op> {
+    let value = Arg {
+        binds: vec![],
+        body: value,
+    };
+    let body = Arg {
+        binds: vec![name.to_string()],
+        body,
+    };
     Expression::Apply(op, vec![value, body])
 }
 
@@ -57,7 +71,10 @@ pub fn inline<Op: Clone>(e: &Expression<Op>, is_let: &impl Fn(&Op) -> bool) -> E
                 substitute(&inline(&body.body, is_let), &body.binds[0], &value)
             }
             _ => {
-                let args = args.iter().map(|arg| Arg { binds: arg.binds.clone(), body: inline(&arg.body, is_let) });
+                let args = args.iter().map(|arg| Arg {
+                    binds: arg.binds.clone(),
+                    body: inline(&arg.body, is_let),
+                });
                 Expression::Apply(op.clone(), args.collect())
             }
         },

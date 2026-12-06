@@ -32,16 +32,25 @@ struct Sum {
 
 impl Sum {
     fn number(n: BigRational) -> Sum {
-        Sum { names: BTreeMap::new(), constant: n }
+        Sum {
+            names: BTreeMap::new(),
+            constant: n,
+        }
     }
     fn name(n: &str) -> Sum {
         let mut names = BTreeMap::new();
         names.insert(n.to_string(), BigRational::from_integer(1.into()));
-        Sum { names, constant: BigRational::zero() }
+        Sum {
+            names,
+            constant: BigRational::zero(),
+        }
     }
     fn plus(mut self, other: &Sum, times: &BigRational) -> Sum {
         for (n, c) in &other.names {
-            let entry = self.names.entry(n.clone()).or_insert_with(BigRational::zero);
+            let entry = self
+                .names
+                .entry(n.clone())
+                .or_insert_with(BigRational::zero);
             *entry += c * times;
         }
         self.names.retain(|_, c| !c.is_zero());
@@ -143,7 +152,10 @@ impl Reader {
         };
         Some(match (op, args.len()) {
             (Op::Int(n), 0) => Read::Sum(Sum::number(BigRational::from_integer(n.clone()))),
-            (Op::Real(r), 0) => Read::Sum(Sum::number(BigRational::new(r.numer().clone(), r.denom().clone()))),
+            (Op::Real(r), 0) => Read::Sum(Sum::number(BigRational::new(
+                r.numer().clone(),
+                r.denom().clone(),
+            ))),
             (Op::Add | Op::Sub, 2) => {
                 let (a, b) = (arg(self, 0)?.sum()?, arg(self, 1)?.sum()?);
                 let sign = match op {
@@ -163,8 +175,12 @@ impl Reader {
             // A sequence written place by place: its length is its count
             // of places, whatever each holds (finding 39 C: an enum, a
             // truth, a call, an `if`).
-            (Op::Seq(_), n) => Read::Seq(Sum::number(BigRational::from_integer(BigInt::from(n)))),
-            (Op::Text(s), 0) => Read::Seq(Sum::number(BigRational::from_integer(BigInt::from(s.len())))),
+            (Op::Seq(_), n) => {
+                Read::Seq(Sum::number(BigRational::from_integer(BigInt::from(n))))
+            }
+            (Op::Text(s), 0) => Read::Seq(Sum::number(BigRational::from_integer(BigInt::from(
+                s.len(),
+            )))),
             (Op::Join, 2) => {
                 let (a, b) = (arg(self, 0)?.length()?, arg(self, 1)?.length()?);
                 Read::Seq(a.plus(&b, &BigRational::from_integer(1.into())))
@@ -211,7 +227,12 @@ impl Reader {
             return None;
         };
         let plain = args.iter().all(|a| a.binds.is_empty());
-        let sides = |r: &mut Reader| -> Option<(Sum, Sum)> { Some((r.read(&args.first()?.body, env)?.sum()?, r.read(&args.get(1)?.body, env)?.sum()?)) };
+        let sides = |r: &mut Reader| -> Option<(Sum, Sum)> {
+            Some((
+                r.read(&args.first()?.body, env)?.sum()?,
+                r.read(&args.get(1)?.body, env)?.sum()?,
+            ))
+        };
         let minus = -BigRational::from_integer(1.into());
         Some(match (op, args.len()) {
             (Op::Truth(b), 0) => Fact::Known(*b),
@@ -313,7 +334,12 @@ pub fn holds(hypotheses: &[E], goal: &E) -> bool {
     while i < known.len() {
         let (is, s) = known[i].clone();
         if is == Is::Zero {
-            if let Some((name, c)) = s.names.iter().next_back().map(|(n, c)| (n.clone(), c.clone())) {
+            if let Some((name, c)) = s
+                .names
+                .iter()
+                .next_back()
+                .map(|(n, c)| (n.clone(), c.clone()))
+            {
                 // name = -(s - c·name) / c
                 let mut rest = s.clone();
                 rest.names.remove(&name);
@@ -366,7 +392,12 @@ fn compared(is: &Is, s: &Sum, known: &[(Is, Sum)], depth: usize, strict: bool, e
             return false;
         }
         let rest = s.clone().plus(h, &-lambda);
-        let others: Vec<(Is, Sum)> = known.iter().enumerate().filter(|(i, _)| *i != j).map(|(_, k)| k.clone()).collect();
+        let others: Vec<(Is, Sum)> = known
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != j)
+            .map(|(_, k)| k.clone())
+            .collect();
         compared(is, &rest, &others, depth - 1, strict || *was == Is::AboveZero, equal && *was == Is::Zero)
     })
 }

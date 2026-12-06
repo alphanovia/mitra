@@ -28,7 +28,11 @@ subject Heater {
 fn agreements(text: &str) -> Vec<(String, Agreement)> {
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&model), vec![]);
-    agree(&model, &Settings::default()).0.into_iter().map(|a| (a.against.clone(), a.agreement)).collect()
+    agree(&model, &Settings::default())
+        .0
+        .into_iter()
+        .map(|a| (a.against.clone(), a.agreement))
+        .collect()
 }
 
 #[test]
@@ -36,7 +40,10 @@ fn a_record_with_rest_reads_back() {
     let model = parse(HEATER).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&model), vec![]);
     let printed = print(&model);
-    assert!(printed.contains("record { target: integer, on: bool, .. }"), "{printed}");
+    assert!(
+        printed.contains("record { target: integer, on: bool, .. }"),
+        "{printed}"
+    );
     let again = parse(&printed).unwrap_or_else(|e| panic!("{e}\n{printed}"));
     assert_eq!(model, again);
 }
@@ -44,7 +51,10 @@ fn a_record_with_rest_reads_back() {
 #[test]
 fn rest_comes_last() {
     let refused = parse("subject H {\n    record { a: integer, .., b: bool }\n}\n").unwrap_err();
-    assert!(refused.to_string().contains("`..` comes last in a record"), "{refused}");
+    assert!(
+        refused.to_string().contains("`..` comes last in a record"),
+        "{refused}"
+    );
 }
 
 #[test]
@@ -52,14 +62,11 @@ fn no_whole_value_of_a_record_with_rest_is_written() {
     let text = "subject G {\n    record { a: integer, .. }\n    fn make(x: integer) -> g: G { G { a: x } }\n}\n";
     let refused = parse(text).unwrap_err().to_string();
     assert!(
-        refused.starts_with(
-            "error[P004]: `G` has `..`, fields the model does not state, so no whole value of it is written: write one known in part, `G { a: …, .. }`"
-        ),
+        refused.starts_with("error[P004]: `G` has `..`, fields the model does not state, so no whole value of it is written: write one known in part, `G { a: …, .. }`"),
         "{refused}"
     );
     // Known in part, in an example: read.
-    let text =
-        "subject G {\n    record { a: integer, .. }\n    fn a(g: G) -> x: integer { g.a } where {\n        examples { (G { a: 1, .. }) -> 1 }\n    }\n}\n";
+    let text = "subject G {\n    record { a: integer, .. }\n    fn a(g: G) -> x: integer { g.a } where {\n        examples { (G { a: 1, .. }) -> 1 }\n    }\n}\n";
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&model), vec![]);
 }
@@ -67,17 +74,31 @@ fn no_whole_value_of_a_record_with_rest_is_written() {
 #[test]
 fn an_update_keeps_the_rest_and_an_example_is_compared_on_what_it_states() {
     let found = agreements(HEATER);
-    let example = found.iter().find(|(w, _)| w == "example 0").expect("example 0");
+    let example = found
+        .iter()
+        .find(|(w, _)| w == "example 0")
+        .expect("example 0");
     assert_eq!(example.1, Agreement::Holds, "{found:?}");
-    assert!(found.iter().all(|(_, a)| !matches!(a, Agreement::Fails { .. })), "{found:?}");
+    assert!(
+        found
+            .iter()
+            .all(|(_, a)| !matches!(a, Agreement::Fails { .. })),
+        "{found:?}"
+    );
 }
 
 #[test]
 fn two_values_alike_in_what_the_model_states_are_not_surely_equal() {
     let found = agreements(HEATER);
-    let stated = found.iter().find(|(w, _)| w == "claim `stated`").expect("stated");
+    let stated = found
+        .iter()
+        .find(|(w, _)| w == "claim `stated`")
+        .expect("stated");
     match &stated.1 {
-        Agreement::Unknown { why } => assert!(why.contains("the fields of `Heater` the model does not state (`..`)"), "{why}"),
+        Agreement::Unknown { why } => assert!(
+            why.contains("the fields of `Heater` the model does not state (`..`)"),
+            "{why}"
+        ),
         other => panic!("{other:?}"),
     }
 }

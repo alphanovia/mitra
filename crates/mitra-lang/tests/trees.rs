@@ -15,13 +15,20 @@ fn model(body: &str) -> String {
 }
 
 fn errors(text: &str) -> Vec<String> {
-    check(&parse(text).unwrap()).iter().map(|e| e.to_string()).collect()
+    check(&parse(text).unwrap())
+        .iter()
+        .map(|e| e.to_string())
+        .collect()
 }
 
 fn findings(text: &str) -> Vec<String> {
     let m = parse(text).unwrap();
     assert_eq!(check(&m), vec![], "{text}");
-    agree(&m, &Settings::default()).1.iter().map(|f| f.to_string()).collect()
+    agree(&m, &Settings::default())
+        .1
+        .iter()
+        .map(|f| f.to_string())
+        .collect()
 }
 
 const SIZE: &str = "    fn size(t: Tree) -> n: integer {
@@ -32,10 +39,15 @@ const SIZE: &str = "    fn size(t: Tree) -> n: integer {
 fn a_tree_is_an_enum_with_a_variant_that_does_not_hold_it() {
     assert_eq!(errors(&model(SIZE)), Vec::<String>::new());
     // Its inner `Tree` is the same type: a value fits it whole.
-    let text = model(&format!("{SIZE} where {{ examples {{ (Leaf) -> 0, (Node(Leaf, 5, Node(Leaf, 6, Leaf))) -> 2 }} }}"));
+    let text = model(&format!(
+        "{SIZE} where {{ examples {{ (Leaf) -> 0, (Node(Leaf, 5, Node(Leaf, 6, Leaf))) -> 2 }} }}"
+    ));
     assert_eq!(findings(&text), Vec::<String>::new());
     let wrong = text.replace("-> 2 }", "-> 3 }");
-    assert_eq!(findings(&wrong), ["finding[A002]: example 1: the body gives 2 at t = Node(Leaf, 5, Node(Leaf, 6, Leaf))\n --> Trees::size"]);
+    assert_eq!(
+        findings(&wrong),
+        ["finding[A002]: example 1: the body gives 2 at t = Node(Leaf, 5, Node(Leaf, 6, Leaf))\n --> Trees::size"]
+    );
 }
 
 #[test]
@@ -84,29 +96,53 @@ fn small_trees_are_tried_as_points() {
     } where { claim pos: 0 <= s; }",
     );
     let out = findings(&text);
-    assert!(out[0].starts_with("finding[A001]: the body breaks claim `pos` at t = Node("), "{out:?}");
+    assert!(
+        out[0].starts_with("finding[A001]: the body breaks claim `pos` at t = Node("),
+        "{out:?}"
+    );
     // No taller than `height`: a claim false only of taller trees is
     // unknown, never held.
     let tall = model(&format!("{SIZE} where {{ claim small: n <= 7; }}"));
     let out = findings(&tall);
-    assert!(out[0].starts_with("finding[A007]: claim `small`: unknown"), "{out:?}");
+    assert!(
+        out[0].starts_with("finding[A007]: claim `small`: unknown"),
+        "{out:?}"
+    );
     let m = parse(&tall).unwrap();
-    let settings = Settings { height: 4, ..Default::default() };
-    let out: Vec<String> = agree(&m, &settings).1.iter().map(|f| f.to_string()).collect();
-    assert!(out[0].starts_with("finding[A001]: the body breaks claim `small`"), "{out:?}");
+    let settings = Settings {
+        height: 4,
+        ..Default::default()
+    };
+    let out: Vec<String> = agree(&m, &settings)
+        .1
+        .iter()
+        .map(|f| f.to_string())
+        .collect();
+    assert!(
+        out[0].starts_with("finding[A001]: the body breaks claim `small`"),
+        "{out:?}"
+    );
 }
 
 #[test]
 fn a_claim_by_induction_holds_by_bounds_on_each_variant() {
-    let text = model(&format!("{SIZE} where {{ claim pos: 0 <= n by induction t; }}"));
+    let text = model(&format!(
+        "{SIZE} where {{ claim pos: 0 <= n by induction t; }}"
+    ));
     assert_eq!(findings(&text), Vec::<String>::new());
     // Without the induction, bounds cannot tell: points only.
     let plain = text.replace(" by induction t", "");
     let out = findings(&plain);
-    assert!(out[0].starts_with("finding[A007]: claim `pos`: unknown"), "{out:?}");
+    assert!(
+        out[0].starts_with("finding[A007]: claim `pos`: unknown"),
+        "{out:?}"
+    );
     // A claim false at a leaf is false, by induction or not.
     let one = text.replace("0 <= n", "1 <= n");
-    assert_eq!(findings(&one), ["finding[A001]: the body breaks claim `pos` at t = Leaf\n --> Trees::size"]);
+    assert_eq!(
+        findings(&one),
+        ["finding[A001]: the body breaks claim `pos` at t = Leaf\n --> Trees::size"]
+    );
     // The step must hold: the hypothesis is the claim, not more.
     let step = model(
         "    fn sum(t: Tree) -> s: integer {
@@ -123,10 +159,17 @@ fn a_claim_by_induction_holds_by_bounds_on_each_variant() {
     } where { claim pos: 0 <= n by induction t; }",
     );
     let out = findings(&deep);
-    assert!(out[0].starts_with("finding[A001]: the body breaks claim `pos` at t = Node(Node("), "{out:?}");
+    assert!(
+        out[0].starts_with("finding[A001]: the body breaks claim `pos` at t = Node(Node("),
+        "{out:?}"
+    );
     // It prints as written.
     let m = parse(&text).unwrap();
-    assert!(print(&m).contains("claim pos: 0 <= n by induction t;"), "{}", print(&m));
+    assert!(
+        print(&m).contains("claim pos: 0 <= n by induction t;"),
+        "{}",
+        print(&m)
+    );
     assert_eq!(parse(&print(&m)).unwrap(), m);
 }
 
@@ -148,8 +191,14 @@ fn induction_is_on_a_tree_input_every_call_takes_apart() {
             "error[M031]: `u` is no input of `size`: `by induction` names the input the claim is shown on\n --> Trees::size::b",
         ]
     );
-    let e = parse(&model("    fn f(t: Tree) -> n: integer { 0 } where { claim c: 0 <= n by t; }")).unwrap_err();
-    assert_eq!(e.message, "expected `induction t` or `invariant`, found `t`");
+    let e = parse(&model(
+        "    fn f(t: Tree) -> n: integer { 0 } where { claim c: 0 <= n by t; }",
+    ))
+    .unwrap_err();
+    assert_eq!(
+        e.message,
+        "expected `induction t` or `invariant`, found `t`"
+    );
 }
 
 /// What bounds read of a part of a tree: any tree, which a `match`
@@ -159,14 +208,20 @@ fn induction_is_on_a_tree_input_every_call_takes_apart() {
 fn bounds_read_a_part_of_a_tree_as_any_tree() {
     // No recursion: bounds alone decide, where points cannot (A007).
     let holds = |body: &str, claim: &str| {
-        let text = model(&format!("    fn g(t: Tree, b: bool) -> n: integer {{\n        {body}\n    }} where {{ claim c: {claim}; }}"));
+        let text = model(&format!(
+            "    fn g(t: Tree, b: bool) -> n: integer {{\n        {body}\n    }} where {{ claim c: {claim}; }}"
+        ));
         // `b` is read by some bodies only, and some make one case of
         // `Tree`: A019 and A021 aside here.
         let found: Vec<String> = findings(&text);
-        found.into_iter().filter(|f| !f.starts_with("finding[A021]") && !f.starts_with("finding[A019]")).collect::<Vec<_>>()
+        found
+            .into_iter()
+            .filter(|f| !f.starts_with("finding[A021]") && !f.starts_with("finding[A019]"))
+            .collect::<Vec<_>>()
     };
     // A `match` on a part: each variant.
-    let nested = "match t { Leaf => 0, Node(l, _, _) => match l { Leaf => 1, Node(_, _, _) => 2 } }";
+    let nested =
+        "match t { Leaf => 0, Node(l, _, _) => match l { Leaf => 1, Node(_, _, _) => 2 } }";
     assert_eq!(holds(nested, "0 <= n && n <= 2"), Vec::<String>::new());
     // A new tree that holds parts.
     let made = "match t { Leaf => 0, Node(l, x, r) => match Node(r, x, l) { Leaf => 0 - 1, Node(_, _, _) => 1 } }";
@@ -205,8 +260,14 @@ fn bounds_cover_the_parts_a_function_gives() {
     let body = f.body.as_ref().unwrap();
     let tree: Type = f.takes[0].1.clone();
     let library = Arc::new(calls(&m).unwrap());
-    let ranges = Ranges { calls: library.clone() };
-    let exact = Exact { calls: library, log: Default::default(), run: Default::default() };
+    let ranges = Ranges {
+        calls: library.clone(),
+    };
+    let exact = Exact {
+        calls: library,
+        log: Default::default(),
+        run: Default::default(),
+    };
     let any = BTreeMap::from([("t".to_string(), Bounds::any(&tree))]);
     let bounds = eval(&ranges, &any, body);
     assert_eq!(f.examples.len(), 4);
@@ -233,8 +294,5 @@ fn induction_needs_a_tree_every_call_takes_apart() {
         match b { Leaf => 0, Node(l, _, _) => f(a, l) }
     } where { claim c0: 0 <= n by induction a; claim c1: 0 <= n by induction b; }",
     );
-    assert_eq!(
-        errors(&other),
-        ["error[M031]: `f` calls itself on what is not a part of `a`: the claim is shown on the input every call takes apart\n --> Trees::f::c0"]
-    );
+    assert_eq!(errors(&other), ["error[M031]: `f` calls itself on what is not a part of `a`: the claim is shown on the input every call takes apart\n --> Trees::f::c0"]);
 }

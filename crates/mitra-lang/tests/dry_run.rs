@@ -22,7 +22,13 @@ fn findings(text: &str) -> Vec<String> {
 }
 
 fn verdict(report: &search::Report, claim: &str) -> Verdict {
-    report.outcomes.iter().find(|o| o.claim == claim).unwrap_or_else(|| panic!("no claim `{claim}`: {:?}", report.outcomes)).verdict.clone()
+    report
+        .outcomes
+        .iter()
+        .find(|o| o.claim == claim)
+        .unwrap_or_else(|| panic!("no claim `{claim}`: {:?}", report.outcomes))
+        .verdict
+        .clone()
 }
 
 fn code_of(text: &str) -> Vec<Code> {
@@ -137,14 +143,19 @@ fn mc_holds_on_every_path_and_finds_a_counterexample_row() {
     assert_eq!(verdict(&report, "order"), Verdict::Holds);
     assert_eq!(verdict(&report, "wrote"), Verdict::Fails);
     let shown: Vec<String> = report.findings.iter().map(|f| f.to_string()).collect();
-    assert!(shown.iter().any(|f| f.starts_with("finding[A024]") && f.contains("Disk::write(\"notes.txt\", ") && f.contains("-> false")), "{shown:?}");
+    assert!(
+        shown.iter().any(|f| f.starts_with("finding[A024]") && f.contains("Disk::write(\"notes.txt\", ") && f.contains("-> false")),
+        "{shown:?}"
+    );
 }
 
 // mitra: supports search::mc
 #[test]
 fn a_promise_rules_paths_out() {
-    let promised =
-        DISK.replace("fn write(name: [~char], text: [~char]) -> ok: bool;", "fn write(name: [~char], text: [~char]) -> ok: bool where { claim works: ok; }");
+    let promised = DISK.replace(
+        "fn write(name: [~char], text: [~char]) -> ok: bool;",
+        "fn write(name: [~char], text: [~char]) -> ok: bool where { claim works: ok; }",
+    );
     let m = model(&format!("{promised}{NOTES}"));
     let report = search::mc(&m, &search::Settings::default(), None);
     assert_eq!(verdict(&report, "wrote"), Verdict::Holds, "{report:?}");
@@ -154,7 +165,10 @@ fn a_promise_rules_paths_out() {
 
 #[test]
 fn a_promise_no_path_keeps_is_said() {
-    let promised = DISK.replace("fn exists(name: [~char]) -> b: bool;", "fn exists(name: [~char]) -> b: bool where { claim never: b && !b; }");
+    let promised = DISK.replace(
+        "fn exists(name: [~char]) -> b: bool;",
+        "fn exists(name: [~char]) -> b: bool where { claim never: b && !b; }",
+    );
     let m = model(&format!("{promised}{NOTES}"));
     let report = search::mc(&m, &search::Settings::default(), None);
     match verdict(&report, "wrote") {
@@ -193,8 +207,7 @@ subject Timer {
 
 #[test]
 fn whole_literals_in_a_sequence_of_a_record_settle_to_its_machine_type() {
-    let text =
-        "subject P { record { x: u8, ys: [i16] } }\nsubject N {\n    fn f(p: P) -> c: u8 { p.x / 2 } where { examples { (P { x: 9, ys: [1, -2] }) -> 4 } }\n}";
+    let text = "subject P { record { x: u8, ys: [i16] } }\nsubject N {\n    fn f(p: P) -> c: u8 { p.x / 2 } where { examples { (P { x: 9, ys: [1, -2] }) -> 4 } }\n}";
     assert_eq!(findings(text), Vec::<String>::new());
 }
 
@@ -308,12 +321,10 @@ subject N {
 
 #[test]
 fn an_empty_sequence_in_a_model_row_settles_for_its_routes() {
-    let text = format!(
-        "{DISK}subject N {{
+    let text = format!("{DISK}subject N {{
     fn f(xs: [[~char]]) -> n: integer {{ let ys = xs ++ [\"b\"]; ys.fold(n: 0) {{ y -> {{ let _w = Disk::write(y, y); n + 1 }} }} }}
 }}
-examples {{ given Disk::write(_, _) -> true when N::f([]) then 1, once Disk::write(\"b\", _) }}"
-    );
+examples {{ given Disk::write(_, _) -> true when N::f([]) then 1, once Disk::write(\"b\", _) }}");
     let found = findings(&text);
     assert!(found.iter().all(|f| !f.contains("examples::0")), "{found:?}");
 }
@@ -355,8 +366,9 @@ fn floor() -> mitra_lang::simulation::Arithmetic {
 #[test]
 fn a_sum_past_u8_fails_wraps_or_clamps_as_the_model_says() {
     use mitra_lang::simulation::Overflow::{Clamp, Fail, Wrap};
-    let row =
-        |gives: &str| format!("subject N {{\n    fn add(a: u8, b: u8) -> c: u8 {{ a + b }} where {{\n        examples {{ (200, 100) -> {gives} }}\n    }}\n}}");
+    let row = |gives: &str| {
+        format!("subject N {{\n    fn add(a: u8, b: u8) -> c: u8 {{ a + b }} where {{\n        examples {{ (200, 100) -> {gives} }}\n    }}\n}}")
+    };
     assert_eq!(findings_with(&row("44"), overflow(Wrap)), Vec::<String>::new());
     assert_eq!(findings_with(&row("255"), overflow(Clamp)), Vec::<String>::new());
     assert_ne!(findings_with(&row("44"), overflow(Fail)), Vec::<String>::new());
@@ -428,8 +440,7 @@ fn machine_division_floors_too() {
 
 #[test]
 fn narrowing_past_the_range_gives_no_value() {
-    let text =
-        "subject N {\n    fn twice(b: u8) -> c: u8 { u8::narrow(integer::from(b) * 2) } where {\n        examples { (100) -> 200, (200) -> 144 }\n    }\n}";
+    let text = "subject N {\n    fn twice(b: u8) -> c: u8 { u8::narrow(integer::from(b) * 2) } where {\n        examples { (100) -> 200, (200) -> 144 }\n    }\n}";
     let found = findings(text);
     assert_eq!(found.len(), 1, "{found:?}");
     // The reason (400 is past `u8`) is not said yet: report choice N3.
@@ -653,10 +664,7 @@ subject Shop {
     let found = findings(text);
     assert_eq!(found.len(), 4, "{found:?}");
     // In the order written.
-    assert!(
-        found.iter().any(|f| f.contains("A026") && f.contains("example 0: fails: two givens with `_` match `Store::price(1, 1)`, giving 3 and 2")),
-        "{found:?}"
-    );
+    assert!(found.iter().any(|f| f.contains("A026") && f.contains("example 0: fails: two givens with `_` match `Store::price(1, 1)`, giving 3 and 2")), "{found:?}");
     // At (2, 2) neither matches: no value, said as before (A014).
     assert!(found.iter().any(|f| f.contains("A014") && f.contains("example 1") && f.contains("Store::price(2, 2)")), "{found:?}");
 }

@@ -12,7 +12,12 @@ use mitra_lang::parse::parse;
 fn findings(text: &str) -> Vec<String> {
     let m = parse(text).unwrap();
     assert_eq!(check(&m), vec![], "{text}");
-    agree(&m, &Settings::default()).1.iter().map(|f| f.to_string()).filter(|f| ["A019", "A020", "A021"].iter().any(|c| f.contains(c))).collect()
+    agree(&m, &Settings::default())
+        .1
+        .iter()
+        .map(|f| f.to_string())
+        .filter(|f| ["A019", "A020", "A021"].iter().any(|c| f.contains(c)))
+        .collect()
 }
 
 // mitra: supports check::cases_made
@@ -60,18 +65,26 @@ subject Guard {
     let let_ = base.replace("match classify(t) {", "let c = classify(t); match c {");
     assert_eq!(findings(&let_).len(), 1, "{:?}", findings(&let_));
     // An example where it fails: answered.
-    let tried =
-        base.replace("Err(_) => true } }", "Err(_) => true } } where {\n        examples { given Llm::classify(1) -> Err(5) when (1) then true }\n    }");
+    let tried = base.replace(
+        "Err(_) => true } }",
+        "Err(_) => true } } where {\n        examples { given Llm::classify(1) -> Err(5) when (1) then true }\n    }",
+    );
     assert_eq!(findings(&tried), Vec::<String>::new());
     // An example where it does not fail: still said.
     let ok = tried.replace("-> Err(5) when (1) then true", "-> Ok(false) when (1) then false");
     assert_eq!(findings(&ok).len(), 1, "{:?}", findings(&ok));
     // A name bound again to what is no call: not followed (a gap of
     // this check: what a body builds from calls is not traced).
-    let again = base.replace("match classify(t) {", "let c = classify(t); let c = if t > 0 { c } else { classify(0) }; match c {");
+    let again = base.replace(
+        "match classify(t) {",
+        "let c = classify(t); let c = if t > 0 { c } else { classify(0) }; match c {",
+    );
     assert_eq!(findings(&again), Vec::<String>::new());
     // A claim on it: answered.
-    let claimed = base.replace("Err(_) => true } }", "Err(_) => true } } where {\n        claim open: classify(t) == Ok(false) || ok;\n    }");
+    let claimed = base.replace(
+        "Err(_) => true } }",
+        "Err(_) => true } } where {\n        claim open: classify(t) == Ok(false) || ok;\n    }",
+    );
     assert_eq!(findings(&claimed), Vec::<String>::new());
     // Carried: what it gives holds the failure.
     let carried = base.replace(

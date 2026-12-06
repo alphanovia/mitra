@@ -46,8 +46,17 @@ fn values_are_written_as_mitra_writes_them() {
     assert_eq!(Point { x: 1, y: -2 }.observe(), "Point { x: 1, y: -2 }");
     assert_eq!(Shape::Dot.observe(), "Dot");
     let line = Shape::Line(Point { x: 0, y: 0 }, Point { x: 1, y: 1 });
-    assert_eq!(line.observe(), "Line(Point { x: 0, y: 0 }, Point { x: 1, y: 1 })");
-    assert_eq!(Boxed { held: vec![Some(1), None] }.observe(), "Boxed { held: [Some(1), None] }");
+    assert_eq!(
+        line.observe(),
+        "Line(Point { x: 0, y: 0 }, Point { x: 1, y: 1 })"
+    );
+    assert_eq!(
+        Boxed {
+            held: vec![Some(1), None]
+        }
+        .observe(),
+        "Boxed { held: [Some(1), None] }"
+    );
     assert_eq!(Unit.observe(), "Unit");
     assert_eq!("a\"b".observe(), r#""a\"b""#);
     assert_eq!('c'.observe(), "'c'");
@@ -58,7 +67,10 @@ fn values_are_written_as_mitra_writes_them() {
 
 #[test]
 fn a_row_is_the_call_as_written_and_what_it_gave() {
-    assert_eq!(row("geo :: add", "(1, 2)", &3), "mitra: row geo::add (1, 2) -> 3");
+    assert_eq!(
+        row("geo :: add", "(1, 2)", &3),
+        "mitra: row geo::add (1, 2) -> 3"
+    );
     check_eq!(flip(Point { x: 1, y: 2 }), Point { x: 2, y: 1 });
     check_eq!(geo::add(1, 2), 3);
     check_eq!(none(), None);

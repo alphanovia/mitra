@@ -12,7 +12,9 @@ use mitra_lang::check::check;
 use mitra_lang::expression::eval;
 use mitra_lang::model::calls;
 use mitra_lang::parse::parse;
-use mitra_lang::simulation::{call_at, covers, Arithmetic, Bounds, Division, Exact, Machine, Numbers, Overflow, Ranges, Rational, Type, Value};
+use mitra_lang::simulation::{
+    call_at, covers, Arithmetic, Bounds, Division, Exact, Machine, Numbers, Overflow, Ranges, Rational, Type, Value,
+};
 use num_bigint::BigInt;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -44,7 +46,11 @@ fn gen(r: &mut Rng, depth: usize, signed: bool) -> E {
             Box::new(gen(r, depth - 1, signed)),
             Box::new(gen(r, depth - 1, signed)),
         ),
-        k => E::Bin(['+', '-', '*', '/', '%', '+'][k - 2], Box::new(gen(r, depth - 1, signed)), Box::new(gen(r, depth - 1, signed))),
+        k => E::Bin(
+            ['+', '-', '*', '/', '%', '+'][k - 2],
+            Box::new(gen(r, depth - 1, signed)),
+            Box::new(gen(r, depth - 1, signed)),
+        ),
     }
 }
 
@@ -152,11 +158,7 @@ fn machine(e: &E) -> bool {
 
 fn floor(x: i128, y: i128) -> i128 {
     let q = x / y;
-    if (x % y != 0) && ((x < 0) != (y < 0)) {
-        q - 1
-    } else {
-        q
-    }
+    if (x % y != 0) && ((x < 0) != (y < 0)) { q - 1 } else { q }
 }
 
 #[test]
@@ -195,15 +197,11 @@ fn run(rounds: usize, seed: u64) -> (usize, Vec<String>) {
         let body = text(&e);
         let src = format!("subject s {{ fn f(a: {ty}, b: {ty}) -> r: {ty} {{ {body} }} }}");
         let Ok(mut model) = parse(&src) else {
-            if std::env::var_os("SHOW").is_some() {
-                eprintln!("parse: {src}");
-            }
+            if std::env::var_os("SHOW").is_some() { eprintln!("parse: {src}"); }
             continue;
         };
         if !check(&model).is_empty() {
-            if std::env::var_os("SHOW").is_some() {
-                eprintln!("check: {src} {:?}", check(&model)[0].message);
-            }
+            if std::env::var_os("SHOW").is_some() { eprintln!("check: {src} {:?}", check(&model)[0].message); }
             continue;
         }
         model.arithmetic = Arithmetic { overflow: how.overflow, division: how.division };
@@ -235,18 +233,25 @@ fn run(rounds: usize, seed: u64) -> (usize, Vec<String>) {
                 let want = how.eval(&e, a, b);
                 let got_n = got.as_ref().ok().and_then(int);
                 if got_n != want {
-                    bad.push(format!("{src} under {:?}/{:?} at a = {a}, b = {b}: Exact {got:?}, by hand {want:?}", how.overflow, how.division));
+                    bad.push(format!(
+                        "{src} under {:?}/{:?} at a = {a}, b = {b}: Exact {got:?}, by hand {want:?}",
+                        how.overflow, how.division
+                    ));
                 }
                 exacts.push(got);
             }
         }
         let (call, _) = call_at("s::f", &[fixed(a0), fixed(b0)]);
         let span = |x: i128, y: i128| Bounds::between(numbers, Rational::integer(x), Rational::integer(y)).unwrap();
-        let bounds: BTreeMap<String, Bounds> = [("#0".to_string(), span(a0, a1)), ("#1".to_string(), span(b0, b1))].into_iter().collect();
+        let bounds: BTreeMap<String, Bounds> =
+            [("#0".to_string(), span(a0, a1)), ("#1".to_string(), span(b0, b1))].into_iter().collect();
         let got = eval(&Ranges { calls: library.clone() }, &bounds, &call);
         for x in &exacts {
             if !covers(&of, &got, x) {
-                bad.push(format!("{src} under {:?}/{:?} on a in {a0}..={a1}, b in {b0}..={b1}: Ranges {got:?} misses Exact {x:?}", how.overflow, how.division));
+                bad.push(format!(
+                    "{src} under {:?}/{:?} on a in {a0}..={a1}, b in {b0}..={b1}: Ranges {got:?} misses Exact {x:?}",
+                    how.overflow, how.division
+                ));
                 break;
             }
         }

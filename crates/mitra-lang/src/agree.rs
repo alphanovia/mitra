@@ -17,14 +17,16 @@
 //! It reads a model `check` accepts: on another, it compares nothing.
 
 use crate::catalogue::{
-    Code, Finding, Hint, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A022, A023,
-    A026, A027, A028,
+    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028,
 };
 use crate::evidence::port;
 use crate::expression::{eval, Arg, Expression, Fault};
 use crate::model::{calls, contract_claims, Function, Index, Model, ModelExample, Path};
 use crate::print;
-use crate::simulation::{call_at, matches, Bounds, Budget, Calls, Exact, Numbers, Op, Range, Ranges, Rational, Span, Type, Undefined, Value};
+use crate::simulation::{
+    call_at, matches, Bounds, Budget, Calls, Exact, Numbers, Op, Range, Ranges, Rational, Span,
+    Type, Undefined, Value,
+};
 use num_bigint::BigInt;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -67,7 +69,14 @@ struct Constants {
 /// one value, and two or three to compare.
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { points: 64, splits: 4, budget: Budget::default(), length: 3, height: 3, symbolic: crate::search::Settings::default() }
+        Settings {
+            points: 64,
+            splits: 4,
+            budget: Budget::default(),
+            length: 3,
+            height: 3,
+            symbolic: crate::search::Settings::default(),
+        }
     }
 }
 
@@ -113,7 +122,10 @@ pub enum Agreement {
 
 /// A point, as findings say it: `n = 3, m = 4`, or `()`.
 fn point_of(at: &[(String, Value)]) -> String {
-    let shown: Vec<String> = at.iter().map(|(n, v)| format!("{n} = {}", print::value(v))).collect();
+    let shown: Vec<String> = at
+        .iter()
+        .map(|(n, v)| format!("{n} = {}", print::value(v)))
+        .collect();
     match shown.is_empty() {
         true => "()".to_string(),
         false => shown.join(", "),
@@ -122,7 +134,10 @@ fn point_of(at: &[(String, Value)]) -> String {
 
 /// What a comparison is when an `until` never ends at `at`.
 fn endless(at: &[(String, Value)], e: &Undefined) -> Agreement {
-    Agreement::Endless { at: at.to_vec(), fault: e.clone() }
+    Agreement::Endless {
+        at: at.to_vec(),
+        fault: e.clone(),
+    }
 }
 
 /// One comparison: of the item at `at`, against what, and its outcome.
@@ -147,10 +162,14 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
     let library = library.budget(settings.budget);
     let mut reading = Reading::new(&index, Arc::new(library), settings.clone());
     for (claim, calls) in crate::model::hypotheses(model) {
-        reading.induction.insert(claim, Arc::new(calls.budget(settings.budget)));
+        reading
+            .induction
+            .insert(claim, Arc::new(calls.budget(settings.budget)));
     }
     for (claim, calls) in crate::model::invariants(model) {
-        reading.invariant.insert(claim, Arc::new(calls.budget(settings.budget)));
+        reading
+            .invariant
+            .insert(claim, Arc::new(calls.budget(settings.budget)));
     }
     let mut agreed = Vec::new();
     for part in &model.parts {
@@ -202,7 +221,11 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
     }
     for (i, e) in model.examples.iter().enumerate() {
         let at = Path::to(&["examples", &i.to_string()]);
-        let ports = e.inputs.iter().chain(&e.outputs).map(|(p, v)| (p.to_string(), v));
+        let ports = e
+            .inputs
+            .iter()
+            .chain(&e.outputs)
+            .map(|(p, v)| (p.to_string(), v));
         let mut values: Vec<(String, &Value)> = ports.collect();
         values.extend(world_values(&e.given, &e.effects));
         if let Some((f, args, gives)) = &e.when {
@@ -221,7 +244,12 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
                 Agreement::Unknown { .. } if reading.promised_calls(&c.holds) => Agreement::Holds,
                 agreement => agreement,
             };
-            agreed.push(Agreed { at: Path::to(&[&part.name]), against: format!("claim `{}`", c.name), agreement, given: reading.given() });
+            agreed.push(Agreed {
+                at: Path::to(&[&part.name]),
+                against: format!("claim `{}`", c.name),
+                agreement,
+                given: reading.given(),
+            });
         }
     }
     for c in contract_claims(model) {
@@ -238,7 +266,12 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
             }
             agreement => agreement,
         };
-        agreed.push(Agreed { at: c.at, against: CONTRACT.to_string(), agreement, given: reading.given() });
+        agreed.push(Agreed {
+            at: c.at,
+            against: CONTRACT.to_string(),
+            agreement,
+            given: reading.given(),
+        });
     }
     let mut findings = Vec::new();
     for (i, example) in model.examples.iter().enumerate() {
@@ -248,7 +281,12 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
     }
     findings.extend(static_gaps(model));
     findings.extend(laws_broken_everywhere(&agreed));
-    findings.extend(agreed.iter().filter(|a| !everywhere_broken(&agreed, a)).filter_map(finding));
+    findings.extend(
+        agreed
+            .iter()
+            .filter(|a| !everywhere_broken(&agreed, a))
+            .filter_map(finding),
+    );
     findings.sort_by(|a, b| (&a.at, a.code, &a.message).cmp(&(&b.at, b.code, &b.message)));
     (agreed, findings)
 }
@@ -265,9 +303,9 @@ fn over_steps(model: &Model, settings: &crate::search::Settings, at: &Path) -> V
         .map(|o| {
             let agreement = match o.verdict {
                 Verdict::Holds => Agreement::Holds,
-                Verdict::HoldsOnRead { paths, why } => {
-                    Agreement::Unknown { why: format!("true over {} steps on the {paths} paths read, not on every one: {why}", settings.steps) }
-                }
+                Verdict::HoldsOnRead { paths, why } => Agreement::Unknown {
+                    why: format!("true over {} steps on the {paths} paths read, not on every one: {why}", settings.steps),
+                },
                 Verdict::Unknown { why } => Agreement::Unknown { why: format!("over {} steps: {why}", settings.steps) },
                 Verdict::Fails => Agreement::Wrong {
                     code: crate::catalogue::A024,
@@ -278,7 +316,12 @@ fn over_steps(model: &Model, settings: &crate::search::Settings, at: &Path) -> V
                         .map_or_else(|| "it is false over some steps".to_string(), |f| f.message.clone()),
                 },
             };
-            Agreed { at: at.clone(), against: format!("claim `{}` over {} steps", o.claim, settings.steps), agreement, given: vec![] }
+            Agreed {
+                at: at.clone(),
+                against: format!("claim `{}` over {} steps", o.claim, settings.steps),
+                agreement,
+                given: vec![],
+            }
         })
         .collect()
 }
@@ -345,8 +388,14 @@ impl<'m> Reading<'m> {
             .chain([crate::model::REST])
             .collect();
         Reading {
-            exact: Exact { calls: library.clone(), log: Default::default(), run: Default::default() },
-            ranges: std::cell::RefCell::new(Ranges { calls: library.clone() }),
+            exact: Exact {
+                calls: library.clone(),
+                log: Default::default(),
+                run: Default::default(),
+            },
+            ranges: std::cell::RefCell::new(Ranges {
+                calls: library.clone(),
+            }),
             induction: BTreeMap::new(),
             invariant: BTreeMap::new(),
             library,
@@ -368,22 +417,43 @@ impl<'m> Reading<'m> {
         }
         let mut calls = (*self.exact.calls).clone();
         for (g, args, v) in &world.0 {
-            calls = calls.given_any(g, args.clone(), v.clone()).unwrap_or_else(|same| same);
+            calls = calls
+                .given_any(g, args.clone(), v.clone())
+                .unwrap_or_else(|same| same);
         }
-        Exact { calls: std::sync::Arc::new(calls), log: Default::default(), run: Default::default() }
+        Exact {
+            calls: std::sync::Arc::new(calls),
+            log: Default::default(),
+            run: Default::default(),
+        }
     }
 
     /// The comparisons of one function.
     fn function(&self, at: &Path, f: &Function, agreed: &mut Vec<Agreed>) {
-        let ranges = f.ranges.takes.iter().chain(f.ranges.gives.iter().map(|(q, r)| (q, r)));
+        let ranges = f
+            .ranges
+            .takes
+            .iter()
+            .chain(f.ranges.gives.iter().map(|(q, r)| (q, r)));
         *self.domains.borrow_mut() = ranges.map(|(n, r)| (n.clone(), r.clone())).collect();
         self.function_in(at, f, agreed);
         self.domains.borrow_mut().clear();
     }
 
     fn function_in(&self, at: &Path, f: &Function, agreed: &mut Vec<Agreed>) {
-        let rows: Vec<Vec<(String, Value)>> = f.examples.iter().map(|e| named(&f.takes, &e.takes)).collect();
-        let mut push = |against: String, agreement| agreed.push(Agreed { at: at.clone(), against, agreement, given: self.given() });
+        let rows: Vec<Vec<(String, Value)>> = f
+            .examples
+            .iter()
+            .map(|e| named(&f.takes, &e.takes))
+            .collect();
+        let mut push = |against: String, agreement| {
+            agreed.push(Agreed {
+                at: at.clone(),
+                against,
+                agreement,
+                given: self.given(),
+            })
+        };
         // Its ranges of what it takes: a claim is read where they hold.
         // And the claims of each record it takes, of what it is given
         // (finding 10b): every value of a record enters the model where
@@ -395,14 +465,30 @@ impl<'m> Reading<'m> {
         // Bounds read one value at a time: what relates two fields is
         // decided, where it can be, as linear facts.
         let linear = |agreement: Agreement, holds: &Expression<Op>| match agreement {
-            Agreement::Unknown { .. } if !promised.is_empty() && crate::linear::holds(&promised, holds) => Agreement::Holds,
+            Agreement::Unknown { .. }
+                if !promised.is_empty() && crate::linear::holds(&promised, holds) =>
+            {
+                Agreement::Holds
+            }
             // Each side of an `if` as a linear fact apart (finding 46 E18).
             Agreement::Unknown { .. } if sides_hold(&promised, holds) => Agreement::Holds,
             agreement => agreement,
         };
-        let takes_in = conjunction(f.ranges.takes.iter().map(|(n, r)| in_range(n, r)).chain(promised.iter().cloned()));
+        let takes_in = conjunction(
+            f.ranges
+                .takes
+                .iter()
+                .map(|(n, r)| in_range(n, r))
+                .chain(promised.iter().cloned()),
+        );
         let read_in = |holds: Expression<Op>| match &takes_in {
-            Some(r) => Expression::Apply(Op::Or, vec![plain(Expression::Apply(Op::Not, vec![plain(r.clone())])), plain(holds)]),
+            Some(r) => Expression::Apply(
+                Op::Or,
+                vec![
+                    plain(Expression::Apply(Op::Not, vec![plain(r.clone())])),
+                    plain(holds),
+                ],
+            ),
             None => holds,
         };
         if let Some(body) = &f.body {
@@ -418,42 +504,60 @@ impl<'m> Reading<'m> {
                 };
                 let with_body = let_in(&f.gives.0, run, &read_in(c.holds.clone()));
                 // `by invariant`: its start and a turn, each as a claim.
-                let kept = c.invariant.as_ref().map(|_| match loop_claims(at, f, c, &self.library) {
-                    Some(Loop { start, turn, linear }) => {
-                        // By bounds and points, else as linear facts.
-                        let mut start_kept = self.claim(&start.0, &read_in(start.1.clone()), &rows);
-                        if crate::linear::holds(&[], &self.inlined(&start.1, 0)) {
-                            start_kept = Agreement::Holds;
-                        }
-                        let mut turn_kept = self.by_carrier(&at.then(&c.name), &turn.0, &read_in(turn.1));
-                        // Through the calls of the block too (39 H).
-                        let facts: Vec<_> = linear.0.iter().map(|e| self.inlined(e, 0)).collect();
-                        if crate::linear::holds(&facts, &self.inlined(&linear.1, 0)) {
-                            turn_kept = Agreement::Holds;
-                        }
-                        // And through what each opaque call it
-                        // makes promises (finding 46 E17).
-                        if !matches!(turn_kept, Agreement::Holds) {
-                            let mut named = BTreeMap::new();
-                            let mut more = vec![];
-                            let mut facts: Vec<_> = facts.iter().map(|e| self.calls_named(e, &mut named, &mut more)).collect();
-                            let goal = self.calls_named(&self.inlined(&linear.1, 0), &mut named, &mut more);
-                            if !more.is_empty() {
-                                facts.extend(more);
-                                if crate::linear::holds(&facts, &goal) {
+                let kept =
+                    c.invariant
+                        .as_ref()
+                        .map(|_| match loop_claims(at, f, c, &self.library) {
+                            Some(Loop {
+                                start,
+                                turn,
+                                linear,
+                            }) => {
+                                // By bounds and points, else as linear facts.
+                                let mut start_kept =
+                                    self.claim(&start.0, &read_in(start.1.clone()), &rows);
+                                if crate::linear::holds(&[], &self.inlined(&start.1, 0)) {
+                                    start_kept = Agreement::Holds;
+                                }
+                                let mut turn_kept =
+                                    self.by_carrier(&at.then(&c.name), &turn.0, &read_in(turn.1));
+                                // Through the calls of the block too (39 H).
+                                let facts: Vec<_> =
+                                    linear.0.iter().map(|e| self.inlined(e, 0)).collect();
+                                if crate::linear::holds(&facts, &self.inlined(&linear.1, 0)) {
                                     turn_kept = Agreement::Holds;
                                 }
+                                // And through what each opaque call it
+                                // makes promises (finding 46 E17).
+                                if !matches!(turn_kept, Agreement::Holds) {
+                                    let mut named = BTreeMap::new();
+                                    let mut more = vec![];
+                                    let mut facts: Vec<_> = facts
+                                        .iter()
+                                        .map(|e| self.calls_named(e, &mut named, &mut more))
+                                        .collect();
+                                    let goal = self.calls_named(&self.inlined(&linear.1, 0), &mut named, &mut more);
+                                    if !more.is_empty() {
+                                        facts.extend(more);
+                                        if crate::linear::holds(&facts, &goal) {
+                                            turn_kept = Agreement::Holds;
+                                        }
+                                    }
+                                }
+                                kept(start_kept, turn_kept)
                             }
-                        }
-                        kept(start_kept, turn_kept)
-                    }
-                    None => Err("its loop's values are named as the function's inputs".to_string()),
-                });
+                            None => {
+                                Err("its loop's values are named as the function's inputs"
+                                    .to_string())
+                            }
+                        });
                 let agreement = match self.by_induction(&at.then(&c.name), &f.takes, &with_body) {
                     true => Agreement::Holds,
                     false if matches!(kept, Some(Ok(()))) => Agreement::Holds,
                     false => match (self.claim(&f.takes, &with_body, &rows), kept) {
-                        (Agreement::Unknown { why }, Some(Err(not))) => Agreement::Unknown { why: format!("{why}; `by invariant`: {not}") },
+                        (Agreement::Unknown { why }, Some(Err(not))) => Agreement::Unknown {
+                            why: format!("{why}; `by invariant`: {not}"),
+                        },
                         (agreement, _) => linear(agreement, &with_body),
                     },
                 };
@@ -469,7 +573,9 @@ impl<'m> Reading<'m> {
                     Agreement::Unknown { why } if crate::holes::calls_hole(&self.inlined(&with_body, 0)) => {
                         match crate::holes::read_claim(&self.library, &f.takes, &with_body, &Default::default()) {
                             crate::holes::Read::Holds => Agreement::Holds,
-                            crate::holes::Read::Rests(on) => Agreement::Unknown { why: format!("it rests on what the body's `_` gives: false where {on}") },
+                            crate::holes::Read::Rests(on) => Agreement::Unknown {
+                                why: format!("it rests on what the body's `_` gives: false where {on}"),
+                            },
                             crate::holes::Read::Unknown => Agreement::Unknown { why },
                         }
                     }
@@ -489,7 +595,10 @@ impl<'m> Reading<'m> {
                     let with_body = read_in(let_in("self", body, &c.holds));
                     let agreement = self.claim(&f.takes, &with_body, &rows);
                     let agreement = linear(agreement, &with_body);
-                    push(format!("claim `{}::{}` of what it gives", r.name, c.name), agreement);
+                    push(
+                        format!("claim `{}::{}` of what it gives", r.name, c.name),
+                        agreement,
+                    );
                 }
             }
             // Each record the body makes on its way, as an argument or
@@ -506,7 +615,10 @@ impl<'m> Reading<'m> {
                     continue;
                 };
                 for c in &record.claims {
-                    let against = format!("claim `{}::{}` of the `{}` it makes", m.record.name, c.name, m.record.name);
+                    let against = format!(
+                        "claim `{}::{}` of the `{}` it makes",
+                        m.record.name, c.name, m.record.name
+                    );
                     if let Some(name) = &m.bound {
                         let why = format!("it is made of `{name}`, bound by a `match` or a loop, which agree does not read here");
                         push(against, Agreement::Unknown { why });
@@ -515,20 +627,34 @@ impl<'m> Reading<'m> {
                     let holds = let_in("self", &m.make, &c.holds);
                     let holds_alone = holds.clone();
                     let guarded = match conjunction(m.guards.iter().cloned()) {
-                        Some(g) => Expression::Apply(Op::Or, vec![plain(Expression::Apply(Op::Not, vec![plain(g)])), plain(holds)]),
+                        Some(g) => Expression::Apply(
+                            Op::Or,
+                            vec![
+                                plain(Expression::Apply(Op::Not, vec![plain(g)])),
+                                plain(holds),
+                            ],
+                        ),
                         None => holds,
                     };
-                    let within = m.lets.iter().rev().fold(guarded, |e, (n, v)| let_in(n, v, &e));
+                    let within = m
+                        .lets
+                        .iter()
+                        .rev()
+                        .fold(guarded, |e, (n, v)| let_in(n, v, &e));
                     let with_body = read_in(within);
                     // As linear facts: the promises and its `if`s known,
                     // the claim to show, each under its `let`s.
-                    let wrap = |e: Expression<Op>| m.lets.iter().rev().fold(e, |e, (n, v)| let_in(n, v, &e));
+                    let wrap = |e: Expression<Op>| {
+                        m.lets.iter().rev().fold(e, |e, (n, v)| let_in(n, v, &e))
+                    };
                     let mut facts = promised.clone();
                     facts.extend(m.guards.iter().cloned().map(wrap));
                     let goal = wrap(holds_alone.clone());
                     // Its `if`s relate names: as linear facts too.
                     let agreement = match self.claim(&f.takes, &with_body, &rows) {
-                        Agreement::Unknown { .. } if crate::linear::holds(&facts, &goal) => Agreement::Holds,
+                        Agreement::Unknown { .. } if crate::linear::holds(&facts, &goal) => {
+                            Agreement::Holds
+                        }
                         agreement => agreement,
                     };
                     push(against, agreement);
@@ -542,7 +668,10 @@ impl<'m> Reading<'m> {
             }
             // Each example: the body at its point, one run (finding 39 B).
             for (i, (e, row)) in f.examples.iter().zip(&rows).enumerate() {
-                let exact = Exact { log: crate::simulation::Log::kept(), ..self.in_world(&e.given) };
+                let exact = Exact {
+                    log: crate::simulation::Log::kept(),
+                    ..self.in_world(&e.given)
+                };
                 let ran = eval(&exact, &row.iter().cloned().collect(), body);
                 for (call, agreement) in calls_made(&exact.log, &e.effects) {
                     push(format!("example {i}: the call `{call}`"), agreement);
@@ -570,7 +699,11 @@ impl<'m> Reading<'m> {
                         crate::holes::Fit::Fits => Agreement::Holds,
                         crate::holes::Fit::Never(gave) => Agreement::Wrong {
                             code: A002,
-                            why: format!("fails at {}: whatever its `_` give, the body gives {gave}, never {}", point_of(row), print::value(expected)),
+                            why: format!(
+                                "fails at {}: whatever its `_` give, the body gives {gave}, never {}",
+                                point_of(row),
+                                print::value(expected)
+                            ),
                         },
                         crate::holes::Fit::Unknown(why) => Agreement::Unknown { why },
                     };
@@ -578,7 +711,10 @@ impl<'m> Reading<'m> {
                     continue;
                 }
                 let agreement = self.run_against(ran, expected, row, &exact.log, one_run, Some(&here), || {
-                    let bounds = row.iter().map(|(n, v)| (n.clone(), Bounds::exactly(v))).collect();
+                    let bounds = row
+                        .iter()
+                        .map(|(n, v)| (n.clone(), Bounds::exactly(v)))
+                        .collect();
                     self.library.read();
                     let b = self.by_bounds(&bounds, body);
                     (b, self.library.read())
@@ -599,7 +735,10 @@ impl<'m> Reading<'m> {
                 let routed = crate::symbolic::reads_trace(&c.holds);
                 let outcome = match (&f.body, routed) {
                     (Some(body), true) => {
-                        let exact = Exact { log: crate::simulation::Log::kept(), ..self.in_world(&e.given) };
+                        let exact = Exact {
+                            log: crate::simulation::Log::kept(),
+                            ..self.in_world(&e.given)
+                        };
                         let traced = Expression::Apply(Op::Traced, vec![plain(body.clone())]);
                         self.eval_drawn(&exact, row.iter().cloned().collect(), &let_in(&f.gives.0, &traced, &c.holds))
                     }
@@ -607,11 +746,17 @@ impl<'m> Reading<'m> {
                 };
                 let agreement = match outcome {
                     Ok(Value::Truth(true)) => Agreement::Holds,
-                    Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown { why: no_value(&g, None) },
+                    Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
+                        why: no_value(&g, None),
+                    },
                     Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) => endless(row, &e),
                     Err(Fault::Op(Undefined::Budget(why))) => Agreement::Unknown { why },
                     // False, or no value: a claim with none does not hold.
-                    _ => Agreement::Fails { at: row.clone(), gives: Some(expected.clone()), fault: None },
+                    _ => Agreement::Fails {
+                        at: row.clone(),
+                        gives: Some(expected.clone()),
+                        fault: None,
+                    },
                 };
                 push(format!("example {i} against claim `{}`", c.name), agreement);
             }
@@ -620,7 +765,9 @@ impl<'m> Reading<'m> {
         // Some value keeps all its claims.
         // Not of a stand-in's method: its claims are the contract's, read
         // where each part fulfils it.
-        if f.claims.iter().any(|c| !crate::symbolic::reads_trace(&c.holds)) && !crate::generic::is_stub(&f.name) && !f.body.as_ref().is_some_and(calls_stub) {
+        if f.claims.iter().any(|c| !crate::symbolic::reads_trace(&c.holds)) && !crate::generic::is_stub(&f.name)
+            && !f.body.as_ref().is_some_and(calls_stub)
+        {
             push("its claims together".to_string(), self.together(f, &rows));
         }
     }
@@ -646,13 +793,26 @@ impl<'m> Reading<'m> {
     /// in it, at any depth: one comparison each.
     fn row_value(&self, at: &Path, what: &str, v: &Value, agreed: &mut Vec<Agreed>) {
         for (claim, w, agreement) in record_claims(&self.records, &self.exact, v) {
-            agreed.push(Agreed { at: at.clone(), against: format!("{what} = {} against record claim `{claim}`", print::value(&w)), agreement, given: vec![] });
+            agreed.push(Agreed {
+                at: at.clone(),
+                against: format!(
+                    "{what} = {} against record claim `{claim}`",
+                    print::value(&w)
+                ),
+                agreement,
+                given: vec![],
+            });
         }
     }
 
     /// Whether `holds`, reading `over`, is true at every value of it: by
     /// bounds over all of them, then at points, `first` first.
-    fn claim(&self, over: &[(String, Type)], holds: &Expression<Op>, first: &[Vec<(String, Value)>]) -> Agreement {
+    fn claim(
+        &self,
+        over: &[(String, Type)],
+        holds: &Expression<Op>,
+        first: &[Vec<(String, Value)>],
+    ) -> Agreement {
         let bounded = self.bounded(over, holds);
         self.given();
         self.bounds_budget.borrow_mut().take();
@@ -666,7 +826,11 @@ impl<'m> Reading<'m> {
             tried += 1;
             // A route claim: each point a run of its own, its calls kept.
             let exact = match routed {
-                true => Exact { calls: self.exact.calls.clone(), log: crate::simulation::Log::kept(), run: Default::default() },
+                true => Exact {
+                    calls: self.exact.calls.clone(),
+                    log: crate::simulation::Log::kept(),
+                    run: Default::default(),
+                },
                 false => self.exact.clone(),
             };
             // `all x: T { p }` tried first at values drawn from this
@@ -685,12 +849,25 @@ impl<'m> Reading<'m> {
                             true => String::new(),
                             false => format!("at {}, ", point_of(&point)),
                         };
-                        return Agreement::Wrong { code: A001, why: format!("false {at}where {w}") };
+                        return Agreement::Wrong {
+                            code: A001,
+                            why: format!("false {at}where {w}"),
+                        };
                     }
-                    return Agreement::Fails { at: point, gives: Some(v), fault: None };
+                    return Agreement::Fails {
+                        at: point,
+                        gives: Some(v),
+                        fault: None,
+                    }
                 }
                 // No value: a claim with none does not hold.
-                Err(e) => return Agreement::Fails { at: point, gives: None, fault: said(&e) },
+                Err(e) => {
+                    return Agreement::Fails {
+                        at: point,
+                        gives: None,
+                        fault: said(&e),
+                    }
+                }
             }
         }
         // Every value of a finite domain, each true: shown, one by one.
@@ -833,7 +1010,13 @@ impl<'m> Reading<'m> {
     /// which says true only over a finite type (the user's quantifier, D).
     fn drawn(&self, e: &Expression<Op>, values: &mut BTreeMap<String, Value>) -> Expression<Op> {
         let Expression::Apply(op, args) = e else { return e.clone() };
-        let args: Vec<Arg<Op>> = args.iter().map(|a| Arg { binds: a.binds.clone(), body: self.drawn(&a.body, values) }).collect();
+        let args: Vec<Arg<Op>> = args
+            .iter()
+            .map(|a| Arg {
+                binds: a.binds.clone(),
+                body: self.drawn(&a.body, values),
+            })
+            .collect();
         let Op::Every(types) = op else {
             return Expression::Apply(op.clone(), args);
         };
@@ -862,7 +1045,9 @@ impl<'m> Reading<'m> {
         let Some(calls) = self.induction.get(&claim.to_string()) else {
             return false;
         };
-        let library = Ranges { calls: calls.clone() };
+        let library = Ranges {
+            calls: calls.clone(),
+        };
         let before = self.ranges.replace(library);
         self.given();
         let sure = self.bounded(over, e) && self.surely_given(over, e) == Some(true);
@@ -875,9 +1060,13 @@ impl<'m> Reading<'m> {
     /// (`model::invariants`). Points cannot tell: that value has none.
     fn by_carrier(&self, claim: &Path, over: &[(String, Type)], e: &Expression<Op>) -> Agreement {
         let Some(calls) = self.invariant.get(&claim.to_string()) else {
-            return Agreement::Unknown { why: "its loop is not read".to_string() };
+            return Agreement::Unknown {
+                why: "its loop is not read".to_string(),
+            };
         };
-        let library = Ranges { calls: calls.clone() };
+        let library = Ranges {
+            calls: calls.clone(),
+        };
         let before = self.ranges.replace(library);
         self.given();
         self.bounds_budget.borrow_mut().take();
@@ -886,8 +1075,13 @@ impl<'m> Reading<'m> {
         self.given();
         match (sure, self.bounds_budget.borrow_mut().take()) {
             (true, _) => Agreement::Holds,
-            (false, Some(why)) => Agreement::Unknown { why: format!("not decided by bounds, which stopped at {why}") },
-            (false, None) => Agreement::Unknown { why: "not decided by bounds over any value it carries that keeps the claim".to_string() },
+            (false, Some(why)) => Agreement::Unknown {
+                why: format!("not decided by bounds, which stopped at {why}"),
+            },
+            (false, None) => Agreement::Unknown {
+                why: "not decided by bounds over any value it carries that keeps the claim"
+                    .to_string(),
+            },
         }
     }
 
@@ -902,7 +1096,11 @@ impl<'m> Reading<'m> {
         }
         self.bounds_budget.borrow_mut().take();
         // Its ranges first: a value that keeps the claims is in them.
-        let ranges = f.ranges.takes.iter().chain(f.ranges.gives.iter().map(|(q, r)| (q, r)));
+        let ranges = f
+            .ranges
+            .takes
+            .iter()
+            .chain(f.ranges.gives.iter().map(|(q, r)| (q, r)));
         let Some(all) = conjunction(
             ranges
                 .map(|(n, r)| in_range(n, r))
@@ -914,7 +1112,11 @@ impl<'m> Reading<'m> {
         let bounded = self.bounded(&over, &all);
         self.given();
         if bounded && self.surely_given(&over, &all) == Some(false) {
-            return Agreement::Fails { at: vec![], gives: None, fault: None };
+            return Agreement::Fails {
+                at: vec![],
+                gives: None,
+                fault: None,
+            };
         }
         self.given();
         let gives = |point: &[(String, Value)], v: &Value| {
@@ -922,8 +1124,15 @@ impl<'m> Reading<'m> {
             point.push((f.gives.0.clone(), v.clone()));
             point
         };
-        let mut first: Vec<Vec<(String, Value)>> = f.examples.iter().zip(rows).filter_map(|(e, row)| e.gives.as_ref().map(|v| gives(row, v))).collect();
-        let keeps = |point: &[(String, Value)]| self.eval_drawn(&self.exact, point.iter().cloned().collect(), &all) == Ok(Value::Truth(true));
+        let mut first: Vec<Vec<(String, Value)>> = f
+            .examples
+            .iter()
+            .zip(rows)
+            .filter_map(|(e, row)| e.gives.as_ref().map(|v| gives(row, v)))
+            .collect();
+        let keeps = |point: &[(String, Value)]| {
+            self.eval_drawn(&self.exact, point.iter().cloned().collect(), &all) == Ok(Value::Truth(true))
+        };
         if first.iter().any(|point| keeps(point)) {
             return Agreement::Holds;
         }
@@ -953,16 +1162,22 @@ impl<'m> Reading<'m> {
         }
         // Every value of a finite domain, none keeping them all.
         if self.size(&over) == Some(tried) && unknown.is_empty() {
-            return Agreement::Fails { at: vec![], gives: None, fault: None };
+            return Agreement::Fails {
+                at: vec![],
+                gives: None,
+                fault: None,
+            };
         }
         let budget = self.bounds_budget.borrow_mut().take();
         let why = match (unknown.first(), budget) {
             (Some(g), _) => no_value(&g, Some(tried)),
-            (None, Some(why)) if bounded => format!("not false by bounds, which stopped at {why}, and none of {tried} points keeps them all"),
-            (None, None) if bounded => format!("not false by bounds, and none of {tried} points keeps them all"),
-            (None, _) => {
-                format!("it reads an opaque record, which bounds cannot tell apart, and no value of which is written: none of {tried} points keeps them all")
-            }
+            (None, Some(why)) if bounded => format!(
+                "not false by bounds, which stopped at {why}, and none of {tried} points keeps them all"
+            ),
+            (None, None) if bounded => format!(
+                "not false by bounds, and none of {tried} points keeps them all"
+            ),
+            (None, _) => format!("it reads an opaque record, which bounds cannot tell apart, and no value of which is written: none of {tried} points keeps them all"),
         };
         Agreement::Unknown { why }
     }
@@ -972,7 +1187,10 @@ impl<'m> Reading<'m> {
     /// at zero. In a reading where the comparisons `e` joins by `&&` keep
     /// no value of a name, `e` is false there.
     fn surely(&self, over: &[(String, Type)], e: &Expression<Op>) -> Option<bool> {
-        let all: BTreeMap<String, Bounds> = over.iter().map(|(n, t)| (n.clone(), Bounds::any(&self.veiled(t)))).collect();
+        let all: BTreeMap<String, Bounds> = over
+            .iter()
+            .map(|(n, t)| (n.clone(), Bounds::any(&self.veiled(t))))
+            .collect();
         let numbers: Vec<(&String, Numbers)> = over
             .iter()
             .filter_map(|(n, t)| match t {
@@ -988,9 +1206,19 @@ impl<'m> Reading<'m> {
             readings = readings
                 .into_iter()
                 .flat_map(|r| {
-                    [Span::Number(of, None, zero()), Span::Number(of, zero(), None)].map(|span| {
+                    [
+                        Span::Number(of, None, zero()),
+                        Span::Number(of, zero(), None),
+                    ]
+                    .map(|span| {
                         let mut r = r.clone();
-                        r.insert(n.clone(), Bounds { span, may_fault: false });
+                        r.insert(
+                            n.clone(),
+                            Bounds {
+                                span,
+                                may_fault: false,
+                            },
+                        );
                         r
                     })
                 })
@@ -1016,11 +1244,21 @@ impl<'m> Reading<'m> {
                         let mut r = r.clone();
                         let span = Span::Seq(
                             each.clone(),
-                            Box::new(Span::Number(Numbers::Int, low.map(Rational::integer), high.map(Rational::integer))),
+                            Box::new(Span::Number(
+                                Numbers::Int,
+                                low.map(Rational::integer),
+                                high.map(Rational::integer),
+                            )),
                             Box::new(Bounds::any(&each).span),
                             vec![],
                         );
-                        r.insert(n.clone(), Bounds { span, may_fault: false });
+                        r.insert(
+                            n.clone(),
+                            Bounds {
+                                span,
+                                may_fault: false,
+                            },
+                        );
                         r
                     })
                 })
@@ -1069,7 +1307,12 @@ impl<'m> Reading<'m> {
     /// `let` value nor premise may fault in `bounds`, for a fault there
     /// would be what `e` gives: nor any conclusion, which may be read
     /// before a premise.
-    fn implied(&self, over: &[(String, Type)], bounds: &BTreeMap<String, Bounds>, e: &Expression<Op>) -> bool {
+    fn implied(
+        &self,
+        over: &[(String, Type)],
+        bounds: &BTreeMap<String, Bounds>,
+        e: &Expression<Op>,
+    ) -> bool {
         let mut lets: Vec<(String, Expression<Op>)> = Vec::new();
         let mut body = e;
         while let Expression::Apply(Op::Let, args) = body {
@@ -1085,7 +1328,9 @@ impl<'m> Reading<'m> {
         let mut todo = vec![body];
         while let Some(d) = todo.pop() {
             match d {
-                Expression::Apply(Op::Or, args) if args.iter().all(|a| a.binds.is_empty()) && args.len() == 2 => {
+                Expression::Apply(Op::Or, args)
+                    if args.iter().all(|a| a.binds.is_empty()) && args.len() == 2 =>
+                {
                     todo.push(&args[1].body);
                     todo.push(&args[0].body);
                 }
@@ -1098,7 +1343,11 @@ impl<'m> Reading<'m> {
         let mut premises_first = true;
         for d in disjuncts {
             match d {
-                Expression::Apply(Op::Not, args) if args.len() == 1 && args[0].binds.is_empty() && !reads_any(&args[0].body, &bound) => {
+                Expression::Apply(Op::Not, args)
+                    if args.len() == 1
+                        && args[0].binds.is_empty()
+                        && !reads_any(&args[0].body, &bound) =>
+                {
                     premises_first &= conclusions.is_empty();
                     premises.push(args[0].body.clone())
                 }
@@ -1106,12 +1355,22 @@ impl<'m> Reading<'m> {
             }
         }
         let (Some(premise), Some(conclusion)) = (
-            premises.iter().cloned().reduce(|a, b| Expression::Apply(Op::And, vec![plain(a), plain(b)])),
-            conclusions.into_iter().reduce(|a, b| Expression::Apply(Op::Or, vec![plain(a), plain(b)])),
+            premises
+                .iter()
+                .cloned()
+                .reduce(|a, b| Expression::Apply(Op::And, vec![plain(a), plain(b)])),
+            conclusions
+                .into_iter()
+                .reduce(|a, b| Expression::Apply(Op::Or, vec![plain(a), plain(b)])),
         ) else {
             return false;
         };
-        let around = |inner: Expression<Op>, upto: usize| lets[..upto].iter().rev().fold(inner, |body, (n, v)| let_in(n, v, &body));
+        let around = |inner: Expression<Op>, upto: usize| {
+            lets[..upto]
+                .iter()
+                .rev()
+                .fold(inner, |body, (n, v)| let_in(n, v, &body))
+        };
         // No fault in `bounds`: each premise, read wherever `e` is.
         let safe_in = |b: &BTreeMap<String, Bounds>, x: Expression<Op>| matches!(self.by_bounds(b, &x), Some(b) if !b.may_fault);
         if !premises.iter().all(|p| safe_in(bounds, p.clone())) {
@@ -1121,7 +1380,8 @@ impl<'m> Reading<'m> {
             // No value keeps the premises: a premise is false, and `e`
             // true, wherever the premises are all read first.
             return premises_first || {
-                (0..lets.len()).all(|i| safe_in(bounds, around(lets[i].1.clone(), i))) && safe_in(bounds, around(conclusion, lets.len()))
+                (0..lets.len()).all(|i| safe_in(bounds, around(lets[i].1.clone(), i)))
+                    && safe_in(bounds, around(conclusion, lets.len()))
             };
         };
         // A let's value is read only through its name, in a conclusion.
@@ -1129,7 +1389,9 @@ impl<'m> Reading<'m> {
         // hold, so only there may it not fault. Else a conclusion may be
         // read before a false premise: nowhere in `bounds`.
         let reach = if premises_first { &kept } else { bounds };
-        if !(0..lets.len()).all(|i| safe_in(reach, around(lets[i].1.clone(), i))) || !safe_in(reach, around(conclusion.clone(), lets.len())) {
+        if !(0..lets.len()).all(|i| safe_in(reach, around(lets[i].1.clone(), i)))
+            || !safe_in(reach, around(conclusion.clone(), lets.len()))
+        {
             return false;
         }
         let read = around(conclusion, lets.len());
@@ -1152,8 +1414,16 @@ impl<'m> Reading<'m> {
     /// Whether bounds may be read of `e` over `over`: no value of an
     /// opaque record is read, there or through the calls `e` makes.
     fn bounded(&self, _over: &[(String, Type)], e: &Expression<Op>) -> bool {
-        let signature = |f: &Function| -> bool { f.takes.iter().chain([&f.gives]).any(|(_, t)| self.opaque_in(t)) };
-        !self.called(e, true).iter().any(|f| self.functions.get(f).is_some_and(|f| signature(f)))
+        let signature = |f: &Function| -> bool {
+            f.takes
+                .iter()
+                .chain([&f.gives])
+                .any(|(_, t)| self.opaque_in(t))
+        };
+        !self
+                .called(e, true)
+                .iter()
+                .any(|f| self.functions.get(f).is_some_and(|f| signature(f)))
     }
 
     /// `t`, each opaque record in it read as the fields a record with
@@ -1172,7 +1442,11 @@ impl<'m> Reading<'m> {
             Type::Enum(e) => Type::Enum(crate::simulation::Enum {
                 name: e.name.clone(),
                 args: e.args.iter().map(|t| self.veiled(t)).collect(),
-                variants: e.variants.iter().map(|(n, ts)| (n.clone(), ts.iter().map(|t| self.veiled(t)).collect())).collect(),
+                variants: e
+                    .variants
+                    .iter()
+                    .map(|(n, ts)| (n.clone(), ts.iter().map(|t| self.veiled(t)).collect()))
+                    .collect(),
             }),
             Type::Seq(t) => Type::Seq(Box::new(self.veiled(t))),
             Type::Encoded(t) => Type::Encoded(Box::new(self.veiled(t))),
@@ -1186,8 +1460,14 @@ impl<'m> Reading<'m> {
             Type::Fn(..) => false,
             // Bounds hold the fields a record with `..` does not state.
             Type::Record(r) if r.name == crate::model::REST => false,
-            Type::Record(r) => self.opaque.contains(r.name.as_str()) || r.fields.iter().any(|(_, t)| self.opaque_in(t)),
-            Type::Enum(e) => e.variants.iter().any(|(_, ts)| ts.iter().any(|t| self.opaque_in(t))),
+            Type::Record(r) => {
+                self.opaque.contains(r.name.as_str())
+                    || r.fields.iter().any(|(_, t)| self.opaque_in(t))
+            }
+            Type::Enum(e) => e
+                .variants
+                .iter()
+                .any(|(_, ts)| ts.iter().any(|t| self.opaque_in(t))),
             Type::Seq(t) | Type::Encoded(t) => self.opaque_in(t),
             // Bounds hold any letter or byte.
             Type::Truth | Type::Int | Type::Real | Type::Param { .. } => false,
@@ -1242,7 +1522,10 @@ impl<'m> Reading<'m> {
                 todo.extend(args.iter().map(|a| &a.body));
             }
         }
-        Constants { numbers: found.into_iter().collect(), texts: texts.into_iter().collect() }
+        Constants {
+            numbers: found.into_iter().collect(),
+            texts: texts.into_iter().collect(),
+        }
     }
 
     /// How many values `over` has together, when few enough to list.
@@ -1263,13 +1546,21 @@ impl<'m> Reading<'m> {
             Type::Fn(..) => None,
             Type::Truth => Some(2),
             Type::Record(r) if self.opaque.contains(r.name.as_str()) => None,
-            Type::Record(r) => r.fields.iter().map(|(_, t)| self.size_of(t)).try_fold(1usize, |n, k| n.checked_mul(k?)),
+            Type::Record(r) => r
+                .fields
+                .iter()
+                .map(|(_, t)| self.size_of(t))
+                .try_fold(1usize, |n, k| n.checked_mul(k?)),
             // A tree: as many values as it is tall, too many to list.
             Type::Enum(e) if e.cut() => None,
             Type::Enum(e) => e
                 .variants
                 .iter()
-                .map(|(_, ts)| ts.iter().map(|t| self.size_of(t)).try_fold(1usize, |n, k| n.checked_mul(k?)))
+                .map(|(_, ts)| {
+                    ts.iter()
+                        .map(|t| self.size_of(t))
+                        .try_fold(1usize, |n, k| n.checked_mul(k?))
+                })
                 .try_fold(0usize, |n, k| n.checked_add(k?)),
             // Sequences of every length: too many to list.
             Type::Int | Type::Real | Type::Seq(_) | Type::Param { .. } => None,
@@ -1282,7 +1573,12 @@ impl<'m> Reading<'m> {
     /// Up to `Settings::points` points of `over`, each once: `first`,
     /// then each name's values combined, the smallest combinations first.
     /// With nothing to read, the one point `()`.
-    fn candidates(&self, over: &[(String, Type)], e: &Expression<Op>, first: &[Vec<(String, Value)>]) -> Vec<Vec<(String, Value)>> {
+    fn candidates(
+        &self,
+        over: &[(String, Type)],
+        e: &Expression<Op>,
+        first: &[Vec<(String, Value)>],
+    ) -> Vec<Vec<(String, Value)>> {
         let n = self.settings.points;
         let mut points: Vec<Vec<(String, Value)>> = Vec::new();
         let mut seen: BTreeSet<Vec<Value>> = BTreeSet::new();
@@ -1303,7 +1599,11 @@ impl<'m> Reading<'m> {
                 Some(range) if every => num_iter(range).map(Value::Int).collect(),
                 Some(range) => {
                     let ends = [&range.low, &range.high].map(|e| Value::Int(e.clone()));
-                    let mut values: Vec<Value> = self.values_of(t, &constants).into_iter().filter(|v| range.holds(v)).collect();
+                    let mut values: Vec<Value> = self
+                        .values_of(t, &constants)
+                        .into_iter()
+                        .filter(|v| range.holds(v))
+                        .collect();
                     for v in ends {
                         if !values.contains(&v) {
                             values.push(v);
@@ -1325,14 +1625,24 @@ impl<'m> Reading<'m> {
             for list in &lists {
                 tuples = tuples
                     .into_iter()
-                    .flat_map(|t: Vec<usize>| (0..list.len()).map(move |i| [t.clone(), vec![i]].concat()))
+                    .flat_map(|t: Vec<usize>| {
+                        (0..list.len()).map(move |i| [t.clone(), vec![i]].concat())
+                    })
                     .filter(|t| t.iter().sum::<usize>() <= sum)
                     .collect();
             }
-            for t in tuples.into_iter().filter(|t| t.iter().sum::<usize>() == sum) {
+            for t in tuples
+                .into_iter()
+                .filter(|t| t.iter().sum::<usize>() == sum)
+            {
                 let values: Vec<Value> = t.iter().zip(&lists).map(|(&i, l)| l[i].clone()).collect();
                 if points.len() < n && seen.insert(values.clone()) {
-                    points.push(over.iter().map(|(name, _)| name.clone()).zip(values).collect());
+                    points.push(
+                        over.iter()
+                            .map(|(name, _)| name.clone())
+                            .zip(values)
+                            .collect(),
+                    );
                 }
             }
             sum += 1;
@@ -1350,7 +1660,13 @@ impl<'m> Reading<'m> {
 
     /// `values_of`, inside the enums `around`; a tree no taller than
     /// `height` levels more (`Settings::height`).
-    fn values_in(&self, t: &Type, constants: &Constants, around: &[&crate::simulation::Enum], height: usize) -> Vec<Value> {
+    fn values_in(
+        &self,
+        t: &Type,
+        constants: &Constants,
+        around: &[&crate::simulation::Enum],
+        height: usize,
+    ) -> Vec<Value> {
         let small = [0i64, 1, -1, 2, -2];
         let mut out: Vec<Value> = Vec::new();
         // No more than one comparison tries: a tree of sequences of trees
@@ -1429,7 +1745,9 @@ impl<'m> Reading<'m> {
                 // A field that is a tree past the tallest tried: no value
                 // of the record either, so a sequence of it is only `[]`
                 // there (a rose tree's arguments).
-                let past = r.fields.iter().zip(&fields).any(|((_, t), f)| matches!(t, Type::Enum(e) if e.cut()) && f.iter().all(Option::is_none));
+                let past = r.fields.iter().zip(&fields).any(|((_, t), f)| {
+                    matches!(t, Type::Enum(e) if e.cut()) && f.iter().all(Option::is_none)
+                });
                 if past {
                     return out;
                 }
@@ -1440,7 +1758,10 @@ impl<'m> Reading<'m> {
                 } else {
                     let most = fields.iter().map(Vec::len).max().unwrap_or(1).max(1);
                     for i in 0..most {
-                        let values = fields.iter().map(|f| f[i.min(f.len() - 1)].clone()).collect();
+                        let values = fields
+                            .iter()
+                            .map(|f| f[i.min(f.len() - 1)].clone())
+                            .collect();
                         add(Value::partial(r.clone(), values));
                     }
                 }
@@ -1460,12 +1781,20 @@ impl<'m> Reading<'m> {
                 }
             }
             Type::Enum(e) => {
-                let around: Vec<&crate::simulation::Enum> = around.iter().copied().chain([e]).collect();
+                let around: Vec<&crate::simulation::Enum> =
+                    around.iter().copied().chain([e]).collect();
                 let around = around.as_slice();
                 let few = self.size_of(t).is_some_and(|k| k <= self.settings.points);
                 for (i, (_, ts)) in e.variants.iter().enumerate() {
-                    let holds: Vec<Vec<Option<Value>>> =
-                        ts.iter().map(|t| self.values_in(t, constants, around, height).into_iter().map(Some).collect()).collect();
+                    let holds: Vec<Vec<Option<Value>>> = ts
+                        .iter()
+                        .map(|t| {
+                            self.values_in(t, constants, around, height)
+                                .into_iter()
+                                .map(Some)
+                                .collect()
+                        })
+                        .collect();
                     if holds.iter().any(Vec::is_empty) {
                         continue;
                     }
@@ -1473,11 +1802,22 @@ impl<'m> Reading<'m> {
                         true => product(&holds),
                         false => {
                             let most = holds.iter().map(Vec::len).max().unwrap_or(1).max(1);
-                            (0..most).map(|k| holds.iter().map(|h| h[k.min(h.len() - 1)].clone()).collect()).collect()
+                            (0..most)
+                                .map(|k| {
+                                    holds
+                                        .iter()
+                                        .map(|h| h[k.min(h.len() - 1)].clone())
+                                        .collect()
+                                })
+                                .collect()
                         }
                     };
                     for row in rows {
-                        add(Value::Variant(e.clone(), i, row.into_iter().flatten().collect()));
+                        add(Value::Variant(
+                            e.clone(),
+                            i,
+                            row.into_iter().flatten().collect(),
+                        ));
                     }
                 }
             }
@@ -1536,8 +1876,14 @@ impl<'m> Reading<'m> {
         match ran {
             Ok(v) => match matches(&v, expected) {
                 Ok(true) => Agreement::Holds,
-                Ok(false) => Agreement::Fails { at: row.to_vec(), gives: Some(v), fault: None },
-                Err(g) => Agreement::Unknown { why: format!("`{g}` is not known, and only it could tell") },
+                Ok(false) => Agreement::Fails {
+                    at: row.to_vec(),
+                    gives: Some(v),
+                    fault: None,
+                },
+                Err(g) => Agreement::Unknown {
+                    why: format!("`{g}` is not known, and only it could tell"),
+                },
             },
             // A partial body: whether some values of its `_` give it
             // (the user's topic 2, D), in the model's own world.
@@ -1547,13 +1893,22 @@ impl<'m> Reading<'m> {
                     crate::holes::Fit::Fits => Agreement::Holds,
                     crate::holes::Fit::Never(gave) => Agreement::Wrong {
                         code: A002,
-                        why: format!("fails at {}: whatever its `_` give, the body gives {gave}, never {}", point_of(row), print::value(expected)),
+                        why: format!(
+                            "fails at {}: whatever its `_` give, the body gives {gave}, never {}",
+                            point_of(row),
+                            print::value(expected)
+                        ),
                     },
                     crate::holes::Fit::Unknown(why) => Agreement::Unknown { why },
                 }
             }
             Err(Fault::Op(Undefined::Unknown(g))) if one_run && self.functions.contains_key(g.as_str()) => {
-                let call = log.calls().into_iter().rev().find(|(h, _)| *h == g).map_or(format!("{g}(…)"), |(h, at)| format!("{h}{}", print::values(&at)));
+                let call = log
+                    .calls()
+                    .into_iter()
+                    .rev()
+                    .find(|(h, _)| *h == g)
+                    .map_or(format!("{g}(…)"), |(h, at)| format!("{h}{}", print::values(&at)));
                 let (b, read) = bounds();
                 if b.is_some_and(|b| !crate::simulation::lies_in(expected, &b.span)) {
                     let read: Vec<String> = read.iter().map(|p| format!("`{p}`")).collect();
@@ -1577,21 +1932,30 @@ impl<'m> Reading<'m> {
                     ),
                 }
             }
-            Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown { why: no_value(&g, None) },
+            Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
+                why: no_value(&g, None),
+            },
             // Two givens with `_` for one call (red team, 2026-11-28; a
             // code of its own, N4, 2026-11-30).
-            Err(Fault::Op(Undefined::Ambiguous(why))) => {
-                Agreement::Wrong { code: A026, why: format!("fails: {why}; give the call at its own arguments to say which") }
-            }
-            Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) if one_run => {
-                Agreement::Wrong { code: A013, why: format!("fails, at {}, {}", point_of(row), e.endless(here).unwrap_or_default()) }
-            }
+            Err(Fault::Op(Undefined::Ambiguous(why))) => Agreement::Wrong {
+                code: A026,
+                why: format!("fails: {why}; give the call at its own arguments to say which"),
+            },
+            Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) if one_run => Agreement::Wrong {
+                code: A013,
+                why: format!("fails, at {}, {}", point_of(row), e.endless(here).unwrap_or_default()),
+            },
             Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) => endless(row, &e),
-            Err(Fault::Op(Undefined::Budget(why))) if one_run => {
-                Agreement::Wrong { code: A016, why: format!("fails, at {}, {why} before the run gave a value", point_of(row)) }
-            }
+            Err(Fault::Op(Undefined::Budget(why))) if one_run => Agreement::Wrong {
+                code: A016,
+                why: format!("fails, at {}, {why} before the run gave a value", point_of(row)),
+            },
             Err(Fault::Op(Undefined::Budget(why))) => Agreement::Unknown { why },
-            Err(e) => Agreement::Fails { at: row.to_vec(), gives: None, fault: said(&e) },
+            Err(e) => Agreement::Fails {
+                at: row.to_vec(),
+                gives: None,
+                fault: said(&e),
+            },
         }
     }
 
@@ -1604,15 +1968,27 @@ impl<'m> Reading<'m> {
     /// apart (`__call0`, the same call the same name), and in `facts` its
     /// claims of that name: what linear facts can read of a call
     /// (finding 46 E17).
-    fn calls_named(&self, e: &Expression<Op>, named: &mut BTreeMap<String, String>, facts: &mut Vec<Expression<Op>>) -> Expression<Op> {
+    fn calls_named(
+        &self,
+        e: &Expression<Op>,
+        named: &mut BTreeMap<String, String>,
+        facts: &mut Vec<Expression<Op>>,
+    ) -> Expression<Op> {
         let Expression::Apply(op, args) = e else {
             return e.clone();
         };
-        let args: Vec<Arg<Op>> = args.iter().map(|a| Arg { binds: a.binds.clone(), body: self.calls_named(&a.body, named, facts) }).collect();
+        let args: Vec<Arg<Op>> = args
+            .iter()
+            .map(|a| Arg {
+                binds: a.binds.clone(),
+                body: self.calls_named(&a.body, named, facts),
+            })
+            .collect();
         let callee = match op {
-            Op::Call(f, _) if args.iter().all(|a| a.binds.is_empty()) => {
-                self.functions.get(f.as_str()).filter(|g| g.body.is_none() && !g.claims.is_empty() && g.takes.len() == args.len())
-            }
+            Op::Call(f, _) if args.iter().all(|a| a.binds.is_empty()) => self
+                .functions
+                .get(f.as_str())
+                .filter(|g| g.body.is_none() && !g.claims.is_empty() && g.takes.len() == args.len()),
             _ => None,
         };
         let call = Expression::Apply(op.clone(), args);
@@ -1658,7 +2034,13 @@ impl<'m> Reading<'m> {
         let Expression::Apply(op, args) = e else {
             return e.clone();
         };
-        let args: Vec<Arg<Op>> = args.iter().map(|a| Arg { binds: a.binds.clone(), body: self.inlined_in(&a.body, depth, on) }).collect();
+        let args: Vec<Arg<Op>> = args
+            .iter()
+            .map(|a| Arg {
+                binds: a.binds.clone(),
+                body: self.inlined_in(&a.body, depth, on),
+            })
+            .collect();
         let callee = match op {
             Op::Call(f, _) if depth < 4 && !on.contains(&f.as_str()) && args.iter().all(|a| a.binds.is_empty()) => {
                 self.functions.get(f.as_str()).and_then(|g| {
@@ -1696,12 +2078,20 @@ impl<'m> Reading<'m> {
             let Some(f) = self.functions.get(g.as_str()) else {
                 continue;
             };
-            let mut values: BTreeMap<String, Value> = f.takes.iter().zip(args).filter_map(|((n, _), a)| a.clone().map(|a| (n.clone(), a))).collect();
+            let mut values: BTreeMap<String, Value> = f
+                .takes
+                .iter()
+                .zip(args)
+                .filter_map(|((n, _), a)| a.clone().map(|a| (n.clone(), a)))
+                .collect();
             values.insert(f.gives.0.clone(), v.clone());
             // Of a partial body: what some values of its `_` give (the
             // user's topic 2, E). Never silent.
             if f.body.as_ref().is_some_and(crate::holes::calls_hole) {
-                let shown: Vec<String> = args.iter().map(|a| a.as_ref().map_or("_".to_string(), print::value)).collect();
+                let shown: Vec<String> = args
+                    .iter()
+                    .map(|a| a.as_ref().map_or("_".to_string(), print::value))
+                    .collect();
                 let row = format!("given {g}({}) -> {}", shown.join(", "), print::value(v));
                 match args.iter().cloned().collect::<Option<Vec<Value>>>() {
                     Some(at) => match crate::holes::fit(&self.library, g, &at, v, &Default::default()) {
@@ -1710,7 +2100,9 @@ impl<'m> Reading<'m> {
                             code: A027,
                             why: format!("`{row}` is not what its partial body gives: whatever its `_` give, it gives {gave}"),
                         }),
-                        crate::holes::Fit::Unknown(why) => out.push(Agreement::Unknown { why: format!("whether its partial body gives `{row}`: {why}") }),
+                        crate::holes::Fit::Unknown(why) => out.push(Agreement::Unknown {
+                            why: format!("whether its partial body gives `{row}`: {why}"),
+                        }),
                     },
                     None => out.push(Agreement::Unknown {
                         why: format!("whether its partial body gives `{row}`: a `_` argument is not read against a partial body yet"),
@@ -1719,7 +2111,10 @@ impl<'m> Reading<'m> {
             }
             for c in &f.claims {
                 if let Ok(Value::Truth(false)) = self.eval_drawn(&self.exact, values.clone(), &c.holds) {
-                    let shown: Vec<String> = args.iter().map(|a| a.as_ref().map_or("_".to_string(), print::value)).collect();
+                    let shown: Vec<String> = args
+                        .iter()
+                        .map(|a| a.as_ref().map_or("_".to_string(), print::value))
+                        .collect();
                     out.push(Agreement::Wrong {
                         code: A018,
                         why: format!(
@@ -1737,25 +2132,45 @@ impl<'m> Reading<'m> {
 
     /// Each given of an example the run did not call at its arguments
     /// (finding 39 B).
-    fn givens_used(&self, log: &crate::simulation::Log, given: &crate::model::Given) -> Vec<(String, Agreement)> {
+    fn givens_used(
+        &self,
+        log: &crate::simulation::Log,
+        given: &crate::model::Given,
+    ) -> Vec<(String, Agreement)> {
         let made = log.calls();
         let mut out = Vec::new();
         for (g, args, v) in &given.0 {
-            let shown: Vec<String> = args.iter().map(|a| a.as_ref().map_or("_".to_string(), print::value)).collect();
+            let shown: Vec<String> = args
+                .iter()
+                .map(|a| a.as_ref().map_or("_".to_string(), print::value))
+                .collect();
             let _ = v;
             let written = format!("{g}({})", shown.join(", "));
-            let fits = |(h, at): &(String, Vec<Value>)| h == g && at.len() == args.len() && at.iter().zip(args).all(|(v, a)| a.as_ref().is_none_or(|a| a == v));
+            let fits = |(h, at): &(String, Vec<Value>)| {
+                h == g
+                    && at.len() == args.len()
+                    && at.iter().zip(args).all(|(v, a)| a.as_ref().is_none_or(|a| a == v))
+            };
             // A given of a function with a body is M022: never here.
             let why = if made.iter().any(fits) {
                 continue;
             } else {
-                let made: Vec<String> = made.iter().map(|(h, at)| format!("`{h}{}`", print::values(at))).collect();
+                let made: Vec<String> = made
+                    .iter()
+                    .map(|(h, at)| format!("`{h}{}`", print::values(at)))
+                    .collect();
                 match made.is_empty() {
                     true => "the run calls no function with no body".to_string(),
                     false => format!("the run calls {}", made.join(", ")),
                 }
             };
-            out.push((written.clone(), Agreement::Wrong { code: A015, why: format!("`{written}` is given but never called: {why}") }));
+            out.push((
+                written.clone(),
+                Agreement::Wrong {
+                    code: A015,
+                    why: format!("`{written}` is given but never called: {why}"),
+                },
+            ));
         }
         out
     }
@@ -1764,12 +2179,20 @@ impl<'m> Reading<'m> {
     /// through calls, a function with no body giving the value the
     /// example says at its point; each such value against the function's
     /// own examples there; and an A009 for each input no output reads.
-    fn model_example(&self, index: &Index, i: usize, example: &ModelExample) -> (Vec<Agreed>, Vec<Finding>) {
+    fn model_example(
+        &self,
+        index: &Index,
+        i: usize,
+        example: &ModelExample,
+    ) -> (Vec<Agreed>, Vec<Finding>) {
         let at = Path::to(&["examples", &i.to_string()]);
         let given: BTreeMap<&Path, &Value> = example.inputs.iter().map(|(p, v)| (p, v)).collect();
         // The arguments of the function at `f`, from the inputs.
         let args_of = |f: &Path, function: &Function| -> Option<Vec<Value>> {
-            let args = function.takes.iter().map(|(n, _)| given.get(&f.then(n)).map(|v| (*v).clone()));
+            let args = function
+                .takes
+                .iter()
+                .map(|(n, _)| given.get(&f.then(n)).map(|v| (*v).clone()));
             args.collect()
         };
         let mut agreed = Vec::new();
@@ -1793,41 +2216,91 @@ impl<'m> Reading<'m> {
                 }
                 let agreement = match matches(v, expected) {
                     Ok(true) => Agreement::Holds,
-                    Ok(false) => Agreement::Fails { at: named(&port.function.takes, &args), gives: Some(expected.clone()), fault: None },
-                    Err(g) => Agreement::Unknown { why: format!("`{g}` is not known, and only it could tell") },
+                    Ok(false) => Agreement::Fails {
+                        at: named(&port.function.takes, &args),
+                        gives: Some(expected.clone()),
+                        fault: None,
+                    },
+                    Err(g) => Agreement::Unknown {
+                        why: format!("`{g}` is not known, and only it could tell"),
+                    },
                 };
-                agreed.push(Agreed { at: at.clone(), against: format!("`{p}` against example {j} of `{}`", port.at), agreement, given: vec![] });
+                agreed.push(Agreed {
+                    at: at.clone(),
+                    against: format!("`{p}` against example {j} of `{}`", port.at),
+                    agreement,
+                    given: vec![],
+                });
             }
             // A value it gives, written as an input: a given too (39 F).
-            let world = crate::model::Given(vec![(port.at.to_string(), args.iter().cloned().map(Some).collect(), v.clone())]);
+            let world = crate::model::Given(vec![(
+                port.at.to_string(),
+                args.iter().cloned().map(Some).collect(),
+                v.clone(),
+            )]);
             for agreement in self.givens_kept(&world) {
-                agreed.push(Agreed { at: at.clone(), against: format!("`{p}`"), agreement, given: vec![] });
+                agreed.push(Agreed {
+                    at: at.clone(),
+                    against: format!("`{p}`"),
+                    agreement,
+                    given: vec![],
+                });
             }
             // Refused only for a value of another type, which M022 refuses.
-            library = library.given(&port.at.to_string(), args, v.clone()).unwrap_or_else(|same| same);
+            library = library
+                .given(&port.at.to_string(), args, v.clone())
+                .unwrap_or_else(|same| same);
         }
         // What the environment gave, as BDD says it: `_` any argument.
         for (g, args, v) in &example.given.0 {
-            library = library.given_any(g, args.clone(), v.clone()).unwrap_or_else(|same| same);
+            library = library
+                .given_any(g, args.clone(), v.clone())
+                .unwrap_or_else(|same| same);
         }
         // One run, its calls kept (finding 39 B): what `then` lists, and
         // what the example gives, are of the calls it made.
-        let exact = Exact { calls: Arc::new(library), log: crate::simulation::Log::kept(), run: Default::default() };
+        let exact = Exact {
+            calls: Arc::new(library),
+            log: crate::simulation::Log::kept(),
+            run: Default::default(),
+        };
         // The calls the run of `when` makes, as `then` lists them.
-        if let Some((f, args, _)) = example.when.as_ref().filter(|_| !example.effects.0.is_empty()) {
+        if let Some((f, args, _)) = example
+            .when
+            .as_ref()
+            .filter(|_| !example.effects.0.is_empty())
+        {
             let (call, bound) = call_at(&f.to_string(), args);
             let _ = eval(&exact, &bound, &call);
             for (written, agreement) in calls_made(&exact.log, &example.effects) {
-                agreed.push(Agreed { at: at.clone(), against: format!("the call `{written}`"), agreement, given: vec![] });
+                agreed.push(Agreed {
+                    at: at.clone(),
+                    against: format!("the call `{written}`"),
+                    agreement,
+                    given: vec![],
+                });
             }
         }
         // The routes `then` lists, over a run of their own.
-        if let Some((f, args, _)) = example.when.as_ref().filter(|_| !example.effects.1.is_empty()) {
-            let routed = Exact { calls: exact.calls.clone(), log: crate::simulation::Log::kept(), run: Default::default() };
+        if let Some((f, args, _)) = example
+            .when
+            .as_ref()
+            .filter(|_| !example.effects.1.is_empty())
+        {
+            let routed = Exact {
+                calls: exact.calls.clone(),
+                log: crate::simulation::Log::kept(),
+                run: Default::default(),
+            };
             let (call, bound) = call_at(&f.to_string(), args);
             let _ = eval(&routed, &bound, &call);
             for (written, agreement) in routes_kept(&routed, &example.effects) {
-                agreed.push(Agreed { at: at.clone(), against: format!("the route `{written}`"), agreement, given: vec![] });
+                agreed.push(Agreed {
+                    at: at.clone(),
+                    against: format!("the route `{written}`"),
+                    agreement,
+                    given: vec![],
+                });
             }
         }
         let one_run = example.inputs.iter().all(|(_, v)| crate::simulation::known(v));
@@ -1841,18 +2314,36 @@ impl<'m> Reading<'m> {
             let ran = eval(&exact, &bound, &call);
             let here = port.at.to_string();
             let agreement = self.run_against(ran, expected, &point, &exact.log, one_run, Some(&here), || {
-                let bounds = bound.iter().map(|(n, v)| (n.clone(), Bounds::exactly(v))).collect();
+                let bounds = bound
+                    .iter()
+                    .map(|(n, v)| (n.clone(), Bounds::exactly(v)))
+                    .collect();
                 self.library.read();
                 let b = self.by_bounds(&bounds, &call);
                 (b, self.library.read())
             });
-            agreed.push(Agreed { at: at.clone(), against: format!("`{p}`"), agreement, given: vec![] });
+            agreed.push(Agreed {
+                at: at.clone(),
+                against: format!("`{p}`"),
+                agreement,
+                given: vec![],
+            });
         }
         for agreement in self.givens_kept(&example.given) {
-            agreed.push(Agreed { at: at.clone(), against: "the example".to_string(), agreement, given: vec![] });
+            agreed.push(Agreed {
+                at: at.clone(),
+                against: "the example".to_string(),
+                agreement,
+                given: vec![],
+            });
         }
         for (_, agreement) in self.givens_used(&exact.log, &example.given) {
-            agreed.push(Agreed { at: at.clone(), against: "the example".to_string(), agreement, given: vec![] });
+            agreed.push(Agreed {
+                at: at.clone(),
+                against: "the example".to_string(),
+                agreement,
+                given: vec![],
+            });
         }
         (agreed, self.unread(index, &at, example))
     }
@@ -1861,7 +2352,12 @@ impl<'m> Reading<'m> {
     /// function takes, a value of the world its computation calls for,
     /// and what that function takes, are read; nothing else is.
     fn unread(&self, index: &Index, at: &Path, example: &ModelExample) -> Vec<Finding> {
-        let mut outputs: BTreeSet<String> = example.outputs.iter().filter_map(|(p, _)| port(index, p)).map(|port| port.at.to_string()).collect();
+        let mut outputs: BTreeSet<String> = example
+            .outputs
+            .iter()
+            .filter_map(|(p, _)| port(index, p))
+            .map(|port| port.at.to_string())
+            .collect();
         outputs.extend(example.when.iter().map(|(f, _, _)| f.to_string()));
         let mut reached = outputs.clone();
         for f in &outputs {
@@ -1875,7 +2371,8 @@ impl<'m> Reading<'m> {
         for (p, _) in &example.inputs {
             let Some(port) = port(index, p) else { continue };
             let f = port.at.to_string();
-            let world = port.function.body.is_none() && given.contains(&port.at.then(&port.function.gives.0));
+            let world = port.function.body.is_none()
+                && given.contains(&port.at.then(&port.function.gives.0));
             let why = if !reached.contains(&f) {
                 format!("no output calls `{f}`")
             } else if port.gives || outputs.contains(&f) || world {
@@ -1885,7 +2382,11 @@ impl<'m> Reading<'m> {
             } else {
                 format!("no value `{f}` gives is given with it")
             };
-            findings.push(Finding { code: A009, at: at.clone(), message: format!("`{p}` is given and no output reads it: {why}") });
+            findings.push(Finding {
+                code: A009,
+                at: at.clone(),
+                message: format!("`{p}` is given and no output reads it: {why}"),
+            });
         }
         findings
     }
@@ -1893,26 +2394,46 @@ impl<'m> Reading<'m> {
 
 /// The names of `takes` with `values`, in order.
 fn named(takes: &[(String, Type)], values: &[Value]) -> Vec<(String, Value)> {
-    takes.iter().map(|(n, _)| n.clone()).zip(values.iter().cloned()).collect()
+    takes
+        .iter()
+        .map(|(n, _)| n.clone())
+        .zip(values.iter().cloned())
+        .collect()
 }
 
 /// Every way to take one value of each list, the first list slowest.
 fn product<V: Clone>(lists: &[Vec<V>]) -> Vec<Vec<V>> {
-    lists
-        .iter()
-        .fold(vec![vec![]], |ways, list| ways.into_iter().flat_map(|way: Vec<V>| list.iter().map(move |v| [way.clone(), vec![v.clone()]].concat())).collect())
+    lists.iter().fold(vec![vec![]], |ways, list| {
+        ways.into_iter()
+            .flat_map(|way: Vec<V>| {
+                list.iter()
+                    .map(move |v| [way.clone(), vec![v.clone()]].concat())
+            })
+            .collect()
+    })
 }
 
 /// `let name = value; body`.
 fn let_in(name: &str, value: &Expression<Op>, body: &Expression<Op>) -> Expression<Op> {
-    Expression::Apply(Op::Let, vec![plain(value.clone()), Arg { binds: vec![name.to_string()], body: body.clone() }])
+    Expression::Apply(
+        Op::Let,
+        vec![
+            plain(value.clone()),
+            Arg {
+                binds: vec![name.to_string()],
+                body: body.clone(),
+            },
+        ],
+    )
 }
 
 /// Whether `e` reads any of `names`, bound there or not.
 fn reads_any(e: &Expression<Op>, names: &BTreeSet<&str>) -> bool {
     match e {
         Expression::Name(n) => names.contains(n.as_str()),
-        Expression::Apply(_, args) => args.iter().any(|a| a.binds.iter().any(|b| names.contains(b.as_str())) || reads_any(&a.body, names)),
+        Expression::Apply(_, args) => args.iter().any(|a| {
+            a.binds.iter().any(|b| names.contains(b.as_str())) || reads_any(&a.body, names)
+        }),
     }
 }
 
@@ -1946,8 +2467,14 @@ fn in_range(n: &str, range: &Range) -> Expression<Op> {
     Expression::Apply(
         Op::And,
         vec![
-            plain(Expression::Apply(Op::AtMost, vec![plain(int(&range.low)), plain(name())])),
-            plain(Expression::Apply(Op::AtMost, vec![plain(name()), plain(int(&range.high))])),
+            plain(Expression::Apply(
+                Op::AtMost,
+                vec![plain(int(&range.low)), plain(name())],
+            )),
+            plain(Expression::Apply(
+                Op::AtMost,
+                vec![plain(name()), plain(int(&range.high))],
+            )),
         ],
     )
 }
@@ -1969,15 +2496,24 @@ struct Loop {
 /// turn keeps it to the end, where the loop gives what `f` gives (`n`
 /// then `xs.len()`). `None` when a value the loop names is named as one
 /// of `f`'s inputs.
-fn loop_claims(at: &Path, f: &Function, c: &crate::model::Claim, library: &Arc<Calls>) -> Option<Loop> {
+fn loop_claims(
+    at: &Path,
+    f: &Function,
+    c: &crate::model::Claim,
+    library: &Arc<Calls>,
+) -> Option<Loop> {
     let (q, gives) = (&f.gives.0, &f.gives.1);
     let claim = c.kept();
     let turns = c.invariant.as_ref()?.turns.as_ref();
     let name = |n: &str| Expression::Name(n.to_string());
     let int = |i: i64| Expression::Apply(Op::Int(BigInt::from(i)), vec![]);
-    let apply = |op: Op, args: Vec<Expression<Op>>| Expression::Apply(op, args.into_iter().map(plain).collect());
+    let apply = |op: Op, args: Vec<Expression<Op>>| {
+        Expression::Apply(op, args.into_iter().map(plain).collect())
+    };
     let types: BTreeMap<String, Type> = f.takes.iter().cloned().collect();
-    let simulation = crate::simulation::Simulation { calls: library.clone() };
+    let simulation = crate::simulation::Simulation {
+        calls: library.clone(),
+    };
     let (start, next, mut names, mut before) = match f.body.as_ref()? {
         Expression::Apply(Op::Fold, args) => {
             let (xs, start, next) = (&args[0].body, &args[1].body, &args[2]);
@@ -2024,7 +2560,11 @@ fn loop_claims(at: &Path, f: &Function, c: &crate::model::Claim, library: &Arc<C
     // Any value it carries that keeps the claim.
     let mut args: Vec<Expression<Op>> = f.takes.iter().map(|(n, _)| name(n)).collect();
     args.extend(turns.map(|n| name(n)));
-    let path = format!("{}::{}", at.names[0], crate::model::carrier(&f.name, &c.name));
+    let path = format!(
+        "{}::{}",
+        at.names[0],
+        crate::model::carrier(&f.name, &c.name)
+    );
     let carried = apply(Op::Call(path, crate::simulation::Site::default()), args);
     // The block's values, under the labels of what it carries.
     let next_given = match (gives, labels.as_slice()) {
@@ -2032,10 +2572,15 @@ fn loop_claims(at: &Path, f: &Function, c: &crate::model::Claim, library: &Arc<C
         (Type::Record(r), _) => {
             let mut inner: BTreeMap<String, Type> = types.clone();
             inner.extend(names.iter().cloned());
-            let Type::Record(tuple) = crate::expression::check(&simulation, &inner, &next.body)? else {
+            let Type::Record(tuple) = crate::expression::check(&simulation, &inner, &next.body)?
+            else {
                 return None;
             };
-            let fields = tuple.fields.iter().map(|(field, _)| apply(Op::Field(field.clone()), vec![name("__next")])).collect();
+            let fields = tuple
+                .fields
+                .iter()
+                .map(|(field, _)| apply(Op::Field(field.clone()), vec![name("__next")]))
+                .collect();
             let_in("__next", &next.body, &apply(Op::Make(r.clone()), fields))
         }
         _ => return None,
@@ -2057,16 +2602,24 @@ fn loop_claims(at: &Path, f: &Function, c: &crate::model::Claim, library: &Arc<C
     // For `linear`: the claim of what is carried, a value of each label.
     let labelled = match (gives, labels.as_slice()) {
         (_, [one]) => name(one),
-        (Type::Record(r), _) => apply(Op::Make(r.clone()), labels.iter().map(|l| name(l)).collect()),
+        (Type::Record(r), _) => apply(
+            Op::Make(r.clone()),
+            labels.iter().map(|l| name(l)).collect(),
+        ),
         _ => return None,
     };
     let mut hypotheses = before.clone();
-    hypotheses.push(at_turns(turns.map_or_else(|| int(0), |n| name(n)), let_in(q, &labelled, claim)));
+    hypotheses.push(at_turns(
+        turns.map_or_else(|| int(0), |n| name(n)),
+        let_in(q, &labelled, claim),
+    ));
     let linear = (hypotheses, after.clone());
     let mut turn = match before.is_empty() {
         true => after,
         false => {
-            let before = std::mem::take(&mut before).into_iter().reduce(|a, b| apply(Op::And, vec![a, b]))?;
+            let before = std::mem::take(&mut before)
+                .into_iter()
+                .reduce(|a, b| apply(Op::And, vec![a, b]))?;
             apply(Op::Or, vec![apply(Op::Not, vec![before]), after])
         }
     };
@@ -2080,31 +2633,53 @@ fn loop_claims(at: &Path, f: &Function, c: &crate::model::Claim, library: &Arc<C
         turn = let_in(label, &value, &turn);
     }
     let turn = let_in("__carried", &carried, &turn);
-    Some(Loop { start: (f.takes.clone(), at_start), turn: (over, turn), linear })
+    Some(Loop {
+        start: (f.takes.clone(), at_start),
+        turn: (over, turn),
+        linear,
+    })
 }
 
 /// `by invariant` shown, or why not: from its start and a turn.
 fn kept(start: Agreement, turn: Agreement) -> Result<(), String> {
     let at = |at: &[(String, Value)]| {
-        let shown: Vec<String> = at.iter().map(|(n, v)| format!("{n} = {}", print::value(v))).collect();
+        let shown: Vec<String> = at
+            .iter()
+            .map(|(n, v)| format!("{n} = {}", print::value(v)))
+            .collect();
         shown.join(", ")
     };
     match (start, turn) {
         (Agreement::Holds, Agreement::Holds) => Ok(()),
-        (Agreement::Fails { at: p, .. }, _) => Err(format!("false at the loop's start, at {}", at(&p))),
-        (_, Agreement::Fails { at: p, .. }) => Err(format!("a turn does not keep it, from {}", at(&p))),
+        (Agreement::Fails { at: p, .. }, _) => {
+            Err(format!("false at the loop's start, at {}", at(&p)))
+        }
+        (_, Agreement::Fails { at: p, .. }) => {
+            Err(format!("a turn does not keep it, from {}", at(&p)))
+        }
         (Agreement::Unknown { why }, _) => Err(format!("its start is not decided: {why}")),
         (_, Agreement::Unknown { why }) => Err(format!("a turn is not decided: {why}")),
-        (Agreement::Endless { fault, .. }, _) => Err(format!("its start is not decided: {}", fault.endless(None).unwrap_or_default())),
-        (_, Agreement::Endless { fault, .. }) => Err(format!("a turn is not decided: {}", fault.endless(None).unwrap_or_default())),
+        (Agreement::Endless { fault, .. }, _) => Err(format!(
+            "its start is not decided: {}",
+            fault.endless(None).unwrap_or_default()
+        )),
+        (_, Agreement::Endless { fault, .. }) => Err(format!(
+            "a turn is not decided: {}",
+            fault.endless(None).unwrap_or_default()
+        )),
         // Never of a claim: only an example fails so, or is uncalled.
         (Agreement::Wrong { why, .. }, _) | (_, Agreement::Wrong { why, .. }) => Err(why),
-        (Agreement::Uncalled { call, .. }, _) | (_, Agreement::Uncalled { call, .. }) => Err(format!("`{call}` is not made")),
+        (Agreement::Uncalled { call, .. }, _) | (_, Agreement::Uncalled { call, .. }) => {
+            Err(format!("`{call}` is not made"))
+        }
     }
 }
 
 fn plain(body: Expression<Op>) -> Arg<Op> {
-    Arg { binds: vec![], body }
+    Arg {
+        binds: vec![],
+        body,
+    }
 }
 
 /// The finding of a comparison that does not hold.
@@ -2126,7 +2701,11 @@ pub fn hints(agreed: &[Agreed]) -> Vec<Hint> {
     agreed
         .iter()
         .filter(|a| a.agreement == Agreement::Holds && !a.given.is_empty())
-        .map(|a| Hint { code: A010, at: a.at.clone(), message: format!("{} holds{}", a.against, given(&a.given)) })
+        .map(|a| Hint {
+            code: A010,
+            at: a.at.clone(),
+            message: format!("{} holds{}", a.against, given(&a.given)),
+        })
         .collect()
 }
 
@@ -2153,10 +2732,18 @@ fn routes_kept(exact: &Exact, effects: &crate::model::Effects) -> Vec<(String, A
                     true => "none".to_string(),
                     false => made.join(", "),
                 };
-                Agreement::Wrong { code: A023, why: format!("the run breaks `{written}`; the calls to functions with no body it made, in order: {made}") }
+                Agreement::Wrong {
+                    code: A023,
+                    why: format!("the run breaks `{written}`; the calls to functions with no body it made, in order: {made}"),
+                }
             }
-            Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown { why: no_value(&g, None) },
-            Err(_) => Agreement::Wrong { code: A023, why: format!("the run has no value, so `{written}` cannot be read of it") },
+            Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
+                why: no_value(&g, None),
+            },
+            Err(_) => Agreement::Wrong {
+                code: A023,
+                why: format!("the run has no value, so `{written}` cannot be read of it"),
+            },
         };
         out.push((written, agreement));
     }
@@ -2165,17 +2752,33 @@ fn routes_kept(exact: &Exact, effects: &crate::model::Effects) -> Vec<(String, A
 
 /// Each call `effects` lists, and whether the run whose calls `log`
 /// kept made it, at least once, `_` any argument.
-fn calls_made(log: &crate::simulation::Log, effects: &crate::model::Effects) -> Vec<(String, Agreement)> {
+fn calls_made(
+    log: &crate::simulation::Log,
+    effects: &crate::model::Effects,
+) -> Vec<(String, Agreement)> {
     let made = log.calls();
     effects
         .0
         .iter()
         .map(|(f, args)| {
             let written = print::effects(&crate::model::Effects(vec![(f.clone(), args.clone())], vec![]));
-            let fits = |(g, at): &(String, Vec<Value>)| g == f && at.len() == args.len() && at.iter().zip(args).all(|(v, a)| a.as_ref().is_none_or(|a| a == v));
+            let fits = |(g, at): &(String, Vec<Value>)| {
+                g == f
+                    && at.len() == args.len()
+                    && at
+                        .iter()
+                        .zip(args)
+                        .all(|(v, a)| a.as_ref().is_none_or(|a| a == v))
+            };
             let agreement = match made.iter().any(fits) {
                 true => Agreement::Holds,
-                false => Agreement::Uncalled { call: written.clone(), made: made.iter().map(|(g, at)| format!("`{g}{}`", print::values(at))).collect() },
+                false => Agreement::Uncalled {
+                    call: written.clone(),
+                    made: made
+                        .iter()
+                        .map(|(g, at)| format!("`{g}{}`", print::values(at)))
+                        .collect(),
+                },
             };
             (written, agreement)
         })
@@ -2193,7 +2796,10 @@ fn said(e: &Fault<Undefined>) -> Option<String> {
 
 fn finding(a: &Agreed) -> Option<Finding> {
     let point = |at: &[(String, Value)]| {
-        let shown: Vec<String> = at.iter().map(|(n, v)| format!("{n} = {}", print::value(v))).collect();
+        let shown: Vec<String> = at
+            .iter()
+            .map(|(n, v)| format!("{n} = {}", print::value(v)))
+            .collect();
         match shown.is_empty() {
             true => "()".to_string(),
             false => shown.join(", "),
@@ -2213,7 +2819,8 @@ fn finding(a: &Agreed) -> Option<Finding> {
         Agreement::Unknown { why } => (A007, format!("{}: unknown, {why}", a.against)),
         Agreement::Endless { at, fault } => {
             // The function compared, unless an example of a part's.
-            let here = (a.at.names.first().map(String::as_str) != Some("examples")).then(|| a.at.to_string());
+            let here = (a.at.names.first().map(String::as_str) != Some("examples"))
+                .then(|| a.at.to_string());
             let why = fault.endless(here.as_deref()).unwrap_or_default();
             (A013, format!("{}: unknown, at {}, {why}", a.against, point(at)))
         }
@@ -2223,15 +2830,23 @@ fn finding(a: &Agreed) -> Option<Finding> {
                 true => "it calls no function with no body".to_string(),
                 false => format!("it calls {}", made.join(", ")),
             };
-            (A011, format!("{}: the run does not make it; {made}", a.against))
+            (
+                A011,
+                format!("{}: the run does not make it; {made}", a.against),
+            )
         }
-        Agreement::Fails { .. } if a.against.contains(" against record claim `") => {
-            (A012, a.against.replace(" against record claim ", " breaks record claim "))
-        }
+        Agreement::Fails { .. } if a.against.contains(" against record claim `") => (
+            A012,
+            a.against
+                .replace(" against record claim ", " breaks record claim "),
+        ),
         Agreement::Fails { at, gives: g, fault: _ } => {
             let against = &a.against;
             if a.at.names.first().map(String::as_str) == Some("examples") {
-                (A006, format!("{against}: the model gives {} at {}{because}", gives(g), point(at)))
+                (
+                    A006,
+                    format!("{against}: the model gives {} at {}{because}", gives(g), point(at)),
+                )
             } else if a.at.names.len() == 4 {
                 match g {
                     Some(_) => (A005, format!("false at {}", point(at))),
@@ -2240,16 +2855,33 @@ fn finding(a: &Agreed) -> Option<Finding> {
             } else if against == "its claims together" {
                 (A004, "no value keeps all its claims".to_string())
             } else if against.contains(" against claim") {
-                (A003, format!("{against}: false at {}, giving {}{because}", point(at), gives(g)))
+                (
+                    A003,
+                    format!("{against}: false at {}, giving {}{because}", point(at), gives(g)),
+                )
             } else if against.starts_with("example") {
-                (A002, format!("{against}: the body gives {} at {}{because}", gives(g), point(at)))
+                (
+                    A002,
+                    format!("{against}: the body gives {} at {}{because}", gives(g), point(at)),
+                )
             } else {
-                let none = if g.is_none() { ", where it has no value" } else { "" };
-                (A001, format!("the body breaks {against} at {}{none}{because}", point(at)))
+                let none = if g.is_none() {
+                    ", where it has no value"
+                } else {
+                    ""
+                };
+                (
+                    A001,
+                    format!("the body breaks {against} at {}{none}{because}", point(at)),
+                )
             }
         }
     };
-    Some(Finding { code, at: a.at.clone(), message: format!("{message}{}", given(&a.given)) })
+    Some(Finding {
+        code,
+        at: a.at.clone(),
+        message: format!("{message}{}", given(&a.given)),
+    })
 }
 
 /// The contract and law of a comparison of a contract's claim,
@@ -2269,7 +2901,9 @@ const CONTRACT: &str = "every value of what it reads";
 /// what to look at (finding 10b).
 fn broken_everywhere<'a>(agreed: &'a [Agreed], law: (&str, &str)) -> Option<Vec<&'a Agreed>> {
     let all: Vec<&Agreed> = agreed.iter().filter(|a| law_of(a) == Some(law)).collect();
-    let fails = all.iter().all(|a| matches!(a.agreement, Agreement::Fails { .. }));
+    let fails = all
+        .iter()
+        .all(|a| matches!(a.agreement, Agreement::Fails { .. }));
     (all.len() >= 2 && fails).then_some(all)
 }
 
@@ -2286,11 +2920,20 @@ fn laws_broken_everywhere(agreed: &[Agreed]) -> Vec<Finding> {
         let Some(all) = broken_everywhere(agreed, law) else {
             continue;
         };
-        let each: Vec<String> = all.iter().filter_map(|a| finding(a).map(|f| format!("`{}::{}` {}", a.at.names[0], a.at.names[1], f.message))).collect();
+        let each: Vec<String> = all
+            .iter()
+            .filter_map(|a| {
+                finding(a).map(|f| format!("`{}::{}` {}", a.at.names[0], a.at.names[1], f.message))
+            })
+            .collect();
         findings.push(Finding {
             code: A005,
             at: Path::to(&[law.0, law.1]),
-            message: format!("every impl of `{}` breaks it: {}; the claim, or every impl, is to look at", law.0, each.join("; ")),
+            message: format!(
+                "every impl of `{}` breaks it: {}; the claim, or every impl, is to look at",
+                law.0,
+                each.join("; ")
+            ),
         });
     }
     findings
@@ -2299,7 +2942,11 @@ fn laws_broken_everywhere(agreed: &[Agreed]) -> Vec<Finding> {
 /// Each record in `v`, at any depth, against each of its claims, read
 /// of it as `self`: the claim's path (`Span::ordered`), the record's
 /// value, and whether it holds there (finding 10b).
-pub(crate) fn record_claims(records: &BTreeMap<&str, &crate::model::Record>, exact: &Exact, v: &Value) -> Vec<(String, Value, Agreement)> {
+pub(crate) fn record_claims(
+    records: &BTreeMap<&str, &crate::model::Record>,
+    exact: &Exact,
+    v: &Value,
+) -> Vec<(String, Value, Agreement)> {
     let (record, inner): (Option<&str>, Vec<&Value>) = match v {
         Value::Record(r, fields) => (Some(&r.name), fields.iter().collect()),
         Value::Partial(r, fields) => (Some(&r.name), fields.iter().flatten().collect()),
@@ -2314,11 +2961,19 @@ pub(crate) fn record_claims(records: &BTreeMap<&str, &crate::model::Record>, exa
             let values = BTreeMap::from([("self".to_string(), v.clone())]);
             let agreement = match eval(exact, &values, &c.holds) {
                 Ok(Value::Truth(true)) => Agreement::Holds,
-                Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown { why: no_value(&g, None) },
-                Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) => endless(&[("self".to_string(), v.clone())], &e),
+                Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
+                    why: no_value(&g, None),
+                },
+                Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) => {
+                    endless(&[("self".to_string(), v.clone())], &e)
+                }
                 Err(Fault::Op(Undefined::Budget(why))) => Agreement::Unknown { why },
                 // False, or no value: a claim with none does not hold.
-                other => Agreement::Fails { at: vec![("self".to_string(), v.clone())], gives: None, fault: other.err().as_ref().and_then(said) },
+                other => Agreement::Fails {
+                    at: vec![("self".to_string(), v.clone())],
+                    gives: None,
+                    fault: other.err().as_ref().and_then(said),
+                },
             };
             out.push((format!("{r}::{}", c.name), v.clone(), agreement));
         }
@@ -2355,11 +3010,22 @@ fn constructions(
     let Expression::Apply(op, args) = e else {
         return;
     };
-    let names = |e: &Expression<Op>| -> Option<String> { bound.iter().find(|n| reads_any(e, &BTreeSet::from([n.as_str()]))).cloned() };
+    let names = |e: &Expression<Op>| -> Option<String> {
+        bound
+            .iter()
+            .find(|n| reads_any(e, &BTreeSet::from([n.as_str()])))
+            .cloned()
+    };
     match (op, args.as_slice()) {
         (Op::Make(r), _) => {
             if !(tail && gives == Some(r.name.as_str())) {
-                out.push(Made { record: r.clone(), make: e.clone(), lets: lets.to_vec(), guards: guards.to_vec(), bound: names(e) });
+                out.push(Made {
+                    record: r.clone(),
+                    make: e.clone(),
+                    lets: lets.to_vec(),
+                    guards: guards.to_vec(),
+                    bound: names(e),
+                });
             }
             for a in args {
                 constructions(&a.body, gives, false, lets, guards, bound, out);
@@ -2397,7 +3063,10 @@ fn constructions(
 
 /// The values a row's world holds: what each function with no body
 /// was given and gave, and the calls its `then` lists.
-fn world_values<'e>(given: &'e crate::model::Given, effects: &'e crate::model::Effects) -> Vec<(String, &'e Value)> {
+fn world_values<'e>(
+    given: &'e crate::model::Given,
+    effects: &'e crate::model::Effects,
+) -> Vec<(String, &'e Value)> {
     let mut values = Vec::new();
     for (g, args, v) in &given.0 {
         values.extend(args.iter().flatten().map(|a| (format!("{g}(…)"), a)));
@@ -2416,10 +3085,12 @@ fn world_values<'e>(given: &'e crate::model::Given, effects: &'e crate::model::E
 /// is said as such (the user's quantifier, D).
 fn no_value(g: &str, tried: Option<usize>) -> String {
     match (g.strip_prefix("all … : "), tried) {
-        (Some(types), Some(n)) => {
-            format!("no value drawn for its `all` breaks it at the {n} points tried, and `all` over {types} is not read through every value")
-        }
-        (Some(types), None) => format!("no value drawn for its `all` breaks it here, and `all` over {types} is not read through every value"),
+        (Some(types), Some(n)) => format!(
+            "no value drawn for its `all` breaks it at the {n} points tried, and `all` over {types} is not read through every value"
+        ),
+        (Some(types), None) => format!(
+            "no value drawn for its `all` breaks it here, and `all` over {types} is not read through every value"
+        ),
         (None, Some(n)) => format!("no value for {} at some of the {n} points tried", unstated(&g)),
         (None, None) => format!("no value for {} here", unstated(&g)),
     }
@@ -2442,7 +3113,11 @@ fn static_gaps(model: &Model) -> Vec<Finding> {
     // A028: a use that changes nothing (the user's go on `use`, A).
     for part in &model.parts {
         for message in &part.idle_uses {
-            out.push(Finding { code: A028, at: Path::to(&[&part.name]), message: message.clone() });
+            out.push(Finding {
+                code: A028,
+                at: Path::to(&[&part.name]),
+                message: message.clone(),
+            });
         }
     }
     // What each body makes: each enum's cases, and the first function
@@ -2454,7 +3129,10 @@ fn static_gaps(model: &Model) -> Vec<Finding> {
             let at = Path::to(&[&part.name, &f.name]).to_string();
             walk(body, &mut |e| {
                 if let Expression::Apply(Op::Variant(en, i), _) = e {
-                    made.entry(en.name.clone()).or_default().entry(*i).or_insert_with(|| at.clone());
+                    made.entry(en.name.clone())
+                        .or_default()
+                        .entry(*i)
+                        .or_insert_with(|| at.clone());
                 }
             });
         }
@@ -2478,13 +3156,21 @@ fn static_gaps(model: &Model) -> Vec<Finding> {
             if !en.params.is_empty() || given_by_world.contains(&en.name) {
                 continue;
             }
-            let some: Vec<String> = cases.iter().map(|(i, f)| format!("`{}::{}` (in `{f}`)", en.name, en.variants[*i].0)).collect();
+            let some: Vec<String> = cases
+                .iter()
+                .map(|(i, f)| format!("`{}::{}` (in `{f}`)", en.name, en.variants[*i].0))
+                .collect();
             for (i, (v, _)) in en.variants.iter().enumerate() {
                 if !cases.contains_key(&i) {
                     out.push(Finding {
                         code: A019,
                         at: Path::to(&[&en.name]),
-                        message: format!("`{}::{v}` is never made: bodies make {}, and none makes `{}::{v}`", en.name, some.join(", "), en.name),
+                        message: format!(
+                            "`{}::{v}` is never made: bodies make {}, and none makes `{}::{v}`",
+                            en.name,
+                            some.join(", "),
+                            en.name
+                        ),
                     });
                 }
             }
@@ -2521,7 +3207,9 @@ fn static_gaps(model: &Model) -> Vec<Finding> {
             failures_dropped(body, &BTreeMap::new(), &mut dropped);
             for (g, arm) in dropped {
                 let tried = f.examples.iter().any(|e| {
-                    e.given.0.iter().any(|(h, _, v)| *h == g && matches!(v, Value::Variant(en, i, _) if en.variants.get(*i).is_some_and(|(n, _)| n == "Err")))
+                    e.given.0.iter().any(|(h, _, v)| {
+                        *h == g && matches!(v, Value::Variant(en, i, _) if en.variants.get(*i).is_some_and(|(n, _)| n == "Err"))
+                    })
                 }) || f.claims.iter().any(|c| calls_in(&c.holds).contains(&g));
                 if tried {
                     continue;
@@ -2618,7 +3306,10 @@ fn routes_unreached(model: &Model) -> Vec<Finding> {
                     out.push(Finding {
                         code: A022,
                         at: at.then(&c.name),
-                        message: format!("claim `{}` counts the calls of `{g}`, and no body `{at}` reaches calls it: its count is always 0", c.name),
+                        message: format!(
+                            "claim `{}` counts the calls of `{g}`, and no body `{at}` reaches calls it: its count is always 0",
+                            c.name
+                        ),
                     });
                 }
             }
@@ -2651,7 +3342,11 @@ fn carries_failure(t: &Type) -> bool {
 /// Each `match` on a `Result` a call gave, directly or through a `let`,
 /// whose `Err` arm gives a value that is no failure: the call, and that
 /// arm as written.
-fn failures_dropped(e: &Expression<Op>, lets: &BTreeMap<String, String>, out: &mut Vec<(String, String)>) {
+fn failures_dropped(
+    e: &Expression<Op>,
+    lets: &BTreeMap<String, String>,
+    out: &mut Vec<(String, String)>,
+) {
     let Expression::Apply(op, args) = e else { return };
     match op {
         Op::Match(en) if en.name == "Result" => {
@@ -2700,7 +3395,10 @@ fn failures_dropped(e: &Expression<Op>, lets: &BTreeMap<String, String>, out: &m
 fn if_tests(e: &Expression<Op>, out: &mut Vec<Expression<Op>>) {
     let Expression::Apply(op, args) = e else { return };
     if let (Op::If, [test, ..]) = (op, args.as_slice()) {
-        if test.binds.is_empty() && matches!(&test.body, Expression::Apply(Op::Less | Op::AtMost, _)) && !out.contains(&test.body) {
+        if test.binds.is_empty()
+            && matches!(&test.body, Expression::Apply(Op::Less | Op::AtMost, _))
+            && !out.contains(&test.body)
+        {
             out.push(test.body.clone());
         }
     }
@@ -2745,7 +3443,15 @@ fn taken(e: &Expression<Op>, test: &Expression<Op>, branch: usize) -> Expression
             return taken(&args[branch].body, test, branch);
         }
     }
-    Expression::Apply(op.clone(), args.iter().map(|a| Arg { binds: a.binds.clone(), body: taken(&a.body, test, branch) }).collect())
+    Expression::Apply(
+        op.clone(),
+        args.iter()
+            .map(|a| Arg {
+                binds: a.binds.clone(),
+                body: taken(&a.body, test, branch),
+            })
+            .collect(),
+    )
 }
 
 /// Each value of type `t` in `v`, `v` itself first, at any depth.
@@ -2792,9 +3498,12 @@ fn without_every(e: &Expression<Op>) -> Expression<Op> {
                 }
                 apart(&body, k)
             }
-            Expression::Apply(op, args) => {
-                Expression::Apply(op.clone(), args.iter().map(|a| Arg { binds: a.binds.clone(), body: apart(&a.body, k) }).collect())
-            }
+            Expression::Apply(op, args) => Expression::Apply(
+                op.clone(),
+                args.iter()
+                    .map(|a| Arg { binds: a.binds.clone(), body: apart(&a.body, k) })
+                    .collect(),
+            ),
             other => other.clone(),
         }
     }

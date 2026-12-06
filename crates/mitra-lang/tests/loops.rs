@@ -25,11 +25,16 @@ const STATS: &str = "subject Stats {
 }";
 
 fn errors(text: &str) -> Vec<String> {
-    check(&parse(text).unwrap_or_else(|e| panic!("{e}"))).iter().map(|e| e.to_string()).collect()
+    check(&parse(text).unwrap_or_else(|e| panic!("{e}")))
+        .iter()
+        .map(|e| e.to_string())
+        .collect()
 }
 
 fn refused(text: &str) -> String {
-    parse(text).map(|_| "parsed".to_string()).unwrap_or_else(|e| e.to_string())
+    parse(text)
+        .map(|_| "parsed".to_string())
+        .unwrap_or_else(|e| e.to_string())
 }
 
 fn agreed(text: &str) -> Vec<Agreed> {
@@ -48,18 +53,40 @@ fn a_loop_reads_back_and_its_examples_hold() {
     let model = parse(STATS).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&model), vec![]);
     let printed = print(&model);
-    assert!(printed.contains("xs.fold(sum: 0) { x -> sum + x }"), "{printed}");
-    assert!(printed.contains("xs.fold((sum: 0, n: 0)) { x -> (sum + x, n + 1) }"), "{printed}");
-    assert!(printed.contains("until((k: n, steps: 0), k <= 1) { (k / 2, steps + 1) }.steps"), "{printed}");
-    assert!(printed.contains("-> c: (sum: integer, n: integer)"), "{printed}");
+    assert!(
+        printed.contains("xs.fold(sum: 0) { x -> sum + x }"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("xs.fold((sum: 0, n: 0)) { x -> (sum + x, n + 1) }"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("until((k: n, steps: 0), k <= 1) { (k / 2, steps + 1) }.steps"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("-> c: (sum: integer, n: integer)"),
+        "{printed}"
+    );
     assert!(printed.contains("([1, 2]) -> (sum: 3, n: 2)"), "{printed}");
     assert_eq!(parse(&printed).unwrap(), model);
     let out = agreed(STATS);
-    let examples: Vec<&Agreed> = out.iter().filter(|a| a.against.starts_with("example")).collect();
+    let examples: Vec<&Agreed> = out
+        .iter()
+        .filter(|a| a.against.starts_with("example"))
+        .collect();
     assert_eq!(examples.len(), 14, "{out:?}");
-    assert!(examples.iter().all(|a| a.agreement == Agreement::Holds), "{out:?}");
+    assert!(
+        examples.iter().all(|a| a.agreement == Agreement::Holds),
+        "{out:?}"
+    );
     // The claims hold at every point tried, none broken.
-    assert!(!out.iter().any(|a| matches!(a.agreement, Agreement::Fails { .. })), "{out:?}");
+    assert!(
+        !out.iter()
+            .any(|a| matches!(a.agreement, Agreement::Fails { .. })),
+        "{out:?}"
+    );
 }
 
 #[test]
@@ -71,21 +98,35 @@ fn a_wrong_example_of_a_loop_is_found() {
         ("(1) -> 0", "(1) -> 1"),
     ] {
         let out = agreed(&STATS.replace(right, wrong));
-        assert!(out.iter().any(|a| matches!(a.agreement, Agreement::Fails { .. })), "{wrong}: {out:?}");
+        assert!(
+            out.iter()
+                .any(|a| matches!(a.agreement, Agreement::Fails { .. })),
+            "{wrong}: {out:?}"
+        );
     }
 }
 
 #[test]
 fn a_broken_claim_of_a_loop_is_found() {
     let out = agreed(&STATS.replace("c.n == xs.len()", "c.n == xs.len() + 1"));
-    assert!(out.iter().any(|a| a.against.contains("counted") && matches!(a.agreement, Agreement::Fails { .. })), "{out:?}");
+    assert!(
+        out.iter().any(
+            |a| a.against.contains("counted") && matches!(a.agreement, Agreement::Fails { .. })
+        ),
+        "{out:?}"
+    );
 }
 
 #[test]
 fn the_block_gives_what_the_loop_carries() {
-    let out = errors(&body("xs.fold((sum: 0, n: 0)) { x -> (sum + x, true) }.sum"));
+    let out = errors(&body(
+        "xs.fold((sum: 0, n: 0)) { x -> (sum + x, true) }.sum",
+    ));
     assert_eq!(out.len(), 1, "{out:?}");
-    assert!(out[0].starts_with("error[M005]: the body is not of the type of `t`"), "{out:?}");
+    assert!(
+        out[0].starts_with("error[M005]: the body is not of the type of `t`"),
+        "{out:?}"
+    );
     assert!(
         out[0].contains("`(sum + x, true)` is (integer, bool)")
             && out[0].contains("its block gives the next values of what it carries, of the types `integer, integer`, in place"),
@@ -98,7 +139,9 @@ fn the_block_gives_what_the_loop_carries() {
     let out = errors(&body("until(k: 1, k) { k + 1 }"));
     assert!(out[0].contains("`done` is a bool"), "{out:?}");
     // A sequence, not a text.
-    let out = errors("subject S {\n    fn f(s: [~char]) -> t: integer { s.fold(n: 0) { c -> n + 1 } }\n}");
+    let out = errors(
+        "subject S {\n    fn f(s: [~char]) -> t: integer { s.fold(n: 0) { c -> n + 1 } }\n}",
+    );
     assert!(out[0].contains("reads a sequence `xs`"), "{out:?}");
 }
 
@@ -106,10 +149,17 @@ fn the_block_gives_what_the_loop_carries() {
 fn one_value_carried_is_bare() {
     // No `.sum`: the loop gives the value itself.
     let out = errors(&body("xs.fold(sum: 0) { x -> sum + x }.sum"));
-    assert!(out[0].contains("`.sum` reads a field of a record that has one"), "{out:?}");
+    assert!(
+        out[0].contains("`.sum` reads a field of a record that has one"),
+        "{out:?}"
+    );
     // `(sum: 0)` is `sum: 0`: no tuple of one value.
     let model = parse(&body("xs.fold((sum: 0)) { x -> sum + x }")).unwrap();
-    assert!(print(&model).contains("xs.fold(sum: 0) { x -> sum + x }"), "{}", print(&model));
+    assert!(
+        print(&model).contains("xs.fold(sum: 0) { x -> sum + x }"),
+        "{}",
+        print(&model)
+    );
     assert_eq!(check(&model), vec![]);
 }
 
@@ -121,13 +171,22 @@ fn a_tuple_with_labels_is_read_by_label_or_place() {
     }
 }";
     let out = agreed(text);
-    assert!(out.iter().all(|a| a.agreement == Agreement::Holds), "{out:?}");
+    assert!(
+        out.iter().all(|a| a.agreement == Agreement::Holds),
+        "{out:?}"
+    );
     // No place past its last value.
     let out = errors(&text.replace("p.y == p.1", "p.y == p.2"));
     assert!(out[0].starts_with("error[M005]"), "{out:?}");
     // One label each, none twice.
-    assert!(refused(&body("xs.fold((sum: 0, sum: 0)) { x -> (sum, sum) }.sum")).contains("error[P003]: the label `sum` is given twice"));
-    assert!(refused("subject S { fn f(a: (x: integer, bool)) -> b: bool { true } }").contains("a label for each value, or none"));
+    assert!(
+        refused(&body("xs.fold((sum: 0, sum: 0)) { x -> (sum, sum) }.sum"))
+            .contains("error[P003]: the label `sum` is given twice")
+    );
+    assert!(
+        refused("subject S { fn f(a: (x: integer, bool)) -> b: bool { true } }")
+            .contains("a label for each value, or none")
+    );
 }
 
 #[test]
@@ -139,7 +198,10 @@ fn a_label_hides_a_name_in_the_block_only() {
     }
 }";
     let out = agreed(text);
-    assert!(out.iter().all(|a| a.agreement == Agreement::Holds), "{out:?}");
+    assert!(
+        out.iter().all(|a| a.agreement == Agreement::Holds),
+        "{out:?}"
+    );
 }
 
 #[test]
@@ -151,10 +213,16 @@ fn until_stops_before_its_block_when_done_holds() {
     }
 }";
     let out = agreed(text);
-    assert!(out.iter().all(|a| a.agreement == Agreement::Holds), "{out:?}");
+    assert!(
+        out.iter().all(|a| a.agreement == Agreement::Holds),
+        "{out:?}"
+    );
     // Run once, it has no value: the example cannot hold.
     let out = agreed(&text.replace("until(k: a, true)", "until(k: a, k == 0)"));
-    assert!(!out.iter().any(|a| a.agreement == Agreement::Holds), "{out:?}");
+    assert!(
+        !out.iter().any(|a| a.agreement == Agreement::Holds),
+        "{out:?}"
+    );
 }
 
 #[test]
@@ -185,7 +253,11 @@ fn bounds_never_take_a_loop_for_its_start() {
 }";
     let out = agreed(text);
     for claim in ["claim `zero`", "claim `start`"] {
-        assert!(out.iter().any(|a| a.against == claim && matches!(a.agreement, Agreement::Fails { .. })), "{claim}: {out:?}");
+        assert!(
+            out.iter()
+                .any(|a| a.against == claim && matches!(a.agreement, Agreement::Fails { .. })),
+            "{claim}: {out:?}"
+        );
     }
 }
 
@@ -199,7 +271,11 @@ fn a_loop_may_have_no_value_by_bounds() {
     }
 }";
     let out = agreed(text);
-    assert!(out.iter().any(|a| a.against == "claim `same`" && a.agreement != Agreement::Holds), "{out:?}");
+    assert!(
+        out.iter()
+            .any(|a| a.against == "claim `same`" && a.agreement != Agreement::Holds),
+        "{out:?}"
+    );
 }
 
 #[test]
@@ -227,9 +303,20 @@ fn bounds_of_a_loop_cover_what_it_gives() {
         let e = model.parts[0].functions[0].body.clone().unwrap();
         for a in [-2, 0, 3] {
             let v = Value::Int(BigInt::from(a));
-            let exact = eval(&Exact::default(), &BTreeMap::from([("a".to_string(), v.clone())]), &e);
-            let bounds = eval(&Ranges::default(), &BTreeMap::from([("a".to_string(), Bounds::exactly(&v))]), &e);
-            assert!(covers(&Type::Int, &bounds, &exact), "{body} at {a}: {bounds:?} vs {exact:?}");
+            let exact = eval(
+                &Exact::default(),
+                &BTreeMap::from([("a".to_string(), v.clone())]),
+                &e,
+            );
+            let bounds = eval(
+                &Ranges::default(),
+                &BTreeMap::from([("a".to_string(), Bounds::exactly(&v))]),
+                &e,
+            );
+            assert!(
+                covers(&Type::Int, &bounds, &exact),
+                "{body} at {a}: {bounds:?} vs {exact:?}"
+            );
         }
     }
 }

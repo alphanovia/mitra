@@ -34,11 +34,17 @@ fn run(text: &str, store: &str) -> (Model, Explanation, Vec<String>) {
 }
 
 fn correct_at(f: &str, x: &[i64]) -> Prop {
-    Prop::Correct { function: f.to_string(), at: Term::Point(x.iter().map(|n| Value::Int((*n).into())).collect()) }
+    Prop::Correct {
+        function: f.to_string(),
+        at: Term::Point(x.iter().map(|n| Value::Int((*n).into())).collect()),
+    }
 }
 
 fn verdict(e: &Explanation, p: &Prop) -> Option<String> {
-    e.verdicts.iter().find(|v| &v.prop == p).map(|v| format!("{:?}", v.verdict))
+    e.verdicts
+        .iter()
+        .find(|v| &v.prop == p)
+        .map(|v| format!("{:?}", v.verdict))
 }
 
 fn blamed(model: &Model, e: &Explanation) -> Vec<String> {
@@ -65,17 +71,30 @@ fn an_input_outside_its_range_counts_against_the_model() {
     let store = "measure calc::div (12, 2) -> 6 by \"test:big\";\nmeasure calc::div (6, 2) -> 3 by \"test:small\";";
     let (model, e, shown) = run(DIV, store);
     assert_eq!(shown.len(), 1, "{shown:?}");
-    assert!(shown[0].starts_with("finding[X011]: at (12, 2), `a` = 12 lies outside its range 0..=9"), "{shown:?}");
+    assert!(
+        shown[0].starts_with("finding[X011]: at (12, 2), `a` = 12 lies outside its range 0..=9"),
+        "{shown:?}"
+    );
     let v = verdict(&e, &correct_at("calc::div", &[12, 2])).unwrap();
     assert!(v.starts_with("Contradicted"), "{v}");
-    assert_eq!(e.sources.iter().filter(|(t, s)| **s == Source::Measurement(0) && !t.value).count(), 1);
+    assert_eq!(
+        e.sources
+            .iter()
+            .filter(|(t, s)| **s == Source::Measurement(0) && !t.value)
+            .count(),
+        1
+    );
     // The point inside its range is explained as before.
     let v = verdict(&e, &correct_at("calc::div", &[6, 2])).unwrap();
     assert!(v.starts_with("Explained"), "{v}");
     // Blame lists the measurement and the tie, the model's side.
     let b = blamed(&model, &e);
     assert!(b.iter().any(|d| d == "measurement 0"), "{b:?}");
-    assert!(b.iter().any(|d| d.contains("calc::div") && d.contains("src/lib.rs/div")), "{b:?}");
+    assert!(
+        b.iter()
+            .any(|d| d.contains("calc::div") && d.contains("src/lib.rs/div")),
+        "{b:?}"
+    );
 }
 
 #[test]
@@ -107,7 +126,14 @@ fn a_failed_test_outside_takes_nothing() {
     let model = parse(DIV).unwrap();
     let model = mitra_lang::store::tied(&model, TIES).unwrap().0;
     // A test expected 12 and the system gave something else.
-    let mut ledger = read_store("s", "measure calc::div (9, 1) -> 12 by \"test:big\";", &model, &model.ties).unwrap().0;
+    let mut ledger = read_store(
+        "s",
+        "measure calc::div (9, 1) -> 12 by \"test:big\";",
+        &model,
+        &model.ties,
+    )
+    .unwrap()
+    .0;
     ledger.measurements[0].seen = false;
     let e = explain(&model, &ledger, &Settings::default());
     let shown: Vec<String> = e.findings.iter().map(|f| f.to_string()).collect();
@@ -128,7 +154,10 @@ subject calc {
 }";
     let (model, e, shown) = run(text, "measure sensor::read () -> 140 by \"test:hot\";");
     assert_eq!(shown.len(), 1, "{shown:?}");
-    assert!(shown[0].starts_with("finding[X011]: at (), `v` = 140 lies outside its range 0..=100"), "{shown:?}");
+    assert!(
+        shown[0].starts_with("finding[X011]: at (), `v` = 140 lies outside its range 0..=100"),
+        "{shown:?}"
+    );
     let v = verdict(&e, &correct_at("sensor::read", &[])).unwrap();
     assert!(v.starts_with("Contradicted"), "{v}");
     let b = blamed(&model, &e);
@@ -167,16 +196,27 @@ subject calc {
     assert_eq!(check_evidence(&model, &ledger), vec![]);
     let e = explain(&model, &ledger, &Settings::default());
     let shown: Vec<String> = e.findings.iter().map(|f| f.to_string()).collect();
-    assert!(shown.iter().any(|s| s.starts_with("finding[X011]: at (), `v` = 140")), "{shown:?}");
+    assert!(
+        shown
+            .iter()
+            .any(|s| s.starts_with("finding[X011]: at (), `v` = 140")),
+        "{shown:?}"
+    );
     let v = verdict(&e, &correct_at("sensor::read", &[])).unwrap();
     assert!(v.starts_with("Contradicted"), "{v}");
 }
 
 #[test]
 fn an_example_outside_its_range_stays_an_error() {
-    let model = parse("subject calc {\n    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 { a / b } where { examples { (12, 2) -> 6 } }\n}").unwrap();
+    let model = parse(
+        "subject calc {\n    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 { a / b } where { examples { (12, 2) -> 6 } }\n}",
+    )
+    .unwrap();
     let errors: Vec<String> = check_model(&model).iter().map(|e| e.to_string()).collect();
-    assert!(errors.iter().any(|e| e.starts_with("error[M026]")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.starts_with("error[M026]")),
+        "{errors:?}"
+    );
 }
 
 #[test]

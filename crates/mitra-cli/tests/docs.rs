@@ -29,7 +29,10 @@ fn files(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
 
 /// The lines that carry meaning: trimmed, with no blank or comment line.
 fn lines(text: &str) -> Vec<String> {
-    text.lines().map(|l| without_comment(l).trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with("//")).collect()
+    text.lines()
+        .map(|l| without_comment(l).trim().to_string())
+        .filter(|l| !l.is_empty() && !l.starts_with("//"))
+        .collect()
 }
 
 /// A line without its `// …` comment, a `//` in a string kept.
@@ -68,12 +71,17 @@ fn blocks(text: &str) -> Vec<String> {
 }
 
 fn checks(path: &Path, clean: bool) -> Result<(), String> {
-    let out = Command::new(env!("CARGO_BIN_EXE_mitra")).arg("check").arg(path).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_mitra"))
+        .arg("check")
+        .arg(path)
+        .output()
+        .unwrap();
     let said = String::from_utf8_lossy(&out.stdout);
     if out.status.success() && (!clean || said.contains(", 0 findings")) {
         Ok(())
     } else {
-        Err(String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr))
+        Err(String::from_utf8_lossy(&out.stdout).to_string()
+            + &String::from_utf8_lossy(&out.stderr))
     }
 }
 
@@ -102,7 +110,9 @@ fn every_example_in_the_docs_checks() {
             count += 1;
             let wanted = lines(&block);
             assert!(!wanted.is_empty(), "{}: block {i} is empty", doc.display());
-            let from = models.iter().find(|(_, have)| have.windows(wanted.len()).any(|w| w == wanted.as_slice()));
+            let from = models
+                .iter()
+                .find(|(_, have)| have.windows(wanted.len()).any(|w| w == wanted.as_slice()));
             match from {
                 Some((path, _)) => {
                     if !used.contains(path) {
@@ -113,7 +123,10 @@ fn every_example_in_the_docs_checks() {
                     let alone = scratch.join(format!("block{count}.mitra"));
                     std::fs::write(&alone, &block).unwrap();
                     if let Err(e) = checks(&alone, true) {
-                        panic!("{}: block {i} is in no example file, and does not check on its own with no finding:\n{block}\n{e}", doc.display());
+                        panic!(
+                            "{}: block {i} is in no example file, and does not check on its own with no finding:\n{block}\n{e}",
+                            doc.display()
+                        );
                     }
                 }
             }
@@ -121,8 +134,14 @@ fn every_example_in_the_docs_checks() {
     }
     for path in &used {
         if let Err(e) = checks(path, false) {
-            panic!("{} is shown in the docs and does not check:\n{e}", path.display());
+            panic!(
+                "{} is shown in the docs and does not check:\n{e}",
+                path.display()
+            );
         }
     }
-    assert!(count > 20, "only {count} blocks found: is the fence still ```mitra?");
+    assert!(
+        count > 20,
+        "only {count} blocks found: is the fence still ```mitra?"
+    );
 }

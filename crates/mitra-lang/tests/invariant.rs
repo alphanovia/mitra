@@ -17,13 +17,20 @@ fn model(functions: &str) -> String {
 }
 
 fn errors(text: &str) -> Vec<String> {
-    check(&parse(text).unwrap()).iter().map(|e| e.to_string()).collect()
+    check(&parse(text).unwrap())
+        .iter()
+        .map(|e| e.to_string())
+        .collect()
 }
 
 fn findings(text: &str) -> Vec<String> {
     let m = parse(text).unwrap();
     assert_eq!(check(&m), vec![], "{text}");
-    agree(&m, &Settings::default()).1.iter().map(|f| f.to_string()).collect()
+    agree(&m, &Settings::default())
+        .1
+        .iter()
+        .map(|f| f.to_string())
+        .collect()
 }
 
 const SQUARES: &str = "    fn squares(xs: [integer]) -> s: integer {
@@ -89,7 +96,10 @@ fn a_claim_kept_by_its_loop_holds() {
             .replace("5 * n", "5 * xs.len()")
             .replace("n * 5", "xs.len() * 5");
         let found = findings(&model(&alone));
-        assert!(!found.is_empty() && found.iter().all(|f| f.starts_with("finding[A007]")), "{alone}: {found:?}");
+        assert!(
+            !found.is_empty() && found.iter().all(|f| f.starts_with("finding[A007]")),
+            "{alone}: {found:?}"
+        );
     }
 }
 
@@ -99,7 +109,12 @@ fn a_claim_kept_by_its_loop_holds() {
 fn n_is_the_length_folded_at_the_end() {
     let wrong = COUNT.replace("([4, 5]) -> 2", "([4, 5]) -> 3");
     let found = findings(&model(&wrong));
-    assert!(found.iter().any(|f| f.starts_with("finding[A003]: example 0 against claim `counted`: false at xs = [4, 5], giving 3")), "{found:?}");
+    assert!(
+        found.iter().any(|f| f.starts_with(
+            "finding[A003]: example 0 against claim `counted`: false at xs = [4, 5], giving 3"
+        )),
+        "{found:?}"
+    );
 }
 
 /// What the loop does not keep stays unknown, and says why: its start,
@@ -114,7 +129,10 @@ fn a_claim_its_loop_does_not_keep_says_why() {
     }";
     let found = findings(&model(f));
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("; `by invariant`: false at the loop's start, at xs = ["), "{found:?}");
+    assert!(
+        found[0].contains("; `by invariant`: false at the loop's start, at xs = ["),
+        "{found:?}"
+    );
     // True, but not kept by a turn alone.
     let f = "    fn count(xs: [integer]) -> c: integer {
         xs.fold(c: 0) { x -> c + 1 }
@@ -123,11 +141,17 @@ fn a_claim_its_loop_does_not_keep_says_why() {
     }";
     let found = findings(&model(f));
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("; `by invariant`: a turn is not decided: "), "{found:?}");
+    assert!(
+        found[0].contains("; `by invariant`: a turn is not decided: "),
+        "{found:?}"
+    );
     // False: the body breaks it.
     let f = SQUARES.replace("0 <= s by invariant", "s <= 3 by invariant");
     let found = findings(&model(&f));
-    assert!(found[0].starts_with("finding[A001]: the body breaks claim `positive` at xs = ["), "{found:?}");
+    assert!(
+        found[0].starts_with("finding[A001]: the body breaks claim `positive` at xs = ["),
+        "{found:?}"
+    );
 }
 
 /// M033: a claim `by invariant` of what is not a loop's function.
@@ -155,7 +179,10 @@ fn by_invariant_is_of_a_loop() {
         assert_eq!(errors(&model(f)), [error], "{f}");
     }
     let record = "subject record R { a: integer } where { claim c: self.a == 0 by invariant; }";
-    assert_eq!(errors(record), ["error[M033]: a claim of a record is not shown `by invariant`: only a function's whose body is a loop\n --> R::R::c"]);
+    assert_eq!(
+        errors(record),
+        ["error[M033]: a claim of a record is not shown `by invariant`: only a function's whose body is a loop\n --> R::R::c"]
+    );
 }
 
 /// Printed as written: `by invariant n`, the claim without the length.
@@ -163,8 +190,14 @@ fn by_invariant_is_of_a_loop() {
 fn by_invariant_prints_as_written() {
     let text = model(&[SQUARES, COUNT, PAIR, HALVE].join("\n"));
     let printed = print(&parse(&text).unwrap());
-    assert!(printed.contains("claim counted: c == n by invariant n;"), "{printed}");
-    assert!(printed.contains("claim positive: 0 <= s by invariant;"), "{printed}");
+    assert!(
+        printed.contains("claim counted: c == n by invariant n;"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("claim positive: 0 <= s by invariant;"),
+        "{printed}"
+    );
     assert_eq!(parse(&printed).unwrap(), parse(&text).unwrap());
 }
 
@@ -174,7 +207,12 @@ fn by_invariant_prints_as_written() {
 #[test]
 fn linear_facts_decide_only_what_follows() {
     let e = |s: &str| {
-        parse(&format!("subject s {{ fn f(a: integer, b: integer, c: integer, xs: [integer]) -> r: bool {{ {s} }} }}")).unwrap().parts[0].functions[0]
+        parse(&format!(
+            "subject s {{ fn f(a: integer, b: integer, c: integer, xs: [integer]) -> r: bool {{ {s} }} }}"
+        ))
+        .unwrap()
+        .parts[0]
+            .functions[0]
             .body
             .clone()
             .unwrap()
@@ -184,7 +222,10 @@ fn linear_facts_decide_only_what_follows() {
     assert!(holds(&[e("a == b")], &e("a + 1 == b + 1")));
     assert!(holds(&[e("a <= b")], &e("a + 1 <= b + 2")));
     assert!(holds(&[e("a < b")], &e("a <= b")));
-    assert!(holds(&[e("a == xs.len()")], &e("(xs ++ [1, 2]).len() == a + 2")));
+    assert!(holds(
+        &[e("a == xs.len()")],
+        &e("(xs ++ [1, 2]).len() == a + 2")
+    ));
     assert!(!holds(&[], &e("a == b")));
     assert!(!holds(&[e("a <= b")], &e("b <= a")));
     assert!(!holds(&[e("a <= b")], &e("a < b")));

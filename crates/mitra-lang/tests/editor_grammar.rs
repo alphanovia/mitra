@@ -23,10 +23,18 @@ fn grammar_entries() -> Vec<(bool, Vec<String>)> {
         if line.starts_with("\"keyword-") && line.ends_with('{') {
             entry = true;
         } else if entry && line.starts_with("\"match\"") {
-            let open = line.find("\\\\b(").expect("a keyword match is \\\\b(a|b)\\\\b") + 4;
-            let close = line.rfind(")\\\\b").expect("a keyword match is \\\\b(a|b)\\\\b");
+            let open = line
+                .find("\\\\b(")
+                .expect("a keyword match is \\\\b(a|b)\\\\b")
+                + 4;
+            let close = line
+                .rfind(")\\\\b")
+                .expect("a keyword match is \\\\b(a|b)\\\\b");
             let guarded = line[..open].contains("(?<!\\\\.)");
-            entries.push((guarded, line[open..close].split('|').map(str::to_string).collect()));
+            entries.push((
+                guarded,
+                line[open..close].split('|').map(str::to_string).collect(),
+            ));
             entry = false;
         }
     }
@@ -37,7 +45,10 @@ fn grammar_entries() -> Vec<(bool, Vec<String>)> {
 fn the_grammar_colours_the_parser_keywords() {
     let parser: BTreeSet<String> = KEYWORDS.iter().map(|k| k.to_string()).collect();
     let grammar = grammar_keywords();
-    assert!(!grammar.is_empty(), "no \"keyword-…\" entry read in the grammar");
+    assert!(
+        !grammar.is_empty(),
+        "no \"keyword-…\" entry read in the grammar"
+    );
     let missing: Vec<_> = parser.difference(&grammar).collect();
     let extra: Vec<_> = grammar.difference(&parser).collect();
     assert!(
@@ -57,7 +68,10 @@ fn only_reserved_words_are_coloured_everywhere() {
     for (guarded, words) in grammar_entries() {
         for w in words {
             let reserved = RESERVED.contains(&w.as_str());
-            assert_eq!(guarded, !reserved, "`{w}`: a reserved word is coloured everywhere, any other keyword only where it is one");
+            assert_eq!(
+                guarded, !reserved,
+                "`{w}`: a reserved word is coloured everywhere, any other keyword only where it is one"
+            );
         }
     }
 }

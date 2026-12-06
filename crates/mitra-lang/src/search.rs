@@ -43,7 +43,13 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { symbolic: Default::default(), shown: 3, steps: 3, reach: 64, budget: Default::default() }
+        Settings {
+            symbolic: Default::default(),
+            shown: 3,
+            steps: 3,
+            reach: 64,
+            budget: Default::default(),
+        }
     }
 }
 
@@ -101,10 +107,28 @@ pub struct Case {
 /// Evaluate `holds` of `f` at a run, the body traced when it reads calls.
 fn claim_of(f: &Function, body: &Expression<Op>, holds: &Expression<Op>) -> Expression<Op> {
     let run = match crate::symbolic::reads_trace(holds) {
-        true => Expression::Apply(Op::Traced, vec![Arg { binds: vec![], body: body.clone() }]),
+        true => Expression::Apply(
+            Op::Traced,
+            vec![Arg {
+                binds: vec![],
+                body: body.clone(),
+            }],
+        ),
         false => body.clone(),
     };
-    Expression::Apply(Op::Let, vec![Arg { binds: vec![], body: run }, Arg { binds: vec![f.gives.0.clone()], body: holds.clone() }])
+    Expression::Apply(
+        Op::Let,
+        vec![
+            Arg {
+                binds: vec![],
+                body: run,
+            },
+            Arg {
+                binds: vec![f.gives.0.clone()],
+                body: holds.clone(),
+            },
+        ],
+    )
 }
 
 /// What a claim gave on one path.
@@ -186,7 +210,9 @@ pub fn mc(model: &Model, settings: &Settings, only: Option<&str>) -> Report {
                 Op::Call(at.to_string(), crate::simulation::Site::default()),
                 f.takes.iter().map(|(n, _)| Arg { binds: vec![], body: Expression::Name(n.clone()) }).collect(),
             );
-            check_claims(&library, &at, &free, &claims, Some(&call), settings, &mut report, |inputs, path, ex| row_for(ex, path, &at, &free, inputs));
+            check_claims(&library, &at, &free, &claims, Some(&call), settings, &mut report, |inputs, path, ex| {
+                row_for(ex, path, &at, &free, inputs)
+            });
         }
     }
     report
@@ -228,7 +254,10 @@ pub fn mc_steps(model: &Model, settings: &Settings, step: &str, init: Option<&st
         for k in 1..=settings.steps {
             let call = Expression::Apply(
                 Op::Call(step.to_string(), crate::simulation::Site::default()),
-                vec![Arg { binds: vec![], body: state.clone() }, Arg { binds: vec![], body: Expression::Name(format!("{e_name}{k}")) }],
+                vec![
+                    Arg { binds: vec![], body: state.clone() },
+                    Arg { binds: vec![], body: Expression::Name(format!("{e_name}{k}")) },
+                ],
             );
             let lets = |inner: Expression<Op>| {
                 Expression::Apply(
@@ -239,7 +268,10 @@ pub fn mc_steps(model: &Model, settings: &Settings, step: &str, init: Option<&st
                             binds: vec![s_name.clone()],
                             body: Expression::Apply(
                                 Op::Let,
-                                vec![Arg { binds: vec![], body: Expression::Name(format!("{e_name}{k}")) }, Arg { binds: vec![e_name.clone()], body: inner }],
+                                vec![
+                                    Arg { binds: vec![], body: Expression::Name(format!("{e_name}{k}")) },
+                                    Arg { binds: vec![e_name.clone()], body: inner },
+                                ],
                             ),
                         },
                     ],
@@ -248,7 +280,10 @@ pub fn mc_steps(model: &Model, settings: &Settings, step: &str, init: Option<&st
             let here = lets(claim_of(f, body, &c.holds));
             conj = Some(match conj {
                 None => here,
-                Some(before) => Expression::Apply(Op::And, vec![Arg { binds: vec![], body: before }, Arg { binds: vec![], body: here }]),
+                Some(before) => Expression::Apply(
+                    Op::And,
+                    vec![Arg { binds: vec![], body: before }, Arg { binds: vec![], body: here }],
+                ),
             });
             state = call;
         }
@@ -268,7 +303,11 @@ pub fn mc_steps(model: &Model, settings: &Settings, step: &str, init: Option<&st
                 format!("{g}({}) -> {}", args.join(", "), witness_text(v))
             })
             .collect();
-        let events: Vec<String> = ex.inputs(path, &shown_free).iter().map(|(n, v)| format!("{n} = {}", witness_text(v))).collect();
+        let events: Vec<String> = ex
+            .inputs(path, &shown_free)
+            .iter()
+            .map(|(n, v)| format!("{n} = {}", witness_text(v)))
+            .collect();
         let _ = inputs;
         said.sort();
         said.dedup();
@@ -313,7 +352,11 @@ fn check_claims(
         let mut here = Vec::new();
         for (_, e) in claims {
             // Each claim a run of its own, its calls kept.
-            let exact = Exact { calls: library.clone(), log: crate::simulation::Log::kept(), run: exact.run.clone() };
+            let exact = Exact {
+                calls: library.clone(),
+                log: crate::simulation::Log::kept(),
+                run: exact.run.clone(),
+            };
             match read_of(eval(&exact, inputs, e)) {
                 Ok(r) => here.push(r),
                 Err(id) => return Err(Fault::Op(Undefined::Split(id))),
@@ -330,13 +373,26 @@ fn check_claims(
             if p.excluded.is_some() || !seen.insert(own.clone()) {
                 continue;
             }
-            report.cases.push(Case { at: at.clone(), way: own.clone(), row: row(&BTreeMap::new(), p, &explored) });
+            report.cases.push(Case {
+                at: at.clone(),
+                way: own.clone(),
+                row: row(&BTreeMap::new(), p, &explored),
+            });
         }
         report.whole.insert(at.clone(), (!explored.cut, explored.paths.iter().any(|p| p.sampled)));
     }
-    let ended: Vec<(&crate::symbolic::Path<Reads>, &Vec<Read>)> = explored.paths.iter().filter_map(|p| p.outcome.as_ref().ok().map(|r| (p, &r.0))).collect();
+    let ended: Vec<(&crate::symbolic::Path<Reads>, &Vec<Read>)> = explored
+        .paths
+        .iter()
+        .filter_map(|p| p.outcome.as_ref().ok().map(|r| (p, &r.0)))
+        .collect();
     // Paths ruled out before they ended (pruned), counted with the rest.
-    let pruned: Vec<&String> = explored.paths.iter().filter(|p| p.outcome.is_err()).filter_map(|p| p.excluded.as_ref()).collect();
+    let pruned: Vec<&String> = explored
+        .paths
+        .iter()
+        .filter(|p| p.outcome.is_err())
+        .filter_map(|p| p.excluded.as_ref())
+        .collect();
     for (k, (name, _)) in claims.iter().enumerate() {
         let mut fails: Vec<&crate::symbolic::Path<Reads>> = Vec::new();
         let (mut paths, mut excluded, mut sampled, mut none) = (0, 0, false, None);
@@ -364,7 +420,9 @@ fn check_claims(
         } else if let Some(why) = none {
             Verdict::Unknown { why }
         } else if paths == 0 {
-            Verdict::Unknown { why: format!("no path the promises allow, of {excluded}: {}", ruled(&by)) }
+            Verdict::Unknown {
+                why: format!("no path the promises allow, of {excluded}: {}", ruled(&by)),
+            }
         } else if sampled || explored.cut || !explored.stuck.is_empty() {
             let why = match (explored.cut, sampled) {
                 (true, _) => format!("the budget of {} runs was reached", settings.symbolic.runs),
@@ -380,10 +438,20 @@ fn check_claims(
             report.findings.push(Finding {
                 code: A024,
                 at: at.clone(),
-                message: format!("claim `{name}` is false on {} of {paths} paths; the first: {}", fails.len(), row(&inputs, p, &explored)),
+                message: format!(
+                    "claim `{name}` is false on {} of {paths} paths; the first: {}",
+                    fails.len(),
+                    row(&inputs, p, &explored)
+                ),
             });
         }
-        report.outcomes.push(Outcome { at: at.clone(), claim: name.clone(), verdict, paths, excluded });
+        report.outcomes.push(Outcome {
+            at: at.clone(),
+            claim: name.clone(),
+            verdict,
+            paths,
+            excluded,
+        });
     }
 }
 
@@ -463,7 +531,11 @@ fn rows_of(model: &Model, index: &Index) -> Vec<Row> {
             }
             for (f, named) in by {
                 let Some(function) = index.functions.get(f.as_str()) else { continue };
-                let args: Option<Vec<Value>> = function.takes.iter().map(|(n, _)| named.iter().find(|(m, _)| m == n).map(|(_, v)| v.clone())).collect();
+                let args: Option<Vec<Value>> = function
+                    .takes
+                    .iter()
+                    .map(|(n, _)| named.iter().find(|(m, _)| m == n).map(|(_, v)| v.clone()))
+                    .collect();
                 if let Some(args) = args {
                     rows.push((Path::to(&["examples", &i.to_string()]), f, args, e.given.clone()));
                 }
@@ -510,7 +582,8 @@ pub fn traces(model: &Model, settings: &Settings, only: Option<&str>) -> Vec<Tra
             Op::Call(f.clone(), crate::simulation::Site::default()),
             (0..args.len()).map(|k| Arg { binds: vec![], body: Expression::Name(format!("#{k}")) }).collect(),
         );
-        let inputs: BTreeMap<String, Value> = args.iter().enumerate().map(|(k, v)| (format!("#{k}"), v.clone())).collect();
+        let inputs: BTreeMap<String, Value> =
+            args.iter().enumerate().map(|(k, v)| (format!("#{k}"), v.clone())).collect();
         let gave = eval(&exact, &inputs, &call).map_err(|e| crate::simulation::fault_said(&e));
         out.push(Traced { row: at.to_string(), f, args, gave, calls: exact.log.trace() });
     }
@@ -527,7 +600,11 @@ pub fn trace_text(model: &Model, t: &Traced, site: &dyn Fn(&str, Option<crate::s
     let index = Index::of(model);
     let names = |f: &str| -> (Vec<String>, String, bool) {
         match index.functions.get(f) {
-            Some(function) => (function.takes.iter().map(|(n, _)| n.clone()).collect(), function.gives.0.clone(), function.body.is_none()),
+            Some(function) => (
+                function.takes.iter().map(|(n, _)| n.clone()).collect(),
+                function.gives.0.clone(),
+                function.body.is_none(),
+            ),
             None => (vec![], String::new(), false),
         }
     };
@@ -649,9 +726,12 @@ pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
         // at what each was called with: all in the one run.
         let call = Expression::Apply(
             Op::Call(f.clone(), crate::simulation::Site::default()),
-            (0..args.len()).map(|k| Arg { binds: vec![], body: Expression::Name(format!("#{k}")) }).collect(),
+            (0..args.len())
+                .map(|k| Arg { binds: vec![], body: Expression::Name(format!("#{k}")) })
+                .collect(),
         );
-        let inputs: BTreeMap<String, Value> = args.iter().enumerate().map(|(k, v)| (format!("#{k}"), v.clone())).collect();
+        let inputs: BTreeMap<String, Value> =
+            args.iter().enumerate().map(|(k, v)| (format!("#{k}"), v.clone())).collect();
         let explored = run_row(&world, &inputs, &call, &claims, settings);
         report.runs += explored.paths.len();
         if trace_rows {
@@ -696,12 +776,15 @@ pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
             let Ok(reads) = &p.outcome else { continue };
             let numbers = explored.numbers(p);
             for (f, name, r, ids) in reads {
-                let mut read: Vec<&(u32, String, String, Type, BigInt)> = numbers.iter().filter(|(id, ..)| ids.contains(id)).collect();
+                let mut read: Vec<&(u32, String, String, Type, BigInt)> =
+                    numbers.iter().filter(|(id, ..)| ids.contains(id)).collect();
                 if read.is_empty() {
                     read = numbers.iter().collect();
                 }
                 let [(_, g, shown, ty, n)] = read.as_slice() else { continue };
-                let e = sides.entry((f.clone(), name.clone(), g.clone())).or_insert((shown.clone(), ty.clone(), vec![], vec![]));
+                let e = sides
+                    .entry((f.clone(), name.clone(), g.clone()))
+                    .or_insert((shown.clone(), ty.clone(), vec![], vec![]));
                 match r {
                     Read::True => e.3.push(n.clone()),
                     Read::False(_) => e.2.push(n.clone()),
@@ -797,7 +880,10 @@ pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
         };
         let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
         if let Some(found) = bounds.get(&(g.clone(), name.clone())) {
-            let said: Vec<String> = found.iter().map(|(what, n, row)| format!("{what} (with it promised, it holds on the {n} paths of {row})")).collect();
+            let said: Vec<String> = found
+                .iter()
+                .map(|(what, n, row)| format!("{what} (with it promised, it holds on the {n} paths of {row})"))
+                .collect();
             report.findings.push(Finding {
                 code: A025,
                 at: Path::to(&g.split("::").collect::<Vec<_>>()).then(name),
@@ -840,7 +926,9 @@ pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
                     report.outcomes.push(Outcome {
                         at: Path::to(&[&part.name, &f.name]),
                         claim: c.name.clone(),
-                        verdict: Verdict::Unknown { why: "no example runs it: `mitra mc` reads it on free inputs".to_string() },
+                        verdict: Verdict::Unknown {
+                            why: "no example runs it: `mitra mc` reads it on free inputs".to_string(),
+                        },
                         paths: 0,
                         excluded: 0,
                     });
@@ -930,7 +1018,13 @@ type RowReads = Vec<(String, String, Read, BTreeSet<u32>)>;
 /// One row run symbolically in `world`: the call first, then the claims
 /// of each body it passed, at what each was called with, all in the one
 /// run.
-fn run_row(world: &Arc<Calls>, inputs: &BTreeMap<String, Value>, call: &Expression<Op>, claims: &Claims, settings: &Settings) -> Explored<RowReads> {
+fn run_row(
+    world: &Arc<Calls>,
+    inputs: &BTreeMap<String, Value>,
+    call: &Expression<Op>,
+    claims: &Claims,
+    settings: &Settings,
+) -> Explored<RowReads> {
     explore(world, &vec![], &settings.symbolic, &|exact, _| {
         let outer = &exact.run;
         let ran = eval(exact, &inputs, &call);
@@ -959,7 +1053,8 @@ fn run_row(world: &Arc<Calls>, inputs: &BTreeMap<String, Value>, call: &Expressi
                 continue;
             }
             let Some((function, cs)) = claims.get(&c.made.0) else { continue };
-            let mut values: BTreeMap<String, Value> = function.takes.iter().map(|(n, _)| n.clone()).zip(c.made.1.iter().cloned()).collect();
+            let mut values: BTreeMap<String, Value> =
+                function.takes.iter().map(|(n, _)| n.clone()).zip(c.made.1.iter().cloned()).collect();
             let Some(gave) = &c.gave else { continue };
             values.insert(function.gives.0.clone(), gave.clone());
             for (name, routed, e) in cs {

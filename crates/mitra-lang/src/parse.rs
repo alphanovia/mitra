@@ -13,14 +13,15 @@
 //! writes them. Only the first is given.
 
 use crate::catalogue::{
-    Code, P001, P002, P003, P004, P005, P006, P007, P008, P009, P010, P011, P012, P013, P014, P016, P017, P018, P019, P020, P021, P022, P023, P024, P025, P026,
+    Code, P001, P002, P003, P004, P005, P006, P007, P008, P009, P010, P011, P012, P013, P014, P016,
+    P017, P018, P019, P020, P021, P022, P023, P024, P025, P026,
 };
 use crate::expression::{check as typed, Arg, Expression};
 use crate::judgement::{self, Prop, Set};
 use crate::location::Location;
 use crate::model::{
-    rest_type, Claim, Contract, Ensure, Example, Function, Implements, Invariant, Kind, Law, Model, ModelExample, Part, Path, Record, Require, Rule, Signature,
-    Source, Term, Tie, Use, REST,
+    rest_type, Claim, Contract, Ensure, Example, Function, Implements, Invariant, Kind, Law, Model,
+    ModelExample, Part, Path, Record, Require, Rule, Signature, Source, Term, Tie, Use, REST,
 };
 use crate::simulation::{self, Op, Rational, Simulation, Type, Value};
 use num_bigint::BigInt;
@@ -50,7 +51,11 @@ pub struct ParseError {
 /// `error[P003]: …`, then where, as rustc writes it without the text.
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "error[{}]: {}\n --> {}:{}", self.code, self.message, self.at.line, self.at.column)
+        write!(
+            f,
+            "error[{}]: {}\n --> {}:{}",
+            self.code, self.message, self.at.line, self.at.column
+        )
     }
 }
 
@@ -66,18 +71,28 @@ impl ParseError {
     ///   |                           ^
     /// ```
     pub fn render(&self, file: &str, source: &str) -> String {
-        let line = source.lines().nth(self.at.line.saturating_sub(1)).unwrap_or("");
+        let line = source
+            .lines()
+            .nth(self.at.line.saturating_sub(1))
+            .unwrap_or("");
         let number = self.at.line.to_string();
         let pad = " ".repeat(number.len());
         let caret = " ".repeat(self.at.column.saturating_sub(1));
-        format!("error[{}]: {}\n{pad}--> {file}:{}:{}\n{pad} |\n{number} | {line}\n{pad} | {caret}^\n", self.code, self.message, self.at.line, self.at.column)
+        format!(
+            "error[{}]: {}\n{pad}--> {file}:{}:{}\n{pad} |\n{number} | {line}\n{pad} | {caret}^\n",
+            self.code, self.message, self.at.line, self.at.column
+        )
     }
 }
 
 type Result<T> = std::result::Result<T, ParseError>;
 
 pub(crate) fn error(code: Code, at: Pos, message: impl Into<String>) -> ParseError {
-    ParseError { code, at, message: message.into() }
+    ParseError {
+        code,
+        at,
+        message: message.into(),
+    }
 }
 
 /// A model from its text.
@@ -156,11 +171,15 @@ pub const KEYWORDS: &[&str] = &[
 /// The words that are never names, since an expression may begin with
 /// them: `let`, `if`, `match`, a truth, a quantifier, a path from the
 /// crate. A raw name writes one anyway, as Rust does: `r#match`.
-pub const RESERVED: &[&str] = &["let", "if", "else", "match", "true", "false", "all", "any", "crate"];
+pub const RESERVED: &[&str] = &[
+    "let", "if", "else", "match", "true", "false", "all", "any", "crate",
+];
 
 /// The operations of a proof, by the word that writes them. Each is
 /// an operation only when `(` or `[` follows it.
-const PROOF_OPS: &[&str] = &["join", "ponens", "tollens", "reductio", "instance", "witness", "cases", "intro", "point"];
+const PROOF_OPS: &[&str] = &[
+    "join", "ponens", "tollens", "reductio", "instance", "witness", "cases", "intro", "point",
+];
 
 // ---------------------------------------------------------------- tokens
 
@@ -178,8 +197,8 @@ pub(crate) enum Tok {
 
 /// Longest first.
 const SYMBOLS: &[&str] = &[
-    "::", "->", "=>", "|-", "==", "!=", "<=", ">=", "&&", "||", "..", "{", "}", "(", ")", "[", "]", "++", ",", ";", ":", "=", "<", ">", "+", "-", "*", "/",
-    "%", "!", ".", "|", "~", "#",
+    "::", "->", "=>", "|-", "==", "!=", "<=", ">=", "&&", "||", "..", "{", "}", "(", ")", "[", "]",
+    "++", ",", ";", ":", "=", "<", ">", "+", "-", "*", "/", "%", "!", ".", "|", "~", "#",
 ];
 
 fn describe(t: &Tok) -> String {
@@ -231,10 +250,17 @@ pub(crate) fn lex(source: &str) -> Result<Vec<(Tok, Pos)>> {
             continue;
         }
         // `r#by`: a raw name, as Rust writes one.
-        let raw = c == 'r' && chars.get(i + 1) == Some(&'#') && chars.get(i + 2).is_some_and(|c| c.is_alphabetic() || *c == '_');
+        let raw = c == 'r'
+            && chars.get(i + 1) == Some(&'#')
+            && chars
+                .get(i + 2)
+                .is_some_and(|c| c.is_alphabetic() || *c == '_');
         if raw {
             let mut j = i + 2;
-            while chars.get(j).is_some_and(|c| c.is_alphanumeric() || *c == '_') {
+            while chars
+                .get(j)
+                .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+            {
                 j += 1;
             }
             let word: String = chars[i + 2..j].iter().collect();
@@ -245,7 +271,10 @@ pub(crate) fn lex(source: &str) -> Result<Vec<(Tok, Pos)>> {
         }
         if c.is_alphabetic() || c == '_' {
             let mut j = i;
-            while chars.get(j).is_some_and(|c| c.is_alphanumeric() || *c == '_') {
+            while chars
+                .get(j)
+                .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+            {
                 j += 1;
             }
             let word: String = chars[i..j].iter().collect();
@@ -278,7 +307,11 @@ pub(crate) fn lex(source: &str) -> Result<Vec<(Tok, Pos)>> {
                 // A fraction: `1/3`.
                 let k = digits(j + 1);
                 let numer: BigInt = whole.parse().unwrap_or_default();
-                let denom: BigInt = chars[j + 1..k].iter().collect::<String>().parse().unwrap_or_default();
+                let denom: BigInt = chars[j + 1..k]
+                    .iter()
+                    .collect::<String>()
+                    .parse()
+                    .unwrap_or_default();
                 let Some(real) = Rational::new(numer, denom) else {
                     return Err(error(P005, at, "a fraction with zero below"));
                 };
@@ -310,8 +343,12 @@ pub(crate) fn lex(source: &str) -> Result<Vec<(Tok, Pos)>> {
                             Some('"') => '"',
                             Some('\\') => '\\',
                             _ => {
-                                let here = Pos { line, column: column + (j - i) };
-                                let message = "a `\\` that escapes nothing: `\\n`, `\\t`, `\\\"` or `\\\\`";
+                                let here = Pos {
+                                    line,
+                                    column: column + (j - i),
+                                };
+                                let message =
+                                    "a `\\` that escapes nothing: `\\n`, `\\t`, `\\\"` or `\\\\`";
                                 return Err(error(P001, here, message));
                             }
                         };
@@ -333,7 +370,11 @@ pub(crate) fn lex(source: &str) -> Result<Vec<(Tok, Pos)>> {
         }
         let rest: String = chars[i..(i + 2).min(chars.len())].iter().collect();
         let Some(sym) = SYMBOLS.iter().find(|s| rest.starts_with(**s)) else {
-            return Err(error(P001, at, format!("`{c}` starts nothing in the language")));
+            return Err(error(
+                P001,
+                at,
+                format!("`{c}` starts nothing in the language"),
+            ));
         };
         advance(&mut i, &mut line, &mut column, sym.chars().count());
         tokens.push((Tok::Sym(sym), at));
@@ -407,9 +448,12 @@ impl Calling {
         for part in &model.parts {
             let fns = calling.functions.entry(part.name.clone()).or_default();
             fns.extend(part.functions.iter().map(|f| f.name.clone()));
-            calling
-                .methods
-                .extend(part.functions.iter().filter(|f| f.takes.first().is_some_and(|(n, _)| n == "self")).map(|f| format!("{}::{}", part.name, f.name)));
+            calling.methods.extend(
+                part.functions
+                    .iter()
+                    .filter(|f| f.takes.first().is_some_and(|(n, _)| n == "self"))
+                    .map(|f| format!("{}::{}", part.name, f.name)),
+            );
             let uses = calling.uses.entry(part.name.clone()).or_default();
             uses.extend(part.uses.iter().cloned());
         }
@@ -422,9 +466,18 @@ impl Calling {
     /// The function a call by `name` alone names, by its path: in a
     /// contract, its own; in a part, its own, else the one function of
     /// that name its uses read. `None` when none, or several.
-    pub(crate) fn resolve(&self, part: Option<&str>, contract: Option<&str>, name: &str) -> Option<String> {
+    pub(crate) fn resolve(
+        &self,
+        part: Option<&str>,
+        contract: Option<&str>,
+        name: &str,
+    ) -> Option<String> {
         if let Some(c) = contract {
-            return self.contracts.get(c).filter(|fs| fs.contains(name)).map(|_| format!("{c}::{name}"));
+            return self
+                .contracts
+                .get(c)
+                .filter(|fs| fs.contains(name))
+                .map(|_| format!("{c}::{name}"));
         }
         let part = part?;
         if self.functions.get(part).is_some_and(|fs| fs.contains(name)) {
@@ -458,7 +511,14 @@ impl Context {
         let Some(whole) = self.enums.get(&e.name).filter(|_| e.cut()) else {
             return e;
         };
-        let given: BTreeMap<String, Type> = self.params.get(&e.name).into_iter().flatten().map(|(n, _)| n.clone()).zip(e.args.iter().cloned()).collect();
+        let given: BTreeMap<String, Type> = self
+            .params
+            .get(&e.name)
+            .into_iter()
+            .flatten()
+            .map(|(n, _)| n.clone())
+            .zip(e.args.iter().cloned())
+            .collect();
         match Type::Enum(whole.clone()).given(&given) {
             Type::Enum(opened) => opened,
             _ => e,
@@ -490,7 +550,10 @@ impl Context {
                     if !r.params.is_empty() {
                         params.insert(r.name.clone(), r.params.clone());
                     }
-                    let names = r.fields.as_ref().map(|fs| fs.iter().map(|(n, _)| n.clone()).collect());
+                    let names = r
+                        .fields
+                        .as_ref()
+                        .map(|fs| fs.iter().map(|(n, _)| n.clone()).collect());
                     declared.insert(r.name.clone(), names);
                     fields.insert(r.name.clone(), r.fields.clone().unwrap_or_default());
                 }
@@ -502,8 +565,16 @@ impl Context {
         }
         shapes.fields = fields;
         shapes.params = params.clone();
-        let records = shapes.fields.keys().map(|name| (name.clone(), record_of(name, &shapes, &[]))).collect();
-        let enums = shapes.enums.keys().map(|name| (name.clone(), enum_of(name, &shapes, &[]))).collect();
+        let records = shapes
+            .fields
+            .keys()
+            .map(|name| (name.clone(), record_of(name, &shapes, &[])))
+            .collect();
+        let enums = shapes
+            .enums
+            .keys()
+            .map(|name| (name.clone(), enum_of(name, &shapes, &[])))
+            .collect();
         // The signatures with each record and enum written out, so that
         // a call tells what its arguments are (`g(None)`).
         let followed = |calls: simulation::Calls| -> simulation::Calls {
@@ -520,7 +591,9 @@ impl Context {
                 .collect();
             simulation::Calls::with(callees).unwrap_or(calls)
         };
-        let simulation = Simulation { calls: std::sync::Arc::new(followed(crate::model::signatures(model))) };
+        let simulation = Simulation {
+            calls: std::sync::Arc::new(followed(crate::model::signatures(model))),
+        };
         let contracts: BTreeMap<String, Simulation> = model
             .contracts
             .iter()
@@ -529,20 +602,43 @@ impl Context {
                 (c.name.clone(), Simulation { calls })
             })
             .collect();
-        let contract_functions = model.contracts.iter().map(|c| (c.name.clone(), c.functions.iter().map(|f| f.name.clone()).collect())).collect();
+        let contract_functions = model
+            .contracts
+            .iter()
+            .map(|c| {
+                (
+                    c.name.clone(),
+                    c.functions.iter().map(|f| f.name.clone()).collect(),
+                )
+            })
+            .collect();
         let parts = model.parts.iter().map(|p| p.name.clone()).collect();
         let generics = model
             .parts
             .iter()
-            .flat_map(|p| p.functions.iter().filter(|f| !f.params.is_empty()).map(move |f| (format!("{}::{}", p.name, f.name), f.params.clone())))
+            .flat_map(|p| {
+                p.functions
+                    .iter()
+                    .filter(|f| !f.params.is_empty())
+                    .map(move |f| (format!("{}::{}", p.name, f.name), f.params.clone()))
+            })
             .collect();
         let generic_contracts = model
             .parts
             .iter()
-            .flat_map(|p| p.functions.iter().filter(|f| !f.contracts.is_empty()).map(move |f| (format!("{}::{}", p.name, f.name), f.contracts.clone())))
+            .flat_map(|p| {
+                p.functions
+                    .iter()
+                    .filter(|f| !f.contracts.is_empty())
+                    .map(move |f| (format!("{}::{}", p.name, f.name), f.contracts.clone()))
+            })
             .collect();
         let contract_types = model.contracts.iter().map(|c| (c.name.clone(), c.types.clone())).collect();
-        let assoc = model.parts.iter().flat_map(|p| p.implements.iter().map(move |i| ((p.name.clone(), i.contract.clone()), i.assoc.clone()))).collect();
+        let assoc = model
+            .parts
+            .iter()
+            .flat_map(|p| p.implements.iter().map(move |i| ((p.name.clone(), i.contract.clone()), i.assoc.clone())))
+            .collect();
         Context {
             fn_contracts: crate::higher::fn_contracts(model),
             supers: model.contracts.iter().map(|c| (c.name.clone(), c.supers.clone())).collect(),
@@ -577,7 +673,12 @@ fn add_part(parts: &mut Vec<Part>, part: Part, at: Pos) -> Result<()> {
             Kind::Subject => "a subject",
             Kind::Environment => "an environment",
         };
-        let message = format!("`{}` is {}, reopened here as {}: a part keeps its kind", part.name, kind(&was.kind), kind(&part.kind));
+        let message = format!(
+            "`{}` is {}, reopened here as {}: a part keeps its kind",
+            part.name,
+            kind(&was.kind),
+            kind(&part.kind)
+        );
         return Err(error(P012, at, message));
     }
     was.uses.extend(part.uses);
@@ -612,7 +713,15 @@ struct Shapes {
 impl Shapes {
     /// The parameters of `name`, open.
     fn open(&self, name: &str) -> Vec<Type> {
-        self.params.get(name).into_iter().flatten().map(|(n, b)| Type::Param { name: n.clone(), bound: *b }).collect()
+        self.params
+            .get(name)
+            .into_iter()
+            .flatten()
+            .map(|(n, b)| Type::Param {
+                name: n.clone(),
+                bound: *b,
+            })
+            .collect()
     }
 }
 
@@ -621,10 +730,17 @@ impl Shapes {
 fn record_of(name: &str, shapes: &Shapes, on: On) -> simulation::Record {
     let inner = [on, &[name.to_string()]].concat();
     let fields = match shapes.fields.get(name) {
-        Some(fs) if !on.iter().any(|n| n == name) => fs.iter().map(|(n, t)| (n.clone(), follow(t, shapes, &inner))).collect(),
+        Some(fs) if !on.iter().any(|n| n == name) => fs
+            .iter()
+            .map(|(n, t)| (n.clone(), follow(t, shapes, &inner)))
+            .collect(),
         _ => vec![],
     };
-    simulation::Record { name: name.to_string(), args: shapes.open(name), fields: fields.into() }
+    simulation::Record {
+        name: name.to_string(),
+        args: shapes.open(name),
+        fields: fields.into(),
+    }
 }
 
 /// The type of the enum `name`, what each variant holds followed, its
@@ -632,10 +748,22 @@ fn record_of(name: &str, shapes: &Shapes, on: On) -> simulation::Record {
 fn enum_of(name: &str, shapes: &Shapes, on: On) -> simulation::Enum {
     let inner = [on, &[name.to_string()]].concat();
     let variants = match shapes.enums.get(name) {
-        Some(vs) if !on.iter().any(|n| n == name) => vs.iter().map(|(v, ts)| (v.clone(), ts.iter().map(|t| follow(t, shapes, &inner)).collect())).collect(),
+        Some(vs) if !on.iter().any(|n| n == name) => vs
+            .iter()
+            .map(|(v, ts)| {
+                (
+                    v.clone(),
+                    ts.iter().map(|t| follow(t, shapes, &inner)).collect(),
+                )
+            })
+            .collect(),
         _ => vec![],
     };
-    simulation::Enum { name: name.to_string(), args: shapes.open(name), variants: variants.into() }
+    simulation::Enum {
+        name: name.to_string(),
+        args: shapes.open(name),
+        variants: variants.into(),
+    }
 }
 
 /// `t`, each record and enum it names by name written out: the first
@@ -643,15 +771,24 @@ fn enum_of(name: &str, shapes: &Shapes, on: On) -> simulation::Enum {
 fn follow(t: &Type, shapes: &Shapes, on: On) -> Type {
     let given = |name: &str, args: &[Type]| -> BTreeMap<String, Type> {
         let params = shapes.params.get(name).cloned().unwrap_or_default();
-        params.iter().map(|(n, _)| n.clone()).zip(args.iter().map(|a| follow(a, shapes, on))).collect()
+        params
+            .iter()
+            .map(|(n, _)| n.clone())
+            .zip(args.iter().map(|a| follow(a, shapes, on)))
+            .collect()
     };
     match t {
         Type::Record(r) if r.name.is_empty() => Type::Record(simulation::Record {
             name: String::new(),
             args: vec![],
-            fields: r.fields.iter().map(|(n, t)| (n.clone(), follow(t, shapes, on))).collect(),
+            fields: r
+                .fields
+                .iter()
+                .map(|(n, t)| (n.clone(), follow(t, shapes, on)))
+                .collect(),
         }),
-        Type::Record(simulation::Record { name, args, .. }) | Type::Enum(simulation::Enum { name, args, .. }) => {
+        Type::Record(simulation::Record { name, args, .. })
+        | Type::Enum(simulation::Enum { name, args, .. }) => {
             let open = match shapes.enums.contains_key(name) {
                 true => Type::Enum(enum_of(name, shapes, on)),
                 false => Type::Record(record_of(name, shapes, on)),
@@ -666,7 +803,10 @@ fn follow(t: &Type, shapes: &Shapes, on: On) -> Type {
 /// A parameter a variant could not tell yet, `?T`: settled by where the
 /// value goes (`Parser::settle`), else P009.
 fn hole(name: &str) -> Type {
-    Type::Param { name: format!("?{name}"), bound: simulation::Bound::Any }
+    Type::Param {
+        name: format!("?{name}"),
+        bound: simulation::Bound::Any,
+    }
 }
 
 /// `t` names a parameter not told yet.
@@ -721,20 +861,36 @@ pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
         // `_`: any value of the type it goes to.
         (Value::Any(t), want) if holed(&t) => Value::Any(want.clone()),
         // `#a`: one value of the type it goes to.
-        (Value::Named(t, n), want) if holed(&t) && named_as(&t, want) => Value::Named(want.clone(), n),
+        (Value::Named(t, n), want) if holed(&t) && named_as(&t, want) => {
+            Value::Named(want.clone(), n)
+        }
         // Inside an enum that holds itself, the inner one is written with
         // no variant (`enum_of`): its arguments tell the value's own
         // parameters.
         (Value::Variant(e, i, holds), Type::Enum(w))
-            if w.name == e.name && w.variants.is_empty() && !e.variants.is_empty() && e.args.len() == w.args.len() && !holed(want) =>
+            if w.name == e.name
+                && w.variants.is_empty()
+                && !e.variants.is_empty()
+                && e.args.len() == w.args.len()
+                && !holed(want) =>
         {
             let whole = Type::Enum(e.clone()).given(&told_by(&e.args, &w.args));
             settle_value(Value::Variant(e, i, holds), &whole)
         }
-        (Value::Variant(e, i, holds), Type::Enum(w)) if w.name == e.name && w.variants.len() == e.variants.len() => {
-            let ts = w.variants.get(i).map(|(_, ts)| ts.clone()).unwrap_or_default();
+        (Value::Variant(e, i, holds), Type::Enum(w))
+            if w.name == e.name && w.variants.len() == e.variants.len() =>
+        {
+            let ts = w
+                .variants
+                .get(i)
+                .map(|(_, ts)| ts.clone())
+                .unwrap_or_default();
             let holds = match ts.len() == holds.len() {
-                true => holds.into_iter().zip(&ts).map(|(v, t)| settle_value(v, t)).collect(),
+                true => holds
+                    .into_iter()
+                    .zip(&ts)
+                    .map(|(v, t)| settle_value(v, t))
+                    .collect(),
                 false => holds,
             };
             match holed(&Type::Enum(e.clone())) && !holed(want) {
@@ -744,13 +900,23 @@ pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
         }
         // A record cut where a tree holds it: its arguments tell it.
         (Value::Record(r, vs), Type::Record(w))
-            if w.name == r.name && w.fields.is_empty() && !r.fields.is_empty() && r.args.len() == w.args.len() && !holed(want) =>
+            if w.name == r.name
+                && w.fields.is_empty()
+                && !r.fields.is_empty()
+                && r.args.len() == w.args.len()
+                && !holed(want) =>
         {
             let whole = Type::Record(r.clone()).given(&told_by(&r.args, &w.args));
             settle_value(Value::Record(r, vs), &whole)
         }
-        (Value::Record(r, vs), Type::Record(w)) if r.name == w.name && vs.len() == w.fields.len() => {
-            let vs = vs.into_iter().zip(&w.fields).map(|(v, (_, t))| settle_value(v, t)).collect();
+        (Value::Record(r, vs), Type::Record(w))
+            if r.name == w.name && vs.len() == w.fields.len() =>
+        {
+            let vs = vs
+                .into_iter()
+                .zip(&w.fields)
+                .map(|(v, (_, t))| settle_value(v, t))
+                .collect();
             match holed(&Type::Record(r.clone())) && !holed(want) {
                 true => Value::Record(w.clone(), vs),
                 false => Value::Record(r, vs),
@@ -799,7 +965,10 @@ fn untold(v: &Value) -> Option<String> {
         Value::Record(_, vs) => vs.iter().find_map(untold),
         Value::Partial(_, vs) => vs.iter().flatten().find_map(untold),
         Value::Named(t, n) if holed(t) => Some(format!("#{n}")),
-        Value::Seq(t, vs) => vs.iter().find_map(untold).or_else(|| holed(t).then(|| "[]".to_string())),
+        Value::Seq(t, vs) => vs
+            .iter()
+            .find_map(untold)
+            .or_else(|| holed(t).then(|| "[]".to_string())),
         _ => None,
     }
 }
@@ -822,7 +991,11 @@ fn untold_generic(e: &E) -> Option<(String, String, simulation::Site)> {
 /// bounds, given a type that does not fulfil it: the path, the
 /// parameter, the contract, the type. A parameter of the caller's own
 /// fulfils it when the caller bounds it by the same contract.
-fn unbound(e: &E, context: &Context, own: &[(String, String)]) -> Option<(String, String, String, Type, simulation::Site)> {
+fn unbound(
+    e: &E,
+    context: &Context,
+    own: &[(String, String)],
+) -> Option<(String, String, String, Type, simulation::Site)> {
     let Expression::Apply(op, args) = e else {
         return None;
     };
@@ -853,7 +1026,10 @@ fn unbound(e: &E, context: &Context, own: &[(String, String)]) -> Option<(String
 /// parameter, the part, the associated type, what the impl names, what
 /// the call gives, and where.
 #[allow(clippy::type_complexity)]
-fn misassoc(e: &E, context: &Context) -> Option<(String, String, String, String, Type, Type, simulation::Site)> {
+fn misassoc(
+    e: &E,
+    context: &Context,
+) -> Option<(String, String, String, String, Type, Type, simulation::Site)> {
     let Expression::Apply(op, args) = e else {
         return None;
     };
@@ -862,7 +1038,8 @@ fn misassoc(e: &E, context: &Context) -> Option<(String, String, String, String,
             let Some((_, t)) = given.iter().find(|(q, _)| q == p) else {
                 continue;
             };
-            let (Type::Record(simulation::Record { name, .. }) | Type::Enum(simulation::Enum { name, .. })) = t else {
+            let (Type::Record(simulation::Record { name, .. }) | Type::Enum(simulation::Enum { name, .. })) = t
+            else {
                 continue;
             };
             for (x, named) in context.assoc.get(&(name.clone(), c.clone())).into_iter().flatten() {
@@ -881,7 +1058,10 @@ fn misassoc(e: &E, context: &Context) -> Option<(String, String, String, String,
 
 /// The first call in `e` to a function with type parameters giving one
 /// a type its bound refuses: the path, the parameter and the type.
-fn misbound(e: &E, generics: &BTreeMap<String, Vec<(String, simulation::Bound)>>) -> Option<(String, String, Type, simulation::Site)> {
+fn misbound(
+    e: &E,
+    generics: &BTreeMap<String, Vec<(String, simulation::Bound)>>,
+) -> Option<(String, String, Type, simulation::Site)> {
     let Expression::Apply(op, args) = e else {
         return None;
     };
@@ -936,9 +1116,13 @@ fn holds_message(e: &simulation::Enum, i: usize, given: usize) -> String {
     let shown: Vec<String> = ts.iter().map(crate::print::type_).collect();
     match ts.is_empty() {
         true => format!("`{v}` of `{}` holds nothing: write `{v}`", e.name),
-        false => {
-            format!("`{v}` of `{}` holds {} value{}, `{v}({})`, and is given {given}", e.name, ts.len(), if ts.len() == 1 { "" } else { "s" }, shown.join(", "))
-        }
+        false => format!(
+            "`{v}` of `{}` holds {} value{}, `{v}({})`, and is given {given}",
+            e.name,
+            ts.len(),
+            if ts.len() == 1 { "" } else { "s" },
+            shown.join(", ")
+        ),
     }
 }
 
@@ -955,7 +1139,10 @@ pub(crate) fn type_of(v: &Value) -> Type {
         Value::Text(_) => Type::Encoded(Box::new(Type::Char)),
         Value::Byte(_) => Type::Byte,
         Value::Fixed(m, _) => Type::Machine(*m),
-        Value::Unknown(_) => Type::Param { name: "?".to_string(), bound: simulation::Bound::Any },
+        Value::Unknown(_) => Type::Param {
+            name: "?".to_string(),
+            bound: simulation::Bound::Any,
+        },
         Value::Any(t) => t.clone(),
         Value::Named(t, _) => t.clone(),
     }
@@ -971,7 +1158,10 @@ type J = Expression<judgement::Op>;
 type Env = Vec<(String, Option<Type>)>;
 
 fn apply<O>(op: O, args: Vec<Expression<O>>) -> Expression<O> {
-    let args = args.into_iter().map(|body| Arg { binds: vec![], body });
+    let args = args.into_iter().map(|body| Arg {
+        binds: vec![],
+        body,
+    });
     Expression::Apply(op, args.collect())
 }
 
@@ -1030,7 +1220,12 @@ fn shadowed(tokens: &[(Tok, Pos)]) -> BTreeSet<String> {
             continue;
         }
         let declared = word(k.wrapping_sub(1)) == Some("fn");
-        let used = k >= 2 && tokens[k - 1].0 == Tok::Sym("::") && (0..k).rev().take_while(|j| tokens[*j].0 != Tok::Sym(";")).any(|j| word(j) == Some("use"));
+        let used = k >= 2
+            && tokens[k - 1].0 == Tok::Sym("::")
+            && (0..k)
+                .rev()
+                .take_while(|j| tokens[*j].0 != Tok::Sym(";"))
+                .any(|j| word(j) == Some("use"));
         if declared || used {
             found.insert(w.to_string());
         }
@@ -1078,7 +1273,10 @@ impl<'c> Parser<'c> {
     /// stack that overflows.
     fn deeper<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         if self.depth >= self.budget {
-            let message = format!("the text nests deeper than {} levels here, the parser's depth budget (`parse::Settings::depth`)", self.budget);
+            let message = format!(
+                "the text nests deeper than {} levels here, the parser's depth budget (`parse::Settings::depth`)",
+                self.budget
+            );
             return Err(error(P011, self.pos(), message));
         }
         self.depth += 1;
@@ -1127,7 +1325,11 @@ impl<'c> Parser<'c> {
     }
     pub(crate) fn expected<T>(&self, what: &str) -> Result<T> {
         let found = describe(self.peek());
-        Err(error(P003, self.pos(), format!("expected {what}, found {found}")))
+        Err(error(
+            P003,
+            self.pos(),
+            format!("expected {what}, found {found}"),
+        ))
     }
     pub(crate) fn expect(&mut self, s: &str) -> Result<()> {
         match self.eat(s) {
@@ -1161,7 +1363,11 @@ impl<'c> Parser<'c> {
             }
             Tok::Word(w) => {
                 let at = self.pos();
-                Err(error(P003, at, format!("expected a name, found `{w}`: `{w}` is reserved, and a raw name writes it, `r#{w}`")))
+                Err(error(
+                    P003,
+                    at,
+                    format!("expected a name, found `{w}`: `{w}` is reserved, and a raw name writes it, `r#{w}`"),
+                ))
             }
             _ => self.expected("a name"),
         }
@@ -1176,7 +1382,11 @@ impl<'c> Parser<'c> {
         }
     }
     /// `a, b, c` up to `close`, a comma after the last allowed.
-    pub(crate) fn list<T>(&mut self, close: &str, mut item: impl FnMut(&mut Self) -> Result<T>) -> Result<Vec<T>> {
+    pub(crate) fn list<T>(
+        &mut self,
+        close: &str,
+        mut item: impl FnMut(&mut Self) -> Result<T>,
+    ) -> Result<Vec<T>> {
         let mut items = vec![];
         while !self.is(close) {
             items.push(item(self)?);
@@ -1226,7 +1436,14 @@ impl<'c> Parser<'c> {
             return Ok(names);
         }
         // An item of the part being read is its own: `resolve` reads it.
-        let local = self.context.zip(self.part.as_ref()).is_some_and(|(c, part)| c.items.get(part).is_some_and(|items| items.contains(&names[0])));
+        let local = self
+            .context
+            .zip(self.part.as_ref())
+            .is_some_and(|(c, part)| {
+                c.items
+                    .get(part)
+                    .is_some_and(|items| items.contains(&names[0]))
+            });
         if local {
             return Ok(names);
         }
@@ -1236,12 +1453,22 @@ impl<'c> Parser<'c> {
             scope = s.rsplit_once("::").map(|(outer, _)| outer.to_string());
             scopes.push(s);
         }
-        let mut found: Vec<String> =
-            scopes.iter().map(|s| format!("{s}::{}", names[0])).chain([names[0].clone()]).filter(|full| known.contains(full)).collect();
+        let mut found: Vec<String> = scopes
+            .iter()
+            .map(|s| format!("{s}::{}", names[0]))
+            .chain([names[0].clone()])
+            .filter(|full| known.contains(full))
+            .collect();
         // A part its part uses whole, `use A::B;`, by its own name `B`.
-        let used = self.context.zip(self.part.as_ref()).and_then(|(c, part)| c.calling.uses.get(part));
+        let used = self
+            .context
+            .zip(self.part.as_ref())
+            .and_then(|(c, part)| c.calling.uses.get(part));
         for u in used.into_iter().flatten() {
-            if let Use::Names { part, names: read, .. } = u {
+            if let Use::Names {
+                part, names: read, ..
+            } = u
+            {
                 let whole = read.len() == 1 && read[0] == *part;
                 if whole && crate::model::own(part) == names[0] && !found.contains(part) {
                     found.push(part.clone());
@@ -1256,7 +1483,11 @@ impl<'c> Parser<'c> {
             [one] => one.clone(),
             several => {
                 let all: Vec<String> = several.iter().map(|p| format!("`{p}`")).collect();
-                let message = format!("`{}` names {}: nothing hides another; write the whole path", names[0], all.join(" and "));
+                let message = format!(
+                    "`{}` names {}: nothing hides another; write the whole path",
+                    names[0],
+                    all.join(" and ")
+                );
                 return Err(error(P017, at, message));
             }
         };
@@ -1280,7 +1511,10 @@ impl<'c> Parser<'c> {
             return names;
         }
         if let (Some(context), Some(part)) = (self.context, &self.part) {
-            let local = context.items.get(part).is_some_and(|items| items.contains(&names[0]));
+            let local = context
+                .items
+                .get(part)
+                .is_some_and(|items| items.contains(&names[0]));
             if local {
                 names.insert(0, part.clone());
             }
@@ -1289,7 +1523,9 @@ impl<'c> Parser<'c> {
     }
     fn path(&mut self) -> Result<Path> {
         let names = self.raw_path()?;
-        Ok(Path { names: self.resolve(names) })
+        Ok(Path {
+            names: self.resolve(names),
+        })
     }
     /// A path in a proof, a name a `let` binds left as it is.
     fn proof_name(&mut self, bound: &[String]) -> Result<String> {
@@ -1325,11 +1561,21 @@ impl<'c> Parser<'c> {
                     }
                 }
                 Tok::Word(w) if w == "tie" => return Err(self.tie_in_model()),
-                _ => return self.expected("`subject`, `environment`, `contract` or `examples`"),
+                _ => {
+                    return self
+                        .expected("`subject`, `environment`, `contract` or `examples`")
+                }
             }
         }
         examples.append(&mut self.examples);
-        let model = Model { parts, contracts, examples, ties: self.ties, arithmetic: Default::default(), generics: Default::default() };
+        let model = Model {
+            parts,
+            contracts,
+            examples,
+            ties: self.ties,
+            arithmetic: Default::default(),
+            generics: Default::default(),
+        };
         Ok((model, self.reads))
     }
 
@@ -1383,7 +1629,11 @@ impl<'c> Parser<'c> {
         let was = std::mem::replace(&mut self.params, params.clone());
         let variants = self.enum_body();
         self.params = was;
-        Ok(crate::model::Enum { name, params, variants: variants? })
+        Ok(crate::model::Enum {
+            name,
+            params,
+            variants: variants?,
+        })
     }
     fn enum_body(&mut self) -> Result<Vec<(String, Vec<Type>)>> {
         self.expect("{")?;
@@ -1397,7 +1647,11 @@ impl<'c> Parser<'c> {
         })
     }
 
-    fn contract_body(&mut self, name: String, params: Vec<(String, simulation::Bound)>) -> Result<Contract> {
+    fn contract_body(
+        &mut self,
+        name: String,
+        params: Vec<(String, simulation::Bound)>,
+    ) -> Result<Contract> {
         self.expect("{")?;
         let (mut functions, mut claims, mut types) = (vec![], vec![], vec![]);
         while !self.eat("}") {
@@ -1418,19 +1672,30 @@ impl<'c> Parser<'c> {
                 self.expect(":")?;
                 let gives = (g, self.type_()?);
                 self.expect(";")?;
-                functions.push(Signature { name: f, takes, gives });
+                functions.push(Signature {
+                    name: f,
+                    takes,
+                    gives,
+                });
             } else if self.eat_word("claim") {
                 let c = self.name()?;
                 let over = self.takes()?;
                 self.expect(":")?;
-                let mut env: Env = over.iter().map(|(n, t)| (n.clone(), Some(t.clone()))).collect();
+                let mut env: Env = over
+                    .iter()
+                    .map(|(n, t)| (n.clone(), Some(t.clone())))
+                    .collect();
                 let at = self.pos();
                 self.quantified = true;
                 let holds = self.expr(&mut env);
                 self.quantified = false;
                 let holds = self.settled(holds?, Some(&Type::Truth), &env, at)?;
                 self.expect(";")?;
-                claims.push(Law { name: c, over, holds });
+                claims.push(Law {
+                    name: c,
+                    over,
+                    holds,
+                });
             } else {
                 return self.expected("`fn`, `claim` or `}`");
             }
@@ -1438,10 +1703,20 @@ impl<'c> Parser<'c> {
         // A contract with methods takes the part that fulfils it first,
         // `Self`: `impl Callable;` in a part gives it.
         let mut params = params;
-        if functions.iter().any(|f| f.takes.first().is_some_and(|(n, _)| n == "self")) {
+        if functions
+            .iter()
+            .any(|f| f.takes.first().is_some_and(|(n, _)| n == "self"))
+        {
             params.insert(0, ("Self".to_string(), simulation::Bound::Any));
         }
-        Ok(Contract { name, params, types, functions, claims, supers: vec![] })
+        Ok(Contract {
+            name,
+            params,
+            types,
+            functions,
+            claims,
+            supers: vec![],
+        })
     }
     /// `(x: Real, y: Int)`.
     fn takes(&mut self) -> Result<Vec<(String, Type)>> {
@@ -1459,7 +1734,10 @@ impl<'c> Parser<'c> {
     /// part that fulfils it, `Self`; in a part, the part's own record.
     fn self_type(&self) -> Type {
         match (&self.contract, &self.part) {
-            (Some(_), _) => Type::Param { name: "Self".to_string(), bound: simulation::Bound::Any },
+            (Some(_), _) => Type::Param {
+                name: "Self".to_string(),
+                bound: simulation::Bound::Any,
+            },
             (None, Some(part)) => Type::Record(self.record_type(part)),
             (None, None) => Type::Truth,
         }
@@ -1475,11 +1753,20 @@ impl<'c> Parser<'c> {
             false => crate::model::Given::default(),
         };
         if self.eat_word("when") {
-            let f = Path { names: self.raw_path()? };
+            let f = Path {
+                names: self.raw_path()?,
+            };
             let args = self.values()?;
             self.expect_word("then")?;
             let (gives, effects) = self.then_list()?;
-            return Ok(ModelExample { inputs: vec![], outputs: vec![], given, when: Some((f, args, gives)), effects, within: self.part.clone() });
+            return Ok(ModelExample {
+                inputs: vec![],
+                outputs: vec![],
+                given,
+                when: Some((f, args, gives)),
+                effects,
+                within: self.part.clone(),
+            });
         }
         let mut e = self.port_example()?;
         e.given = given;
@@ -1514,7 +1801,14 @@ impl<'c> Parser<'c> {
             true => self.list(")", port)?,
             false => vec![port(self)?],
         };
-        Ok(ModelExample { inputs, outputs, given: crate::model::Given::default(), when: None, effects: Default::default(), within: self.part.clone() })
+        Ok(ModelExample {
+            inputs,
+            outputs,
+            given: crate::model::Given::default(),
+            when: None,
+            effects: Default::default(),
+            within: self.part.clone(),
+        })
     }
 
     /// `use Store::get;`, `use Store::{get, put};`, `use Store::*;` or
@@ -1584,7 +1878,11 @@ impl<'c> Parser<'c> {
         self.reads.push((outer, from.clone(), at));
         Ok(match glob {
             true => Use::Glob { part, from },
-            false => Use::Names { names: names.unwrap_or_else(|| vec![part.clone()]), part, from },
+            false => Use::Names {
+                names: names.unwrap_or_else(|| vec![part.clone()]),
+                part,
+                from,
+            },
         })
     }
 
@@ -1616,8 +1914,17 @@ impl<'c> Parser<'c> {
             if let Some(part) = self.part.clone() {
                 types.insert(0, Type::Record(self.record_type(&part)));
             }
-            let functions = self.context.and_then(|c| c.contract_functions.get(&contract)).cloned().unwrap_or_default();
-            return Ok(Implements { contract, types, functions, assoc });
+            let functions = self
+                .context
+                .and_then(|c| c.contract_functions.get(&contract))
+                .cloned()
+                .unwrap_or_default();
+            return Ok(Implements {
+                contract,
+                types,
+                functions,
+                assoc,
+            });
         }
         self.expect_word("for")?;
         let functions = match self.eat("(") {
@@ -1625,7 +1932,12 @@ impl<'c> Parser<'c> {
             false => vec![self.name()?],
         };
         self.expect(";")?;
-        Ok(Implements { contract, types, functions, assoc })
+        Ok(Implements {
+            contract,
+            types,
+            functions,
+            assoc,
+        })
     }
 
     /// `at "a/b"` after a name was a tie: the model writes none (P026).
@@ -1751,11 +2063,13 @@ impl<'c> Parser<'c> {
                     let at = self.pos();
                     self.bump();
                     if part.records.iter().any(|r| r.name == part.name) {
-                        let message = format!("`{}` holds one record of its own, given twice", part.name);
+                        let message =
+                            format!("`{}` holds one record of its own, given twice", part.name);
                         return Err(error(P003, at, message));
                     }
                     self.ties_of(&here.then(crate::model::own(&part.name)))?;
-                    part.records.push(self.record_body(part.name.clone(), vec![])?);
+                    part.records
+                        .push(self.record_body(part.name.clone(), vec![])?);
                 }
                 Tok::Word(w) if w == "fn" => part.functions.push(self.function(here)?),
                 Tok::Word(w) if w == "use" => part.uses.push(self.use_()?),
@@ -1775,7 +2089,9 @@ impl<'c> Parser<'c> {
                     let rows = self.list("}", |p| p.model_example())?;
                     self.examples.extend(rows);
                 }
-                _ => return self.expected("`use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `examples` or `}`"),
+                _ => return self.expected(
+                    "`use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `examples` or `}`",
+                ),
             }
         }
         Ok((part, nested))
@@ -1826,8 +2142,18 @@ impl<'c> Parser<'c> {
         self.params = was;
         record
     }
-    fn record_body(&mut self, name: String, params: Vec<(String, simulation::Bound)>) -> Result<Record> {
-        let mut record = Record { name: name.clone(), params, fields: None, claims: vec![], rules: vec![] };
+    fn record_body(
+        &mut self,
+        name: String,
+        params: Vec<(String, simulation::Bound)>,
+    ) -> Result<Record> {
+        let mut record = Record {
+            name: name.clone(),
+            params,
+            fields: None,
+            claims: vec![],
+            rules: vec![],
+        };
         if self.eat(";") {
             return Ok(record);
         }
@@ -1842,7 +2168,11 @@ impl<'c> Parser<'c> {
                     let at = p.pos();
                     p.expect("..")?;
                     if !p.is("}") {
-                        return Err(error(P003, at, "`..` comes last in a record: the fields the model does not state"));
+                        return Err(error(
+                            P003,
+                            at,
+                            "`..` comes last in a record: the fields the model does not state",
+                        ));
                     }
                     return Ok((REST.to_string(), rest_type()));
                 }
@@ -1855,7 +2185,11 @@ impl<'c> Parser<'c> {
         if self.is_word("where") || record.fields.is_none() {
             let self_type = match self.context.and_then(|c| c.records.get(&name)) {
                 Some(r) => Type::Record(r.clone()),
-                None => Type::Record(simulation::Record { name, args: vec![], fields: vec![].into() }),
+                None => Type::Record(simulation::Record {
+                    name,
+                    args: vec![],
+                    fields: vec![].into(),
+                }),
             };
             let env = vec![("self".to_string(), Some(self_type))];
             let (claims, rules, examples) = self.where_(&env)?;
@@ -1863,7 +2197,11 @@ impl<'c> Parser<'c> {
                 return Err(error(P003, at, "a record is no step: `steps from` is written in a function's `where`"));
             }
             if let Some((_, at)) = examples.first() {
-                return Err(error(P003, *at, "a record has no examples: only a function does"));
+                return Err(error(
+                    P003,
+                    *at,
+                    "a record has no examples: only a function does",
+                ));
             }
             record.claims = claims;
             record.rules = rules;
@@ -1979,7 +2317,10 @@ impl<'c> Parser<'c> {
         ranges.gives = range.map(|r| (gives_name.clone(), r));
         let gives = (gives_name, t);
         self.ties_of(&part.then(&name))?;
-        let mut env: Env = takes.iter().map(|(n, t)| (n.clone(), Some(t.clone()))).collect();
+        let mut env: Env = takes
+            .iter()
+            .map(|(n, t)| (n.clone(), Some(t.clone())))
+            .collect();
         let mut body = None;
         if self.eat("{") {
             let at = self.pos();
@@ -1987,8 +2328,20 @@ impl<'c> Parser<'c> {
             body = Some(self.settled(e, Some(&gives.1), &env, at)?);
         }
         env.push((gives.0.clone(), Some(gives.1.clone())));
-        let mut function =
-            Function { name, params, contracts, fn_inputs, takes, gives, body, examples: vec![], claims: vec![], rules: vec![], ranges, steps: None };
+        let mut function = Function {
+            name,
+            params,
+            contracts,
+            fn_inputs,
+            takes,
+            gives,
+            body,
+            examples: vec![],
+            claims: vec![],
+            rules: vec![],
+            ranges,
+            steps: None,
+        };
         if self.is_word("where") {
             let (mut claims, rules, examples) = self.where_(&env)?;
             function.steps = self.steps_from.take().map(|(names, _)| self.call_path(names));
@@ -2002,7 +2355,19 @@ impl<'c> Parser<'c> {
                 if let Some(Expression::Apply(Op::Fold, args)) = &function.body {
                     let length = apply(Op::Len, vec![args[0].body.clone()]);
                     let holds = std::mem::replace(&mut c.holds, Expression::Name(String::new()));
-                    c.holds = Expression::Apply(Op::Let, vec![Arg { binds: vec![], body: length }, Arg { binds: vec![n.clone()], body: holds }]);
+                    c.holds = Expression::Apply(
+                        Op::Let,
+                        vec![
+                            Arg {
+                                binds: vec![],
+                                body: length,
+                            },
+                            Arg {
+                                binds: vec![n.clone()],
+                                body: holds,
+                            },
+                        ],
+                    );
                 }
             }
             function.claims = claims;
@@ -2017,7 +2382,12 @@ impl<'c> Parser<'c> {
                     Some(v) => Some(self.settled_value(v, &function.gives.1, at)?),
                     None => None,
                 };
-                rows.push(Example { takes, gives, given: e.given, effects: e.effects });
+                rows.push(Example {
+                    takes,
+                    gives,
+                    given: e.given,
+                    effects: e.effects,
+                });
             }
             function.examples = rows;
         } else if function.body.is_none() {
@@ -2064,7 +2434,12 @@ impl<'c> Parser<'c> {
                     }
                 }
                 self.expect(";")?;
-                claims.push(Claim { name, holds, induction, invariant });
+                claims.push(Claim {
+                    name,
+                    holds,
+                    induction,
+                    invariant,
+                });
             } else if self.is_word("steps") && matches!(self.peek_at(1), Tok::Word(w) if w == "from") {
                 // `steps from start;`: the function is a step, run from
                 // what `start` gives.
@@ -2102,8 +2477,14 @@ impl<'c> Parser<'c> {
                 Tok::Sym(")" | "]" | "}") => depth -= 1,
                 Tok::Sym(";") if depth == 0 => return None,
                 Tok::Word(w) if depth == 0 && w == "by" => {
-                    return match (self.peek_at(k + 1), self.peek_at(k + 2), self.peek_at(k + 3)) {
-                        (Tok::Word(i), Tok::Word(n), Tok::Sym(";")) if i == "invariant" => Some(n.clone()),
+                    return match (
+                        self.peek_at(k + 1),
+                        self.peek_at(k + 2),
+                        self.peek_at(k + 3),
+                    ) {
+                        (Tok::Word(i), Tok::Word(n), Tok::Sym(";")) if i == "invariant" => {
+                            Some(n.clone())
+                        }
                         _ => None,
                     };
                 }
@@ -2143,7 +2524,13 @@ impl<'c> Parser<'c> {
             }
         }
         self.expect(";")?;
-        Ok(Rule { name, premises, conclusion, proof, short })
+        Ok(Rule {
+            name,
+            premises,
+            conclusion,
+            proof,
+            short,
+        })
     }
 
     /// A path, or `{ expression }` written in place.
@@ -2156,7 +2543,11 @@ impl<'c> Parser<'c> {
             return Ok(Term::Holds(holds));
         }
         // A proposition: `all …`, `any …`, `!p`, `correct(f, …)`, `(p)`.
-        let prop = self.is_word("all") || self.is_word("any") || self.is("!") || self.is("(") || (self.is_word("correct") && *self.peek_at(1) == Tok::Sym("("));
+        let prop = self.is_word("all")
+            || self.is_word("any")
+            || self.is("!")
+            || self.is("(")
+            || (self.is_word("correct") && *self.peek_at(1) == Tok::Sym("("));
         if prop {
             return Ok(Term::Prop(self.prop()?));
         }
@@ -2169,7 +2560,8 @@ impl<'c> Parser<'c> {
     /// A type, or a range of whole numbers, `0..=9`, both ends in: an
     /// `Int` that is checked. Rust's form of a range; as a type, Ada's.
     fn type_or_range(&mut self) -> Result<(Type, Option<simulation::Range>)> {
-        let starts = matches!(self.peek(), Tok::Int(_)) || (self.is("-") && matches!(self.peek_at(1), Tok::Int(_)));
+        let starts = matches!(self.peek(), Tok::Int(_))
+            || (self.is("-") && matches!(self.peek_at(1), Tok::Int(_)));
         if !starts {
             return Ok((self.type_()?, None));
         }
@@ -2219,7 +2611,10 @@ impl<'c> Parser<'c> {
                 let at = self.pos();
                 let t = self.type_()?;
                 if t != Type::Char {
-                    let message = format!("only `[~char]` has an encoding today, not `[~{}]`", crate::print::type_(&t));
+                    let message = format!(
+                        "only `[~char]` has an encoding today, not `[~{}]`",
+                        crate::print::type_(&t)
+                    );
                     return Err(error(P008, at, message));
                 }
                 self.expect("]")?;
@@ -2234,7 +2629,9 @@ impl<'c> Parser<'c> {
             let mut labels = vec![];
             while !self.is(")") {
                 // `(sum: integer, n: integer)`: a tuple with labels.
-                if matches!(self.peek(), Tok::Word(_) | Tok::Raw(_)) && *self.peek_at(1) == Tok::Sym(":") {
+                if matches!(self.peek(), Tok::Word(_) | Tok::Raw(_))
+                    && *self.peek_at(1) == Tok::Sym(":")
+                {
                     labels.push(self.name()?);
                     self.bump();
                 }
@@ -2276,7 +2673,8 @@ impl<'c> Parser<'c> {
         if *self.peek() == Tok::Sym("::") {
             if let Tok::Word(x) = self.peek_at(1).clone() {
                 let whole = format!("{name}::{x}");
-                let owner = self.params.iter().any(|(p, _)| *p == name) || (name == "Self" && self.contract.is_some());
+                let owner = self.params.iter().any(|(p, _)| *p == name)
+                    || (name == "Self" && self.contract.is_some());
                 if owner || self.params.iter().any(|(p, _)| *p == whole) {
                     self.bump();
                     self.bump();
@@ -2286,7 +2684,10 @@ impl<'c> Parser<'c> {
             }
         }
         if let Some((_, bound)) = self.params.iter().find(|(p, _)| *p == name) {
-            return Ok(Type::Param { name, bound: *bound });
+            return Ok(Type::Param {
+                name,
+                bound: *bound,
+            });
         }
         // `Self` in a contract: the part that fulfils it, as `self` is.
         if name == "Self" && self.contract.is_some() {
@@ -2304,8 +2705,12 @@ impl<'c> Parser<'c> {
             false => vec![],
         };
         Ok(match name.as_str() {
-            "bool" | "integer" | "rational" | "char" | "byte" if !args.is_empty() => return Err(error(P008, at, format!("`{name}` takes no type arguments"))),
-            m if simulation::Machine::named(m).is_some() && args.is_empty() => Type::Machine(simulation::Machine::named(m).expect("a machine type")),
+            "bool" | "integer" | "rational" | "char" | "byte" if !args.is_empty() => {
+                return Err(error(P008, at, format!("`{name}` takes no type arguments")))
+            }
+            m if simulation::Machine::named(m).is_some() && args.is_empty() => {
+                Type::Machine(simulation::Machine::named(m).expect("a machine type"))
+            }
             "bool" => Type::Truth,
             "integer" => Type::Int,
             "rational" => Type::Real,
@@ -2320,25 +2725,39 @@ impl<'c> Parser<'c> {
     /// a stand-in.
     fn instance(&self, name: &str, args: Vec<Type>, at: Pos) -> Result<Type> {
         let Some(context) = self.context else {
-            return Ok(Type::Record(simulation::Record { name: name.to_string(), args, fields: vec![].into() }));
+            return Ok(Type::Record(simulation::Record {
+                name: name.to_string(),
+                args,
+                fields: vec![].into(),
+            }));
         };
         let open = match context.enums.get(name) {
             Some(e) => Type::Enum(e.clone()),
             None => Type::Record(self.record_type(name)),
         };
         let params = context.params.get(name).cloned().unwrap_or_default();
-        if params.len() != args.len() && (context.enums.contains_key(name) || context.records.contains_key(name)) {
+        if params.len() != args.len()
+            && (context.enums.contains_key(name) || context.records.contains_key(name))
+        {
             let wanted: Vec<&str> = params.iter().map(|(n, _)| n.as_str()).collect();
             let message = match params.is_empty() {
                 true => format!("`{name}` takes no type arguments"),
-                false => format!("`{name}` takes {} type argument{}: `{name}<{}>`", params.len(), if params.len() == 1 { "" } else { "s" }, wanted.join(", ")),
+                false => format!(
+                    "`{name}` takes {} type argument{}: `{name}<{}>`",
+                    params.len(),
+                    if params.len() == 1 { "" } else { "s" },
+                    wanted.join(", ")
+                ),
             };
             return Err(error(P008, at, message));
         }
         let mut given = BTreeMap::new();
         for ((n, bound), t) in params.iter().zip(args) {
             if !bound.admits(&t) {
-                let message = format!("`{name}` takes `{n}: Number`, and `{}` is no number", crate::print::type_(&t));
+                let message = format!(
+                    "`{name}` takes `{n}: Number`, and `{}` is no number",
+                    crate::print::type_(&t)
+                );
                 return Err(error(P008, at, message));
             }
             given.insert(n.clone(), t);
@@ -2349,7 +2768,11 @@ impl<'c> Parser<'c> {
     /// The enum and place of the variant `names` names, `Some` or
     /// `Option::Some`: `None` when it names none (P007 when it could name
     /// several).
-    fn variant_named(&self, names: &[String], at: Pos) -> Result<Option<(simulation::Enum, usize)>> {
+    fn variant_named(
+        &self,
+        names: &[String],
+        at: Pos,
+    ) -> Result<Option<(simulation::Enum, usize)>> {
         let Some(context) = self.context else {
             return Ok(None);
         };
@@ -2360,7 +2783,11 @@ impl<'c> Parser<'c> {
                 Some(several) if several.len() > 1 => {
                     let message = format!(
                         "`{v}` is a variant of {}: write which, `{}::{v}`",
-                        several.iter().map(|e| format!("`{e}`")).collect::<Vec<_>>().join(" and "),
+                        several
+                            .iter()
+                            .map(|e| format!("`{e}`"))
+                            .collect::<Vec<_>>()
+                            .join(" and "),
                         several[0]
                     );
                     return Err(error(P007, at, message));
@@ -2512,7 +2939,11 @@ impl<'c> Parser<'c> {
     fn record_type(&self, name: &str) -> simulation::Record {
         match self.context.and_then(|c| c.records.get(name)) {
             Some(r) => r.clone(),
-            None => simulation::Record { name: name.to_string(), args: vec![], fields: vec![].into() },
+            None => simulation::Record {
+                name: name.to_string(),
+                args: vec![],
+                fields: vec![].into(),
+            },
         }
     }
 
@@ -2534,13 +2965,23 @@ impl<'c> Parser<'c> {
             let takes = self.values()?;
             self.expect_word("then")?;
             let (gives, effects) = self.then_list()?;
-            return Ok(Example { takes, gives, given, effects });
+            return Ok(Example {
+                takes,
+                gives,
+                given,
+                effects,
+            });
         }
         if !given.0.is_empty() {
             return self.expected("`when`");
         }
         let (takes, gives) = self.row()?;
-        Ok(Example { takes, gives: Some(gives), given, effects: Default::default() })
+        Ok(Example {
+            takes,
+            gives: Some(gives),
+            given,
+            effects: Default::default(),
+        })
     }
 
     /// After `then`: what it gives, then the calls the run makes, each to
@@ -2583,7 +3024,8 @@ impl<'c> Parser<'c> {
     /// At `i` tokens on, the word a route form of a row begins with.
     fn route_at(&self, i: usize) -> bool {
         matches!(self.peek_at(i), Tok::Word(w) if w == "never" || w == "once" || w == "exactly")
-            || (matches!(self.peek_at(i), Tok::Word(w) if w == "at") && matches!(self.peek_at(i + 1), Tok::Word(w) if w == "least" || w == "most"))
+            || (matches!(self.peek_at(i), Tok::Word(w) if w == "at")
+                && matches!(self.peek_at(i + 1), Tok::Word(w) if w == "least" || w == "most"))
     }
     /// A route form of a row (choice P7): `never f(_)`, `at most 2 f(_)`,
     /// `g(x) only after f(x) -> v`, values written as in a row; no
@@ -2645,7 +3087,9 @@ impl<'c> Parser<'c> {
             }
         }
         if let Some((n, _)) = seen.iter().find(|(_, k)| **k < 2) {
-            let message = format!("the route binds `{n}`, and nothing else reads it: write `_` for any value, or name it twice to say two values are one");
+            let message = format!(
+                "the route binds `{n}`, and nothing else reads it: write `_` for any value, or name it twice to say two values are one"
+            );
             return Err(error(P018, at, message));
         }
         Ok(crate::model::RowRoute { route, values })
@@ -2658,9 +3102,7 @@ impl<'c> Parser<'c> {
                 return Ok(simulation::Pat::Any);
             }
             if let Tok::Word(w) = p.peek().clone() {
-                if w.starts_with(|c: char| c.is_lowercase())
-                    && w != "true"
-                    && w != "false"
+                if w.starts_with(|c: char| c.is_lowercase()) && w != "true" && w != "false"
                     && !matches!(p.peek_at(1), Tok::Sym("(") | Tok::Sym("::") | Tok::Sym("{"))
                 {
                     p.bump();
@@ -2693,7 +3135,9 @@ impl<'c> Parser<'c> {
         loop {
             match (self.peek_at(i), self.peek_at(i + 1)) {
                 (Tok::Word(_) | Tok::Raw(_), Tok::Sym("::")) => i += 2,
-                (Tok::Word(w), Tok::Sym("(")) => return w.starts_with(|c: char| c.is_lowercase() || c == '_'),
+                (Tok::Word(w), Tok::Sym("(")) => {
+                    return w.starts_with(|c: char| c.is_lowercase() || c == '_')
+                }
                 _ => return false,
             }
         }
@@ -2792,7 +3236,11 @@ impl<'c> Parser<'c> {
             Tok::Sym("[") => {
                 self.bump();
                 let holds = self.list("]", |p| p.value())?;
-                let t = holds.iter().map(type_of).find(|t| !holed(t)).unwrap_or_else(|| hole("T"));
+                let t = holds
+                    .iter()
+                    .map(type_of)
+                    .find(|t| !holed(t))
+                    .unwrap_or_else(|| hole("T"));
                 let holds = holds.into_iter().map(|v| settle_value(v, &t)).collect();
                 Ok(Value::Seq(t, holds))
             }
@@ -2802,7 +3250,9 @@ impl<'c> Parser<'c> {
                 let mut labels = vec![];
                 while !self.is(")") {
                     // `(sum: 3, n: 2)`: a tuple with labels.
-                    if matches!(self.peek(), Tok::Word(_) | Tok::Raw(_)) && *self.peek_at(1) == Tok::Sym(":") {
+                    if matches!(self.peek(), Tok::Word(_) | Tok::Raw(_))
+                        && *self.peek_at(1) == Tok::Sym(":")
+                    {
                         labels.push(self.name()?);
                         self.bump();
                     }
@@ -2819,7 +3269,10 @@ impl<'c> Parser<'c> {
                 if !labels.is_empty() && labels.len() != values.len() {
                     return self.expected("a label for each value, or none");
                 }
-                let Type::Record(mut r) = simulation::tuple(values.iter().map(type_of).collect()) else { unreachable!("a tuple is a record") };
+                let Type::Record(mut r) = simulation::tuple(values.iter().map(type_of).collect())
+                else {
+                    unreachable!("a tuple is a record")
+                };
                 if !labels.is_empty() {
                     for ((name, _), label) in r.fields.iter_mut().zip(labels) {
                         *name = label;
@@ -2866,7 +3319,12 @@ impl<'c> Parser<'c> {
                     return self.variant_value(&names, holds, at);
                 }
                 // A record by its part's whole path, `agree::Settings`.
-                let name = names.iter().filter(|n| *n != "crate").cloned().collect::<Vec<_>>().join("::");
+                let name = names
+                    .iter()
+                    .filter(|n| *n != "crate")
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("::");
                 self.expect("{")?;
                 // Its fields, and `..` last when the others are not known:
                 // Rust's struct pattern.
@@ -2887,9 +3345,15 @@ impl<'c> Parser<'c> {
                 }
                 // Printed by the code: a record with `..` is known in the
                 // fields the model states; the struct's others are its `..`.
-                let open = self.context.and_then(|c| c.declared.get(&name).cloned().flatten()).filter(|d| d.last().is_some_and(|n| n == REST));
+                let open = self
+                    .context
+                    .and_then(|c| c.declared.get(&name).cloned().flatten())
+                    .filter(|d| d.last().is_some_and(|n| n == REST));
                 if let (true, Some(declared)) = (self.printed && !rest, open) {
-                    let stated = fields.into_iter().filter(|(n, _)| declared.contains(n)).collect();
+                    let stated = fields
+                        .into_iter()
+                        .filter(|(n, _)| declared.contains(n))
+                        .collect();
                     return self.known_in_part(&name, stated, at);
                 }
                 if rest {
@@ -2907,11 +3371,19 @@ impl<'c> Parser<'c> {
     fn variant_value(&self, names: &[String], holds: Vec<Value>, at: Pos) -> Result<Value> {
         let shown = names.join("::");
         if self.context.is_none() {
-            let e = simulation::Enum { name: String::new(), args: vec![], variants: vec![(shown, holds.iter().map(type_of).collect())].into() };
+            let e = simulation::Enum {
+                name: String::new(),
+                args: vec![],
+                variants: vec![(shown, holds.iter().map(type_of).collect())].into(),
+            };
             return Ok(Value::Variant(e, 0, holds));
         }
         let Some((open, i)) = self.variant_named(names, at)? else {
-            return Err(error(P007, at, format!("`{shown}` is no variant of an enum of the model, nor a value")));
+            return Err(error(
+                P007,
+                at,
+                format!("`{shown}` is no variant of an enum of the model, nor a value"),
+            ));
         };
         let wanted = open.variants[i].1.len();
         if wanted != holds.len() {
@@ -2927,15 +3399,24 @@ impl<'c> Parser<'c> {
     fn known_in_part(&self, name: &str, fields: Vec<(String, Value)>, at: Pos) -> Result<Value> {
         let Some(context) = self.context else {
             // The first reading: a stand-in, read again with the records.
-            let mut known: Vec<(String, Type)> = fields.iter().map(|(n, _)| (n.clone(), Type::Truth)).collect();
+            let mut known: Vec<(String, Type)> = fields
+                .iter()
+                .map(|(n, _)| (n.clone(), Type::Truth))
+                .collect();
             known.push(("..".to_string(), Type::Truth));
-            let r = simulation::Record { name: name.to_string(), args: vec![], fields: known.into() };
+            let r = simulation::Record {
+                name: name.to_string(),
+                args: vec![],
+                fields: known.into(),
+            };
             let mut values: Vec<Option<Value>> = fields.into_iter().map(|(_, v)| Some(v)).collect();
             values.push(None);
             return Ok(Value::Partial(r, values));
         };
         let Some(declared) = context.declared.get(name).cloned().flatten() else {
-            let message = format!("`{name} {{ .. }}` is known in part: `{name}` must be a record of the model with its fields declared");
+            let message = format!(
+                "`{name} {{ .. }}` is known in part: `{name}` must be a record of the model with its fields declared"
+            );
             return Err(error(P004, at, message));
         };
         let mut by_name: BTreeMap<String, Value> = BTreeMap::new();
@@ -2955,10 +3436,23 @@ impl<'c> Parser<'c> {
     /// declared fields, in any order, it is the declared record, its
     /// fields in their declared order. Else it is a record of that name
     /// with the fields written: `check` says what is wrong with it.
-    fn made<X>(&self, name: &str, fields: Vec<(String, X)>, type_of: impl Fn(&X) -> Option<Type>, at: Pos) -> Result<(simulation::Record, Vec<X>)> {
+    fn made<X>(
+        &self,
+        name: &str,
+        fields: Vec<(String, X)>,
+        type_of: impl Fn(&X) -> Option<Type>,
+        at: Pos,
+    ) -> Result<(simulation::Record, Vec<X>)> {
         let Some(context) = self.context else {
-            let fields_ = fields.iter().map(|(n, _)| (n.clone(), Type::Truth)).collect();
-            let r = simulation::Record { name: name.to_string(), args: vec![], fields: fields_ };
+            let fields_ = fields
+                .iter()
+                .map(|(n, _)| (n.clone(), Type::Truth))
+                .collect();
+            let r = simulation::Record {
+                name: name.to_string(),
+                args: vec![],
+                fields: fields_,
+            };
             return Ok((r, fields.into_iter().map(|(_, x)| x).collect()));
         };
         if let Some(Some(declared)) = context.declared.get(name) {
@@ -3003,12 +3497,17 @@ impl<'c> Parser<'c> {
         let mut types = vec![];
         for (n, x) in &fields {
             let Some(t) = type_of(x) else {
-                let message = format!("the type of field `{n}` of this `{name}` cannot be told here");
+                let message =
+                    format!("the type of field `{n}` of this `{name}` cannot be told here");
                 return Err(error(P004, at, message));
             };
             types.push((n.clone(), t));
         }
-        let r = simulation::Record { name: name.to_string(), args: vec![], fields: types.into() };
+        let r = simulation::Record {
+            name: name.to_string(),
+            args: vec![],
+            fields: types.into(),
+        };
         Ok((r, fields.into_iter().map(|(_, x)| x).collect()))
     }
 
@@ -3045,7 +3544,11 @@ impl<'c> Parser<'c> {
     }
     fn expr_at(&mut self, env: &mut Env) -> Result<E> {
         if self.is_word("let") {
-            return Err(error(P003, self.pos(), "a `let` is written in a block, as in Rust: `{ let x = a; b }` (`let x = a in b` is no longer read)"));
+            return Err(error(
+                P003,
+                self.pos(),
+                "a `let` is written in a block, as in Rust: `{ let x = a; b }` (`let x = a in b` is no longer read)",
+            ));
         }
         self.or(env)
     }
@@ -3059,14 +3562,32 @@ impl<'c> Parser<'c> {
         self.deeper(|p| p.block_at(env))
     }
     fn block_at(&mut self, env: &mut Env) -> Result<E> {
-        let let_ = |a: E, x: String, b: E| Expression::Apply(Op::Let, vec![Arg { binds: vec![], body: a }, Arg { binds: vec![x], body: b }]);
+        let let_ = |a: E, x: String, b: E| {
+            Expression::Apply(
+                Op::Let,
+                vec![
+                    Arg {
+                        binds: vec![],
+                        body: a,
+                    },
+                    Arg {
+                        binds: vec![x],
+                        body: b,
+                    },
+                ],
+            )
+        };
         let at = self.pos();
         if self.eat_word("let") {
             let x = self.name()?;
             self.expect("=")?;
             let a = self.inner(env)?;
             if self.is_word("in") {
-                return Err(error(P003, self.pos(), format!("`let {x} = … in …` is written in a block, as in Rust: `{{ let {x} = …; … }}`")));
+                return Err(error(
+                    P003,
+                    self.pos(),
+                    format!("`let {x} = … in …` is written in a block, as in Rust: `{{ let {x} = …; … }}`"),
+                ));
             }
             self.expect(";")?;
             if self.is("}") {
@@ -3171,8 +3692,14 @@ impl<'c> Parser<'c> {
             // Only a number: there is no negation of an expression.
             return match self.bump() {
                 Tok::Int(n) => self.postfix(apply(Op::Int(-n), vec![]), env),
-                Tok::Real(r) => self.postfix(apply(Op::Real(Rational::integer(0).minus(&r)), vec![]), env),
-                _ => Err(error(P003, at, "`-` is written only before a number: write `0 - x`")),
+                Tok::Real(r) => {
+                    self.postfix(apply(Op::Real(Rational::integer(0).minus(&r)), vec![]), env)
+                }
+                _ => Err(error(
+                    P003,
+                    at,
+                    "`-` is written only before a number: write `0 - x`",
+                )),
             };
         }
         let e = self.primary(env)?;
@@ -3191,7 +3718,9 @@ impl<'c> Parser<'c> {
                 break;
             }
             self.bump();
-            if matches!(self.peek(), Tok::Word(w) if w == "len" || w == "decoded") && *self.peek_at(1) == Tok::Sym("(") {
+            if matches!(self.peek(), Tok::Word(w) if w == "len" || w == "decoded")
+                && *self.peek_at(1) == Tok::Sym("(")
+            {
                 let op = match self.bump() {
                     Tok::Word(w) if w == "len" => Op::Len,
                     _ => Op::Decoded,
@@ -3203,7 +3732,9 @@ impl<'c> Parser<'c> {
             }
             // `xs.fold(sum: 0) { x -> sum + x }`, `xs.fold((sum: 0, n: 0))
             // { x -> (sum + x, n + 1) }`: a loop over `xs`.
-            if matches!(self.peek(), Tok::Word(w) if w == "fold") && *self.peek_at(1) == Tok::Sym("(") {
+            if matches!(self.peek(), Tok::Word(w) if w == "fold")
+                && *self.peek_at(1) == Tok::Sym("(")
+            {
                 self.bump();
                 self.bump();
                 let (labels, start) = self.carried(env)?;
@@ -3223,12 +3754,27 @@ impl<'c> Parser<'c> {
                 env.truncate(depth);
                 let next = next?;
                 let binds = [vec![x], labels].concat();
-                e = Expression::Apply(Op::Fold, vec![Arg { binds: vec![], body: e }, Arg { binds: vec![], body: start }, Arg { binds, body: next }]);
+                e = Expression::Apply(
+                    Op::Fold,
+                    vec![
+                        Arg {
+                            binds: vec![],
+                            body: e,
+                        },
+                        Arg {
+                            binds: vec![],
+                            body: start,
+                        },
+                        Arg { binds, body: next },
+                    ],
+                );
                 continue;
             }
             // `xs.any { x -> p }`, `.all`, `.count`: a fold, written short
             // (dry run, choice P6).
-            if matches!(self.peek(), Tok::Word(w) if w == "any" || w == "all" || w == "count") && *self.peek_at(1) == Tok::Sym("{") {
+            if matches!(self.peek(), Tok::Word(w) if w == "any" || w == "all" || w == "count")
+                && *self.peek_at(1) == Tok::Sym("{")
+            {
                 let Tok::Word(kind) = self.bump() else { unreachable!("a word") };
                 self.bump();
                 let x = self.name()?;
@@ -3249,16 +3795,25 @@ impl<'c> Parser<'c> {
                     "all" => (apply(Op::Truth(true), vec![]), apply(Op::And, vec![held, p])),
                     _ => (
                         apply(Op::Int(BigInt::from(0)), vec![]),
-                        apply(Op::If, vec![p, apply(Op::Add, vec![held.clone(), apply(Op::Int(BigInt::from(1)), vec![])]), held]),
+                        apply(
+                            Op::If,
+                            vec![p, apply(Op::Add, vec![held.clone(), apply(Op::Int(BigInt::from(1)), vec![])]), held],
+                        ),
                     ),
                 };
                 e = Expression::Apply(
                     Op::Fold,
-                    vec![Arg { binds: vec![], body: e }, Arg { binds: vec![], body: start }, Arg { binds: vec![x, carried], body: next }],
+                    vec![
+                        Arg { binds: vec![], body: e },
+                        Arg { binds: vec![], body: start },
+                        Arg { binds: vec![x, carried], body: next },
+                    ],
                 );
                 continue;
             }
-            if matches!(self.peek(), Tok::Word(w) if w == "starts_with") && *self.peek_at(1) == Tok::Sym("(") {
+            if matches!(self.peek(), Tok::Word(w) if w == "starts_with")
+                && *self.peek_at(1) == Tok::Sym("(")
+            {
                 self.bump();
                 self.bump();
                 let b = self.inner(env)?;
@@ -3268,7 +3823,8 @@ impl<'c> Parser<'c> {
             }
             // `t.call(x)`: a method, the function of `t`'s part that
             // takes `self` first.
-            if let (Tok::Word(name), Tok::Sym("(")) = (self.peek().clone(), self.peek_at(1).clone()) {
+            if let (Tok::Word(name), Tok::Sym("(")) = (self.peek().clone(), self.peek_at(1).clone())
+            {
                 let at = self.pos();
                 self.bump();
                 self.bump();
@@ -3283,11 +3839,20 @@ impl<'c> Parser<'c> {
                     Some(Type::Record(r)) => Some(format!("{}::{name}", r.name)),
                     // A value of a parameter a contract bounds: the
                     // contract's method (`s.gives(…)` with `S: Standard`).
-                    Some(Type::Param { name: p, .. }) => self.bounds.iter().find(|(q, _)| q == p).map(|(q, c)| crate::generic::method_path(q, c, &name)),
+                    Some(Type::Param { name: p, .. }) => self
+                        .bounds
+                        .iter()
+                        .find(|(q, _)| q == p)
+                        .map(|(q, c)| crate::generic::method_path(q, c, &name)),
                     _ => None,
                 };
-                let method =
-                    path.as_ref().filter(|p| context.simulation.calls.get(p.as_str()).is_some_and(|c| c.takes.first().is_some_and(|(n, _)| n == "self")));
+                let method = path.as_ref().filter(|p| {
+                    context
+                        .simulation
+                        .calls
+                        .get(p.as_str())
+                        .is_some_and(|c| c.takes.first().is_some_and(|(n, _)| n == "self"))
+                });
                 let Some(path) = method else {
                     let what = match &of {
                         Some(t) => format!("`{}`", crate::print::type_(t)),
@@ -3357,7 +3922,9 @@ impl<'c> Parser<'c> {
             }
             // `until((h: s, got: g), done) { (h2, g2) }`, `until(r: g, r.stop)
             // { next(r) }`: a loop while `done` does not hold.
-            Tok::Word(w) if w == "until" && *self.peek_at(1) == Tok::Sym("(") && !self.own(&w) => {
+            Tok::Word(w)
+                if w == "until" && *self.peek_at(1) == Tok::Sym("(") && !self.own(&w) =>
+            {
                 self.bump();
                 self.bump();
                 let (labels, start) = self.carried(env)?;
@@ -3376,11 +3943,26 @@ impl<'c> Parser<'c> {
                 let (done, next) = read?;
                 Ok(Expression::Apply(
                     Op::Until,
-                    vec![Arg { binds: vec![], body: start }, Arg { binds: labels.clone(), body: done }, Arg { binds: labels, body: next }],
+                    vec![
+                        Arg {
+                            binds: vec![],
+                            body: start,
+                        },
+                        Arg {
+                            binds: labels.clone(),
+                            body: done,
+                        },
+                        Arg {
+                            binds: labels,
+                            body: next,
+                        },
+                    ],
                 ))
             }
             // `calls(Tool::call)`: the calls the run made to a function.
-            Tok::Word(w) if w == "calls" && *self.peek_at(1) == Tok::Sym("(") && !self.own(&w) => {
+            Tok::Word(w)
+                if w == "calls" && *self.peek_at(1) == Tok::Sym("(") && !self.own(&w) =>
+            {
                 self.bump();
                 self.bump();
                 let names = self.raw_path()?;
@@ -3421,7 +4003,9 @@ impl<'c> Parser<'c> {
                 let _ = w;
                 self.route(env, at)
             }
-            Tok::Word(w) if w == "within" && *self.peek_at(1) == Tok::Sym("(") && !self.own(&w) => {
+            Tok::Word(w)
+                if w == "within" && *self.peek_at(1) == Tok::Sym("(") && !self.own(&w) =>
+            {
                 self.bump();
                 self.bump();
                 let args = self.list(")", |p| p.inner(&mut env.clone()))?;
@@ -3430,9 +4014,11 @@ impl<'c> Parser<'c> {
                 }
                 Ok(apply(Op::Within, args))
             }
-            Tok::Word(w) if w == "let" => {
-                Err(error(P003, at, "a `let` is written in a block, as in Rust: `{ let x = a; b }` (`let x = a in b` is no longer read)"))
-            }
+            Tok::Word(w) if w == "let" => Err(error(
+                P003,
+                at,
+                "a `let` is written in a block, as in Rust: `{ let x = a; b }` (`let x = a in b` is no longer read)",
+            )),
             // `{ let x = a; b }`, `{ e; r }`: a block, as in Rust.
             Tok::Sym("{") => {
                 self.bump();
@@ -3443,7 +4029,10 @@ impl<'c> Parser<'c> {
             Tok::Sym("[") => {
                 self.bump();
                 let holds = self.list("]", |p| p.inner(&mut env.clone()))?;
-                let t = holds.iter().find_map(|h| self.type_in(env, h).filter(|t| !holed(t))).unwrap_or_else(|| hole("T"));
+                let t = holds
+                    .iter()
+                    .find_map(|h| self.type_in(env, h).filter(|t| !holed(t)))
+                    .unwrap_or_else(|| hole("T"));
                 Ok(apply(Op::Seq(t), holds))
             }
             Tok::Sym("(") => {
@@ -3471,7 +4060,20 @@ impl<'c> Parser<'c> {
                     env.pop();
                     let p = p?;
                     self.expect(")")?;
-                    let args = vec![Arg { binds: vec![], body: first }, Arg { binds: vec![], body: hi }, Arg { binds: vec![x], body: p }];
+                    let args = vec![
+                        Arg {
+                            binds: vec![],
+                            body: first,
+                        },
+                        Arg {
+                            binds: vec![],
+                            body: hi,
+                        },
+                        Arg {
+                            binds: vec![x],
+                            body: p,
+                        },
+                    ];
                     return Ok(Expression::Apply(Op::All, args));
                 }
                 if self.eat(")") {
@@ -3492,7 +4094,10 @@ impl<'c> Parser<'c> {
                 }
                 self.tuple(items, env, at)
             }
-            ref t @ (Tok::Word(_) | Tok::Raw(_)) if matches!(t, Tok::Word(w) if w == "crate") || matches!(self.peek_at(1), Tok::Sym("::") | Tok::Sym("(")) => {
+            ref t @ (Tok::Word(_) | Tok::Raw(_))
+                if matches!(t, Tok::Word(w) if w == "crate")
+                    || matches!(self.peek_at(1), Tok::Sym("::") | Tok::Sym("(")) =>
+            {
                 let names = self.raw_path()?;
                 // `f(x)`: a call of an input that is a function; any other
                 // input called is P024.
@@ -3527,9 +4132,15 @@ impl<'c> Parser<'c> {
                 if self.is("{") && !self.no_record && record {
                     return self.record_literal(whole.join("::"), env, at);
                 }
-                let function =
-                    self.context.is_some_and(|c| names.len() > 1 || c.calling.resolve(self.part.as_deref(), self.contract.as_deref(), &names[0]).is_some())
-                        && !(names.len() == 2 && self.context.is_some_and(|c| c.enums.contains_key(&names[0])));
+                let function = self.context.is_some_and(|c| {
+                    names.len() > 1
+                        || c.calling
+                            .resolve(self.part.as_deref(), self.contract.as_deref(), &names[0])
+                            .is_some()
+                }) && !(names.len() == 2
+                    && self
+                        .context
+                        .is_some_and(|c| c.enums.contains_key(&names[0])));
                 if !function {
                     if let Some((open, i)) = self.variant_named(&names, at)? {
                         let holds = match self.eat("(") {
@@ -3590,7 +4201,11 @@ impl<'c> Parser<'c> {
             // quantifier, A to G), in a claim only (P025).
             Tok::Word(w) if w == "all" && matches!(self.peek_at(1), Tok::Word(_)) && *self.peek_at(2) == Tok::Sym(":") => {
                 if !self.quantified {
-                    return Err(error(P025, at, "`all x: T { … }` is written only in a claim: a run cannot go through every value of a type"));
+                    return Err(error(
+                        P025,
+                        at,
+                        "`all x: T { … }` is written only in a claim: a run cannot go through every value of a type",
+                    ));
                 }
                 self.bump();
                 let mut names = vec![];
@@ -3637,9 +4252,11 @@ impl<'c> Parser<'c> {
                 }
                 Ok(Expression::Name(name))
             }
-            Tok::Sym("#") => {
-                Err(error(P003, self.pos(), "a named value, `#a`, is written only in an example or a row: a body or a claim reads the values it is given"))
-            }
+            Tok::Sym("#") => Err(error(
+                P003,
+                self.pos(),
+                "a named value, `#a`, is written only in an example or a row: a body or a claim reads the values it is given",
+            )),
             _ => self.expected("an expression"),
         }
     }
@@ -3681,7 +4298,14 @@ impl<'c> Parser<'c> {
     }
     /// The variant `i` of `open`, holding `holds`, its parameters learnt
     /// from what they give; one not told is settled by where it goes.
-    fn variant_expr(&self, open: &simulation::Enum, i: usize, holds: Vec<E>, env: &Env, at: Pos) -> Result<E> {
+    fn variant_expr(
+        &self,
+        open: &simulation::Enum,
+        i: usize,
+        holds: Vec<E>,
+        env: &Env,
+        at: Pos,
+    ) -> Result<E> {
         if open.variants[i].1.len() != holds.len() {
             return Err(error(P007, at, holds_message(open, i, holds.len())));
         }
@@ -3697,17 +4321,29 @@ impl<'c> Parser<'c> {
         let scrutinee = self.expr(env);
         self.no_record = was;
         let scrutinee = scrutinee?;
-        let read = self.type_in(env, &scrutinee).or_else(|| shape(&scrutinee)).or_else(|| self.enum_of_arms());
+        let read = self
+            .type_in(env, &scrutinee)
+            .or_else(|| shape(&scrutinee))
+            .or_else(|| self.enum_of_arms());
         let en = match (self.context, read) {
             (None, _) => None,
             // Its parameters may be told later, by where its values go:
             // `Some([])` carried by a fold.
             (Some(cx), Some(Type::Enum(e))) => Some(cx.opened(e)),
             (Some(_), Some(t)) => {
-                let message = format!("`match` reads an enum, and this is `{}`", crate::print::type_(&t));
+                let message = format!(
+                    "`match` reads an enum, and this is `{}`",
+                    crate::print::type_(&t)
+                );
                 return Err(error(P003, at, message));
             }
-            (Some(_), None) => return Err(error(P004, at, "the type of what `match` reads cannot be told here")),
+            (Some(_), None) => {
+                return Err(error(
+                    P004,
+                    at,
+                    "the type of what `match` reads cannot be told here",
+                ))
+            }
         };
         self.expect("{")?;
         // Each arm: where, the variant's place (`None` for `_`), the names
@@ -3732,7 +4368,8 @@ impl<'c> Parser<'c> {
                         Some(e) => {
                             let v = names.last().cloned().unwrap_or_default();
                             let wrong_enum = names.len() == 2 && names[0] != e.name;
-                            let Some(i) = e.variant(&v).filter(|_| names.len() <= 2 && !wrong_enum) else {
+                            let Some(i) = e.variant(&v).filter(|_| names.len() <= 2 && !wrong_enum)
+                            else {
                                 let message = format!(
                                     "`{}` is no variant of `{}`, which `match` reads here",
                                     names.join("::"),
@@ -3763,12 +4400,25 @@ impl<'c> Parser<'c> {
                 break;
             }
         }
-        let plain = |body: E| Arg { binds: vec![], body };
+        let plain = |body: E| Arg {
+            binds: vec![],
+            body,
+        };
         let Some(e) = en else {
             // The first reading: a stand-in, read again with the types.
-            let e = simulation::Enum { name: String::new(), args: vec![], variants: written.iter().map(|(n, k)| (n.clone(), vec![Type::Truth; *k])).collect() };
+            let e = simulation::Enum {
+                name: String::new(),
+                args: vec![],
+                variants: written
+                    .iter()
+                    .map(|(n, k)| (n.clone(), vec![Type::Truth; *k]))
+                    .collect(),
+            };
             let mut args = vec![plain(scrutinee)];
-            args.extend(arms.into_iter().map(|(_, _, binds, body)| Arg { binds, body }));
+            args.extend(
+                arms.into_iter()
+                    .map(|(_, _, binds, body)| Arg { binds, body }),
+            );
             return Ok(Expression::Apply(Op::Match(e), args));
         };
         let mut by_variant: Vec<Option<Arg<Op>>> = vec![None; e.variants.len()];
@@ -3776,27 +4426,48 @@ impl<'c> Parser<'c> {
         for (here, place, binds, body) in arms {
             match place {
                 Some(i) if by_variant[i].is_some() || rest.is_some() => {
-                    let message = format!("`{}` is matched twice: the second arm is never taken", e.variants[i].0);
+                    let message = format!(
+                        "`{}` is matched twice: the second arm is never taken",
+                        e.variants[i].0
+                    );
                     return Err(error(P006, here, message));
                 }
                 Some(i) => by_variant[i] = Some(Arg { binds, body }),
                 None if rest.is_some() => {
-                    return Err(error(P006, here, "`_` is written twice: the second arm is never taken"));
+                    return Err(error(
+                        P006,
+                        here,
+                        "`_` is written twice: the second arm is never taken",
+                    ));
                 }
                 None => rest = Some((here, body)),
             }
         }
-        let missing: Vec<&str> = e.variants.iter().zip(&by_variant).filter(|(_, a)| a.is_none()).map(|((v, _), _)| v.as_str()).collect();
+        let missing: Vec<&str> = e
+            .variants
+            .iter()
+            .zip(&by_variant)
+            .filter(|(_, a)| a.is_none())
+            .map(|((v, _), _)| v.as_str())
+            .collect();
         match (&rest, missing.is_empty()) {
             (None, false) => {
                 let message = format!(
                     "`match` misses {}: give each an arm, or `_ =>` for the rest",
-                    missing.iter().map(|v| format!("`{v}`")).collect::<Vec<_>>().join(", ")
+                    missing
+                        .iter()
+                        .map(|v| format!("`{v}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 );
                 return Err(error(P006, at, message));
             }
             (Some((here, _)), true) => {
-                return Err(error(P006, *here, "`_` matches nothing: every variant has its arm"));
+                return Err(error(
+                    P006,
+                    *here,
+                    "`_` matches nothing: every variant has its arm",
+                ));
             }
             _ => {}
         }
@@ -3804,7 +4475,10 @@ impl<'c> Parser<'c> {
         for ((_, ts), arm) in e.variants.iter().zip(by_variant) {
             args.push(match (arm, &rest) {
                 (Some(arm), _) => arm,
-                (None, Some((_, body))) => Arg { binds: vec!["_".to_string(); ts.len()], body: body.clone() },
+                (None, Some((_, body))) => Arg {
+                    binds: vec!["_".to_string(); ts.len()],
+                    body: body.clone(),
+                },
                 (None, None) => unreachable!("a missing variant is an error above"),
             });
         }
@@ -3822,9 +4496,16 @@ impl<'c> Parser<'c> {
         };
         let typed = |p: &Self, env: &Env, e: &E| p.type_in(env, e).filter(|t| !holed(t));
         // Each argument settled by its own wanted type.
-        let each = |p: &Self, args: Vec<Arg<Op>>, wants: &[Option<Type>], env: &mut Env| -> Vec<Arg<Op>> {
-            args.into_iter().enumerate().map(|(k, a)| Arg { binds: a.binds, body: p.settle(a.body, wants.get(k).cloned().flatten().as_ref(), env) }).collect()
-        };
+        let each =
+            |p: &Self, args: Vec<Arg<Op>>, wants: &[Option<Type>], env: &mut Env| -> Vec<Arg<Op>> {
+                args.into_iter()
+                    .enumerate()
+                    .map(|(k, a)| Arg {
+                        binds: a.binds,
+                        body: p.settle(a.body, wants.get(k).cloned().flatten().as_ref(), env),
+                    })
+                    .collect()
+            };
         // Arguments of one type: each settled alone, then, only those a
         // hole is still in, by the others (settling all twice would take
         // time doubling with each level).
@@ -3838,7 +4519,10 @@ impl<'c> Parser<'c> {
             };
             args.into_iter()
                 .map(|a| match untold_in(&a.body) {
-                    Some(_) => Arg { binds: a.binds, body: p.settle(a.body, Some(&t), env) },
+                    Some(_) => Arg {
+                        binds: a.binds,
+                        body: p.settle(a.body, Some(&t), env),
+                    },
                     None => a,
                 })
                 .collect()
@@ -3915,7 +4599,10 @@ impl<'c> Parser<'c> {
             Op::Variant(en, i) => {
                 let en = match want {
                     Some(Type::Enum(w))
-                        if holed(&Type::Enum(en.clone())) && !holed(want.expect("some")) && w.name == en.name && w.variants.len() == en.variants.len() =>
+                        if holed(&Type::Enum(en.clone()))
+                            && !holed(want.expect("some"))
+                            && w.name == en.name
+                            && w.variants.len() == en.variants.len() =>
                     {
                         w.clone()
                     }
@@ -3940,7 +4627,8 @@ impl<'c> Parser<'c> {
                 let args = each(self, args, &wants, env);
                 let en = match (holed(&Type::Enum(en.clone())), context.enums.get(&en.name)) {
                     (true, Some(open)) => {
-                        let types: Vec<Option<Type>> = args.iter().map(|a| typed(self, env, &a.body)).collect();
+                        let types: Vec<Option<Type>> =
+                            args.iter().map(|a| typed(self, env, &a.body)).collect();
                         self.told(open, i, &types)
                     }
                     _ => en,
@@ -3953,14 +4641,26 @@ impl<'c> Parser<'c> {
                     (Some(c), Some(a), Some(b)) => (c, a, b),
                     _ => return Expression::Apply(Op::If, vec![]),
                 };
-                let c = Arg { binds: c.binds, body: self.settle(c.body, truth.as_ref(), env) };
+                let c = Arg {
+                    binds: c.binds,
+                    body: self.settle(c.body, truth.as_ref(), env),
+                };
                 let branches = match want {
                     Some(_) => each(self, vec![a, b], &[want.cloned(), want.cloned()], env),
                     None => alike(self, vec![a, b], env),
                 };
                 Expression::Apply(Op::If, [vec![c], branches].concat())
             }
-            Op::Equal | Op::Less | Op::AtMost | Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem | Op::Within | Op::StartsWith => {
+            Op::Equal
+            | Op::Less
+            | Op::AtMost
+            | Op::Add
+            | Op::Sub
+            | Op::Mul
+            | Op::Div
+            | Op::Rem
+            | Op::Within
+            | Op::StartsWith => {
                 let args = alike(self, args, env);
                 // A whole number beside a machine integer is one of its type.
                 let machine = args.iter().find_map(|a| match typed(self, env, &a.body) {
@@ -3998,13 +4698,17 @@ impl<'c> Parser<'c> {
                     // A tuple's holes are in its fields, a record's in its
                     // parameters.
                     Some(Type::Record(w))
-                        if holed(&Type::Record(r.clone())) && !holed(want.expect("some")) && w.name == r.name && w.fields.len() == r.fields.len() =>
+                        if holed(&Type::Record(r.clone()))
+                            && !holed(want.expect("some"))
+                            && w.name == r.name
+                            && w.fields.len() == r.fields.len() =>
                     {
                         w.clone()
                     }
                     _ => r,
                 };
-                let wants: Vec<Option<Type>> = r.fields.iter().map(|(_, t)| Some(t.clone())).collect();
+                let wants: Vec<Option<Type>> =
+                    r.fields.iter().map(|(_, t)| Some(t.clone())).collect();
                 let args = each(self, args, &wants, env);
                 let r = match (r.args.iter().any(holed), context.records.get(&r.name)) {
                     (true, Some(open)) => {
@@ -4034,7 +4738,8 @@ impl<'c> Parser<'c> {
             // the arguments, else by where the call goes, else written,
             // `f::<integer>(…)`; P009 when none tells it.
             Op::Call(f, site) if self.contract.is_none() && context.generics.contains_key(&f) => {
-                let mut given: Vec<(String, Type)> = context.generics[&f].iter().map(|(p, _)| (p.clone(), hole(p))).collect();
+                let mut given: Vec<(String, Type)> =
+                    context.generics[&f].iter().map(|(p, _)| (p.clone(), hole(p))).collect();
                 // The associated types of each parameter a contract bounds.
                 for (p, c) in context.generic_contracts.get(&f).into_iter().flatten() {
                     for x in context.contract_types.get(c).into_iter().flatten() {
@@ -4050,8 +4755,13 @@ impl<'c> Parser<'c> {
                     Some(c) => context.contracts.get(c).map(|s| s.calls.clone()),
                     None => Some(context.simulation.calls.clone()),
                 };
-                let wants: Vec<Option<Type>> =
-                    calls.and_then(|calls| calls.get(&f).map(|c| c.takes.iter().map(|(_, t)| Some(t.clone())).collect())).unwrap_or_default();
+                let wants: Vec<Option<Type>> = calls
+                    .and_then(|calls| {
+                        calls
+                            .get(&f)
+                            .map(|c| c.takes.iter().map(|(_, t)| Some(t.clone())).collect())
+                    })
+                    .unwrap_or_default();
                 let args = each(self, args, &wants, env);
                 Expression::Apply(Op::Call(f, site), args)
             }
@@ -4060,13 +4770,25 @@ impl<'c> Parser<'c> {
                 let (Some(a), Some(b)) = (it.next(), it.next()) else {
                     return Expression::Apply(Op::Let, vec![]);
                 };
-                let a = Arg { binds: a.binds, body: self.settle(a.body, None, env) };
+                let a = Arg {
+                    binds: a.binds,
+                    body: self.settle(a.body, None, env),
+                };
                 let t = typed(self, env, &a.body);
                 let depth = env.len();
                 env.extend(b.binds.iter().cloned().map(|x| (x, t.clone())));
                 let body = self.settle(b.body, want, env);
                 env.truncate(depth);
-                Expression::Apply(Op::Let, vec![a, Arg { binds: b.binds, body }])
+                Expression::Apply(
+                    Op::Let,
+                    vec![
+                        a,
+                        Arg {
+                            binds: b.binds,
+                            body,
+                        },
+                    ],
+                )
             }
             // `all x: T { p }`: each name of its type in `p`.
             Op::Every(ts) => {
@@ -4086,13 +4808,29 @@ impl<'c> Parser<'c> {
                     return Expression::Apply(Op::All, vec![]);
                 };
                 let int = Some(Type::Int);
-                let lo = Arg { binds: lo.binds, body: self.settle(lo.body, int.as_ref(), env) };
-                let hi = Arg { binds: hi.binds, body: self.settle(hi.body, int.as_ref(), env) };
+                let lo = Arg {
+                    binds: lo.binds,
+                    body: self.settle(lo.body, int.as_ref(), env),
+                };
+                let hi = Arg {
+                    binds: hi.binds,
+                    body: self.settle(hi.body, int.as_ref(), env),
+                };
                 let depth = env.len();
                 env.extend(p.binds.iter().cloned().map(|x| (x, int.clone())));
                 let body = self.settle(p.body, truth.as_ref(), env);
                 env.truncate(depth);
-                Expression::Apply(Op::All, vec![lo, hi, Arg { binds: p.binds, body }])
+                Expression::Apply(
+                    Op::All,
+                    vec![
+                        lo,
+                        hi,
+                        Arg {
+                            binds: p.binds,
+                            body,
+                        },
+                    ],
+                )
             }
             Op::Match(en) => {
                 let mut it = args.into_iter();
@@ -4100,34 +4838,60 @@ impl<'c> Parser<'c> {
                     return Expression::Apply(Op::Match(en), vec![]);
                 };
                 let whole = Type::Enum(en.clone());
-                let scrutinee = Arg { binds: scrutinee.binds, body: self.settle(scrutinee.body, Some(&whole).filter(|t| !holed(t)), env) };
+                let scrutinee = Arg {
+                    binds: scrutinee.binds,
+                    body: self.settle(scrutinee.body, Some(&whole).filter(|t| !holed(t)), env),
+                };
                 // An enum read before its parameters were told, `Some([])`
                 // carried by a loop: told now by what is read.
                 let en = match (holed(&whole), self.told_type(env, &scrutinee.body), self.context) {
                     (true, Some(Type::Enum(t)), Some(cx)) if t.name == en.name => cx.opened(t),
                     _ => en,
                 };
-                let arm = |p: &Self, k: usize, a: Arg<Op>, want: Option<&Type>, env: &mut Env| -> Arg<Op> {
-                    let ts = en.variants.get(k).map(|(_, ts)| ts.clone()).unwrap_or_default();
+                let arm = |p: &Self,
+                           k: usize,
+                           a: Arg<Op>,
+                           want: Option<&Type>,
+                           env: &mut Env|
+                 -> Arg<Op> {
+                    let ts = en
+                        .variants
+                        .get(k)
+                        .map(|(_, ts)| ts.clone())
+                        .unwrap_or_default();
                     let depth = env.len();
                     env.extend(a.binds.iter().cloned().zip(ts.into_iter().map(Some)));
                     let body = p.settle(a.body, want, env);
                     env.truncate(depth);
-                    Arg { binds: a.binds, body }
+                    Arg {
+                        binds: a.binds,
+                        body,
+                    }
                 };
-                let mut arms: Vec<Arg<Op>> = it.enumerate().map(|(k, a)| arm(self, k, a, want, env)).collect();
+                let mut arms: Vec<Arg<Op>> = it
+                    .enumerate()
+                    .map(|(k, a)| arm(self, k, a, want, env))
+                    .collect();
                 if want.is_none() {
                     // The type one arm gives, for the others.
                     let mut known = None;
                     for (k, a) in arms.iter().enumerate() {
-                        let ts = en.variants.get(k).map(|(_, ts)| ts.clone()).unwrap_or_default();
+                        let ts = en
+                            .variants
+                            .get(k)
+                            .map(|(_, ts)| ts.clone())
+                            .unwrap_or_default();
                         let depth = env.len();
                         env.extend(a.binds.iter().cloned().zip(ts.into_iter().map(Some)));
                         known = known.or_else(|| typed(self, env, &a.body));
                         env.truncate(depth);
                     }
                     if let Some(t) = known {
-                        arms = arms.into_iter().enumerate().map(|(k, a)| arm(self, k, a, Some(&t), env)).collect();
+                        arms = arms
+                            .into_iter()
+                            .enumerate()
+                            .map(|(k, a)| arm(self, k, a, Some(&t), env))
+                            .collect();
                     }
                 }
                 Expression::Apply(Op::Match(en), [vec![scrutinee], arms].concat())
@@ -4145,13 +4909,19 @@ impl<'c> Parser<'c> {
                     true => alike(self, args, env),
                 };
                 let t = match holed(&t) {
-                    true => args.iter().find_map(|a| typed(self, env, &a.body)).unwrap_or(t),
+                    true => args
+                        .iter()
+                        .find_map(|a| typed(self, env, &a.body))
+                        .unwrap_or(t),
                     false => t,
                 };
                 Expression::Apply(Op::Seq(t), args)
             }
             Op::Index => {
-                let wants = [want.map(|w| Type::Seq(Box::new(w.clone()))), Some(Type::Int)];
+                let wants = [
+                    want.map(|w| Type::Seq(Box::new(w.clone()))),
+                    Some(Type::Int),
+                ];
                 let args = each(self, args, &wants, env);
                 Expression::Apply(op, args)
             }
@@ -4165,7 +4935,10 @@ impl<'c> Parser<'c> {
                 let mut args = args;
                 let blocks = args.split_off(first.min(args.len()));
                 let args = each(self, args, &[None, want.cloned()], env);
-                let before: Vec<Type> = args.iter().map(|a| typed(self, env, &a.body).or_else(|| shape(&a.body)).unwrap_or_else(|| hole("T"))).collect();
+                let before: Vec<Type> = args
+                    .iter()
+                    .map(|a| typed(self, env, &a.body).or_else(|| shape(&a.body)).unwrap_or_else(|| hole("T")))
+                    .collect();
                 let mut settled = args;
                 for (k, b) in blocks.into_iter().enumerate() {
                     use crate::expression::Standard as _;
@@ -4206,7 +4979,10 @@ impl<'c> Parser<'c> {
                             return self.settle(again, want, env);
                         }
                     }
-                    settled.push(Arg { binds: b.binds, body });
+                    settled.push(Arg {
+                        binds: b.binds,
+                        body,
+                    });
                 }
                 Expression::Apply(op, settled)
             }
@@ -4221,7 +4997,15 @@ impl<'c> Parser<'c> {
     /// not told.
     /// `settle` of a call to the function at `f`, which has type
     /// parameters: `given`, each told so far (by `::<…>`) or a hole.
-    fn settle_generic(&self, f: String, given: Vec<(String, Type)>, site: simulation::Site, args: Vec<Arg<Op>>, want: Option<&Type>, env: &mut Env) -> E {
+    fn settle_generic(
+        &self,
+        f: String,
+        given: Vec<(String, Type)>,
+        site: simulation::Site,
+        args: Vec<Arg<Op>>,
+        want: Option<&Type>,
+        env: &mut Env,
+    ) -> E {
         let Some(callee) = self.context.and_then(|c| c.simulation.calls.get(&f)).cloned() else {
             return Expression::Apply(Op::Generic(f, given, site), args);
         };
@@ -4240,7 +5024,8 @@ impl<'c> Parser<'c> {
         };
         let args = settle_args(self, args, &holes, env, false);
         // What the arguments tell, then where the call goes.
-        let mut learnt: BTreeMap<String, Type> = given.iter().filter(|(_, t)| !holed(t)).cloned().collect();
+        let mut learnt: BTreeMap<String, Type> =
+            given.iter().filter(|(_, t)| !holed(t)).cloned().collect();
         for ((_, t), a) in callee.takes.iter().zip(&args) {
             if let Some(u) = self.type_in(env, &a.body).filter(|u| !holed(u)) {
                 let mut more = learnt.clone();
@@ -4261,7 +5046,8 @@ impl<'c> Parser<'c> {
             for (p, c) in context.generic_contracts.get(&f).into_iter().flatten() {
                 let xs = context.contract_types.get(c).cloned().unwrap_or_default();
                 match learnt.get(p).cloned() {
-                    Some(Type::Record(simulation::Record { name, .. })) | Some(Type::Enum(simulation::Enum { name, .. })) => {
+                    Some(Type::Record(simulation::Record { name, .. }))
+                    | Some(Type::Enum(simulation::Enum { name, .. })) => {
                         if let Some(named) = context.assoc.get(&(name.clone(), c.clone())) {
                             for (x, t) in named {
                                 learnt.entry(format!("{p}::{x}")).or_insert_with(|| t.clone());
@@ -4270,7 +5056,10 @@ impl<'c> Parser<'c> {
                     }
                     Some(Type::Param { name, .. }) => {
                         for x in &xs {
-                            learnt.entry(format!("{p}::{x}")).or_insert_with(|| Type::Param { name: format!("{name}::{x}"), bound: simulation::Bound::Any });
+                            learnt.entry(format!("{p}::{x}")).or_insert_with(|| Type::Param {
+                                name: format!("{name}::{x}"),
+                                bound: simulation::Bound::Any,
+                            });
                         }
                     }
                     _ => {}
@@ -4292,7 +5081,11 @@ impl<'c> Parser<'c> {
     fn settled(&self, e: E, want: Option<&Type>, env: &Env, at: Pos) -> Result<E> {
         let e = self.settle(e, want, &mut env.clone());
         if let Some(context) = self.context {
-            let inputs: BTreeSet<String> = env.iter().filter(|(_, t)| matches!(t, Some(Type::Fn(..)))).map(|(n, _)| n.clone()).collect();
+            let inputs: BTreeSet<String> = env
+                .iter()
+                .filter(|(_, t)| matches!(t, Some(Type::Fn(..))))
+                .map(|(n, _)| n.clone())
+                .collect();
             if let Some((code, message)) = misused(&e, &inputs, context, false) {
                 return Err(error(code, at, message));
             }
@@ -4304,7 +5097,9 @@ impl<'c> Parser<'c> {
                 };
                 let shown = crate::print::type_(&t);
                 let message = match t {
-                    Type::Record(_) | Type::Enum(_) => format!("`{name}` takes `{p}: {c}`, and `{shown}` has no `impl {c}`"),
+                    Type::Record(_) | Type::Enum(_) => format!(
+                        "`{name}` takes `{p}: {c}`, and `{shown}` has no `impl {c}`"
+                    ),
                     _ => format!("`{name}` takes `{p}: {c}`, a part that says `impl {c}`, and `{p}` is `{shown}` here"),
                 };
                 return Err(error(P020, at, message));
@@ -4335,7 +5130,10 @@ impl<'c> Parser<'c> {
                 return Err(error(
                     P020,
                     at,
-                    format!("`{name}` takes `{p}: Number`, a number type, and `{p}` is `{}` here: Mitra converts nothing", crate::print::type_(&t)),
+                    format!(
+                        "`{name}` takes `{p}: Number`, a number type, and `{p}` is `{}` here: Mitra converts nothing",
+                        crate::print::type_(&t)
+                    ),
                 ));
             }
         }
@@ -4368,10 +5166,19 @@ impl<'c> Parser<'c> {
         // the types (M015): its own type is not what is missing.
         let shaped = matches!(
             (&v, want),
-            (Value::Seq(..), Type::Seq(_)) | (Value::Variant(..), Type::Enum(_)) | (Value::Record(..) | Value::Partial(..), Type::Record(_))
+            (Value::Seq(..), Type::Seq(_))
+                | (Value::Variant(..), Type::Enum(_))
+                | (Value::Record(..) | Value::Partial(..), Type::Record(_))
         );
         match untold(&v).filter(|_| self.context.is_some() && shaped) {
-            Some(n) => Err(error(P009, at, format!("the type of `{n}` cannot be told here: nothing says which `{}` it is", crate::print::type_(want)))),
+            Some(n) => Err(error(
+                P009,
+                at,
+                format!(
+                    "the type of `{n}` cannot be told here: nothing says which `{}` it is",
+                    crate::print::type_(want)
+                ),
+            )),
             None => Ok(v),
         }
     }
@@ -4386,7 +5193,8 @@ impl<'c> Parser<'c> {
     /// call, then `only after`.
     fn route_ahead(&self) -> bool {
         let word = |k: usize, w: &str| matches!(self.peek_at(k), Tok::Word(x) if x == w);
-        let call_at = |k: usize| matches!(self.peek_at(k), Tok::Word(_) | Tok::Raw(_)) && matches!(self.peek_at(k + 1), Tok::Sym("::") | Tok::Sym("("));
+        let call_at = |k: usize| matches!(self.peek_at(k), Tok::Word(_) | Tok::Raw(_))
+            && matches!(self.peek_at(k + 1), Tok::Sym("::") | Tok::Sym("("));
         if (word(0, "never") || word(0, "once") || word(0, "always")) && call_at(1) {
             return true;
         }
@@ -4440,7 +5248,8 @@ impl<'c> Parser<'c> {
                 i += 1;
             }
         }
-        matches!(self.peek_at(i), Tok::Word(w) if w == "only") && matches!(self.peek_at(i + 1), Tok::Word(w) if w == "after")
+        matches!(self.peek_at(i), Tok::Word(w) if w == "only")
+            && matches!(self.peek_at(i + 1), Tok::Word(w) if w == "after")
     }
 
     /// A route form, `route_ahead` having seen one (dry run, choice P4).
@@ -4485,20 +5294,20 @@ impl<'c> Parser<'c> {
         let offset = count.is_some() as usize;
         let shift = |p: simulation::CallPattern| simulation::CallPattern {
             f: p.f,
-            args: p
-                .args
-                .into_iter()
-                .map(|a| match a {
-                    simulation::Pat::Is(k) => simulation::Pat::Is(k + offset),
-                    a => a,
-                })
-                .collect(),
+            args: p.args.into_iter().map(|a| match a {
+                simulation::Pat::Is(k) => simulation::Pat::Is(k + offset),
+                a => a,
+            }).collect(),
             gives: p.gives.map(|a| match a {
                 simulation::Pat::Is(k) => simulation::Pat::Is(k + offset),
                 a => a,
             }),
         };
-        let route = Route { kind, call: shift(call), after: after.map(shift) };
+        let route = Route {
+            kind,
+            call: shift(call),
+            after: after.map(shift),
+        };
         // A name that binds and is read nowhere is `_` (choice P5).
         let binders = route.binders();
         let mut seen: BTreeMap<String, usize> = BTreeMap::new();
@@ -4513,7 +5322,11 @@ impl<'c> Parser<'c> {
         args.extend(values.into_iter().map(|v| Arg { binds: vec![], body: v }));
         if matches!(route.kind, RouteKind::Always) {
             if !self.eat(":") {
-                return Err(error(P003, self.pos(), "`always f(…)` says what holds of each call after `:`: `always Disk::write(_, t): t != \"\"`"));
+                return Err(error(
+                    P003,
+                    self.pos(),
+                    "`always f(…)` says what holds of each call after `:`: `always Disk::write(_, t): t != \"\"`",
+                ));
             }
             let types = self.context.and_then(|c| route.binder_types(&c.simulation.calls));
             let depth = env.len();
@@ -4532,7 +5345,9 @@ impl<'c> Parser<'c> {
             args.push(Arg { binds: binders.clone(), body: cond });
         }
         if let Some((n, _)) = seen.iter().find(|(_, k)| **k < 2) {
-            let message = format!("the route binds `{n}`, and nothing else reads it: write `_` for any value, or name it twice to say two values are one");
+            let message = format!(
+                "the route binds `{n}`, and nothing else reads it: write `_` for any value, or name it twice to say two values are one"
+            );
             return Err(error(P018, at, message));
         }
         Ok(Expression::Apply(Op::Route(Box::new(route)), args))
@@ -4562,9 +5377,7 @@ impl<'c> Parser<'c> {
         if let Tok::Word(w) = self.peek().clone() {
             let next = self.peek_at(1).clone();
             let ends_here = match &next {
-                Tok::Sym(s) if ends.is_empty() => {
-                    !matches!(*s, "(" | "::" | "." | "{" | "[" | "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||" | "++")
-                }
+                Tok::Sym(s) if ends.is_empty() => !matches!(*s, "(" | "::" | "." | "{" | "[" | "+" | "-" | "*" | "/" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||" | "++"),
                 Tok::Sym(s) => ends.contains(s),
                 Tok::Word(x) => ends.is_empty() && (x == "only" || x == "when" || x == "then"),
                 _ => ends.is_empty(),
@@ -4583,7 +5396,12 @@ impl<'c> Parser<'c> {
     }
 
     fn own(&self, name: &str) -> bool {
-        self.shadowed.contains(name) || self.context.is_some_and(|c| c.calling.resolve(self.part.as_deref(), self.contract.as_deref(), name).is_some())
+        self.shadowed.contains(name)
+            || self.context.is_some_and(|c| {
+                c.calling
+                    .resolve(self.part.as_deref(), self.contract.as_deref(), name)
+                    .is_some()
+            })
     }
     /// The function at `path` as a value given where a function is taken:
     /// one with no type parameter, of the model.
@@ -4604,7 +5422,10 @@ impl<'c> Parser<'c> {
         if names.len() > 1 {
             return names.join("::");
         }
-        let resolved = self.context.and_then(|c| c.calling.resolve(self.part.as_deref(), self.contract.as_deref(), &names[0]));
+        let resolved = self.context.and_then(|c| {
+            c.calling
+                .resolve(self.part.as_deref(), self.contract.as_deref(), &names[0])
+        });
         resolved.unwrap_or_else(|| names[0].clone())
     }
     /// An expression inside brackets of its own, where `R { … }` may be
@@ -4625,12 +5446,16 @@ impl<'c> Parser<'c> {
             match self.type_or_any(env, e) {
                 Some(t) => types.push(t),
                 None => {
-                    let message = format!("the type of item {i} of this tuple cannot be told: it does not check here");
+                    let message = format!(
+                        "the type of item {i} of this tuple cannot be told: it does not check here"
+                    );
                     return Err(error(P004, at, message));
                 }
             }
         }
-        let Type::Record(r) = simulation::tuple(types) else { unreachable!("a tuple is a record") };
+        let Type::Record(r) = simulation::tuple(types) else {
+            unreachable!("a tuple is a record")
+        };
         Ok(apply(Op::Make(r), items))
     }
 
@@ -4662,10 +5487,20 @@ impl<'c> Parser<'c> {
         if labels.len() == 1 {
             return Ok((labels, values.into_iter().next().expect("one")));
         }
-        if let Some(twice) = labels.iter().enumerate().find_map(|(i, l)| labels[..i].contains(l).then_some(l)) {
-            return Err(error(P003, at, format!("the label `{twice}` is given twice")));
+        if let Some(twice) = labels
+            .iter()
+            .enumerate()
+            .find_map(|(i, l)| labels[..i].contains(l).then_some(l))
+        {
+            return Err(error(
+                P003,
+                at,
+                format!("the label `{twice}` is given twice"),
+            ));
         }
-        let Expression::Apply(Op::Make(mut r), values) = self.tuple(values, env, at)? else { unreachable!("a tuple is made") };
+        let Expression::Apply(Op::Make(mut r), values) = self.tuple(values, env, at)? else {
+            unreachable!("a tuple is made")
+        };
         for ((name, _), label) in r.fields.iter_mut().zip(&labels) {
             *name = label.clone();
         }
@@ -4695,7 +5530,11 @@ impl<'c> Parser<'c> {
     /// `ponens(r, p, q)`, a premise by its path.
     pub(crate) fn proof(&mut self, bound: &mut Vec<String>) -> Result<J> {
         if self.is_word("let") {
-            return Err(error(P003, self.pos(), "a `let` is written in a block, as in Rust: `{ let x = a; b }` (`let x = a in b` is no longer read)"));
+            return Err(error(
+                P003,
+                self.pos(),
+                "a `let` is written in a block, as in Rust: `{ let x = a; b }` (`let x = a in b` is no longer read)",
+            ));
         }
         // `state(…)` and `&&` on states are judgement's own, not text
         // (finding 27): no proof could give an opinion through them.
@@ -4713,18 +5552,36 @@ impl<'c> Parser<'c> {
         self.expect("=")?;
         let a = self.deeper(|p| p.proof(bound))?;
         if self.is_word("in") {
-            return Err(error(P003, self.pos(), format!("`let {x} = … in …` is written in a block, as in Rust: `{{ let {x} = …; … }}`")));
+            return Err(error(
+                P003,
+                self.pos(),
+                format!(
+                    "`let {x} = … in …` is written in a block, as in Rust: `{{ let {x} = …; … }}`"
+                ),
+            ));
         }
         self.expect(";")?;
         bound.push(x.clone());
         let b = self.deeper(|p| p.proof_block(bound));
         bound.pop();
-        let args = vec![Arg { binds: vec![], body: a }, Arg { binds: vec![x], body: b? }];
+        let args = vec![
+            Arg {
+                binds: vec![],
+                body: a,
+            },
+            Arg {
+                binds: vec![x],
+                body: b?,
+            },
+        ];
         Ok(Expression::Apply(judgement::Op::Let, args))
     }
     fn proof_unary(&mut self, bound: &mut Vec<String>) -> Result<J> {
         if self.eat("!") {
-            return Ok(apply(judgement::Op::Not, vec![self.deeper(|p| p.proof_unary(bound))?]));
+            return Ok(apply(
+                judgement::Op::Not,
+                vec![self.deeper(|p| p.proof_unary(bound))?],
+            ));
         }
         let at = self.pos();
         match self.peek().clone() {
@@ -4743,7 +5600,10 @@ impl<'c> Parser<'c> {
                 self.bump();
                 Ok(Expression::Name(n.to_string()))
             }
-            Tok::Word(w) if PROOF_OPS.contains(&w.as_str()) && matches!(self.peek_at(1), Tok::Sym("(") | Tok::Sym("[")) => {
+            Tok::Word(w)
+                if PROOF_OPS.contains(&w.as_str())
+                    && matches!(self.peek_at(1), Tok::Sym("(") | Tok::Sym("[")) =>
+            {
                 self.bump();
                 self.proof_op(&w, bound, at)
             }
@@ -4775,7 +5635,10 @@ impl<'c> Parser<'c> {
             bound.pop();
             let body = body?;
             self.expect(")")?;
-            let args = vec![Arg { binds: vec![x], body }];
+            let args = vec![Arg {
+                binds: vec![x],
+                body,
+            }];
             return Ok(Expression::Apply(O::Intro { q }, args));
         }
         let op = match (w, params) {
@@ -4807,7 +5670,11 @@ impl<'c> Parser<'c> {
             }
             ("cases", true) => Some(O::Cases { q: self.prop()? }),
             (_, false) => {
-                return Err(error(P003, at, format!("`{w}` takes what it is about in `[…]`: `{w}[…](…)`")));
+                return Err(error(
+                    P003,
+                    at,
+                    format!("`{w}` takes what it is about in `[…]`: `{w}[…](…)`"),
+                ));
             }
             (_, true) => {
                 return Err(error(P003, at, format!("`{w}` takes no `[…]`")));
@@ -4822,7 +5689,10 @@ impl<'c> Parser<'c> {
             Some(op) => op,
             // `ponens(r, p, q)`: the rule is what is first, by its name.
             None => match args.first() {
-                Some(Expression::Name(r)) => O::Ponens { t: Prop::Named(r.clone()), post: 0 },
+                Some(Expression::Name(r)) => O::Ponens {
+                    t: Prop::Named(r.clone()),
+                    post: 0,
+                },
                 _ => {
                     let message = "`ponens(…)` names its rule first; else write `ponens[rule](…)`";
                     return Err(error(P003, at, message));
@@ -4835,7 +5705,9 @@ impl<'c> Parser<'c> {
         match self.peek().clone() {
             Tok::Int(n) => {
                 self.bump();
-                n.to_string().parse().or_else(|_| self.expected("a small number"))
+                n.to_string()
+                    .parse()
+                    .or_else(|_| self.expected("a small number"))
             }
             _ => self.expected("a number"),
         }
@@ -4892,7 +5764,10 @@ impl<'c> Parser<'c> {
                 true => {
                     let point = self.values()?;
                     match self.is_word("given") {
-                        true => judgement::Term::Given { point, world: self.world()? },
+                        true => judgement::Term::Given {
+                            point,
+                            world: self.world()?,
+                        },
                         false => judgement::Term::Point(point),
                     }
                 }
@@ -4900,7 +5775,10 @@ impl<'c> Parser<'c> {
                     // `x in (a: 0..10)`: the point an intro binds, any of the set.
                     let name = self.name()?;
                     match self.eat_word("in") {
-                        true => judgement::Term::Arbitrary { name, over: self.set()? },
+                        true => judgement::Term::Arbitrary {
+                            name,
+                            over: self.set()?,
+                        },
                         false => judgement::Term::Var(name),
                     }
                 }
@@ -4926,12 +5804,19 @@ impl<'c> Parser<'c> {
         })?;
         let such = match self.eat_word("where") {
             true => {
-                let mut env: Env = ranges.iter().map(|(n, lo, _)| (n.clone(), Some(type_of(lo)))).collect();
+                let mut env: Env = ranges
+                    .iter()
+                    .map(|(n, lo, _)| (n.clone(), Some(type_of(lo))))
+                    .collect();
                 Some(self.inner(&mut env)?)
             }
             false => None,
         };
-        Ok(Set { ranges, such, defs: Default::default() })
+        Ok(Set {
+            ranges,
+            such,
+            defs: Default::default(),
+        })
     }
 }
 
@@ -4949,9 +5834,18 @@ pub fn location(text: &str) -> Location {
 /// Mitra's own standard model, shipped in the binary: each part by name.
 /// Nothing in it is built into the language (finding 3).
 pub const STD: &[(&str, &str)] = &[
-    ("std/option.mitra", include_str!("../../../std/option.mitra")),
-    ("std/result.mitra", include_str!("../../../std/result.mitra")),
-    ("std/convert.mitra", include_str!("../../../std/convert.mitra")),
+    (
+        "std/option.mitra",
+        include_str!("../../../std/option.mitra"),
+    ),
+    (
+        "std/result.mitra",
+        include_str!("../../../std/result.mitra"),
+    ),
+    (
+        "std/convert.mitra",
+        include_str!("../../../std/convert.mitra"),
+    ),
 ];
 
 /// What the parser may do: how deep a text may nest, in levels of
@@ -4968,7 +5862,9 @@ impl Default for Settings {
     /// (`simulation::Budget::depth`, 1,000): a body of 1,000 levels and
     /// what holds it parse.
     fn default() -> Settings {
-        Settings { depth: 2 * crate::simulation::Budget::default().depth }
+        Settings {
+            depth: 2 * crate::simulation::Budget::default().depth,
+        }
     }
 }
 
@@ -5004,14 +5900,21 @@ pub struct Loaded {
 /// space. `from "memory/store"` keeps the files and folders whose path
 /// ends with it, by whole names. A part no file declares is P010; one
 /// declared in two folders, with no `from` to tell them apart, P014.
-pub fn load(source: &str, project: &Project, settings: &Settings) -> std::result::Result<Model, Loaded> {
+pub fn load(
+    source: &str,
+    project: &Project,
+    settings: &Settings,
+) -> std::result::Result<Model, Loaded> {
     files(source, Some(project), settings)
 }
 
 /// The names of a path from the root, without `.mitra`: `memory/store`
 /// is `["memory", "store"]`.
 fn names_of(path: &str) -> Vec<&str> {
-    path.trim_end_matches(".mitra").split('/').filter(|n| !n.is_empty()).collect()
+    path.trim_end_matches(".mitra")
+        .split('/')
+        .filter(|n| !n.is_empty())
+        .collect()
 }
 
 /// `from` names this file, or its folder: their names end with its own.
@@ -5201,7 +6104,11 @@ fn declared_in(text: &str) -> Result<BTreeSet<String>> {
 /// `load`, with the files of a project, or none (`parse`): then only
 /// Mitra's standard model is read, and a part no file declares is left
 /// to `check`.
-fn files(source: &str, project: Option<&Project>, settings: &Settings) -> std::result::Result<Model, Loaded> {
+fn files(
+    source: &str,
+    project: Option<&Project>,
+    settings: &Settings,
+) -> std::result::Result<Model, Loaded> {
     // Each file: its path (`None` for the model itself), its text, its
     // tokens and its first reading.
     struct File {
@@ -5210,11 +6117,21 @@ fn files(source: &str, project: Option<&Project>, settings: &Settings) -> std::r
         tokens: Vec<(Tok, Pos)>,
         first: Model,
     }
-    let failed = |name: &Option<String>, source: &str, error: ParseError| Loaded { file: name.clone().unwrap_or_default(), source: source.to_string(), error };
-    let mut index: Vec<(String, String)> = STD.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect();
+    let failed = |name: &Option<String>, source: &str, error: ParseError| Loaded {
+        file: name.clone().unwrap_or_default(),
+        source: source.to_string(),
+        error,
+    };
+    let mut index: Vec<(String, String)> = STD
+        .iter()
+        .map(|(p, t)| (p.to_string(), t.to_string()))
+        .collect();
     let model_path = project.and_then(|p| p.model.clone());
     if let Some(project) = project {
-        let others = project.files.iter().filter(|(p, _)| Some(p) != model_path.as_ref());
+        let others = project
+            .files
+            .iter()
+            .filter(|(p, _)| Some(p) != model_path.as_ref());
         index.extend(others.cloned());
     }
     // What each file of the index declares, read once, when first needed.
@@ -5225,7 +6142,10 @@ fn files(source: &str, project: Option<&Project>, settings: &Settings) -> std::r
     let mut todo: Vec<ToRead> = vec![(None, source.to_string())];
     while let Some((name, text)) = todo.pop() {
         let tokens = lex(&text).map_err(|e| failed(&name, &text, e))?;
-        let (first, reads) = Parser::new(tokens.clone(), None).budget(settings.depth).model_reads().map_err(|e| failed(&name, &text, e))?;
+        let (first, reads) = Parser::new(tokens.clone(), None)
+            .budget(settings.depth)
+            .model_reads()
+            .map_err(|e| failed(&name, &text, e))?;
         // Each part, record, enum or contract it names, read as a `use`
         // with no `from` would: the whole project is known without one
         // (the user's go on `use`, C, 2026-12-01). Not one it declares.
@@ -5233,12 +6153,20 @@ fn files(source: &str, project: Option<&Project>, settings: &Settings) -> std::r
         let mut reads = reads;
         named.extend(named_parts(&first));
         for n in named_parts(&first) {
-            let at = tokens.iter().find(|(t, _)| matches!(t, Tok::Word(w) if *w == n)).map_or(Pos { line: 1, column: 1 }, |(_, p)| *p);
+            let at = tokens
+                .iter()
+                .find(|(t, _)| matches!(t, Tok::Word(w) if *w == n))
+                .map_or(Pos { line: 1, column: 1 }, |(_, p)| *p);
             if !reads.iter().any(|(p, _, _)| *p == n) {
                 reads.push((n, None, at));
             }
         }
-        done.push(File { name: name.clone(), source: text.clone(), tokens, first });
+        done.push(File {
+            name: name.clone(),
+            source: text.clone(),
+            tokens,
+            first,
+        });
         for (part, from, at) in reads {
             let ok = |path: &Option<String>| match (&from, path.as_ref().or(model_path.as_ref())) {
                 (None, _) => true,
@@ -5249,16 +6177,26 @@ fn files(source: &str, project: Option<&Project>, settings: &Settings) -> std::r
             // inside: `whole` looks it up.
             let nested = format!("::{part}");
             let declared = done.iter().any(|f| {
-                ok(&f.name) && (f.first.parts.iter().any(|p| p.name == part || p.name.ends_with(&nested)) || f.first.contracts.iter().any(|c| c.name == part))
+                ok(&f.name)
+                    && (f.first
+                        .parts
+                        .iter()
+                        .any(|p| p.name == part || p.name.ends_with(&nested))
+                        || f.first.contracts.iter().any(|c| c.name == part))
             });
-            let queued = todo.iter().any(|(n, t)| ok(n) && declared_in(t).is_ok_and(|d| d.contains(&part)));
+            let queued = todo
+                .iter()
+                .any(|(n, t)| ok(n) && declared_in(t).is_ok_and(|d| d.contains(&part)));
             if declared || queued {
                 continue;
             }
             // The files that declare it, of the folders `from` keeps.
             let mut found: Vec<(String, String)> = vec![];
             for (path, t) in &index {
-                if done.iter().any(|f| f.name.as_deref() == Some(path.as_str())) {
+                if done
+                    .iter()
+                    .any(|f| f.name.as_deref() == Some(path.as_str()))
+                {
                     continue;
                 }
                 if from.as_ref().is_some_and(|f| !named_by(path, f)) || !t.contains(part.as_str()) {
@@ -5290,7 +6228,10 @@ fn files(source: &str, project: Option<&Project>, settings: &Settings) -> std::r
                 }
                 1 => {
                     for (path, t) in found {
-                        if !todo.iter().any(|(n, _)| n.as_deref() == Some(path.as_str())) {
+                        if !todo
+                            .iter()
+                            .any(|(n, _)| n.as_deref() == Some(path.as_str()))
+                        {
                             todo.push((Some(path), t));
                         }
                     }
@@ -5310,12 +6251,26 @@ fn files(source: &str, project: Option<&Project>, settings: &Settings) -> std::r
     }
     // The first reading again, knowing every part by its whole path: a
     // name alone is then read as the part it names (finding 13).
-    let known: BTreeSet<String> = done.iter().flat_map(|f| f.first.parts.iter().map(|p| p.name.clone())).collect();
+    let known: BTreeSet<String> = done
+        .iter()
+        .flat_map(|f| f.first.parts.iter().map(|p| p.name.clone()))
+        .collect();
     for f in &mut done {
-        f.first = Parser::new(f.tokens.clone(), None).knowing(&known).budget(settings.depth).model().map_err(|e| failed(&f.name, &f.source, e))?;
+        f.first = Parser::new(f.tokens.clone(), None)
+            .knowing(&known)
+            .budget(settings.depth)
+            .model()
+            .map_err(|e| failed(&f.name, &f.source, e))?;
     }
     // One reading of them all, then each file read again with it.
-    let mut all = Model { parts: vec![], contracts: vec![], examples: vec![], ties: vec![], arithmetic: Default::default(), generics: Default::default() };
+    let mut all = Model {
+        parts: vec![],
+        contracts: vec![],
+        examples: vec![],
+        ties: vec![],
+        arithmetic: Default::default(),
+        generics: Default::default(),
+    };
     // Where a file declares a part: for P012 on a piece of it.
     let declared_at = |tokens: &[(Tok, Pos)], name: &str| {
         tokens
@@ -5326,7 +6281,8 @@ fn files(source: &str, project: Option<&Project>, settings: &Settings) -> std::r
     // A part reopened in another file is one part, its pieces merged.
     for f in &done {
         for p in &f.first.parts {
-            add_part(&mut all.parts, p.clone(), declared_at(&f.tokens, &p.name)).map_err(|e| failed(&f.name, &f.source, e))?;
+            add_part(&mut all.parts, p.clone(), declared_at(&f.tokens, &p.name))
+                .map_err(|e| failed(&f.name, &f.source, e))?;
         }
         all.contracts.extend(f.first.contracts.iter().cloned());
         all.examples.extend(f.first.examples.iter().cloned());
@@ -5341,9 +6297,15 @@ fn files(source: &str, project: Option<&Project>, settings: &Settings) -> std::r
     model.contracts.clear();
     model.examples.clear();
     model.ties.clear();
-    let sources: BTreeMap<String, String> = done.iter().map(|f| (f.name.clone().unwrap_or_default(), f.source.clone())).collect();
+    let sources: BTreeMap<String, String> = done
+        .iter()
+        .map(|f| (f.name.clone().unwrap_or_default(), f.source.clone()))
+        .collect();
     for f in done {
-        let read = Parser::new(f.tokens.clone(), Some(&context)).budget(settings.depth).model().map_err(|e| failed(&f.name, &f.source, e))?;
+        let read = Parser::new(f.tokens.clone(), Some(&context))
+            .budget(settings.depth)
+            .model()
+            .map_err(|e| failed(&f.name, &f.source, e))?;
         for mut p in read.parts {
             p.file = f.name.clone();
             let at = declared_at(&f.tokens, &p.name);
@@ -5393,10 +6355,7 @@ fn files(source: &str, project: Option<&Project>, settings: &Settings) -> std::r
                     let unread: Vec<&String> = names.iter().filter(|n| !found(n)).collect();
                     if unread.len() == names.len() && !chooses {
                         let all = names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ");
-                        idle.push(format!(
-                            "`use {of}::…{from};` changes nothing: {all} is never written alone; write `{of}::{}` whole, or drop the use",
-                            names[0]
-                        ));
+                        idle.push(format!("`use {of}::…{from};` changes nothing: {all} is never written alone; write `{of}::{}` whole, or drop the use", names[0]));
                     } else {
                         for n in unread {
                             idle.push(format!("`{of}::{n}` in a `use` changes nothing: `{n}` is never written alone here"));

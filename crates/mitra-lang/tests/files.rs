@@ -19,7 +19,10 @@ const OVER: &str = "subject Calc {
 
 /// `load` over a project of these files, by their paths from its root.
 fn project(model: &str, files: &[(&str, &str)]) -> Result<Model, Loaded> {
-    let files = files.iter().map(|(n, t)| (n.to_string(), t.to_string())).collect();
+    let files = files
+        .iter()
+        .map(|(n, t)| (n.to_string(), t.to_string()))
+        .collect();
     load(model, &Project { files, model: None }, &Default::default())
 }
 
@@ -42,13 +45,20 @@ fn std_is_read_from_the_binary() {
     let none = parse(&OVER.replace("use Option from \"std\";", "")).unwrap();
     assert_eq!(errors(&none), Vec::<String>::new());
     // A use reads it for the whole model: a part is seen everywhere.
-    let other = format!("{}\nsubject Other {{ use Result from \"std\"; use Option from \"std\"; }}", OVER.replace("use Option from \"std\";", ""));
+    let other = format!(
+        "{}\nsubject Other {{ use Result from \"std\"; use Option from \"std\"; }}",
+        OVER.replace("use Option from \"std\";", "")
+    );
     assert_eq!(check(&parse(&other).unwrap()), vec![]);
 }
 
 #[test]
 fn std_has_only_its_parts() {
-    let e = project(&OVER.replace("use Option from \"std\";", "use Opshun from \"std\";"), &[]).unwrap_err();
+    let e = project(
+        &OVER.replace("use Option from \"std\";", "use Opshun from \"std\";"),
+        &[],
+    )
+    .unwrap_err();
     assert_eq!(e.error.code.to_string(), "P010");
     assert!(
         e.error.message.contains("no part `Opshun` from \"std\": no file or folder of the project whose path ends with \"std\" declares it"),
@@ -57,8 +67,16 @@ fn std_has_only_its_parts() {
     );
     assert_eq!((e.error.at.line, e.error.at.column), (2, 9));
     // The retired form is no form: `std` is a part's name like any.
-    let e = project(&OVER.replace("use Option from \"std\";", "use std::core::Option;"), &[]).unwrap_err();
-    assert!(e.error.message.contains("no part `std`"), "{}", e.error.message);
+    let e = project(
+        &OVER.replace("use Option from \"std\";", "use std::core::Option;"),
+        &[],
+    )
+    .unwrap_err();
+    assert!(
+        e.error.message.contains("no part `std`"),
+        "{}",
+        e.error.message
+    );
 }
 
 #[test]
@@ -72,22 +90,57 @@ subject Geometry {
     use Option from \"std\";
     fn first(p: Point) -> o: Option<rational> { Some(p.x) }
 }";
-    let m = project(model, &[("shapes/geometry.mitra", geometry), ("notes/other.mitra", "subject Other { }")]).unwrap();
+    let m = project(
+        model,
+        &[
+            ("shapes/geometry.mitra", geometry),
+            ("notes/other.mitra", "subject Other { }"),
+        ],
+    )
+    .unwrap();
     assert_eq!(check(&m), vec![]);
-    let files: Vec<(&str, Option<&str>)> = m.parts.iter().map(|p| (p.name.as_str(), p.file.as_deref())).collect();
+    let files: Vec<(&str, Option<&str>)> = m
+        .parts
+        .iter()
+        .map(|p| (p.name.as_str(), p.file.as_deref()))
+        .collect();
     assert_eq!(
         files,
-        [("Calc", None), ("Point", Some("shapes/geometry.mitra")), ("Geometry", Some("shapes/geometry.mitra")), ("Option", Some("std/option.mitra")),]
+        [
+            ("Calc", None),
+            ("Point", Some("shapes/geometry.mitra")),
+            ("Geometry", Some("shapes/geometry.mitra")),
+            ("Option", Some("std/option.mitra")),
+        ]
     );
     // No file: P010 where the use is.
     let e = project(model, &[]).unwrap_err();
-    assert_eq!((e.file.as_str(), e.error.code.to_string()), ("", "P010".to_string()));
-    assert_eq!(e.error.message, "no part `Geometry`: no file of the project declares it");
+    assert_eq!(
+        (e.file.as_str(), e.error.code.to_string()),
+        ("", "P010".to_string())
+    );
+    assert_eq!(
+        e.error.message,
+        "no part `Geometry`: no file of the project declares it"
+    );
     assert_eq!((e.error.at.line, e.error.at.column), (2, 9));
     // An error inside a file is given with that file.
-    let e = project(model, &[("shapes/geometry.mitra", "subject record Point { x: }\nsubject Geometry { }")]).unwrap_err();
-    assert_eq!((e.file.as_str(), e.error.code.to_string()), ("shapes/geometry.mitra", "P003".to_string()));
-    assert!(e.error.render(&e.file, &e.source).contains("shapes/geometry.mitra:1:"));
+    let e = project(
+        model,
+        &[(
+            "shapes/geometry.mitra",
+            "subject record Point { x: }\nsubject Geometry { }",
+        )],
+    )
+    .unwrap_err();
+    assert_eq!(
+        (e.file.as_str(), e.error.code.to_string()),
+        ("shapes/geometry.mitra", "P003".to_string())
+    );
+    assert!(e
+        .error
+        .render(&e.file, &e.source)
+        .contains("shapes/geometry.mitra:1:"));
 }
 
 #[test]
@@ -108,21 +161,34 @@ fn a_folder_is_a_name_space() {
     );
     // `from` tells them apart, by the end of a file's or folder's path.
     for from in ["memory", "memory/store"] {
-        let text = model.replace("use Store::get;", &format!("use Store::get from \"{from}\";"));
+        let text = model.replace(
+            "use Store::get;",
+            &format!("use Store::get from \"{from}\";"),
+        );
         let m = project(&text, &files).unwrap_or_else(|e| panic!("{from}: {e:?}"));
         let store = m.parts.iter().find(|p| p.name == "Store").unwrap();
         assert_eq!(store.file.as_deref(), Some("memory/store.mitra"), "{from}");
     }
     // "store" ends both paths: still two.
     let text = model.replace("use Store::get;", "use Store::get from \"store\";");
-    assert_eq!(project(&text, &files).unwrap_err().error.code.to_string(), "P014");
+    assert_eq!(
+        project(&text, &files).unwrap_err().error.code.to_string(),
+        "P014"
+    );
     // By whole names: "ore" ends no name.
     let text = model.replace("use Store::get;", "use Store::get from \"ore\";");
-    assert_eq!(project(&text, &files).unwrap_err().error.code.to_string(), "P010");
+    assert_eq!(
+        project(&text, &files).unwrap_err().error.code.to_string(),
+        "P010"
+    );
     // A part reopened in two files of one folder is read whole.
     let more = "subject Store { fn put(k: integer) -> v: integer { k } }";
     let text = model.replace("use Store::get;", "use Store::{get, put};");
-    let m = project(&text, &[("memory/store.mitra", memory), ("memory/more.mitra", more)]).unwrap();
+    let m = project(
+        &text,
+        &[("memory/store.mitra", memory), ("memory/more.mitra", more)],
+    )
+    .unwrap();
     assert_eq!(check(&m), vec![]);
     let store = m.parts.iter().find(|p| p.name == "Store").unwrap();
     assert_eq!(store.functions.len(), 2);
@@ -132,29 +198,54 @@ fn a_folder_is_a_name_space() {
 fn with_no_project_a_part_not_found_is_left_to_check() {
     // `parse` reads std only: a part used and declared nowhere is M016's.
     let m = parse("subject A { use Geometry::f; }").unwrap();
-    assert_eq!(errors(&m), ["error[M016]: `use Geometry` names no other part\n --> A"]);
+    assert_eq!(
+        errors(&m),
+        ["error[M016]: `use Geometry` names no other part\n --> A"]
+    );
 }
 
 #[test]
 fn only_a_file_that_declares_a_used_part_is_read() {
     // A draft that does not parse and a store sit in the project; they
     // declare nothing the model uses, so they are not read.
-    let model = "subject Calc { use Geometry::first; fn f(x: rational) -> y: rational { first(x) } }";
+    let model =
+        "subject Calc { use Geometry::first; fn f(x: rational) -> y: rational { first(x) } }";
     let geometry = "subject Geometry { fn first(x: rational) -> y: rational { x } }";
     let draft = "subject Draft { use Geometry::first; fn g( }";
     let store = "review 1 { by: \"human:ana\" }";
-    let m = project(model, &[("drafts/draft.mitra", draft), ("evidence.mitra", store), ("shapes/geometry.mitra", geometry)]).unwrap();
+    let m = project(
+        model,
+        &[
+            ("drafts/draft.mitra", draft),
+            ("evidence.mitra", store),
+            ("shapes/geometry.mitra", geometry),
+        ],
+    )
+    .unwrap();
     assert_eq!(check(&m), vec![]);
     assert_eq!(m.parts.len(), 2);
     // An environment, and a data part, are found by their words too.
     let model = "subject Calc { use Clock::now; use Tick; fn f(t: Tick) -> y: integer { now() } }";
-    let clock = "environment Clock { fn now() -> t: integer; }\nenvironment record Tick { n: integer }";
-    let m = project(model, &[("drafts/draft.mitra", draft), ("io/clock.mitra", clock)]).unwrap();
+    let clock =
+        "environment Clock { fn now() -> t: integer; }\nenvironment record Tick { n: integer }";
+    let m = project(
+        model,
+        &[("drafts/draft.mitra", draft), ("io/clock.mitra", clock)],
+    )
+    .unwrap();
     assert_eq!(check(&m), vec![]);
-    let model = "subject Calc { use Geometry::first; fn f(x: rational) -> y: rational { first(x) } }";
+    let model =
+        "subject Calc { use Geometry::first; fn f(x: rational) -> y: rational { first(x) } }";
     // The draft is read, and its error given, once it declares the part.
     let draft = "subject Geometry { fn g( }";
-    let e = project(model, &[("drafts/draft.mitra", draft), ("shapes/geometry.mitra", geometry)]).unwrap_err();
+    let e = project(
+        model,
+        &[
+            ("drafts/draft.mitra", draft),
+            ("shapes/geometry.mitra", geometry),
+        ],
+    )
+    .unwrap_err();
     assert_eq!(e.error.code.to_string(), "P014");
 }
 
@@ -165,8 +256,19 @@ fn files_that_use_each_other_are_read_once() {
     // `B` uses `A`, which the model declares: read once.
     let m = project(a, &[("b.mitra", b), ("a.mitra", a)]).unwrap();
     assert_eq!(m.parts.len(), 2);
-    let files = vec![("a.mitra".to_string(), a.to_string()), ("b.mitra".to_string(), b.to_string())];
-    let m = load(a, &Project { files, model: Some("a.mitra".to_string()) }, &Default::default()).unwrap();
+    let files = vec![
+        ("a.mitra".to_string(), a.to_string()),
+        ("b.mitra".to_string(), b.to_string()),
+    ];
+    let m = load(
+        a,
+        &Project {
+            files,
+            model: Some("a.mitra".to_string()),
+        },
+        &Default::default(),
+    )
+    .unwrap();
     assert_eq!(m.parts.len(), 2);
 }
 

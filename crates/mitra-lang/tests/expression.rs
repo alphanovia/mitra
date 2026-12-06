@@ -7,7 +7,9 @@
 mod common;
 
 use common::{apply, inline, let_in, Rng};
-use mitra_lang::expression::{check, eval, fits, strict, substitute, Arg, Expression, Fault, Outcome, Reading, Standard};
+use mitra_lang::expression::{
+    check, eval, fits, strict, substitute, Arg, Expression, Fault, Outcome, Reading, Standard,
+};
 use proptest::prelude::*;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,7 +46,9 @@ impl Standard for Counting {
     }
     fn gives(&self, op: &Op, takes: &[Ty]) -> Option<Ty> {
         match (op, takes) {
-            (Op::Zero, []) | (Op::Succ | Op::Pred, [Ty::Nat]) | (Op::IfZero, [Ty::Nat, Ty::Nat, Ty::Nat]) => Some(Ty::Nat),
+            (Op::Zero, [])
+            | (Op::Succ | Op::Pred, [Ty::Nat])
+            | (Op::IfZero, [Ty::Nat, Ty::Nat, Ty::Nat]) => Some(Ty::Nat),
             (Op::Let, [_, b]) | (Op::Pair, [_, _, b]) => Some(b.clone()),
             _ => None,
         }
@@ -74,7 +78,12 @@ impl Reading for Counting {
             _ => Err(Fault::Stuck),
         }
     }
-    fn bind(&self, op: &Op, args: &[Counted], run: &mut dyn FnMut(usize, &[Counted]) -> Counted) -> Counted {
+    fn bind(
+        &self,
+        op: &Op,
+        args: &[Counted],
+        run: &mut dyn FnMut(usize, &[Counted]) -> Counted,
+    ) -> Counted {
         match (op, args) {
             (Op::Let, [a, _]) => run(1, std::slice::from_ref(a)),
             (Op::Pair, [a, b, _]) => run(2, &[a.clone(), b.clone()]),
@@ -108,9 +117,15 @@ fn let_(x: &str, value: E, body: E) -> E {
 }
 /// `let (x, y) = (a, b); body`.
 fn pair(x: &str, y: &str, a: E, b: E, body: E) -> E {
-    let plain = |body| Arg { binds: vec![], body };
+    let plain = |body| Arg {
+        binds: vec![],
+        body,
+    };
     let names = vec![x.to_string(), y.to_string()];
-    Expression::Apply(Op::Pair, vec![plain(a), plain(b), Arg { binds: names, body }])
+    Expression::Apply(
+        Op::Pair,
+        vec![plain(a), plain(b), Arg { binds: names, body }],
+    )
 }
 fn nat() -> BTreeMap<String, Ty> {
     BTreeMap::from([("n".to_string(), Ty::Nat)])
@@ -127,26 +142,44 @@ fn checking() {
     assert_eq!(check(&Counting, &nat(), &succ(n())), Some(Ty::Nat));
     assert_eq!(check(&Counting, &BTreeMap::new(), &n()), None);
     assert_eq!(check(&Counting, &nat(), &op(Op::Succ, vec![])), None);
-    assert_eq!(check(&Counting, &nat(), &op(Op::Succ, vec![n(), n()])), None);
+    assert_eq!(
+        check(&Counting, &nat(), &op(Op::Succ, vec![n(), n()])),
+        None
+    );
 }
 
 #[test]
 fn evaluating() {
     assert_eq!(eval(&Counting, &at(4), &pred(n())), Ok(3));
-    assert_eq!(eval(&Counting, &at(0), &pred(n())), Err(Fault::Op("pred of zero")));
+    assert_eq!(
+        eval(&Counting, &at(0), &pred(n())),
+        Err(Fault::Op("pred of zero"))
+    );
     assert_eq!(eval(&Counting, &BTreeMap::new(), &n()), Err(Fault::Stuck));
     // The branch not taken may fault.
     let guarded = op(Op::IfZero, vec![n(), zero(), pred(n())]);
     assert_eq!(eval(&Counting, &at(0), &guarded), Ok(0));
     // A strict operation gives the first fault, left to right.
-    let first: Vec<Counted> = vec![Ok(1), Err(Fault::Op("a")), Err(Fault::Stuck), Err(Fault::Op("b"))];
+    let first: Vec<Counted> = vec![
+        Ok(1),
+        Err(Fault::Op("a")),
+        Err(Fault::Stuck),
+        Err(Fault::Op("b")),
+    ];
     assert_eq!(strict(&first), Err(Fault::Op("a")));
-    assert_eq!(eval(&Counting, &at(u64::MAX), &succ(n())), Err(Fault::Op("too big")));
+    assert_eq!(
+        eval(&Counting, &at(u64::MAX), &succ(n())),
+        Err(Fault::Op("too big"))
+    );
 }
 
 #[test]
 fn fitting() {
-    assert!(fits(&Counting, &nat(), &BTreeMap::from([("n".to_string(), 1), ("m".to_string(), 2)])));
+    assert!(fits(
+        &Counting,
+        &nat(),
+        &BTreeMap::from([("n".to_string(), 1), ("m".to_string(), 2)])
+    ));
     assert!(!fits(&Counting, &nat(), &BTreeMap::new()));
     assert!(fits(&Counting, &BTreeMap::new(), &BTreeMap::new()));
 }
@@ -161,22 +194,37 @@ fn letting() {
     let e = let_("x", succ(n()), let_("x", succ(name("x")), name("x")));
     assert_eq!(eval(&Counting, &at(1), &e), Ok(3));
     // An input shadowed: let n = 0; n + 1
-    assert_eq!(eval(&Counting, &at(5), &let_("n", zero(), succ(n()))), Ok(1));
+    assert_eq!(
+        eval(&Counting, &at(5), &let_("n", zero(), succ(n()))),
+        Ok(1)
+    );
     // Lexical scope: let x = n; let n = 0; x is the input n.
     let e = let_("x", n(), let_("n", zero(), name("x")));
     assert_eq!(eval(&Counting, &at(5), &e), Ok(5));
     // A name is bound in the body only.
-    let e = op(Op::IfZero, vec![let_("x", zero(), name("x")), name("x"), name("x")]);
+    let e = op(
+        Op::IfZero,
+        vec![let_("x", zero(), name("x")), name("x"), name("x")],
+    );
     assert_eq!(check(&Counting, &nat(), &e), None);
     assert_eq!(eval(&Counting, &at(5), &e), Err(Fault::Stuck));
-    assert_eq!(check(&Counting, &nat(), &let_("x", name("x"), zero())), None);
+    assert_eq!(
+        check(&Counting, &nat(), &let_("x", name("x"), zero())),
+        None
+    );
     // What a let binds checks even when it is not read, as in Rust.
     let e = let_("x", op(Op::Succ, vec![]), zero());
     assert_eq!(check(&Counting, &nat(), &e), None);
     // A fault in what a let binds counts where it is read only: unlike
     // Rust, `let x = 0 - 1; 0` has a value.
-    assert_eq!(eval(&Counting, &at(5), &let_("x", pred(zero()), zero())), Ok(0));
-    assert_eq!(eval(&Counting, &at(5), &let_("x", pred(zero()), succ(name("x")))), Err(Fault::Op("pred of zero")));
+    assert_eq!(
+        eval(&Counting, &at(5), &let_("x", pred(zero()), zero())),
+        Ok(0)
+    );
+    assert_eq!(
+        eval(&Counting, &at(5), &let_("x", pred(zero()), succ(name("x")))),
+        Err(Fault::Op("pred of zero"))
+    );
     // let x = n - 1; if n == 0 { 0 } else { x }
     let guarded = let_("x", pred(n()), op(Op::IfZero, vec![n(), zero(), name("x")]));
     assert_eq!(eval(&Counting, &at(0), &guarded), Ok(0));
@@ -190,7 +238,13 @@ fn letting() {
 #[test]
 fn binding() {
     // let (x, y) = (n + 1, 0); if y == 0 { x } else { y }
-    let e = pair("x", "y", succ(n()), zero(), op(Op::IfZero, vec![name("y"), name("x"), name("y")]));
+    let e = pair(
+        "x",
+        "y",
+        succ(n()),
+        zero(),
+        op(Op::IfZero, vec![name("y"), name("x"), name("y")]),
+    );
     assert_eq!(check(&Counting, &nat(), &e), Some(Ty::Nat));
     assert_eq!(eval(&Counting, &at(4), &e), Ok(5));
     // Two names alike: the last is the one read, in type and in value.
@@ -198,13 +252,43 @@ fn binding() {
     assert_eq!(eval(&Counting, &at(4), &e), Ok(5));
     let wrong: Vec<E> = vec![
         // A name on an argument that binds none.
-        Expression::Apply(Op::Let, vec![Arg { binds: vec!["x".to_string()], body: zero() }, Arg { binds: vec!["y".to_string()], body: name("y") }]),
+        Expression::Apply(
+            Op::Let,
+            vec![
+                Arg {
+                    binds: vec!["x".to_string()],
+                    body: zero(),
+                },
+                Arg {
+                    binds: vec!["y".to_string()],
+                    body: name("y"),
+                },
+            ],
+        ),
         // No name where one is bound.
         op(Op::Let, vec![zero(), zero()]),
         // An operation that binds nothing, given a name.
-        Expression::Apply(Op::Succ, vec![Arg { binds: vec!["x".to_string()], body: zero() }]),
+        Expression::Apply(
+            Op::Succ,
+            vec![Arg {
+                binds: vec!["x".to_string()],
+                body: zero(),
+            }],
+        ),
         // Two names where one is bound.
-        Expression::Apply(Op::Let, vec![Arg { binds: vec![], body: zero() }, Arg { binds: vec!["x".to_string(), "y".to_string()], body: name("x") }]),
+        Expression::Apply(
+            Op::Let,
+            vec![
+                Arg {
+                    binds: vec![],
+                    body: zero(),
+                },
+                Arg {
+                    binds: vec!["x".to_string(), "y".to_string()],
+                    body: name("x"),
+                },
+            ],
+        ),
     ];
     for e in wrong {
         assert_eq!(check(&Counting, &nat(), &e), None, "{e:?}");
@@ -219,16 +303,33 @@ fn binding() {
 fn substituting() {
     // y := n + 1 in `if y == 0 { y } else { 0 }`.
     let e = op(Op::IfZero, vec![name("y"), name("y"), zero()]);
-    assert_eq!(substitute(&e, "y", &succ(n())), op(Op::IfZero, vec![succ(n()), succ(n()), zero()]));
+    assert_eq!(
+        substitute(&e, "y", &succ(n())),
+        op(Op::IfZero, vec![succ(n()), succ(n()), zero()])
+    );
     // Shadowed: in `let y = 0; y`, y is not the one written.
     let e = let_("y", zero(), name("y"));
     assert_eq!(substitute(&e, "y", &n()), e);
     // In `let x = 0; y`, writing `x` for `y` renames the let's x first.
     let e = let_("x", zero(), succ(name("y")));
-    assert_eq!(substitute(&e, "y", &name("x")), let_("x'", zero(), succ(name("x"))));
+    assert_eq!(
+        substitute(&e, "y", &name("x")),
+        let_("x'", zero(), succ(name("x")))
+    );
     // The new name is not one the body uses.
-    let e = let_("x", zero(), op(Op::IfZero, vec![name("y"), name("x'"), name("x")]));
-    assert_eq!(substitute(&e, "y", &name("x")), let_("x''", zero(), op(Op::IfZero, vec![name("x"), name("x'"), name("x''")])));
+    let e = let_(
+        "x",
+        zero(),
+        op(Op::IfZero, vec![name("y"), name("x'"), name("x")]),
+    );
+    assert_eq!(
+        substitute(&e, "y", &name("x")),
+        let_(
+            "x''",
+            zero(),
+            op(Op::IfZero, vec![name("x"), name("x'"), name("x''")])
+        )
+    );
     // Nothing is renamed where the name is not read.
     let e = let_("x", zero(), zero());
     assert_eq!(substitute(&e, "y", &name("x")), e);
@@ -239,7 +340,13 @@ fn substituting() {
     assert_eq!(substitute(&e, "y", &with), let_("x", zero(), with.clone()));
     // Two names alike, the last read: each renamed, the read one kept so.
     // `let (x, x) = (0, n + 1); if y == 0 { x } else { 0 }`, y := the input x.
-    let e = pair("x", "x", zero(), succ(n()), op(Op::IfZero, vec![name("y"), name("x"), zero()]));
+    let e = pair(
+        "x",
+        "x",
+        zero(),
+        succ(n()),
+        op(Op::IfZero, vec![name("y"), name("x"), zero()]),
+    );
     let written = substitute(&e, "y", &name("x"));
     let values = BTreeMap::from([("x".to_string(), 0), ("n".to_string(), 6)]);
     assert_eq!(eval(&Counting, &values, &written), Ok(7));
@@ -271,7 +378,12 @@ impl Reading for Tally {
         self.0.set(self.0.get() + 1);
         Counting.apply(op, args)
     }
-    fn bind(&self, op: &Op, args: &[Counted], run: &mut dyn FnMut(usize, &[Counted]) -> Counted) -> Counted {
+    fn bind(
+        &self,
+        op: &Op,
+        args: &[Counted],
+        run: &mut dyn FnMut(usize, &[Counted]) -> Counted,
+    ) -> Counted {
         Counting.bind(op, args, run)
     }
 }
@@ -281,7 +393,11 @@ impl Reading for Tally {
 #[test]
 fn a_let_is_evaluated_once() {
     let twice = succ(succ(n()));
-    let e = let_("x", twice, op(Op::IfZero, vec![name("x"), name("x"), name("x")]));
+    let e = let_(
+        "x",
+        twice,
+        op(Op::IfZero, vec![name("x"), name("x"), name("x")]),
+    );
     let (shared, written) = (Tally(Cell::new(0)), Tally(Cell::new(0)));
     assert_eq!(eval(&shared, &at(1), &e), Ok(3));
     assert_eq!(eval(&written, &at(1), &inline(&e, &is_let)), Ok(3));
@@ -406,7 +522,9 @@ impl Standard for Picking {
     }
     fn gives(&self, op: &Pick, takes: &[Num]) -> Option<Num> {
         match (op, takes) {
-            (Pick::Int(_), []) | (Pick::Sub | Pick::Choose, [Num, Num]) | (Pick::Let, [Num, Num]) => Some(Num),
+            (Pick::Int(_), [])
+            | (Pick::Sub | Pick::Choose, [Num, Num])
+            | (Pick::Let, [Num, Num]) => Some(Num),
             _ => None,
         }
     }
@@ -429,12 +547,20 @@ impl Reading for Sets {
     fn apply(&self, op: &Pick, args: &[Picked]) -> Picked {
         Ok(match (op, strict(args)?.as_slice()) {
             (Pick::Int(n), []) => BTreeSet::from([*n]),
-            (Pick::Sub, [a, b]) => a.iter().flat_map(|x| b.iter().map(move |y| x.wrapping_sub(*y))).collect(),
+            (Pick::Sub, [a, b]) => a
+                .iter()
+                .flat_map(|x| b.iter().map(move |y| x.wrapping_sub(*y)))
+                .collect(),
             (Pick::Choose, [a, b]) => a.union(b).copied().collect(),
             _ => return Err(Fault::Stuck),
         })
     }
-    fn bind(&self, op: &Pick, args: &[Picked], run: &mut dyn FnMut(usize, &[Picked]) -> Picked) -> Picked {
+    fn bind(
+        &self,
+        op: &Pick,
+        args: &[Picked],
+        run: &mut dyn FnMut(usize, &[Picked]) -> Picked,
+    ) -> Picked {
         match (op, args) {
             (Pick::Let, [value, _]) => {
                 let mut all = BTreeSet::new();
@@ -463,12 +589,20 @@ fn int(n: i64) -> Expression<Pick> {
 fn a_let_chooses_once() {
     let x = || Expression::Name("x".to_string());
     let coin = pick(Pick::Choose, vec![int(0), int(1)]);
-    let e = let_in(Pick::Let, "x", coin.clone(), pick(Pick::Sub, vec![x(), x()]));
+    let e = let_in(
+        Pick::Let,
+        "x",
+        coin.clone(),
+        pick(Pick::Sub, vec![x(), x()]),
+    );
     assert_eq!(check(&Picking, &BTreeMap::new(), &e), Some(Num));
     assert_eq!(eval(&Sets, &BTreeMap::new(), &e), Ok(BTreeSet::from([0])));
     let written = inline(&e, &|op| matches!(op, Pick::Let));
     assert_eq!(written, pick(Pick::Sub, vec![coin.clone(), coin]));
-    assert_eq!(eval(&Sets, &BTreeMap::new(), &written), Ok(BTreeSet::from([-1, 0, 1])));
+    assert_eq!(
+        eval(&Sets, &BTreeMap::new(), &written),
+        Ok(BTreeSet::from([-1, 0, 1]))
+    );
 }
 
 /// A random expression of Picking, its names `c`, an input, and those
@@ -561,7 +695,10 @@ fn rows_of_free_and_substitute() {
     let mut rng = Rng::new(17);
     let mut shown = 0;
     while shown < 60 {
-        let (e, w) = (random(&mut rng, 4, &mut vec![], &NAMES), random(&mut rng, 2, &mut vec![], &NAMES));
+        let (e, w) = (
+            random(&mut rng, 4, &mut vec![], &NAMES),
+            random(&mut rng, 2, &mut vec![], &NAMES),
+        );
         let (me, mw) = (modelled(&e), modelled(&w));
         let x = *rng.pick(&NAMES);
         println!("mitra: row free ({me}, {x:?}) -> {}", mitra_lang::expression::free(&e).contains(x));

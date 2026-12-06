@@ -11,7 +11,11 @@ fn findings(text: &str) -> Vec<String> {
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     let errors = check(&model);
     assert!(errors.is_empty(), "{errors:?}");
-    agree(&model, &Settings::default()).1.iter().map(|f| f.to_string()).collect()
+    agree(&model, &Settings::default())
+        .1
+        .iter()
+        .map(|f| f.to_string())
+        .collect()
 }
 
 fn refused(text: &str) -> String {
@@ -20,7 +24,11 @@ fn refused(text: &str) -> String {
 
 fn functions(text: &str) -> Vec<String> {
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
-    model.parts.iter().flat_map(|p| p.functions.iter().map(move |f| format!("{}::{}", p.name, f.name))).collect()
+    model
+        .parts
+        .iter()
+        .flat_map(|p| p.functions.iter().map(move |f| format!("{}::{}", p.name, f.name)))
+        .collect()
 }
 
 const LISTS: &str = "subject Lists {
@@ -47,9 +55,13 @@ fn a_call_and_a_row_at_a_type_are_a_function_of_their_own() {
 #[test]
 fn a_body_is_checked_at_stand_in_types() {
     // `c == b` fails at the stand-in: `a₁` and `a₂` differ.
-    let found = findings("subject S { fn pick<A>(a: A, b: A) -> c: A { a } where { claim second: c == b; } }");
+    let found = findings(
+        "subject S { fn pick<A>(a: A, b: A) -> c: A { a } where { claim second: c == b; } }",
+    );
     assert!(found.iter().any(|f| f.contains("A001") && f.contains("a = a₁, b = a₂")), "{found:?}");
-    let held = findings("subject S { fn pick<A>(a: A, b: A, l: bool) -> c: A { if l { a } else { b } } where { claim from: c == a || c == b; } }");
+    let held = findings(
+        "subject S { fn pick<A>(a: A, b: A, l: bool) -> c: A { if l { a } else { b } } where { claim from: c == a || c == b; } }",
+    );
     assert!(held.is_empty(), "{held:?}");
 }
 
@@ -190,7 +202,10 @@ fn a_call_gives_the_associated_type_the_impl_names() {
             fn wrong(ops: [bool]) -> n: integer {{ total(Small {{ widest: 2 }}, ops) }}
         }}"
     ));
-    assert!(e.contains("P021") && e.contains("names `type Op = integer`") && e.contains("`L::Op` as `bool`"), "{e}");
+    assert!(
+        e.contains("P021") && e.contains("names `type Op = integer`") && e.contains("`L::Op` as `bool`"),
+        "{e}"
+    );
 }
 
 // mitra: supports generic::bounds

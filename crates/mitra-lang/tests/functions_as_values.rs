@@ -12,7 +12,11 @@ fn findings(text: &str) -> Vec<String> {
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     let errors = check(&model);
     assert!(errors.is_empty(), "{errors:?}");
-    agree(&model, &Settings::default()).1.iter().map(|f| f.to_string()).collect()
+    agree(&model, &Settings::default())
+        .1
+        .iter()
+        .map(|f| f.to_string())
+        .collect()
 }
 
 fn refused(text: &str) -> String {
@@ -21,7 +25,11 @@ fn refused(text: &str) -> String {
 
 fn functions(text: &str) -> Vec<String> {
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
-    model.parts.iter().flat_map(|p| p.functions.iter().map(move |f| format!("{}::{}", p.name, f.name))).collect()
+    model
+        .parts
+        .iter()
+        .flat_map(|p| p.functions.iter().map(move |f| format!("{}::{}", p.name, f.name)))
+        .collect()
 }
 
 const PRICES: &str = "subject Prices {
@@ -41,9 +49,14 @@ const PRICES: &str = "subject Prices {
 #[test]
 fn each_call_at_a_named_function_is_a_function_of_its_own() {
     let fs = functions(PRICES);
-    for f in
-        ["Prices::twice", "Prices::twice<Prices.with_tax>", "Prices::twice<Prices.halve>", "Prices::four", "Prices::four<Prices.halve>", "Prices::twice.f.fn"]
-    {
+    for f in [
+        "Prices::twice",
+        "Prices::twice<Prices.with_tax>",
+        "Prices::twice<Prices.halve>",
+        "Prices::four",
+        "Prices::four<Prices.halve>",
+        "Prices::twice.f.fn",
+    ] {
         assert!(fs.contains(&f.to_string()), "{f} in {fs:?}");
     }
     assert!(findings(PRICES).is_empty(), "{:?}", findings(PRICES));
@@ -54,7 +67,10 @@ fn each_call_at_a_named_function_is_a_function_of_its_own() {
 fn a_row_runs_the_function_it_names() {
     let wrong = PRICES.replace("(Prices::with_tax, 2.0) -> 2.88", "(Prices::halve, 2.0) -> 0.6");
     let found = findings(&wrong);
-    assert!(found.iter().any(|f| f.contains("A002") && f.contains("twice<Prices.halve>") && f.contains("0.5")), "{found:?}");
+    assert!(
+        found.iter().any(|f| f.contains("A002") && f.contains("twice<Prices.halve>") && f.contains("0.5")),
+        "{found:?}"
+    );
 }
 
 const POSITIVE: &str = "contract Positive {
@@ -89,22 +105,31 @@ fn a_bound_takes_only_a_function_that_fulfils_it() {
         "examples { (Prices::fee, 3) -> 4 }\n    }\n    fn other(n: integer) -> c: integer { charged(plain, n) } where {",
     );
     let said = refused(&wrong);
-    assert!(said.contains("P020") && said.contains("`plain` has no `impl Positive for plain`"), "{said}");
+    assert!(
+        said.contains("P020") && said.contains("`plain` has no `impl Positive for plain`"),
+        "{said}"
+    );
 }
 
 // mitra: supports higher::only_called
 #[test]
 fn functions_are_never_compared() {
-    let said = refused("subject S { record { } fn same(f: fn(integer) -> integer, g: fn(integer) -> integer) -> b: bool { f == g } }");
+    let said = refused(
+        "subject S { record { } fn same(f: fn(integer) -> integer, g: fn(integer) -> integer) -> b: bool { f == g } }",
+    );
     assert!(said.contains("P022"), "{said}");
 }
 
 // mitra: supports higher::only_called
 #[test]
 fn a_function_is_only_called_or_passed_on() {
-    let held = refused("subject S { record { } fn h(p: integer) -> q: integer { p } fn keep(a: integer) -> q: integer { let g = h; a } }");
+    let held = refused(
+        "subject S { record { } fn h(p: integer) -> q: integer { p } fn keep(a: integer) -> q: integer { let g = h; a } }",
+    );
     assert!(held.contains("P023"), "{held}");
-    let given = refused("subject S { record { } fn h(p: integer) -> q: integer { p } fn keep(a: integer) -> q: integer { h(h) } }");
+    let given = refused(
+        "subject S { record { } fn h(p: integer) -> q: integer { p } fn keep(a: integer) -> q: integer { h(h) } }",
+    );
     assert!(given.contains("P023"), "{given}");
     let typed = refused("subject S { record { } fn pick(a: integer) -> f: fn(integer) -> integer { a } }");
     assert!(typed.contains("P023"), "{typed}");

@@ -22,7 +22,10 @@ fn model(rules: &str) -> String {
 }
 
 fn errors(text: &str) -> Vec<String> {
-    check(&parse(text).unwrap()).iter().map(|e| e.to_string()).collect()
+    check(&parse(text).unwrap())
+        .iter()
+        .map(|e| e.to_string())
+        .collect()
 }
 
 /// The rules the checker takes: shown by their proofs.
@@ -58,7 +61,10 @@ fn each_step_alone_shows_its_rule() {
     let names = ["c", "d", "i", "n", "p", "t", "w"];
     let all: Vec<String> = names.iter().map(|n| format!("calc::half::{n}")).collect();
     assert_eq!(shown(&model(STEPS)), all);
-    let assumed: String = STEPS.lines().map(|l| l.split(" by ").next().unwrap().to_string() + ";\n").collect();
+    let assumed: String = STEPS
+        .lines()
+        .map(|l| l.split(" by ").next().unwrap().to_string() + ";\n")
+        .collect();
     assert_eq!(shown(&model(&assumed)), Vec::<String>::new());
 }
 
@@ -79,25 +85,51 @@ fn the_short_form_is_the_full_one() {
 fn a_step_that_shows_nothing_is_an_error() {
     for (rule, step) in [
         // r2 is missing: nothing gives (2).
-        ("correct(half, (1)) |- correct(half, (2)) by ponens", "ponens"),
+        (
+            "correct(half, (1)) |- correct(half, (2)) by ponens",
+            "ponens",
+        ),
         // Tollens argues against: it gives `!correct(half, (1))`.
-        ("half::r2, !correct(half, (2)) |- correct(half, (1)) by tollens", "tollens"),
+        (
+            "half::r2, !correct(half, (2)) |- correct(half, (1)) by tollens",
+            "tollens",
+        ),
         // A point is missing.
-        ("correct(half, (0)) |- all x in (n: 0..2): correct(half, x) by cases", "cases"),
+        (
+            "correct(half, (0)) |- all x in (n: 0..2): correct(half, x) by cases",
+            "cases",
+        ),
         // Cases of what is no all or any.
         ("correct(half, (0)) |- correct(half, (1)) by cases", "cases"),
         // Outside the all's set.
-        ("all x in (n: 0..5): correct(half, x) |- correct(half, (7)) by instance", "instance"),
-        ("correct(half, (7)) |- any x in (n: 0..5): correct(half, x) by witness", "witness"),
+        (
+            "all x in (n: 0..5): correct(half, x) |- correct(half, (7)) by instance",
+            "instance",
+        ),
+        (
+            "correct(half, (7)) |- any x in (n: 0..5): correct(half, x) by witness",
+            "witness",
+        ),
         // The all's set is wider than the premise's.
-        ("all x in (n: 0..3): correct(half, x) |- all y in (n: 0..5): correct(half, y) by intro", "intro"),
+        (
+            "all x in (n: 0..3): correct(half, x) |- all y in (n: 0..5): correct(half, y) by intro",
+            "intro",
+        ),
         // Nothing conflicts.
-        ("correct(half, (1)), half::r2 |- !correct(half, (1)) by reductio", "reductio"),
+        (
+            "correct(half, (1)), half::r2 |- !correct(half, (1)) by reductio",
+            "reductio",
+        ),
     ] {
         let text = model(&format!("        rule bad: {rule};"));
         let errors = errors(&text);
         assert_eq!(errors.len(), 1, "{rule}: {errors:?}");
-        assert!(errors[0].starts_with(&format!("error[M032]: no `{step}` of the premises shows `bad`: write the proof in full, `by ")), "{rule}: {errors:?}");
+        assert!(
+            errors[0].starts_with(&format!(
+                "error[M032]: no `{step}` of the premises shows `bad`: write the proof in full, `by "
+            )),
+            "{rule}: {errors:?}"
+        );
     }
 }
 
@@ -122,14 +154,27 @@ fn a_step_two_proofs_fill_in_is_an_error() {
     // Not shown: the checker does not choose.
     let m = parse(&text).unwrap();
     let e = explain(&m, &Ledger::default(), &Settings::default());
-    let proved = |name: &str| e.sources.iter().any(|(t, s)| matches!(s, Source::Proof) && t.prop == Prop::Named(name.to_string()));
+    let proved = |name: &str| {
+        e.sources
+            .iter()
+            .any(|(t, s)| matches!(s, Source::Proof) && t.prop == Prop::Named(name.to_string()))
+    };
     assert!(!proved("calc::half::both") && proved("calc::half::twice"));
     // Two in one place of a step.
-    let text = model("        rule pp: half::r2, correct(half, (1)), correct(half, (1)) |- correct(half, (2)) by ponens;");
+    let text = model(
+        "        rule pp: half::r2, correct(half, (1)), correct(half, (1)) |- correct(half, (2)) by ponens;",
+    );
     let two = errors(&text);
-    assert!(two[0].contains("`by ponens` shows `pp` 2 ways: `by ponens(calc::half::r2, 1)`, `by ponens(calc::half::r2, 2)`"), "{two:?}");
+    assert!(
+        two[0].contains(
+            "`by ponens` shows `pp` 2 ways: `by ponens(calc::half::r2, 1)`, `by ponens(calc::half::r2, 2)`"
+        ),
+        "{two:?}"
+    );
     // The same premise twice by its path is one premise: one proof.
-    let text = model("        rule one: half::r2, half::r2, correct(half, (1)) |- correct(half, (2)) by ponens;");
+    let text = model(
+        "        rule one: half::r2, half::r2, correct(half, (1)) |- correct(half, (2)) by ponens;",
+    );
     assert_eq!(shown(&text), ["calc::half::one"]);
 }
 
@@ -138,7 +183,9 @@ fn a_step_two_proofs_fill_in_is_an_error() {
 fn a_short_form_prints_as_written() {
     let text = model(STEPS);
     let printed = print(&parse(&text).unwrap());
-    for step in ["ponens", "tollens", "cases", "instance", "witness", "intro", "reductio"] {
+    for step in [
+        "ponens", "tollens", "cases", "instance", "witness", "intro", "reductio",
+    ] {
         assert!(printed.contains(&format!(" by {step};\n")), "{printed}");
     }
     assert_eq!(parse(&printed).unwrap(), parse(&text).unwrap());

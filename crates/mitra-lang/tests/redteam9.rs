@@ -27,11 +27,19 @@ fn agreed(text: &str) -> (Vec<Agreed>, Vec<Finding>) {
 }
 /// The outcome of the comparison at `at` against `against`.
 fn outcome(agreed: &[Agreed], at: &str, against: &str) -> Agreement {
-    let found = agreed.iter().find(|a| a.at.to_string() == at && a.against == against);
-    found.unwrap_or_else(|| panic!("no comparison of {at} against {against}: {agreed:?}")).agreement.clone()
+    let found = agreed
+        .iter()
+        .find(|a| a.at.to_string() == at && a.against == against);
+    found
+        .unwrap_or_else(|| panic!("no comparison of {at} against {against}: {agreed:?}"))
+        .agreement
+        .clone()
 }
 fn codes(findings: &[Finding]) -> Vec<String> {
-    findings.iter().map(|f| format!("{} at {}", f.code, f.at)).collect()
+    findings
+        .iter()
+        .map(|f| format!("{} at {}", f.code, f.at))
+        .collect()
 }
 
 // ------------------------------------------------------------ agree
@@ -51,7 +59,11 @@ subject s {
 }
 "#;
     let (agreed, _) = agreed(text);
-    assert_ne!(outcome(&agreed, "s::f", "claim `never`"), Agreement::Holds, "false at p = (true, false), never tried");
+    assert_ne!(
+        outcome(&agreed, "s::f", "claim `never`"),
+        Agreement::Holds,
+        "false at p = (true, false), never tried"
+    );
 }
 
 /// D1, with the default 64 points: six truths, 64 values, one row twice.
@@ -90,8 +102,14 @@ subject s {
 }
 "#;
     let (agreed, findings) = agreed(text);
-    assert_ne!(outcome(&agreed, "s::same", "claim `always`"), Agreement::Holds);
-    assert!(!codes(&findings).contains(&"A004 at s::swap".to_string()), "{findings:?}");
+    assert_ne!(
+        outcome(&agreed, "s::same", "claim `always`"),
+        Agreement::Holds
+    );
+    assert!(
+        !codes(&findings).contains(&"A004 at s::swap".to_string()),
+        "{findings:?}"
+    );
 }
 
 /// D3. A function that takes nothing has one point, `()`, and agree never
@@ -154,9 +172,15 @@ subject s {
     let errors = check(&parsed);
     if errors.is_empty() {
         let (agreed, findings) = agree(&parsed, &Settings::default());
-        assert!(!agreed.is_empty() && !findings.is_empty(), "accepted, and nothing compared: {agreed:?}");
+        assert!(
+            !agreed.is_empty() && !findings.is_empty(),
+            "accepted, and nothing compared: {agreed:?}"
+        );
     }
-    let errors: Vec<String> = errors.iter().map(|e| format!("{} at {}", e.code, e.at)).collect();
+    let errors: Vec<String> = errors
+        .iter()
+        .map(|e| format!("{} at {}", e.code, e.at))
+        .collect();
     // Each impl, said once: the same error twice is one.
     assert_eq!(errors, ["M020 at s::Bad"]);
 }
@@ -173,8 +197,14 @@ examples {
     (stone::speed::h = 5.0) -> ()
 }
 "#;
-    let errors: Vec<String> = check(&parse(text).unwrap()).iter().map(|e| e.code.to_string()).collect();
-    assert!(errors.contains(&"M021".to_string()) || errors.contains(&"M022".to_string()), "{errors:?}");
+    let errors: Vec<String> = check(&parse(text).unwrap())
+        .iter()
+        .map(|e| e.code.to_string())
+        .collect();
+    assert!(
+        errors.contains(&"M021".to_string()) || errors.contains(&"M022".to_string()),
+        "{errors:?}"
+    );
 }
 
 /// D7 (doc). "Every comparison the table lists gives Holds, Fails or a
@@ -184,10 +214,18 @@ examples {
 /// that count.
 #[test]
 fn d7_every_comparison_of_the_table_is_counted() {
-    let text = std::fs::read_to_string(format!("{}/examples/div/tied.mitra", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))).unwrap();
+    let text = std::fs::read_to_string(format!(
+        "{}/examples/div/tied.mitra",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
+    ))
+    .unwrap();
     let (agreed, _) = agreed(&text);
     let together = agreed.iter().any(|a| a.against == "its claims together");
-    assert!(together, "{} comparisons, none of the claims together", agreed.len());
+    assert!(
+        together,
+        "{} comparisons, none of the claims together",
+        agreed.len()
+    );
 }
 
 // ------------------------------------------------------------ check
@@ -208,7 +246,10 @@ subject stone {
     impl C<Ray> for up;
 }
 "#;
-    let errors: Vec<String> = check(&parse(text).unwrap()).iter().map(|e| e.code.to_string()).collect();
+    let errors: Vec<String> = check(&parse(text).unwrap())
+        .iter()
+        .map(|e| e.code.to_string())
+        .collect();
     assert!(!errors.contains(&"M018".to_string()), "{errors:?}");
 }
 
@@ -217,7 +258,9 @@ subject stone {
 #[test]
 fn n1_a_use_names_something_once() {
     for u in ["use sun::{};", "use sun::{light, light};"] {
-        let text = format!("environment sun {{ fn light() -> w: rational; }}\nsubject stone {{ {u} fn f(h: rational) -> v: rational {{ h }} }}");
+        let text = format!(
+            "environment sun {{ fn light() -> w: rational; }}\nsubject stone {{ {u} fn f(h: rational) -> v: rational {{ h }} }}"
+        );
         let errors = check(&parse(&text).unwrap());
         assert!(!errors.is_empty(), "{u} accepted");
     }
@@ -226,7 +269,10 @@ fn n1_a_use_names_something_once() {
 // ------------------------------------------------------------ evidence
 
 fn div() -> Model {
-    let path = format!("{}/examples/div/tied.mitra", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let path = format!(
+        "{}/examples/div/tied.mitra",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
+    );
     model(&std::fs::read_to_string(path).unwrap())
 }
 fn int(n: i64) -> Value {
@@ -249,19 +295,37 @@ fn d9_a_voice_of_mitra_is_no_voice_of_evidence() {
         let ledger = Ledger {
             ties: vec![],
             measurements: vec![],
-            reviews: vec![Review { from: None, seeing: vec!["test:read".to_string()], prop: path("calc::div::spec"), holds: true, by: by.to_string() }],
+            reviews: vec![Review {
+                from: None,
+                seeing: vec!["test:read".to_string()],
+                prop: path("calc::div::spec"),
+                holds: true,
+                by: by.to_string(),
+            }],
             supports: vec![],
         };
         let errors = evidence::check(&model, &ledger);
         let e = explain(&model, &ledger, &Default::default());
-        let v = e.verdicts.iter().find(|v| v.prop == spec).unwrap().verdict.clone();
+        let v = e
+            .verdicts
+            .iter()
+            .find(|v| v.prop == spec)
+            .unwrap()
+            .verdict
+            .clone();
         (errors, v)
     };
     assert_eq!(verdict("human:ana"), (vec![], Verdict::Explained));
     let (errors, v) = verdict("model");
-    assert!(!errors.is_empty(), "a review by `model` is accepted, and explain gives {v:?}");
+    assert!(
+        !errors.is_empty(),
+        "a review by `model` is accepted, and explain gives {v:?}"
+    );
     let (errors, _) = verdict("machine:mitra-check");
-    assert!(!errors.is_empty(), "a review in the checker's voice is accepted");
+    assert!(
+        !errors.is_empty(),
+        "a review in the checker's voice is accepted"
+    );
 }
 
 /// N2. One measurement says div gave q = 3 (an input: what a function
@@ -274,7 +338,11 @@ fn n2_a_port_is_an_input_or_an_output() {
     let ledger = Ledger {
         ties: vec![],
         measurements: vec![Measurement {
-            inputs: ports(&[("calc::div::a", int(6)), ("calc::div::b", int(2)), ("calc::div::q", int(3))]),
+            inputs: ports(&[
+                ("calc::div::a", int(6)),
+                ("calc::div::b", int(2)),
+                ("calc::div::q", int(3)),
+            ]),
             outputs: ports(&[("calc::div::q", int(4))]),
             seen: true,
             count: 1,
@@ -300,7 +368,11 @@ subject s {
 }
 "#;
     let model = model(text);
-    let key = simulation::Record { args: vec![], name: "Key".to_string(), fields: vec![].into() };
+    let key = simulation::Record {
+        args: vec![],
+        name: "Key".to_string(),
+        fields: vec![].into(),
+    };
     let ledger = Ledger {
         ties: vec![],
         measurements: vec![Measurement {
@@ -317,8 +389,14 @@ subject s {
     };
     assert!(!evidence::check(&model, &ledger).is_empty());
     // The same value as an example of the model is refused.
-    let example = text.replace("fn mk(n: integer) -> k: Key;", "fn mk(n: integer) -> k: Key where { examples { (1) -> Key {} } }");
-    let errors: Vec<String> = check(&parse(&example).unwrap()).iter().map(|e| e.code.to_string()).collect();
+    let example = text.replace(
+        "fn mk(n: integer) -> k: Key;",
+        "fn mk(n: integer) -> k: Key where { examples { (1) -> Key {} } }",
+    );
+    let errors: Vec<String> = check(&parse(&example).unwrap())
+        .iter()
+        .map(|e| e.code.to_string())
+        .collect();
     assert_eq!(errors, ["M004"]);
 }
 
@@ -372,7 +450,10 @@ subject s {
 "#;
     let (_, findings) = agreed(text);
     let messages: Vec<&str> = findings.iter().map(|f| f.message.as_str()).collect();
-    assert_eq!(messages, ["the body breaks claim `pos` at (), where it has no value: a division by zero"]);
+    assert_eq!(
+        messages,
+        ["the body breaks claim `pos` at (), where it has no value: a division by zero"]
+    );
 }
 
 /// D4 and D7: some value keeps a function's claims together, shown at a
@@ -396,9 +477,18 @@ subject s {
 }
 "#;
     let (agreed, findings) = agreed(text);
-    assert_eq!(outcome(&agreed, "s::lit", "its claims together"), Agreement::Holds);
-    assert!(matches!(outcome(&agreed, "s::never", "its claims together"), Agreement::Fails { .. }));
-    assert!(matches!(outcome(&agreed, "s::keys", "its claims together"), Agreement::Unknown { .. }));
+    assert_eq!(
+        outcome(&agreed, "s::lit", "its claims together"),
+        Agreement::Holds
+    );
+    assert!(matches!(
+        outcome(&agreed, "s::never", "its claims together"),
+        Agreement::Fails { .. }
+    ));
+    assert!(matches!(
+        outcome(&agreed, "s::keys", "its claims together"),
+        Agreement::Unknown { .. }
+    ));
     assert_eq!(codes(&findings), ["A007 at s::keys", "A004 at s::never"]);
 }
 
@@ -419,7 +509,10 @@ subject s {
 }
 "#;
     let (_, findings) = agreed(text);
-    let shown: Vec<String> = findings.iter().map(|f| format!("{} at {}: {}", f.code, f.at, f.message)).collect();
+    let shown: Vec<String> = findings
+        .iter()
+        .map(|f| format!("{} at {}: {}", f.code, f.at, f.message))
+        .collect();
     assert_eq!(
         shown,
         // Both impls break it: said once, at the contract (finding 10b).
@@ -450,7 +543,11 @@ examples {
 "#;
     let (agreed, findings) = agreed(text);
     // `stone::half` takes `h` and reads none of it (A021), aside here.
-    let shown: Vec<String> = findings.iter().filter(|f| f.code.to_string() != "A021").map(|f| format!("{} {}", f.code, f.message)).collect();
+    let shown: Vec<String> = findings
+        .iter()
+        .filter(|f| f.code.to_string() != "A021")
+        .map(|f| format!("{} {}", f.code, f.message))
+        .collect();
     assert_eq!(
         shown,
         [
@@ -460,7 +557,10 @@ examples {
         ]
     );
     // The world's value given is the one read.
-    assert_eq!(outcome(&agreed, "examples::0", "`stone::half::v`"), Agreement::Holds);
+    assert_eq!(
+        outcome(&agreed, "examples::0", "`stone::half::v`"),
+        Agreement::Holds
+    );
 }
 
 /// Ambiguous call: a name alone two glob uses read names two functions;
@@ -476,8 +576,14 @@ subject stone {
     fn speed(h: rational) -> v: rational { h * light() }
 }
 "#;
-    let errors: Vec<String> = check(&parse(text).unwrap()).iter().map(|e| format!("{} {}", e.code, e.message)).collect();
-    assert_eq!(errors, ["M017 `light` names several functions its uses read, `moon::light`, `sun::light`: write which"]);
+    let errors: Vec<String> = check(&parse(text).unwrap())
+        .iter()
+        .map(|e| format!("{} {}", e.code, e.message))
+        .collect();
+    assert_eq!(
+        errors,
+        ["M017 `light` names several functions its uses read, `moon::light`, `sun::light`: write which"]
+    );
 }
 
 /// D10, the rule half: a point written in a rule makes records as
@@ -493,7 +599,10 @@ subject s {
     }
 }
 "#;
-    let errors: Vec<String> = check(&parse(text).unwrap()).iter().map(|e| e.code.to_string()).collect();
+    let errors: Vec<String> = check(&parse(text).unwrap())
+        .iter()
+        .map(|e| e.code.to_string())
+        .collect();
     assert!(errors.contains(&"M004".to_string()), "{errors:?}");
 }
 
@@ -515,7 +624,13 @@ fn after_a_voice_is_of_a_kind() {
         let ledger = Ledger {
             ties: vec![],
             measurements: vec![],
-            reviews: vec![Review { from: None, seeing: vec![], prop: path("calc::div::spec"), holds: true, by: by.to_string() }],
+            reviews: vec![Review {
+                from: None,
+                seeing: vec![],
+                prop: path("calc::div::spec"),
+                holds: true,
+                by: by.to_string(),
+            }],
             supports: vec![],
         };
         let errors = evidence::check(&model, &ledger);
@@ -536,8 +651,14 @@ fn c1_a_chain_through_if_doubles_at_each_level() {
         for i in 0..n {
             let body = match (i, shared) {
                 (0, _) => "x * 2.0 + y".to_string(),
-                (_, false) => format!("if x < 0.0 {{ f{0}(x, y) }} else {{ f{0}(x, y) + 1.0 }}", i - 1),
-                (_, true) => format!("let a = f{}(x, y); if x < 0.0 {{ a }} else {{ a + 1.0 }}", i - 1),
+                (_, false) => format!(
+                    "if x < 0.0 {{ f{0}(x, y) }} else {{ f{0}(x, y) + 1.0 }}",
+                    i - 1
+                ),
+                (_, true) => format!(
+                    "let a = f{}(x, y); if x < 0.0 {{ a }} else {{ a + 1.0 }}",
+                    i - 1
+                ),
             };
             out.push(format!(
                 "fn f{i}(x: rational, y: rational) -> r: rational {{ {body} }} where {{ \
@@ -581,6 +702,12 @@ subject s {
 "#;
     let (agreed, findings) = agreed(text);
     // `never` reads y where the body has no value: a failure at x = 0.
-    assert!(matches!(outcome(&agreed, "s::inv", "claim `never`"), Agreement::Fails { .. }));
-    assert_eq!(codes(&findings), ["A001 at s::inv", "A007 at s::inv", "A007 at s::inv"]);
+    assert!(matches!(
+        outcome(&agreed, "s::inv", "claim `never`"),
+        Agreement::Fails { .. }
+    ));
+    assert_eq!(
+        codes(&findings),
+        ["A001 at s::inv", "A007 at s::inv", "A007 at s::inv"]
+    );
 }

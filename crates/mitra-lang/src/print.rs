@@ -15,7 +15,10 @@
 use crate::expression::{Arg, Expression};
 use crate::judgement::{self, Prop, Set};
 use crate::location::Location;
-use crate::model::{Contract, Ensure, Function, Implements, Kind, Model, ModelExample, Part, Path, Record, Require, Rule, Source, Term, Tie, Use};
+use crate::model::{
+    Contract, Ensure, Function, Implements, Kind, Model, ModelExample, Part, Path, Record, Require,
+    Rule, Source, Term, Tie, Use,
+};
 use crate::parse::Calling;
 use crate::simulation::{Bound, Op, Rational, Type, Value};
 use num_bigint::BigInt;
@@ -24,14 +27,22 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The text of a model.
 pub fn print(model: &Model) -> String {
-    let untied = Model { ties: vec![], ..model.clone() };
+    let untied = Model {
+        ties: vec![],
+        ..model.clone()
+    };
     let model = &untied;
     let items = items(model);
     let calling = Calling::of(model);
     let mut placed = vec![false; model.ties.len()];
     let mut blocks: Vec<String> = vec![];
     for c in &model.contracts {
-        let w = Writer { part: None, items: &items, calling: &calling, contract: Some(&c.name) };
+        let w = Writer {
+            part: None,
+            items: &items,
+            calling: &calling,
+            contract: Some(&c.name),
+        };
         blocks.push(w.contract(c));
     }
     let mut seen_parts = BTreeSet::new();
@@ -42,7 +53,12 @@ pub fn print(model: &Model) -> String {
             continue;
         }
         let first = seen_parts.insert(part.name.clone());
-        let w = Writer { part: Some(&part.name), items: &items, calling: &calling, contract: None };
+        let w = Writer {
+            part: Some(&part.name),
+            items: &items,
+            calling: &calling,
+            contract: None,
+        };
         let mut out = String::new();
         w.part(part, model, &mut placed, first, &mut out);
         // A part read from another file stays there: its ties too.
@@ -50,14 +66,34 @@ pub fn print(model: &Model) -> String {
             blocks.push(out);
         }
     }
-    let loose: Vec<&ModelExample> = model.examples.iter().filter(|e| e.within.is_none()).collect();
+    let loose: Vec<&ModelExample> = model
+        .examples
+        .iter()
+        .filter(|e| e.within.is_none())
+        .collect();
     if !loose.is_empty() {
-        let w = Writer { part: None, items: &items, calling: &calling, contract: None };
+        let w = Writer {
+            part: None,
+            items: &items,
+            calling: &calling,
+            contract: None,
+        };
         let rows: Vec<String> = loose.iter().map(|e| w.model_example(e)).collect();
-        blocks.push(format!("examples {{\n{}}}\n", rows.iter().map(|r| format!("    {r},\n")).collect::<String>()));
+        blocks.push(format!(
+            "examples {{\n{}}}\n",
+            rows.iter()
+                .map(|r| format!("    {r},\n"))
+                .collect::<String>()
+        ));
     }
     let mut out = blocks.join("\n");
-    let loose: Vec<&Tie> = model.ties.iter().zip(&placed).filter(|(_, p)| !**p).map(|(t, _)| t).collect();
+    let loose: Vec<&Tie> = model
+        .ties
+        .iter()
+        .zip(&placed)
+        .filter(|(_, p)| !**p)
+        .map(|(t, _)| t)
+        .collect();
     if !loose.is_empty() {
         if !out.is_empty() {
             out.push('\n');
@@ -74,14 +110,27 @@ pub fn print(model: &Model) -> String {
 pub fn print_prop(prop: &Prop) -> String {
     let items = BTreeMap::new();
     let calling = Calling::default();
-    Writer { part: None, items: &items, calling: &calling, contract: None }.prop(prop)
+    Writer {
+        part: None,
+        items: &items,
+        calling: &calling,
+        contract: None,
+    }
+    .prop(prop)
 }
 
 /// A proof, its paths whole, as an error that lists proofs writes it.
 pub fn print_proof(proof: &crate::expression::Expression<judgement::Op>) -> String {
     let items = BTreeMap::new();
     let calling = Calling::default();
-    Writer { part: None, items: &items, calling: &calling, contract: None }.proof(proof, &mut vec![]).0
+    Writer {
+        part: None,
+        items: &items,
+        calling: &calling,
+        contract: None,
+    }
+    .proof(proof, &mut vec![])
+    .0
 }
 
 /// A row, `(6, 2) -> 3`.
@@ -167,7 +216,11 @@ fn wrap((s, p): (String, u8), at_least: u8) -> String {
 
 impl Writer<'_> {
     fn cx(&self) -> Cx<'_> {
-        Cx { calling: self.calling, part: self.part, contract: self.contract }
+        Cx {
+            calling: self.calling,
+            part: self.part,
+            contract: self.contract,
+        }
     }
 
     fn contract(&self, c: &Contract) -> String {
@@ -186,10 +239,21 @@ impl Writer<'_> {
         };
         let mut s = format!("contract {}{params} {{\n", c.name);
         for f in &c.functions {
-            s.push_str(&format!("    fn {}({}) -> {}: {};\n", f.name, takes(&f.takes), f.gives.0, type_(&f.gives.1)));
+            s.push_str(&format!(
+                "    fn {}({}) -> {}: {};\n",
+                f.name,
+                takes(&f.takes),
+                f.gives.0,
+                type_(&f.gives.1)
+            ));
         }
         for l in &c.claims {
-            s.push_str(&format!("    claim {}({}): {};\n", l.name, takes(&l.over), sim_in(&self.cx(), &l.holds)));
+            s.push_str(&format!(
+                "    claim {}({}): {};\n",
+                l.name,
+                takes(&l.over),
+                sim_in(&self.cx(), &l.holds)
+            ));
         }
         s.push_str("}\n");
         s
@@ -209,13 +273,20 @@ impl Writer<'_> {
             false => format!("{} ", givens(&e.given).trim_start()),
         };
         match &e.when {
-            Some((f, args, gives)) => format!("{given}when {}{} then {}", self.path_of(f), values(args), then(gives.as_ref(), &e.effects)),
+            Some((f, args, gives)) => format!(
+                "{given}when {}{} then {}",
+                self.path_of(f),
+                values(args),
+                then(gives.as_ref(), &e.effects)
+            ),
             None => format!("{given}({}) -> {outputs}", inputs.join(", ")),
         }
     }
 
     fn local(&self, name: &str) -> bool {
-        self.part.and_then(|p| self.items.get(p)).is_some_and(|items| items.contains(name))
+        self.part
+            .and_then(|p| self.items.get(p))
+            .is_some_and(|items| items.contains(name))
     }
 
     /// As short as it reads back the same: from the part when it is in
@@ -232,7 +303,9 @@ impl Writer<'_> {
                 }
             }
         }
-        let clash = self.local(&names[0]) || names[0] == "crate" || (names.len() == 1 && bound.contains(&names[0]));
+        let clash = self.local(&names[0])
+            || names[0] == "crate"
+            || (names.len() == 1 && bound.contains(&names[0]));
         match clash {
             true => format!("crate::{}", raws(names)),
             false => raws(names),
@@ -277,7 +350,11 @@ impl Writer<'_> {
             false => part.name.as_str(),
         };
         let renamed = |s: String, word: &str| match nested {
-            true => s.replacen(&format!("{word} {}", part.name), &format!("{word} {name}"), 1),
+            true => s.replacen(
+                &format!("{word} {}", part.name),
+                &format!("{word} {name}"),
+                1,
+            ),
             false => s,
         };
         let tied = |item: &Path, placed: &mut [bool]| match first {
@@ -341,7 +418,11 @@ impl Writer<'_> {
             };
             blocks.push(self.function(f, &ties));
         }
-        let impls: String = part.implements.iter().map(|i| implements(i, part, model)).collect();
+        let impls: String = part
+            .implements
+            .iter()
+            .map(|i| implements(i, part, model))
+            .collect();
         if !impls.is_empty() {
             blocks.push(impls);
         }
@@ -349,7 +430,11 @@ impl Writer<'_> {
         if !ensures.is_empty() {
             blocks.push(ensures);
         }
-        let claims: String = part.claims.iter().map(|c| format!("    claim {}: {};\n", c.name, sim_in(&self.cx(), &c.holds))).collect();
+        let claims: String = part
+            .claims
+            .iter()
+            .map(|c| format!("    claim {}: {};\n", c.name, sim_in(&self.cx(), &c.holds)))
+            .collect();
         if !claims.is_empty() {
             blocks.push(claims);
         }
@@ -365,7 +450,10 @@ impl Writer<'_> {
         }
         for name in &part.inner {
             if let Some(inner) = model.parts.iter().find(|p| &p.name == name) {
-                let w = Writer { part: Some(&inner.name), ..*self };
+                let w = Writer {
+                    part: Some(&inner.name),
+                    ..*self
+                };
                 let mut s = String::new();
                 w.part(inner, model, placed, first, &mut s);
                 let indented: String = s
@@ -393,7 +481,19 @@ impl Writer<'_> {
     fn ensure(&self, e: &Ensure) -> String {
         let mut s = format!("    ensure {}: {}", e.name, string(&e.prose));
         if !e.from.is_empty() {
-            let lists: Vec<String> = e.from.iter().map(|l| format!("({})", l.iter().map(|p| self.path_of(p)).collect::<Vec<_>>().join(", "))).collect();
+            let lists: Vec<String> = e
+                .from
+                .iter()
+                .map(|l| {
+                    format!(
+                        "({})",
+                        l.iter()
+                            .map(|p| self.path_of(p))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                })
+                .collect();
             s.push_str(&format!(" from {}", lists.join(" | ")));
         }
         s.push_str(";\n");
@@ -443,7 +543,12 @@ impl Writer<'_> {
             Some((_, range)) => range.to_string(),
             None => type_(&f.gives.1),
         };
-        let mut s = format!("    fn {}({}) -> {}: {gives}{ties}", raw(&f.name), takes.join(", "), raw(&f.gives.0),);
+        let mut s = format!(
+            "    fn {}({}) -> {}: {gives}{ties}",
+            raw(&f.name),
+            takes.join(", "),
+            raw(&f.gives.0),
+        );
         if let Some(body) = &f.body {
             s.push_str(&format!(" {{ {} }}", block_in(&self.cx(), body)));
         }
@@ -451,16 +556,22 @@ impl Writer<'_> {
         let rows: Vec<String> = f
             .examples
             .iter()
-            .map(|e| match (e.given.0.is_empty() && e.effects.0.is_empty(), &e.gives) {
-                (true, Some(gives)) => print_row(&e.takes, gives),
-                _ => {
-                    let given = match e.given.0.is_empty() {
-                        true => String::new(),
-                        false => format!("{} ", givens(&e.given).trim_start()),
-                    };
-                    format!("{given}when {} then {}", values(&e.takes), then(e.gives.as_ref(), &e.effects))
-                }
-            })
+            .map(
+                |e| match (e.given.0.is_empty() && e.effects.0.is_empty(), &e.gives) {
+                    (true, Some(gives)) => print_row(&e.takes, gives),
+                    _ => {
+                        let given = match e.given.0.is_empty() {
+                            true => String::new(),
+                            false => format!("{} ", givens(&e.given).trim_start()),
+                        };
+                        format!(
+                            "{given}when {} then {}",
+                            values(&e.takes),
+                            then(e.gives.as_ref(), &e.effects)
+                        )
+                    }
+                },
+            )
             .collect();
         match (said, f.body.is_some()) {
             (false, true) => s.push('\n'),
@@ -481,7 +592,11 @@ impl Writer<'_> {
                 (None, Some(_)) => " by invariant".to_string(),
                 (None, None) => String::new(),
             };
-            s.push_str(&format!("        claim {}: {}{by};\n", c.name, sim_in(&self.cx(), c.kept())));
+            s.push_str(&format!(
+                "        claim {}: {}{by};\n",
+                c.name,
+                sim_in(&self.cx(), c.kept())
+            ));
         }
         for r in rules {
             s.push_str(&self.rule(r));
@@ -521,9 +636,16 @@ impl Writer<'_> {
             true => String::new(),
             false => format!("{} ", premises.join(", ")),
         };
-        let mut s = format!("        rule {}: {premises}|- {}", r.name, self.term(&r.conclusion));
+        let mut s = format!(
+            "        rule {}: {premises}|- {}",
+            r.name,
+            self.term(&r.conclusion)
+        );
         if let Some(proof) = &r.proof {
-            s.push_str(&format!("\n            by {}", self.proof(proof, &mut vec![]).0));
+            s.push_str(&format!(
+                "\n            by {}",
+                self.proof(proof, &mut vec![]).0
+            ));
         } else if let Some(step) = r.short {
             s.push_str(&format!(" by {}", step.word()));
         }
@@ -547,7 +669,9 @@ impl Writer<'_> {
         };
         if let O::Let = op {
             return match &args[..] {
-                [Arg { binds: b0, body: a }, Arg { binds: b1, body: b }] if b0.is_empty() && b1.len() == 1 => {
+                [Arg { binds: b0, body: a }, Arg { binds: b1, body: b }]
+                    if b0.is_empty() && b1.len() == 1 =>
+                {
                     let a = self.proof(a, bound).0;
                     bound.push(b1[0].clone());
                     let inner = matches!(b, Expression::Apply(O::Let, _));
@@ -578,14 +702,19 @@ impl Writer<'_> {
         if args.iter().any(|a| !a.binds.is_empty()) {
             return (MALFORMED.to_string(), ATOM);
         }
-        let mut each = |at_least: u8| -> Vec<String> { args.iter().map(|a| wrap(self.proof(&a.body, bound), at_least)).collect() };
+        let mut each = |at_least: u8| -> Vec<String> {
+            args.iter()
+                .map(|a| wrap(self.proof(&a.body, bound), at_least))
+                .collect()
+        };
         match op {
             O::Not if args.len() == 1 => (format!("!{}", each(UNARY)[0]), UNARY),
             // `state(…)` and `&&` on states have no text (finding 27).
             O::Not | O::Let | O::And | O::StateOf => (MALFORMED.to_string(), ATOM),
             O::Join => (format!("join({})", each(LET).join(", ")), ATOM),
             O::Ponens { t, post } => {
-                let sugar = matches!((t, args.first()), (Prop::Named(r), Some(Arg { body: Expression::Name(n), .. })) if r == n) && *post == 0;
+                let sugar = matches!((t, args.first()), (Prop::Named(r), Some(Arg { body: Expression::Name(n), .. })) if r == n)
+                    && *post == 0;
                 let args = each(LET).join(", ");
                 match (sugar, post) {
                     (true, _) => (format!("ponens({args})"), ATOM),
@@ -595,15 +724,32 @@ impl Writer<'_> {
             }
             O::Tollens { t, post, blame } => {
                 let args = each(LET).join(", ");
-                (format!("tollens[{}, {post}, {blame}]({args})", self.prop(t)), ATOM)
+                (
+                    format!("tollens[{}, {post}, {blame}]({args})", self.prop(t)),
+                    ATOM,
+                )
             }
-            O::Reductio { of } => (format!("reductio[{}]({})", self.prop(of), each(LET).join(", ")), ATOM),
-            O::Instance { q } => (format!("instance[{}]({})", self.prop(q), each(LET).join(", ")), ATOM),
-            O::Witness { q } => (format!("witness[{}]({})", self.prop(q), each(LET).join(", ")), ATOM),
+            O::Reductio { of } => (
+                format!("reductio[{}]({})", self.prop(of), each(LET).join(", ")),
+                ATOM,
+            ),
+            O::Instance { q } => (
+                format!("instance[{}]({})", self.prop(q), each(LET).join(", ")),
+                ATOM,
+            ),
+            O::Witness { q } => (
+                format!("witness[{}]({})", self.prop(q), each(LET).join(", ")),
+                ATOM,
+            ),
             O::Point(at) if args.is_empty() => (format!("point{}", values(at)), ATOM),
-            O::Given(at, w) if args.is_empty() => (format!("point{}{}", values(at), world(w)), ATOM),
+            O::Given(at, w) if args.is_empty() => {
+                (format!("point{}{}", values(at), world(w)), ATOM)
+            }
             O::Point(_) | O::Given(..) | O::Intro { .. } => (MALFORMED.to_string(), ATOM),
-            O::Cases { q } => (format!("cases[{}]({})", self.prop(q), each(LET).join(", ")), ATOM),
+            O::Cases { q } => (
+                format!("cases[{}]({})", self.prop(q), each(LET).join(", ")),
+                ATOM,
+            ),
         }
     }
 
@@ -617,8 +763,21 @@ impl Writer<'_> {
             Prop::Named(n) => (self.named(n, &[]), ATOM),
             Prop::Not(x) => (format!("!{}", wrap(self.prop_at(x), ATOM)), UNARY),
             Prop::Implies { pre, subject, post } => {
-                let list = |ps: &[Prop]| ps.iter().map(|p| self.prop(p)).collect::<Vec<_>>().join(", ");
-                (format!("{{{}}} {} {{{}}}", list(pre), self.named(subject, &[]), list(post)), ATOM)
+                let list = |ps: &[Prop]| {
+                    ps.iter()
+                        .map(|p| self.prop(p))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                (
+                    format!(
+                        "{{{}}} {} {{{}}}",
+                        list(pre),
+                        self.named(subject, &[]),
+                        list(post)
+                    ),
+                    ATOM,
+                )
             }
             Prop::Correct { function, at } => {
                 let at = match at {
@@ -631,10 +790,27 @@ impl Writer<'_> {
                         format!("{name} in {}", set(&self.cx(), over))
                     }
                 };
-                (format!("correct({}, {at})", self.named(function, &[])), ATOM)
+                (
+                    format!("correct({}, {at})", self.named(function, &[])),
+                    ATOM,
+                )
             }
-            Prop::All { name, over, body } => (format!("all {name} in {}: {}", set(&self.cx(), over), self.prop(body)), LET),
-            Prop::Any { name, over, body } => (format!("any {name} in {}: {}", set(&self.cx(), over), self.prop(body)), LET),
+            Prop::All { name, over, body } => (
+                format!(
+                    "all {name} in {}: {}",
+                    set(&self.cx(), over),
+                    self.prop(body)
+                ),
+                LET,
+            ),
+            Prop::Any { name, over, body } => (
+                format!(
+                    "any {name} in {}: {}",
+                    set(&self.cx(), over),
+                    self.prop(body)
+                ),
+                LET,
+            ),
         }
     }
 }
@@ -647,10 +823,18 @@ fn enum_(e: &crate::model::Enum, ties: &str) -> String {
         .iter()
         .map(|(v, ts)| match ts.is_empty() {
             true => v.clone(),
-            false => format!("{v}({})", ts.iter().map(type_).collect::<Vec<_>>().join(", ")),
+            false => format!(
+                "{v}({})",
+                ts.iter().map(type_).collect::<Vec<_>>().join(", ")
+            ),
         })
         .collect();
-    format!("    enum {}{}{ties} {{ {} }}\n", e.name, params(&e.params), variants.join(", "))
+    format!(
+        "    enum {}{}{ties} {{ {} }}\n",
+        e.name,
+        params(&e.params),
+        variants.join(", ")
+    )
 }
 
 /// A use, with the path its `from` names as written.
@@ -676,22 +860,34 @@ fn use_(u: &Use) -> String {
 /// `impl Monotone<Real> for speed;`, `impl Pair<Real> for (f, g);`.
 fn implements(i: &Implements, part: &Part, model: &Model) -> String {
     // `impl Callable;`: the part is `Self`, its functions the contract's.
-    let own = model.contracts.iter().find(|c| c.name == i.contract).is_some_and(|c| {
-        c.params.first().is_some_and(|(n, _)| n == "Self")
-            && i.types.first().is_some_and(|t| matches!(t, Type::Record(r) if r.name == part.name))
-            && c.functions.iter().map(|f| &f.name).eq(i.functions.iter())
-    });
+    let own = model
+        .contracts
+        .iter()
+        .find(|c| c.name == i.contract)
+        .is_some_and(|c| {
+            c.params.first().is_some_and(|(n, _)| n == "Self")
+                && i.types
+                    .first()
+                    .is_some_and(|t| matches!(t, Type::Record(r) if r.name == part.name))
+                && c.functions.iter().map(|f| &f.name).eq(i.functions.iter())
+        });
     if own {
         let rest = &i.types[1..];
         let types = match rest.is_empty() {
             true => String::new(),
-            false => format!("<{}>", rest.iter().map(type_).collect::<Vec<_>>().join(", ")),
+            false => format!(
+                "<{}>",
+                rest.iter().map(type_).collect::<Vec<_>>().join(", ")
+            ),
         };
         return format!("    impl {}{types};\n", i.contract);
     }
     let types = match i.types.is_empty() {
         true => String::new(),
-        false => format!("<{}>", i.types.iter().map(type_).collect::<Vec<_>>().join(", ")),
+        false => format!(
+            "<{}>",
+            i.types.iter().map(type_).collect::<Vec<_>>().join(", ")
+        ),
     };
     let functions = match &i.functions[..] {
         [one] => one.clone(),
@@ -718,7 +914,10 @@ pub fn world(w: &judgement::World) -> String {
     if w.0.is_empty() {
         return String::new();
     }
-    let rows: Vec<String> = w.0.iter().map(|(f, args, v)| format!("{f}{} -> {}", values(args), value(v))).collect();
+    let rows: Vec<String> =
+        w.0.iter()
+            .map(|(f, args, v)| format!("{f}{} -> {}", values(args), value(v)))
+            .collect();
     format!(" given {}", rows.join(", "))
 }
 
@@ -736,7 +935,10 @@ pub fn effects(e: &crate::model::Effects) -> String {
     let calls: Vec<String> =
         e.0.iter()
             .map(|(f, args)| {
-                let args: Vec<String> = args.iter().map(|a| a.as_ref().map_or("_".to_string(), value)).collect();
+                let args: Vec<String> = args
+                    .iter()
+                    .map(|a| a.as_ref().map_or("_".to_string(), value))
+                    .collect();
                 format!("{f}({})", args.join(", "))
             })
             .collect();
@@ -787,7 +989,10 @@ pub fn givens(w: &crate::model::Given) -> String {
     let rows: Vec<String> =
         w.0.iter()
             .map(|(f, args, v)| {
-                let args: Vec<String> = args.iter().map(|a| a.as_ref().map_or("_".to_string(), value)).collect();
+                let args: Vec<String> = args
+                    .iter()
+                    .map(|a| a.as_ref().map_or("_".to_string(), value))
+                    .collect();
                 format!("{f}({}) -> {}", args.join(", "), value(v))
             })
             .collect();
@@ -797,12 +1002,20 @@ pub fn givens(w: &crate::model::Given) -> String {
 /// `(a: 0..10) where a > 5`, as written.
 pub fn print_set(s: &Set) -> String {
     let calling = Calling::default();
-    let cx = Cx { calling: &calling, part: None, contract: None };
+    let cx = Cx {
+        calling: &calling,
+        part: None,
+        contract: None,
+    };
     set(&cx, s)
 }
 
 fn set(cx: &Cx, s: &Set) -> String {
-    let ranges: Vec<String> = s.ranges.iter().map(|(n, lo, hi)| format!("{n}: {}..{}", value(lo), value(hi))).collect();
+    let ranges: Vec<String> = s
+        .ranges
+        .iter()
+        .map(|(n, lo, hi)| format!("{n}: {}..{}", value(lo), value(hi)))
+        .collect();
     let mut out = format!("({})", ranges.join(", "));
     if let Some(such) = &s.such {
         out.push_str(&format!(" where {}", sim_in(cx, such)));
@@ -820,7 +1033,11 @@ pub fn type_(t: &Type) -> String {
         Type::Int => "integer".to_string(),
         Type::Real => "rational".to_string(),
         Type::Record(r) if r.labelled() => {
-            let types: Vec<String> = r.fields.iter().map(|(n, t)| format!("{n}: {}", type_(t))).collect();
+            let types: Vec<String> = r
+                .fields
+                .iter()
+                .map(|(n, t)| format!("{n}: {}", type_(t)))
+                .collect();
             format!("({})", types.join(", "))
         }
         Type::Record(r) if r.name.is_empty() => {
@@ -842,7 +1059,10 @@ pub fn type_(t: &Type) -> String {
 fn generic(name: &str, args: &[Type]) -> String {
     match args.is_empty() {
         true => name.to_string(),
-        false => format!("{name}<{}>", args.iter().map(type_).collect::<Vec<_>>().join(", ")),
+        false => format!(
+            "{name}<{}>",
+            args.iter().map(type_).collect::<Vec<_>>().join(", ")
+        ),
     }
 }
 
@@ -903,17 +1123,32 @@ pub fn value(v: &Value) -> String {
         Value::Int(n) => n.to_string(),
         Value::Real(r) => real(r),
         Value::Record(r, vs) if r.labelled() => {
-            let fields: Vec<String> = r.fields.iter().zip(vs).map(|((n, _), v)| format!("{n}: {}", value(v))).collect();
+            let fields: Vec<String> = r
+                .fields
+                .iter()
+                .zip(vs)
+                .map(|((n, _), v)| format!("{n}: {}", value(v)))
+                .collect();
             format!("({})", fields.join(", "))
         }
         Value::Record(r, vs) if r.name.is_empty() => values(vs),
         Value::Record(r, vs) => {
-            let fields: Vec<String> = r.fields.iter().zip(vs).map(|((n, _), v)| format!("{n}: {}", value(v))).collect();
+            let fields: Vec<String> = r
+                .fields
+                .iter()
+                .zip(vs)
+                .map(|((n, _), v)| format!("{n}: {}", value(v)))
+                .collect();
             format!("{} {{ {} }}", r.name, fields.join(", "))
         }
         // Rust's struct pattern: the fields not known left to `..`.
         Value::Partial(r, vs) => {
-            let mut fields: Vec<String> = r.fields.iter().zip(vs).filter_map(|((n, _), v)| v.as_ref().map(|v| format!("{n}: {}", value(v)))).collect();
+            let mut fields: Vec<String> = r
+                .fields
+                .iter()
+                .zip(vs)
+                .filter_map(|((n, _), v)| v.as_ref().map(|v| format!("{n}: {}", value(v))))
+                .collect();
             fields.push("..".to_string());
             format!("{} {{ {} }}", r.name, fields.join(", "))
         }
@@ -949,13 +1184,32 @@ pub fn values(vs: &[Value]) -> String {
 /// An expression of simulation, as Rust writes it.
 pub fn sim(e: &Expression<Op>) -> String {
     let calling = Calling::default();
-    sim_in(&Cx { calling: &calling, part: None, contract: None }, e)
+    sim_in(
+        &Cx {
+            calling: &calling,
+            part: None,
+            contract: None,
+        },
+        e,
+    )
 }
 
 /// An expression of simulation as written in `part` or `contract`: a
 /// call by its name alone when that reads back the same.
-pub(crate) fn sim_from(calling: &Calling, part: Option<&str>, contract: Option<&str>, e: &Expression<Op>) -> String {
-    sim_in(&Cx { calling, part, contract }, e)
+pub(crate) fn sim_from(
+    calling: &Calling,
+    part: Option<&str>,
+    contract: Option<&str>,
+    e: &Expression<Op>,
+) -> String {
+    sim_in(
+        &Cx {
+            calling,
+            part,
+            contract,
+        },
+        e,
+    )
 }
 
 fn sim_in(cx: &Cx, e: &Expression<Op>) -> String {
@@ -979,7 +1233,12 @@ fn block_in(cx: &Cx, e: &Expression<Op>) -> String {
     match (x.as_str(), unit) {
         ("_", true) => format!("{};", sim_in(cx, &a.body)),
         ("_", false) => format!("{}; {}", sim_in(cx, &a.body), block_in(cx, &b.body)),
-        _ => format!("let {} = {}; {}", raw(x), sim_in(cx, &a.body), block_in(cx, &b.body)),
+        _ => format!(
+            "let {} = {}; {}",
+            raw(x),
+            sim_in(cx, &a.body),
+            block_in(cx, &b.body)
+        ),
     }
 }
 
@@ -995,7 +1254,12 @@ impl Cx<'_> {
     /// same, else whole.
     fn call(&self, full: &str) -> String {
         if let Some((_, last)) = full.rsplit_once("::") {
-            if self.calling.resolve(self.part, self.contract, last).as_deref() == Some(full) {
+            if self
+                .calling
+                .resolve(self.part, self.contract, last)
+                .as_deref()
+                == Some(full)
+            {
                 return raw(last);
             }
         }
@@ -1008,7 +1272,10 @@ impl Cx<'_> {
 fn makes_record(e: &Expression<Op>) -> bool {
     match e {
         Expression::Name(_) => false,
-        Expression::Apply(op, args) => matches!(op, Op::Make(r) if !r.name.is_empty()) || args.iter().any(|a| makes_record(&a.body)),
+        Expression::Apply(op, args) => {
+            matches!(op, Op::Make(r) if !r.name.is_empty())
+                || args.iter().any(|a| makes_record(&a.body))
+        }
     }
 }
 
@@ -1017,20 +1284,38 @@ fn makes_record(e: &Expression<Op>) -> bool {
 fn carried(cx: &Cx, labels: &[String], start: &Expression<Op>) -> Option<String> {
     match (labels, start) {
         ([label], _) => Some(format!("{label}: {}", sim_in(cx, start))),
-        (_, Expression::Apply(Op::Make(r), _)) if r.labelled() && r.fields.iter().map(|(f, _)| f).eq(labels.iter()) => Some(sim_in(cx, start)),
+        (_, Expression::Apply(Op::Make(r), _))
+            if r.labelled() && r.fields.iter().map(|(f, _)| f).eq(labels.iter()) =>
+        {
+            Some(sim_in(cx, start))
+        }
         _ => None,
     }
 }
 
 fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
     let (op, args) = match e {
-        Expression::Name(n) => return (raws(&n.split("::").map(str::to_string).collect::<Vec<_>>()), ATOM),
+        Expression::Name(n) => {
+            return (
+                raws(&n.split("::").map(str::to_string).collect::<Vec<_>>()),
+                ATOM,
+            )
+        }
         Expression::Apply(op, args) => (op, args),
     };
     let bad = (MALFORMED.to_string(), ATOM);
     let plain = args.iter().all(|a| a.binds.is_empty());
     let body = |i: usize| &args[i].body;
-    let binary = |symbol: &str, p: u8, left: u8, right: u8| (format!("{} {symbol} {}", wrap(sim_at(cx, body(0)), left), wrap(sim_at(cx, body(1)), right)), p);
+    let binary = |symbol: &str, p: u8, left: u8, right: u8| {
+        (
+            format!(
+                "{} {symbol} {}",
+                wrap(sim_at(cx, body(0)), left),
+                wrap(sim_at(cx, body(1)), right)
+            ),
+            p,
+        )
+    };
     match (op, args.len(), plain) {
         (Op::Let, 2, _) => match (&args[0].binds[..], &args[1].binds[..]) {
             ([], [_]) => (format!("{{ {} }}", block_in(cx, e)), ATOM),
@@ -1042,7 +1327,14 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
                 let Some(start) = carried(cx, labels, body(1)) else {
                     return bad;
                 };
-                (format!("{}.fold({start}) {{ {x} -> {} }}", wrap(sim_at(cx, body(0)), POSTFIX), block_in(cx, body(2))), POSTFIX)
+                (
+                    format!(
+                        "{}.fold({start}) {{ {x} -> {} }}",
+                        wrap(sim_at(cx, body(0)), POSTFIX),
+                        block_in(cx, body(2))
+                    ),
+                    POSTFIX,
+                )
             }
             _ => bad,
         },
@@ -1052,7 +1344,14 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
                 let Some(start) = carried(cx, labels, body(0)) else {
                     return bad;
                 };
-                (format!("until({start}, {}) {{ {} }}", sim_in(cx, body(1)), block_in(cx, body(2))), ATOM)
+                (
+                    format!(
+                        "until({start}, {}) {{ {} }}",
+                        sim_in(cx, body(1)),
+                        block_in(cx, body(2))
+                    ),
+                    ATOM,
+                )
             }
             _ => bad,
         },
@@ -1062,7 +1361,15 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
         }
         (Op::Hole(_), 0, _) => ("_".to_string(), ATOM),
         (Op::All, 3, _) => match (&args[0].binds[..], &args[1].binds[..], &args[2].binds[..]) {
-            ([], [], [x]) => (format!("({}..{}).all(|{x}| {})", sim_in(cx, body(0)), sim_in(cx, body(1)), sim_in(cx, body(2))), POSTFIX),
+            ([], [], [x]) => (
+                format!(
+                    "({}..{}).all(|{x}| {})",
+                    sim_in(cx, body(0)),
+                    sim_in(cx, body(1)),
+                    sim_in(cx, body(2))
+                ),
+                POSTFIX,
+            ),
             _ => bad,
         },
         // `match e { None => a, Some(x) => b }`: every variant, in order.
@@ -1101,7 +1408,14 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
         (Op::Call(f, _), n, true) if n > 0 && cx.calling.methods.contains(f) => {
             let name = raw(f.rsplit_once("::").map_or(f.as_str(), |(_, n)| n));
             let rest: Vec<String> = args[1..].iter().map(|a| sim_in(cx, &a.body)).collect();
-            (format!("{}.{name}({})", wrap(sim_at(cx, body(0)), POSTFIX), rest.join(", ")), POSTFIX)
+            (
+                format!(
+                    "{}.{name}({})",
+                    wrap(sim_at(cx, body(0)), POSTFIX),
+                    rest.join(", ")
+                ),
+                POSTFIX,
+            )
         }
         // `light(h)`, `sun::light(h)`.
         (Op::Call(f, _), _, _) => {
@@ -1109,7 +1423,10 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
             (format!("{}({})", cx.call(f), args.join(", ")), POSTFIX)
         }
         (Op::Fixed(_, n), 0, _) => (n.to_string(), if n.is_negative() { UNARY } else { ATOM }),
-        (Op::Widen(to), 1, _) => (format!("{}::from({})", to.map_or("integer".to_string(), |m| m.name()), sim_in(cx, body(0))), POSTFIX),
+        (Op::Widen(to), 1, _) => (
+            format!("{}::from({})", to.map_or("integer".to_string(), |m| m.name()), sim_in(cx, body(0))),
+            POSTFIX,
+        ),
         (Op::Narrow(m), 1, _) => (format!("{}::narrow({})", m.name(), sim_in(cx, body(0))), POSTFIX),
         (Op::Calls(f), 0, _) => (format!("calls({})", cx.call(f)), POSTFIX),
         (Op::Traced, 1, _) => sim_at(cx, body(0)),
@@ -1131,9 +1448,18 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
         (Op::Text(s), 0, _) => (string(s), ATOM),
         (Op::Real(r), 0, _) => (real(r), if r.numer().is_negative() { UNARY } else { ATOM }),
         (Op::Not, 1, _) => match body(0) {
-            Expression::Apply(Op::Equal, inner) if inner.len() == 2 && inner.iter().all(|a| a.binds.is_empty()) => {
+            Expression::Apply(Op::Equal, inner)
+                if inner.len() == 2 && inner.iter().all(|a| a.binds.is_empty()) =>
+            {
                 let (a, b) = (&inner[0].body, &inner[1].body);
-                (format!("{} != {}", wrap(sim_at(cx, a), CMP + 1), wrap(sim_at(cx, b), CMP + 1)), CMP)
+                (
+                    format!(
+                        "{} != {}",
+                        wrap(sim_at(cx, a), CMP + 1),
+                        wrap(sim_at(cx, b), CMP + 1)
+                    ),
+                    CMP,
+                )
             }
             x => (format!("!{}", wrap(sim_at(cx, x), UNARY)), UNARY),
         },
@@ -1148,7 +1474,15 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
         (Op::Mul, 2, _) => binary("*", PRODUCT, PRODUCT, PRODUCT + 1),
         (Op::Div, 2, _) => binary("/", PRODUCT, PRODUCT, PRODUCT + 1),
         (Op::Rem, 2, _) => binary("%", PRODUCT, PRODUCT, PRODUCT + 1),
-        (Op::Within, 3, _) => (format!("within({}, {}, {})", sim_in(cx, body(0)), sim_in(cx, body(1)), sim_in(cx, body(2))), ATOM),
+        (Op::Within, 3, _) => (
+            format!(
+                "within({}, {}, {})",
+                sim_in(cx, body(0)),
+                sim_in(cx, body(1)),
+                sim_in(cx, body(2))
+            ),
+            ATOM,
+        ),
         (Op::If, 3, _) => {
             let c = body(0);
             let c = match makes_record(c) {
@@ -1156,16 +1490,28 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
                 false => wrap(sim_at(cx, c), OR),
             };
             let otherwise = match body(2) {
-                e @ Expression::Apply(Op::If, a) if a.len() == 3 && a.iter().all(|a| a.binds.is_empty()) => sim_in(cx, e),
+                e @ Expression::Apply(Op::If, a)
+                    if a.len() == 3 && a.iter().all(|a| a.binds.is_empty()) =>
+                {
+                    sim_in(cx, e)
+                }
                 e => format!("{{ {} }}", block_in(cx, e)),
             };
-            (format!("if {c} {{ {} }} else {otherwise}", block_in(cx, body(1))), LET)
+            (
+                format!("if {c} {{ {} }} else {otherwise}", block_in(cx, body(1))),
+                LET,
+            )
         }
         (Op::Make(r), n, _) if n == r.fields.len() => {
             let items: Vec<String> = (0..n).map(|i| sim_in(cx, body(i))).collect();
             match (r.name.is_empty(), n) {
                 (true, _) if r.labelled() => {
-                    let fields: Vec<String> = r.fields.iter().zip(&items).map(|((f, _), x)| format!("{f}: {x}")).collect();
+                    let fields: Vec<String> = r
+                        .fields
+                        .iter()
+                        .zip(&items)
+                        .map(|((f, _), x)| format!("{f}: {x}"))
+                        .collect();
                     (format!("({})", fields.join(", ")), ATOM)
                 }
                 (true, _) => (format!("({})", items.join(", ")), ATOM),
@@ -1177,29 +1523,56 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
                         .iter()
                         .enumerate()
                         .zip(&items)
-                        .map(|((i, (f, _)), x)| match (f == crate::model::REST, body(i)) {
-                            (true, Expression::Apply(Op::Field(g), base)) if g == crate::model::REST => {
-                                format!("..{}", wrap(sim_at(cx, &base[0].body), POSTFIX))
-                            }
-                            (true, _) => MALFORMED.to_string(),
-                            (false, _) => format!("{f}: {x}"),
-                        })
+                        .map(
+                            |((i, (f, _)), x)| match (f == crate::model::REST, body(i)) {
+                                (true, Expression::Apply(Op::Field(g), base))
+                                    if g == crate::model::REST =>
+                                {
+                                    format!("..{}", wrap(sim_at(cx, &base[0].body), POSTFIX))
+                                }
+                                (true, _) => MALFORMED.to_string(),
+                                (false, _) => format!("{f}: {x}"),
+                            },
+                        )
                         .collect();
                     (format!("{} {{ {} }}", r.name, fields.join(", ")), ATOM)
                 }
             }
         }
-        (Op::Field(f), 1, _) => (format!("{}.{}", wrap(sim_at(cx, body(0)), POSTFIX), raw(f)), POSTFIX),
+        (Op::Field(f), 1, _) => (
+            format!("{}.{}", wrap(sim_at(cx, body(0)), POSTFIX), raw(f)),
+            POSTFIX,
+        ),
         // `[1, 2]`, `xs.len()`, `xs[i]`.
         (Op::Seq(_), n, _) => {
             let items: Vec<String> = (0..n).map(|i| sim_in(cx, body(i))).collect();
             (format!("[{}]", items.join(", ")), ATOM)
         }
-        (Op::Len, 1, _) => (format!("{}.len()", wrap(sim_at(cx, body(0)), POSTFIX)), POSTFIX),
-        (Op::Index, 2, _) => (format!("{}[{}]", wrap(sim_at(cx, body(0)), POSTFIX), sim_in(cx, body(1))), POSTFIX),
+        (Op::Len, 1, _) => (
+            format!("{}.len()", wrap(sim_at(cx, body(0)), POSTFIX)),
+            POSTFIX,
+        ),
+        (Op::Index, 2, _) => (
+            format!(
+                "{}[{}]",
+                wrap(sim_at(cx, body(0)), POSTFIX),
+                sim_in(cx, body(1))
+            ),
+            POSTFIX,
+        ),
         // `s.starts_with(b)`, `s.decoded()`.
-        (Op::StartsWith, 2, _) => (format!("{}.starts_with({})", wrap(sim_at(cx, body(0)), POSTFIX), sim_in(cx, body(1))), POSTFIX),
-        (Op::Decoded, 1, _) => (format!("{}.decoded()", wrap(sim_at(cx, body(0)), POSTFIX)), POSTFIX),
+        (Op::StartsWith, 2, _) => (
+            format!(
+                "{}.starts_with({})",
+                wrap(sim_at(cx, body(0)), POSTFIX),
+                sim_in(cx, body(1))
+            ),
+            POSTFIX,
+        ),
+        (Op::Decoded, 1, _) => (
+            format!("{}.decoded()", wrap(sim_at(cx, body(0)), POSTFIX)),
+            POSTFIX,
+        ),
         _ => bad,
     }
 }

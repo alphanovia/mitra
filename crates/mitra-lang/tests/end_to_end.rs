@@ -45,10 +45,18 @@ fn signed(n: i64, s: i64) -> Measurement {
     }
 }
 fn ledger(measurements: Vec<Measurement>) -> Ledger {
-    Ledger { measurements, ..Default::default() }
+    Ledger {
+        measurements,
+        ..Default::default()
+    }
 }
 fn x021(e: &mitra_lang::explain::Explanation) -> Vec<String> {
-    e.model.asks.iter().filter(|a| a.code.to_string() == "X021").map(|a| a.to_string()).collect()
+    e.model
+        .asks
+        .iter()
+        .filter(|a| a.code.to_string() == "X021")
+        .map(|a| a.to_string())
+        .collect()
 }
 
 // mitra: supports explain::end_to_end
@@ -81,12 +89,18 @@ fn the_ladder_climbs_with_end_to_end_runs() {
     let m = model();
     let e = explain(&m, &ledger(vec![signed(5, 1)]), &Settings::default());
     let ladder = Ladder::of(&e, 0, Some((3, 0)));
-    assert_eq!(ladder.to_string(), "ladder: clean, tested, consistent, e2e 1/2, cases 1/3, reviewed 0/0 (stands on consistent; next: e2e)");
+    assert_eq!(
+        ladder.to_string(),
+        "ladder: clean, tested, consistent, e2e 1/2, cases 1/3, reviewed 0/0 (stands on consistent; next: e2e)"
+    );
     // Both examples run, and every case: up to the reviews.
     let all = vec![signed(5, 1), signed(-3, -1), signed(0, 0)];
     let e = explain(&m, &ledger(all), &Settings::default());
     let ladder = Ladder::of(&e, 0, Some((3, 0)));
-    assert_eq!(ladder.to_string(), "ladder: clean, tested, consistent, e2e 2/2, cases 3/3, reviewed 0/0 (stands on reviewed)");
+    assert_eq!(
+        ladder.to_string(),
+        "ladder: clean, tested, consistent, e2e 2/2, cases 3/3, reviewed 0/0 (stands on reviewed)"
+    );
     // A failed test: the ladder stands on clean only.
     let ladder = Ladder::of(&e, 0, Some((3, 1)));
     assert!(ladder.to_string().ends_with("(stands on clean; next: tested)"), "{ladder}");

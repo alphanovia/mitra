@@ -8,7 +8,9 @@ mod common;
 
 use common::{apply, inline, let_in, Rng};
 use mitra_lang::expression::{check, eval, fits, Arg, Expression, Fault, Reading};
-use mitra_lang::judgement::{Definition, Judgement, Op, Opinion, Point, Prop, Set, State, Taking, Term, Type, Value};
+use mitra_lang::judgement::{
+    Definition, Judgement, Op, Opinion, Point, Prop, Set, State, Taking, Term, Type, Value,
+};
 use mitra_lang::simulation;
 use proptest::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,10 +29,17 @@ fn word(name: &str) -> Sim {
 }
 /// `name` in `lo..hi`, such that `such`.
 fn set(name: &str, lo: i64, hi: i64, such: Option<Sim>) -> Set {
-    Set { ranges: vec![(name.to_string(), int(lo), int(hi))], such, defs: Default::default() }
+    Set {
+        ranges: vec![(name.to_string(), int(lo), int(hi))],
+        such,
+        defs: Default::default(),
+    }
 }
 fn correct(f: &str, at: Term) -> Prop {
-    Prop::Correct { function: f.to_string(), at }
+    Prop::Correct {
+        function: f.to_string(),
+        at,
+    }
 }
 fn var(x: &str) -> Term {
     Term::Var(x.to_string())
@@ -39,10 +48,18 @@ fn point(n: i64) -> Term {
     Term::Point(vec![int(n)])
 }
 fn all_in(x: &str, over: &Set, body: Prop) -> Prop {
-    Prop::All { name: x.to_string(), over: over.clone(), body: Box::new(body) }
+    Prop::All {
+        name: x.to_string(),
+        over: over.clone(),
+        body: Box::new(body),
+    }
 }
 fn any_in(x: &str, over: &Set, body: Prop) -> Prop {
-    Prop::Any { name: x.to_string(), over: over.clone(), body: Box::new(body) }
+    Prop::Any {
+        name: x.to_string(),
+        over: over.clone(),
+        body: Box::new(body),
+    }
 }
 
 /// The test's own substitution, to check the kernel's: `p` with the point
@@ -54,23 +71,47 @@ fn subst(p: &Prop, name: &str, v: i64) -> Prop {
 fn subst_at(p: &Prop, name: &str, at: &Term) -> Prop {
     let s = |q: &Prop| subst_at(q, name, at);
     match p {
-        Prop::Correct { function, at: Term::Var(x) } if x == name => correct(function, at.clone()),
+        Prop::Correct {
+            function,
+            at: Term::Var(x),
+        } if x == name => correct(function, at.clone()),
         Prop::Named(_) | Prop::Correct { .. } => p.clone(),
         Prop::Not(x) => Prop::Not(Box::new(s(x))),
-        Prop::Implies { pre, subject, post } => {
-            Prop::Implies { pre: pre.iter().map(s).collect(), subject: subject.clone(), post: post.iter().map(s).collect() }
-        }
+        Prop::Implies { pre, subject, post } => Prop::Implies {
+            pre: pre.iter().map(s).collect(),
+            subject: subject.clone(),
+            post: post.iter().map(s).collect(),
+        },
         Prop::All { name: x, .. } | Prop::Any { name: x, .. } if x == name => p.clone(),
-        Prop::All { name: x, over, body } => all_in(x, over, s(body)),
-        Prop::Any { name: x, over, body } => any_in(x, over, s(body)),
+        Prop::All {
+            name: x,
+            over,
+            body,
+        } => all_in(x, over, s(body)),
+        Prop::Any {
+            name: x,
+            over,
+            body,
+        } => any_in(x, over, s(body)),
     }
 }
 
 /// The sets of the worlds over points, each with its points listed by
 /// hand: `0..3`, `0..3` but 1, `2..3`, and `0..0`, which is empty.
 fn sets() -> Vec<(Set, Vec<i64>)> {
-    let not_one = sim(simulation::Op::Not, vec![sim(simulation::Op::Equal, vec![word("n"), sim(simulation::Op::Int(1.into()), vec![])])]);
-    vec![(set("n", 0, 3, None), vec![0, 1, 2]), (set("n", 0, 3, Some(not_one)), vec![0, 2]), (set("n", 2, 3, None), vec![2]), (set("n", 0, 0, None), vec![])]
+    let not_one = sim(
+        simulation::Op::Not,
+        vec![sim(
+            simulation::Op::Equal,
+            vec![word("n"), sim(simulation::Op::Int(1.into()), vec![])],
+        )],
+    );
+    vec![
+        (set("n", 0, 3, None), vec![0, 1, 2]),
+        (set("n", 0, 3, Some(not_one)), vec![0, 2]),
+        (set("n", 2, 3, None), vec![2]),
+        (set("n", 0, 0, None), vec![]),
+    ]
 }
 
 /// Every point of `a` is in `b`, as the kernel decides it: by how they
@@ -86,8 +127,13 @@ fn within(a: &Set, b: &Set) -> bool {
 }
 /// The point `intro` binds for `q`.
 fn arbitrary(q: &Prop) -> Term {
-    let (Prop::All { name, over, .. } | Prop::Any { name, over, .. }) = q else { unreachable!() };
-    Term::Arbitrary { name: name.clone(), over: over.clone() }
+    let (Prop::All { name, over, .. } | Prop::Any { name, over, .. }) = q else {
+        unreachable!()
+    };
+    Term::Arbitrary {
+        name: name.clone(),
+        over: over.clone(),
+    }
 }
 /// The point `[v]`, written in a proof.
 fn literal(v: i64) -> E {
@@ -96,7 +142,11 @@ fn literal(v: i64) -> E {
 
 /// The points of `over`, as listed by hand in `sets`.
 fn listed<'a>(sets: &'a [(Set, Vec<i64>)], over: &Set) -> &'a [i64] {
-    &sets.iter().find(|(s, _)| s == over).expect("a set outside the world").1
+    &sets
+        .iter()
+        .find(|(s, _)| s == over)
+        .expect("a set outside the world")
+        .1
 }
 
 /// A random proposition over points, of `f` at `x`: `correct`, its
@@ -113,7 +163,11 @@ fn over_points(rng: &mut Rng, sets: &[(Set, Vec<i64>)], depth: u32) -> Prop {
     let body = match (depth, rng.below(6)) {
         (0, _) | (_, 0) => correct("f", var("x")),
         (_, 1) => Prop::Not(Box::new(correct("f", var("x")))),
-        (_, 2) => Prop::Implies { pre: vec![correct("f", var("x"))], subject: "k".to_string(), post: vec![Prop::named("a")] },
+        (_, 2) => Prop::Implies {
+            pre: vec![correct("f", var("x"))],
+            subject: "k".to_string(),
+            post: vec![Prop::named("a")],
+        },
         (_, 3) => {
             // An inner all or any binding `x` again, which hides the outer.
             over_points(rng, sets, depth - 1)
@@ -124,7 +178,11 @@ fn over_points(rng: &mut Rng, sets: &[(Set, Vec<i64>)], depth: u32) -> Prop {
             // same set writes that point inside an all or any binding
             // `x`: an intro over it would take its own point (round 7,
             // finding 22).
-            let inner = Prop::Implies { pre: vec![correct("f", var("y"))], subject: "k".to_string(), post: vec![correct("f", var("x"))] };
+            let inner = Prop::Implies {
+                pre: vec![correct("f", var("y"))],
+                subject: "k".to_string(),
+                post: vec![correct("f", var("x"))],
+            };
             let inner = match rng.coin() {
                 true => all_in("x", &rng.pick(sets).0, inner),
                 false => any_in("x", &rng.pick(sets).0, inner),
@@ -137,7 +195,11 @@ fn over_points(rng: &mut Rng, sets: &[(Set, Vec<i64>)], depth: u32) -> Prop {
         }
         _ => {
             // An inner one binding `y`, its body still of the outer `x`.
-            let inner = Prop::Implies { pre: vec![correct("f", var("x"))], subject: "k".to_string(), post: vec![correct("f", var("y"))] };
+            let inner = Prop::Implies {
+                pre: vec![correct("f", var("x"))],
+                subject: "k".to_string(),
+                post: vec![correct("f", var("y"))],
+            };
             let over = &rng.pick(sets).0;
             match rng.coin() {
                 true => all_in("y", over, inner),
@@ -157,7 +219,10 @@ fn with_instances(p: &Prop, sets: &[(Set, Vec<i64>)], found: &mut Vec<Prop>) {
     found.push(p.clone());
     match p {
         Prop::Not(x) => with_instances(x, sets, found),
-        Prop::Implies { pre, post, .. } => pre.iter().chain(post).for_each(|q| with_instances(q, sets, found)),
+        Prop::Implies { pre, post, .. } => pre
+            .iter()
+            .chain(post)
+            .for_each(|q| with_instances(q, sets, found)),
         Prop::All { name, over, body } | Prop::Any { name, over, body } => {
             for &v in listed(sets, over) {
                 with_instances(&subst(body, name, v), sets, found);
@@ -232,7 +297,11 @@ impl World {
                 atoms
             }
         };
-        let mut props: Vec<Prop> = atoms.iter().cloned().chain(atoms.iter().map(Prop::not)).collect();
+        let mut props: Vec<Prop> = atoms
+            .iter()
+            .cloned()
+            .chain(atoms.iter().map(Prop::not))
+            .collect();
         let (mut rules, mut defined) = (Vec::new(), BTreeMap::new());
         // The rules a world over points holds: each instance of a rule
         // under an all or an any, written in place.
@@ -242,11 +311,21 @@ impl World {
             }
         }
         for i in 0..1 + rng.below([3, 2][points as usize]) {
-            let pool: Vec<Prop> = props.iter().chain(rules.iter().map(|(t, _, _)| t)).cloned().collect();
+            let pool: Vec<Prop> = props
+                .iter()
+                .chain(rules.iter().map(|(t, _, _)| t))
+                .cloned()
+                .collect();
             let pre: Vec<Prop> = (0..rng.below(3)).map(|_| rng.pick(&pool).clone()).collect();
-            let post: Vec<Prop> = (0..1 + rng.below(2)).map(|_| rng.pick(&pool).clone()).collect();
+            let post: Vec<Prop> = (0..1 + rng.below(2))
+                .map(|_| rng.pick(&pool).clone())
+                .collect();
             let t = match rng.coin() {
-                true => Prop::Implies { pre: pre.clone(), subject: format!("s{i}"), post: post.clone() },
+                true => Prop::Implies {
+                    pre: pre.clone(),
+                    subject: format!("s{i}"),
+                    post: post.clone(),
+                },
                 false => {
                     let (name, post) = (format!("r{i}"), post.clone());
                     let pre = pre.clone();
@@ -284,19 +363,31 @@ impl World {
             w.values.insert(name, Value::Opinion(opinion));
         }
         for name in ["s0", "s1"] {
-            let state = *w.rng.pick(&[State::Unknown, State::True, State::False, State::Conflict]);
+            let state = *w
+                .rng
+                .pick(&[State::Unknown, State::True, State::False, State::Conflict]);
             w.inputs.insert(name.to_string(), Type::State);
             w.values.insert(name.to_string(), Value::State(state));
         }
         w
     }
     fn taking(&mut self, prop: &Prop) -> Taking {
-        Taking { prop: prop.clone(), value: self.rng.below(3) > 0, count: 1 + self.rng.below(3) as u64, by: self.rng.pick(&["v1", "v2"]).to_string() }
+        Taking {
+            prop: prop.clone(),
+            value: self.rng.below(3) > 0,
+            count: 1 + self.rng.below(3) as u64,
+            by: self.rng.pick(&["v1", "v2"]).to_string(),
+        }
     }
     /// A proposition of the world; over points, an all or an any one
     /// time in three.
     fn prop(&mut self) -> Prop {
-        let quantified: Vec<Prop> = self.props.iter().filter(|p| matches!(p, Prop::All { .. } | Prop::Any { .. })).cloned().collect();
+        let quantified: Vec<Prop> = self
+            .props
+            .iter()
+            .filter(|p| matches!(p, Prop::All { .. } | Prop::Any { .. }))
+            .cloned()
+            .collect();
         if !quantified.is_empty() && self.rng.below(3) == 0 {
             return self.rng.pick(&quantified).clone();
         }
@@ -320,7 +411,12 @@ impl World {
     }
     /// A name in scope of type `t`.
     fn name(&mut self, t: &Type) -> E {
-        let names: Vec<String> = self.visible().into_iter().filter(|(_, it)| it == t).map(|(n, _)| n).collect();
+        let names: Vec<String> = self
+            .visible()
+            .into_iter()
+            .filter(|(_, it)| it == t)
+            .map(|(n, _)| n)
+            .collect();
         Expression::Name(self.rng.pick(&names).clone())
     }
     /// The points in scope that an `intro` binds, each with its name.
@@ -336,17 +432,30 @@ impl World {
     /// Every all and any in reach: the world's, and those an `intro` in
     /// scope makes known.
     fn quantified(&self) -> Vec<Prop> {
-        self.props.iter().chain(&self.scope).filter(|p| matches!(p, Prop::All { .. } | Prop::Any { .. })).cloned().collect()
+        self.props
+            .iter()
+            .chain(&self.scope)
+            .filter(|p| matches!(p, Prop::All { .. } | Prop::Any { .. }))
+            .cloned()
+            .collect()
     }
     /// `let n = <value of type t>; <body>`, where `n` may shadow a name of
     /// the same type, or another let.
-    fn let_in(&mut self, t: Type, value: impl FnOnce(&mut Self) -> E, body: impl FnOnce(&mut Self) -> E) -> E {
+    fn let_in(
+        &mut self,
+        t: Type,
+        value: impl FnOnce(&mut Self) -> E,
+        body: impl FnOnce(&mut Self) -> E,
+    ) -> E {
         let same = match &t {
             Type::Opinion(y) => self.names.get(y).cloned().unwrap_or("l0".to_string()),
             Type::State => "s0".to_string(),
             Type::Point(_) => "p0".to_string(),
         };
-        let name = self.rng.pick(&[same, "l0".to_string(), "l1".to_string()]).clone();
+        let name = self
+            .rng
+            .pick(&[same, "l0".to_string(), "l1".to_string()])
+            .clone();
         let value = value(self);
         self.bound.push((name.clone(), t));
         let body = body(self);
@@ -369,29 +478,53 @@ impl World {
         // With intros over their own point: half the time inside an intro,
         // a let of an all or any it makes known that writes its point.
         let own: Vec<Prop> = match self.invalid {
-            true => self.scope.iter().filter(|p| matches!(p, Prop::All { .. } | Prop::Any { .. })).filter(|p| p.arbitrary_point().is_none()).cloned().collect(),
+            true => self
+                .scope
+                .iter()
+                .filter(|p| matches!(p, Prop::All { .. } | Prop::Any { .. }))
+                .filter(|p| p.arbitrary_point().is_none())
+                .cloned()
+                .collect(),
             false => vec![],
         };
         if !own.is_empty() && self.rng.coin() {
             let y = self.rng.pick(&own).clone();
             let x = x.clone();
-            return self.let_in(Type::Opinion(y.clone()), |w| w.opinion(&y, d), |w| w.opinion(&x, d));
+            return self.let_in(
+                Type::Opinion(y.clone()),
+                |w| w.opinion(&y, d),
+                |w| w.opinion(&x, d),
+            );
         }
         if around || self.rng.below(6) == 0 {
             // With intros over their own point, those an intro in scope
             // makes known too, which may write that point (finding 22).
             let extra = if self.invalid { &self.scope[..] } else { &[] };
-            let quantified: Vec<Prop> = self.props.iter().chain(extra).filter(|p| matches!(p, Prop::All { .. } | Prop::Any { .. })).cloned().collect();
+            let quantified: Vec<Prop> = self
+                .props
+                .iter()
+                .chain(extra)
+                .filter(|p| matches!(p, Prop::All { .. } | Prop::Any { .. }))
+                .cloned()
+                .collect();
             let y = match (around && !quantified.is_empty(), self.rng.coin()) {
                 (true, _) => self.rng.pick(&quantified).clone(),
                 (false, true) => x.clone(),
                 (false, false) => self.prop(),
             };
             let x = x.clone();
-            return self.let_in(Type::Opinion(y.clone()), |w| w.opinion(&y, d), |w| w.opinion(&x, d));
+            return self.let_in(
+                Type::Opinion(y.clone()),
+                |w| w.opinion(&y, d),
+                |w| w.opinion(&x, d),
+            );
         }
         // Each way, with the point it takes, written and as a term.
-        let mut ways: Vec<(Op, Option<(E, Term)>)> = vec![(Op::Join, None), (Op::Not, None), (Op::Reductio { of: x.clone() }, None)];
+        let mut ways: Vec<(Op, Option<(E, Term)>)> = vec![
+            (Op::Join, None),
+            (Op::Not, None),
+            (Op::Reductio { of: x.clone() }, None),
+        ];
         // Down to x from an all or an any it is an instance of, at a
         // point of its set or at the point an intro binds; up to x, an
         // all or an any, from one point, from every point, or from any.
@@ -400,7 +533,9 @@ impl World {
             quantified.push(x.clone());
         }
         for q in &quantified {
-            let (Prop::All { name, over, body } | Prop::Any { name, over, body }) = q else { unreachable!() };
+            let (Prop::All { name, over, body } | Prop::Any { name, over, body }) = q else {
+                unreachable!()
+            };
             for &v in listed(&self.sets, over) {
                 let at = Some((literal(v), point(v)));
                 if &subst(body, name, v) == x {
@@ -411,7 +546,9 @@ impl World {
                 }
             }
             for (p, arb) in self.points() {
-                let Term::Arbitrary { over: s, .. } = &arb else { unreachable!() };
+                let Term::Arbitrary { over: s, .. } = &arb else {
+                    unreachable!()
+                };
                 if !within(s, over) {
                     continue;
                 }
@@ -440,7 +577,11 @@ impl World {
                 }
                 for (blame, p) in premises.iter().enumerate() {
                     if p == x {
-                        let tollens = Op::Tollens { t: t.clone(), post, blame };
+                        let tollens = Op::Tollens {
+                            t: t.clone(),
+                            post,
+                            blame,
+                        };
                         ways.extend(vec![(tollens, None); 2]);
                     }
                 }
@@ -453,7 +594,12 @@ impl World {
             Op::Reductio { .. } => {
                 // Where a conflict may hold a taking of x: x itself, a post
                 // of an implication x is a premise of, or any proposition.
-                let posts: Vec<Prop> = self.rules.iter().filter(|(t, pre, _)| t == x || pre.contains(x)).flat_map(|(_, _, post)| post.clone()).collect();
+                let posts: Vec<Prop> = self
+                    .rules
+                    .iter()
+                    .filter(|(t, pre, _)| t == x || pre.contains(x))
+                    .flat_map(|(_, _, post)| post.clone())
+                    .collect();
                 let y = match self.rng.below(3) {
                     0 => x.clone(),
                     1 if !posts.is_empty() => self.rng.pick(&posts).clone(),
@@ -473,15 +619,23 @@ impl World {
             }
             Op::Intro { q } => return self.intro(&q.clone(), d),
             Op::Cases { q } => {
-                let (Prop::All { name, over, body } | Prop::Any { name, over, body }) = q else { unreachable!() };
-                let cases: Vec<Prop> = listed(&self.sets, over).iter().map(|&v| subst(body, name, v)).collect();
+                let (Prop::All { name, over, body } | Prop::Any { name, over, body }) = q else {
+                    unreachable!()
+                };
+                let cases: Vec<Prop> = listed(&self.sets, over)
+                    .iter()
+                    .map(|&v| subst(body, name, v))
+                    .collect();
                 cases.iter().map(|p| self.opinion(p, d)).collect()
             }
             Op::Tollens { t, post, blame } => {
                 let (mut from, posts) = self.rule(t);
                 from.remove(*blame);
                 let q = posts[*post].clone();
-                [q].iter().chain(&from).map(|p| self.opinion(p, d)).collect()
+                [q].iter()
+                    .chain(&from)
+                    .map(|p| self.opinion(p, d))
+                    .collect()
             }
             _ => unreachable!(),
         };
@@ -489,7 +643,9 @@ impl World {
     }
     /// The instance of `q` at `at`, by the test's own substitution.
     fn instance(&self, q: &Prop, at: &Term) -> Prop {
-        let (Prop::All { name, body, .. } | Prop::Any { name, body, .. }) = q else { unreachable!() };
+        let (Prop::All { name, body, .. } | Prop::Any { name, body, .. }) = q else {
+            unreachable!()
+        };
         subst_at(body, name, at)
     }
     /// `intro(q, |p| …)`: a derivation of the body of `q` at the point
@@ -498,10 +654,24 @@ impl World {
     fn intro(&mut self, q: &Prop, d: u32) -> E {
         let arb = arbitrary(q);
         let goal = self.instance(q, &arb);
-        let Term::Arbitrary { over, .. } = &arb else { unreachable!() };
+        let Term::Arbitrary { over, .. } = &arb else {
+            unreachable!()
+        };
         let mut found = Vec::new();
         for around in self.quantified() {
-            let (Prop::All { name, over: s, body } | Prop::Any { name, over: s, body }) = &around else { unreachable!() };
+            let (Prop::All {
+                name,
+                over: s,
+                body,
+            }
+            | Prop::Any {
+                name,
+                over: s,
+                body,
+            }) = &around
+            else {
+                unreachable!()
+            };
             if within(over, s) {
                 with_instances(&subst_at(body, name, &arb), &self.sets, &mut found);
             }
@@ -520,7 +690,13 @@ impl World {
         self.bound.pop();
         self.scope.truncate(scope);
         self.rules.truncate(rules);
-        Expression::Apply(Op::Intro { q: q.clone() }, vec![Arg { binds: vec![name], body }])
+        Expression::Apply(
+            Op::Intro { q: q.clone() },
+            vec![Arg {
+                binds: vec![name],
+                body,
+            }],
+        )
     }
     /// An opinion of `x`, which no name has, with no depth left: an
     /// instance of it at a point an intro binds, or else a reductio from
@@ -532,7 +708,9 @@ impl World {
                 continue;
             };
             for (p, arb) in self.points() {
-                let Term::Arbitrary { over: s, .. } = &arb else { unreachable!() };
+                let Term::Arbitrary { over: s, .. } = &arb else {
+                    unreachable!()
+                };
                 if within(s, over) && &subst_at(body, name, &arb) == x {
                     ways.push((q.clone(), p));
                 }
@@ -578,7 +756,17 @@ impl World {
     fn wild_op(&mut self) -> Op {
         let t = self.prop();
         let (post, blame) = (self.rng.below(4), self.rng.below(5));
-        let at = self.rng.pick(&[vec![], vec![int(0)], vec![int(1)], vec![int(2)], vec![int(7)], vec![int(0), int(1)]]).clone();
+        let at = self
+            .rng
+            .pick(&[
+                vec![],
+                vec![int(0)],
+                vec![int(1)],
+                vec![int(2)],
+                vec![int(7)],
+                vec![int(0), int(1)],
+            ])
+            .clone();
         let all = [
             Op::Point(at),
             Op::Instance { q: t.clone() },
@@ -590,7 +778,11 @@ impl World {
             Op::Join,
             Op::StateOf,
             Op::Ponens { t: t.clone(), post },
-            Op::Tollens { t: t.clone(), post, blame },
+            Op::Tollens {
+                t: t.clone(),
+                post,
+                blame,
+            },
             Op::Reductio { of: t },
             Op::Let,
         ];
@@ -610,8 +802,13 @@ impl World {
         let names = self.props.len() + 2;
         let args = (0..self.rng.below(5))
             .map(|_| {
-                let binds = (0..[0, 0, 0, 1, 2][self.rng.below(5)]).map(|_| format!("o{}", self.rng.below(names))).collect();
-                Arg { binds, body: self.wild(depth - 1) }
+                let binds = (0..[0, 0, 0, 1, 2][self.rng.below(5)])
+                    .map(|_| format!("o{}", self.rng.below(names)))
+                    .collect();
+                Arg {
+                    binds,
+                    body: self.wild(depth - 1),
+                }
             })
             .collect();
         Expression::Apply(op, args)
@@ -631,7 +828,11 @@ struct Meaning {
 type Rules = BTreeSet<(Prop, Vec<Prop>, Vec<Prop>)>;
 
 impl Meaning {
-    fn of(props: &[Prop], defined: &BTreeMap<String, Definition>, sets: &[(Set, Vec<i64>)]) -> Meaning {
+    fn of(
+        props: &[Prop],
+        defined: &BTreeMap<String, Definition>,
+        sets: &[(Set, Vec<i64>)],
+    ) -> Meaning {
         let collect = |p: &Prop, vars: &mut BTreeSet<Prop>, rules: &mut Rules| {
             let mut todo = vec![p.clone()];
             while let Some(p) = todo.pop() {
@@ -661,15 +862,27 @@ impl Meaning {
         };
         let (mut vars, mut rules) = (BTreeSet::new(), Rules::new());
         props.iter().for_each(|p| collect(p, &mut vars, &mut rules));
-        Meaning { vars: vars.into_iter().collect(), rules: rules.into_iter().collect(), sets: sets.to_vec() }
+        Meaning {
+            vars: vars.into_iter().collect(),
+            rules: rules.into_iter().collect(),
+            sets: sets.to_vec(),
+        }
     }
     fn truth(&self, p: &Prop, bits: u64) -> bool {
         match p {
             Prop::Not(x) => !self.truth(x, bits),
-            Prop::All { name, over, body } => listed(&self.sets, over).iter().all(|&v| self.truth(&subst(body, name, v), bits)),
-            Prop::Any { name, over, body } => listed(&self.sets, over).iter().any(|&v| self.truth(&subst(body, name, v), bits)),
+            Prop::All { name, over, body } => listed(&self.sets, over)
+                .iter()
+                .all(|&v| self.truth(&subst(body, name, v), bits)),
+            Prop::Any { name, over, body } => listed(&self.sets, over)
+                .iter()
+                .any(|&v| self.truth(&subst(body, name, v), bits)),
             _ => {
-                let place = self.vars.iter().position(|v| v == p).expect("a prop outside the world");
+                let place = self
+                    .vars
+                    .iter()
+                    .position(|v| v == p)
+                    .expect("a prop outside the world");
                 bits >> place & 1 == 1
             }
         }
@@ -685,19 +898,26 @@ impl Meaning {
     /// every taking of `set` holds.
     fn entails(&self, set: &BTreeSet<Taking>, x: &Prop, value: bool) -> bool {
         (0..1u64 << self.vars.len()).all(|bits| {
-            let holds = self.lawful(bits) && set.iter().all(|t| self.truth(&t.prop, bits) == t.value);
+            let holds =
+                self.lawful(bits) && set.iter().all(|t| self.truth(&t.prop, bits) == t.value);
             !holds || self.truth(x, bits) == value
         })
     }
     fn sound(&self, o: &Opinion) -> bool {
-        o.rests_for().iter().all(|s| self.entails(s, o.about(), true)) && o.rests_against().iter().all(|s| self.entails(s, o.about(), false))
+        o.rests_for()
+            .iter()
+            .all(|s| self.entails(s, o.about(), true))
+            && o.rests_against()
+                .iter()
+                .all(|s| self.entails(s, o.about(), false))
     }
 }
 
 fn subexpressions(e: &E) -> Vec<&E> {
     let mut all = vec![e];
     if let Expression::Apply(_, args) = e {
-        args.iter().for_each(|a| all.extend(subexpressions(&a.body)));
+        args.iter()
+            .for_each(|a| all.extend(subexpressions(&a.body)));
     }
     all
 }
@@ -717,7 +937,12 @@ fn judging_case(seed: u64, depth: u32) -> Result<(), TestCaseError> {
     prop_assert_eq!(check(&j, &w.inputs, &e), Some(t.clone()));
     prop_assert!(fits(&j, &w.inputs, &w.values));
     let out = eval(&j, &w.values, &e);
-    prop_assert!(matches!(&out, Ok(v) if j.has_type(v, &t)), "{:?} gave {:?}", e, out);
+    prop_assert!(
+        matches!(&out, Ok(v) if j.has_type(v, &t)),
+        "{:?} gave {:?}",
+        e,
+        out
+    );
     prop_assert_eq!(out, eval(&j, &w.values, &e));
     Ok(())
 }
@@ -732,7 +957,9 @@ fn rests_case(seed: u64, depth: u32) -> Result<(), TestCaseError> {
     for sub in subexpressions(&written) {
         if let Ok(Value::Opinion(o)) = eval(&j, &w.values, sub) {
             for rests in [o.rests_for(), o.rests_against()] {
-                let held = rests.iter().any(|s| rests.iter().any(|r| r != s && r.is_subset(s)));
+                let held = rests
+                    .iter()
+                    .any(|s| rests.iter().any(|r| r != s && r.is_subset(s)));
                 prop_assert!(!held, "a rest holds another: {:?}\nfrom {:?}", o, sub);
             }
         }
@@ -742,14 +969,22 @@ fn rests_case(seed: u64, depth: u32) -> Result<(), TestCaseError> {
         .values
         .values()
         .flat_map(|v| match v {
-            Value::Opinion(o) => o.rests_for().iter().chain(o.rests_against()).flatten().cloned().collect(),
+            Value::Opinion(o) => o
+                .rests_for()
+                .iter()
+                .chain(o.rests_against())
+                .flatten()
+                .cloned()
+                .collect(),
             Value::State(_) | Value::Point(_) => vec![],
         })
         .collect();
     let reductio = |s: &&E| matches!(s, Expression::Apply(Op::Reductio { .. }, _));
     let exact = !subexpressions(&written).iter().any(reductio);
     let nested = subexpressions(&written).iter().any(|s| match s {
-        Expression::Apply(Op::Reductio { .. }, args) => args.iter().any(|a| subexpressions(&a.body).iter().any(reductio)),
+        Expression::Apply(Op::Reductio { .. }, args) => args
+            .iter()
+            .any(|a| subexpressions(&a.body).iter().any(reductio)),
         _ => false,
     });
     for _ in 0..8 {
@@ -762,7 +997,11 @@ fn rests_case(seed: u64, depth: u32) -> Result<(), TestCaseError> {
                     name.clone(),
                     match v {
                         Value::Opinion(o) => {
-                            let left = kept.iter().filter(|t| &t.prop == o.about()).cloned().collect();
+                            let left = kept
+                                .iter()
+                                .filter(|t| &t.prop == o.about())
+                                .cloned()
+                                .collect();
                             Value::Opinion(Opinion::taken(o.about().clone(), left).unwrap())
                         }
                         state => state.clone(),
@@ -771,7 +1010,10 @@ fn rests_case(seed: u64, depth: u32) -> Result<(), TestCaseError> {
             })
             .collect();
         let part = opinion(eval(&j, &values, &e));
-        for (some, all) in [(part.rests_for(), whole.rests_for()), (part.rests_against(), whole.rests_against())] {
+        for (some, all) in [
+            (part.rests_for(), whole.rests_for()),
+            (part.rests_against(), whole.rests_against()),
+        ] {
             let within = all.iter().any(|r| r.is_subset(&kept));
             prop_assert!(
                 nested || some.is_empty() || within,
@@ -781,7 +1023,12 @@ fn rests_case(seed: u64, depth: u32) -> Result<(), TestCaseError> {
                 e,
                 part
             );
-            prop_assert!(!exact || !within || !some.is_empty(), "a rest of {:?} lies in {:?}, yet nothing follows", all, kept);
+            prop_assert!(
+                !exact || !within || !some.is_empty(),
+                "a rest of {:?} lies in {:?}, yet nothing follows",
+                all,
+                kept
+            );
         }
     }
     Ok(())
@@ -938,7 +1185,12 @@ fn belnap() {
 }
 
 fn take(x: &Prop, value: bool, count: u64, by: &str) -> Taking {
-    Taking { prop: x.clone(), value, count, by: by.to_string() }
+    Taking {
+        prop: x.clone(),
+        value,
+        count,
+        by: by.to_string(),
+    }
 }
 
 /// The proposition `t = {p} s {q}` walked through: each of `p`, `t` and `q`
@@ -947,11 +1199,22 @@ fn take(x: &Prop, value: bool, count: u64, by: &str) -> Taking {
 #[test]
 fn a_proposition_walked_through() {
     let (p, q) = (Prop::named("p"), Prop::named("q"));
-    let t = Prop::Implies { pre: vec![p.clone()], subject: "s".to_string(), post: vec![q.clone()] };
-    let (test, review, run) = (take(&p, true, 3, "test"), take(&t, true, 1, "review"), take(&q, false, 2, "run"));
+    let t = Prop::Implies {
+        pre: vec![p.clone()],
+        subject: "s".to_string(),
+        post: vec![q.clone()],
+    };
+    let (test, review, run) = (
+        take(&p, true, 3, "test"),
+        take(&t, true, 1, "review"),
+        take(&q, false, 2, "run"),
+    );
     let j = Judgement::default();
-    let inputs =
-        BTreeMap::from([("p".to_string(), Type::Opinion(p.clone())), ("t".to_string(), Type::Opinion(t.clone())), ("q".to_string(), Type::Opinion(q.clone()))]);
+    let inputs = BTreeMap::from([
+        ("p".to_string(), Type::Opinion(p.clone())),
+        ("t".to_string(), Type::Opinion(t.clone())),
+        ("q".to_string(), Type::Opinion(q.clone())),
+    ]);
     let values: BTreeMap<String, Value> = [
         ("p", Opinion::taken(p.clone(), vec![test.clone()])),
         ("t", Opinion::taken(t.clone(), vec![review.clone()])),
@@ -967,10 +1230,19 @@ fn a_proposition_walked_through() {
     let set = |ts: &[&Taking]| BTreeSet::from_iter(ts.iter().map(|t| (*t).clone()));
 
     // Ponens: q follows true from the test of p and the review of t.
-    let ponens = apply(Op::Ponens { t: t.clone(), post: 0 }, vec![input("t"), input("p")]);
+    let ponens = apply(
+        Op::Ponens {
+            t: t.clone(),
+            post: 0,
+        },
+        vec![input("t"), input("p")],
+    );
     let q_derived = run_e(&ponens);
     assert_eq!(q_derived.state(), State::True);
-    assert_eq!(q_derived.rests_for(), &BTreeSet::from([set(&[&test, &review])]));
+    assert_eq!(
+        q_derived.rests_for(),
+        &BTreeSet::from([set(&[&test, &review])])
+    );
     assert!(q_derived.rests_against().is_empty());
 
     // The run says q is false: q is in conflict.
@@ -978,16 +1250,39 @@ fn a_proposition_walked_through() {
     assert_eq!(run_e(&q_all).state(), State::Conflict);
 
     // Tollens blames p, given t; or t, given p.
-    let blame_p = apply(Op::Tollens { t: t.clone(), post: 0, blame: 1 }, vec![input("q"), input("t")]);
-    assert_eq!(run_e(&blame_p).rests_against(), &BTreeSet::from([set(&[&run, &review])]));
-    let blame_t = apply(Op::Tollens { t: t.clone(), post: 0, blame: 0 }, vec![input("q"), input("p")]);
-    assert_eq!(run_e(&blame_t).rests_against(), &BTreeSet::from([set(&[&run, &test])]));
+    let blame_p = apply(
+        Op::Tollens {
+            t: t.clone(),
+            post: 0,
+            blame: 1,
+        },
+        vec![input("q"), input("t")],
+    );
+    assert_eq!(
+        run_e(&blame_p).rests_against(),
+        &BTreeSet::from([set(&[&run, &review])])
+    );
+    let blame_t = apply(
+        Op::Tollens {
+            t: t.clone(),
+            post: 0,
+            blame: 0,
+        },
+        vec![input("q"), input("p")],
+    );
+    assert_eq!(
+        run_e(&blame_t).rests_against(),
+        &BTreeSet::from([set(&[&run, &test])])
+    );
 
     // Reductio: the conflict on q says the test of p is wrong if the
     // review and the run hold.
     let reductio = apply(Op::Reductio { of: p.clone() }, vec![q_all]);
     let against_p = run_e(&reductio);
-    assert_eq!(against_p.rests_against(), &BTreeSet::from([set(&[&review, &run])]));
+    assert_eq!(
+        against_p.rests_against(),
+        &BTreeSet::from([set(&[&review, &run])])
+    );
     assert_eq!(against_p.state(), State::False);
     let p_all = apply(Op::Join, vec![input("p"), reductio]);
     assert_eq!(run_e(&p_all).state(), State::Conflict);
@@ -1000,17 +1295,44 @@ fn a_proposition_walked_through() {
 #[test]
 fn rules_check_their_propositions() {
     let (p, q, r) = (Prop::named("p"), Prop::named("q"), Prop::named("r"));
-    let t = Prop::Implies { pre: vec![p.clone()], subject: "s".to_string(), post: vec![q.clone()] };
-    let other = Prop::Implies { pre: vec![p.clone()], subject: "s".to_string(), post: vec![r.clone()] };
+    let t = Prop::Implies {
+        pre: vec![p.clone()],
+        subject: "s".to_string(),
+        post: vec![q.clone()],
+    };
+    let other = Prop::Implies {
+        pre: vec![p.clone()],
+        subject: "s".to_string(),
+        post: vec![r.clone()],
+    };
     let j = Judgement::default();
-    let inputs: BTreeMap<String, Type> =
-        [("p", &p), ("q", &q), ("t", &t), ("other", &other)].into_iter().map(|(n, x)| (n.to_string(), Type::Opinion(x.clone()))).collect();
-    let ponens = |args: &[&str]| apply(Op::Ponens { t: t.clone(), post: 0 }, args.iter().map(|a| input(a)).collect());
-    assert_eq!(check(&j, &inputs, &ponens(&["t", "p"])), Some(Type::Opinion(q.clone())));
+    let inputs: BTreeMap<String, Type> = [("p", &p), ("q", &q), ("t", &t), ("other", &other)]
+        .into_iter()
+        .map(|(n, x)| (n.to_string(), Type::Opinion(x.clone())))
+        .collect();
+    let ponens = |args: &[&str]| {
+        apply(
+            Op::Ponens {
+                t: t.clone(),
+                post: 0,
+            },
+            args.iter().map(|a| input(a)).collect(),
+        )
+    };
+    assert_eq!(
+        check(&j, &inputs, &ponens(&["t", "p"])),
+        Some(Type::Opinion(q.clone()))
+    );
     assert_eq!(check(&j, &inputs, &ponens(&["t", "q"])), None);
     assert_eq!(check(&j, &inputs, &ponens(&["other", "p"])), None);
     assert_eq!(check(&j, &inputs, &ponens(&["p", "t"])), None);
-    let out_of_range = apply(Op::Ponens { t: t.clone(), post: 1 }, vec![input("t"), input("p")]);
+    let out_of_range = apply(
+        Op::Ponens {
+            t: t.clone(),
+            post: 1,
+        },
+        vec![input("t"), input("p")],
+    );
     assert_eq!(check(&j, &inputs, &out_of_range), None);
     let join = apply(Op::Join, vec![input("p"), input("q")]);
     assert_eq!(check(&j, &inputs, &join), None);
@@ -1022,11 +1344,24 @@ fn rules_check_their_propositions() {
 #[test]
 fn nothing_follows_from_nothing() {
     let q = Prop::named("q");
-    let t = Prop::Implies { pre: vec![], subject: "d".to_string(), post: vec![q.clone()] };
+    let t = Prop::Implies {
+        pre: vec![],
+        subject: "d".to_string(),
+        post: vec![q.clone()],
+    };
     let j = Judgement::default();
-    let ponens = apply(Op::Ponens { t: t.clone(), post: 0 }, vec![input("t")]);
+    let ponens = apply(
+        Op::Ponens {
+            t: t.clone(),
+            post: 0,
+        },
+        vec![input("t")],
+    );
     for takings in [vec![], vec![take(&t, false, 100, "x")]] {
-        let values = BTreeMap::from([("t".to_string(), Value::Opinion(Opinion::taken(t.clone(), takings).unwrap()))]);
+        let values = BTreeMap::from([(
+            "t".to_string(),
+            Value::Opinion(Opinion::taken(t.clone(), takings).unwrap()),
+        )]);
         assert_eq!(opinion(eval(&j, &values, &ponens)).state(), State::Unknown);
     }
 }
@@ -1037,21 +1372,48 @@ fn nothing_follows_from_nothing() {
 #[test]
 fn counts_never_decide() {
     let (p, q) = (Prop::named("p"), Prop::named("q"));
-    let t = Prop::Implies { pre: vec![p.clone()], subject: "s".to_string(), post: vec![q.clone()] };
-    let ponens = apply(Op::Ponens { t: t.clone(), post: 0 }, vec![input("t"), input("p")]);
+    let t = Prop::Implies {
+        pre: vec![p.clone()],
+        subject: "s".to_string(),
+        post: vec![q.clone()],
+    };
+    let ponens = apply(
+        Op::Ponens {
+            t: t.clone(),
+            post: 0,
+        },
+        vec![input("t"), input("p")],
+    );
     let (v1, v2) = (take(&p, true, 3, "v1"), take(&p, true, 5, "v2"));
     let at = |count_t: u64| -> BTreeMap<String, Value> {
         BTreeMap::from([
-            ("t".to_string(), Value::Opinion(Opinion::taken(t.clone(), vec![take(&t, true, count_t, "review")]).unwrap())),
-            ("p".to_string(), Value::Opinion(Opinion::taken(p.clone(), vec![v1.clone(), v2.clone()]).unwrap())),
+            (
+                "t".to_string(),
+                Value::Opinion(
+                    Opinion::taken(t.clone(), vec![take(&t, true, count_t, "review")]).unwrap(),
+                ),
+            ),
+            (
+                "p".to_string(),
+                Value::Opinion(Opinion::taken(p.clone(), vec![v1.clone(), v2.clone()]).unwrap()),
+            ),
         ])
     };
     let j = Judgement::default();
-    let states: Vec<State> = [0, 1, 10].into_iter().map(|count| opinion(eval(&j, &at(count), &ponens)).state()).collect();
+    let states: Vec<State> = [0, 1, 10]
+        .into_iter()
+        .map(|count| opinion(eval(&j, &at(count), &ponens)).state())
+        .collect();
     assert_eq!(states, vec![State::True; 3]);
     let review = take(&t, true, 1, "review");
     let q_from = opinion(eval(&j, &at(1), &ponens));
-    assert_eq!(q_from.rests_for(), &BTreeSet::from([BTreeSet::from([review.clone(), v1]), BTreeSet::from([review, v2])]));
+    assert_eq!(
+        q_from.rests_for(),
+        &BTreeSet::from([
+            BTreeSet::from([review.clone(), v1]),
+            BTreeSet::from([review, v2])
+        ])
+    );
 }
 
 /// An implication that cannot hold is refuted by logic alone: its
@@ -1059,14 +1421,40 @@ fn counts_never_decide() {
 #[test]
 fn an_impossible_implication_is_refuted() {
     let a = Prop::named("a");
-    let t = Prop::Implies { pre: vec![], subject: "s".to_string(), post: vec![a.clone(), a.not()] };
+    let t = Prop::Implies {
+        pre: vec![],
+        subject: "s".to_string(),
+        post: vec![a.clone(), a.not()],
+    };
     let j = Judgement::default();
-    let values = BTreeMap::from([("t".to_string(), Value::Opinion(Opinion::taken(t.clone(), vec![take(&t, true, 1, "review")]).unwrap()))]);
-    let yes_a = apply(Op::Ponens { t: t.clone(), post: 0 }, vec![input("t")]);
-    let no_a = apply(Op::Not, vec![apply(Op::Ponens { t: t.clone(), post: 1 }, vec![input("t")])]);
+    let values = BTreeMap::from([(
+        "t".to_string(),
+        Value::Opinion(Opinion::taken(t.clone(), vec![take(&t, true, 1, "review")]).unwrap()),
+    )]);
+    let yes_a = apply(
+        Op::Ponens {
+            t: t.clone(),
+            post: 0,
+        },
+        vec![input("t")],
+    );
+    let no_a = apply(
+        Op::Not,
+        vec![apply(
+            Op::Ponens {
+                t: t.clone(),
+                post: 1,
+            },
+            vec![input("t")],
+        )],
+    );
     let both = apply(Op::Join, vec![yes_a, no_a]);
     assert_eq!(opinion(eval(&j, &values, &both)).state(), State::Conflict);
-    let refuted = opinion(eval(&j, &values, &apply(Op::Reductio { of: t.clone() }, vec![both])));
+    let refuted = opinion(eval(
+        &j,
+        &values,
+        &apply(Op::Reductio { of: t.clone() }, vec![both]),
+    ));
     assert_eq!(refuted.rests_against(), &BTreeSet::from([BTreeSet::new()]));
     assert_eq!(refuted.state(), State::False);
     assert!(Meaning::of(&[t], &BTreeMap::new(), &[]).sound(&refuted));
@@ -1088,22 +1476,39 @@ fn a_leaf_is_its_own_takings() {
 #[test]
 fn a_wide_ponens_is_quick() {
     let pre: Vec<Prop> = (0..11).map(|i| Prop::named(&format!("p{i}"))).collect();
-    let t = Prop::Implies { pre, subject: "s".to_string(), post: vec![Prop::named("q")] };
+    let t = Prop::Implies {
+        pre,
+        subject: "s".to_string(),
+        post: vec![Prop::named("q")],
+    };
     let premises = Judgement::default().premises(&t).unwrap();
     let (mut inputs, mut values, mut args) = (BTreeMap::new(), BTreeMap::new(), vec![]);
     for (i, x) in premises.iter().enumerate() {
         let name = format!("x{i}");
         let takings = vec![take(x, true, 1, "u"), take(x, true, 1, "v")];
         inputs.insert(name.clone(), Type::Opinion(x.clone()));
-        values.insert(name.clone(), Value::Opinion(Opinion::taken(x.clone(), takings).unwrap()));
+        values.insert(
+            name.clone(),
+            Value::Opinion(Opinion::taken(x.clone(), takings).unwrap()),
+        );
         args.push(input(&name));
     }
-    let e = apply(Op::Ponens { t: t.clone(), post: 0 }, args);
+    let e = apply(
+        Op::Ponens {
+            t: t.clone(),
+            post: 0,
+        },
+        args,
+    );
     assert!(check(&Judgement::default(), &inputs, &e).is_some());
     let start = std::time::Instant::now();
     let q = opinion(eval(&Judgement::default(), &values, &e));
     assert_eq!(q.rests_for().len(), 1 << 12);
-    assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
+    );
 }
 
 /// Red team, round 1: a leaf taken 20,000 times. Its opinion and the
@@ -1111,16 +1516,37 @@ fn a_wide_ponens_is_quick() {
 #[test]
 fn a_much_taken_leaf() {
     let (p, q) = (Prop::named("p"), Prop::named("q"));
-    let t = Prop::Implies { pre: vec![p.clone()], subject: "s".to_string(), post: vec![q.clone()] };
-    let many = (0..20_000).map(|i| take(&p, true, 1, &format!("run{i}"))).collect();
+    let t = Prop::Implies {
+        pre: vec![p.clone()],
+        subject: "s".to_string(),
+        post: vec![q.clone()],
+    };
+    let many = (0..20_000)
+        .map(|i| take(&p, true, 1, &format!("run{i}")))
+        .collect();
     let values = BTreeMap::from([
-        ("p".to_string(), Value::Opinion(Opinion::taken(p.clone(), many).unwrap())),
-        ("t".to_string(), Value::Opinion(Opinion::taken(t.clone(), vec![take(&t, true, 1, "review")]).unwrap())),
+        (
+            "p".to_string(),
+            Value::Opinion(Opinion::taken(p.clone(), many).unwrap()),
+        ),
+        (
+            "t".to_string(),
+            Value::Opinion(Opinion::taken(t.clone(), vec![take(&t, true, 1, "review")]).unwrap()),
+        ),
     ]);
-    let e = apply(Op::Join, vec![input("p"), apply(Op::Not, vec![apply(Op::Not, vec![input("p")])])]);
+    let e = apply(
+        Op::Join,
+        vec![
+            input("p"),
+            apply(Op::Not, vec![apply(Op::Not, vec![input("p")])]),
+        ],
+    );
     let joined = std::thread::spawn(move || {
         let ponens = apply(Op::Ponens { t, post: 0 }, vec![input("t"), input("p")]);
-        (opinion(eval(&Judgement::default(), &values, &e)), opinion(eval(&Judgement::default(), &values, &ponens)))
+        (
+            opinion(eval(&Judgement::default(), &values, &e)),
+            opinion(eval(&Judgement::default(), &values, &ponens)),
+        )
     })
     .join()
     .unwrap();
@@ -1136,11 +1562,36 @@ fn a_much_taken_leaf() {
 #[test]
 fn a_reductio_below_another() {
     let (z, q, w) = (Prop::named("z"), Prop::named("q"), Prop::named("w"));
-    let t7 = Prop::Implies { pre: vec![z.not()], subject: "s7".to_string(), post: vec![w.not()] };
-    let t9 = Prop::Implies { pre: vec![z.not(), q.clone()], subject: "s9".to_string(), post: vec![z.not()] };
-    let (u, u2, v) = (take(&z, false, 1, "u"), take(&z, false, 1, "u2"), take(&z, false, 1, "v"));
-    let (qt, t7t, t9t, wt) = (take(&q, true, 1, "qt"), take(&t7, true, 1, "t7"), take(&t9, true, 1, "t9"), take(&w, true, 1, "wt"));
-    let leaves = [("zu", &z, &u), ("zu2", &z, &u2), ("zv", &z, &v), ("q", &q, &qt), ("t7", &t7, &t7t), ("t9", &t9, &t9t), ("w", &w, &wt)];
+    let t7 = Prop::Implies {
+        pre: vec![z.not()],
+        subject: "s7".to_string(),
+        post: vec![w.not()],
+    };
+    let t9 = Prop::Implies {
+        pre: vec![z.not(), q.clone()],
+        subject: "s9".to_string(),
+        post: vec![z.not()],
+    };
+    let (u, u2, v) = (
+        take(&z, false, 1, "u"),
+        take(&z, false, 1, "u2"),
+        take(&z, false, 1, "v"),
+    );
+    let (qt, t7t, t9t, wt) = (
+        take(&q, true, 1, "qt"),
+        take(&t7, true, 1, "t7"),
+        take(&t9, true, 1, "t9"),
+        take(&w, true, 1, "wt"),
+    );
+    let leaves = [
+        ("zu", &z, &u),
+        ("zu2", &z, &u2),
+        ("zv", &z, &v),
+        ("q", &q, &qt),
+        ("t7", &t7, &t7t),
+        ("t9", &t9, &t9t),
+        ("w", &w, &wt),
+    ];
     let values = |without: Option<&Taking>| -> BTreeMap<String, Value> {
         leaves
             .iter()
@@ -1158,16 +1609,34 @@ fn a_reductio_below_another() {
         Op::Join,
         vec![
             apply(Op::Not, vec![input("zu")]),
-            apply(Op::Ponens { t: t9.clone(), post: 0 }, vec![input("t9"), apply(Op::Not, vec![input("zu2")]), input("q")]),
+            apply(
+                Op::Ponens {
+                    t: t9.clone(),
+                    post: 0,
+                },
+                vec![input("t9"), apply(Op::Not, vec![input("zu2")]), input("q")],
+            ),
         ],
     );
-    let not_w = apply(Op::Ponens { t: t7.clone(), post: 0 }, vec![input("t7"), not_z]);
+    let not_w = apply(
+        Op::Ponens {
+            t: t7.clone(),
+            post: 0,
+        },
+        vec![input("t7"), not_z],
+    );
     let w_both = apply(Op::Join, vec![input("w"), apply(Op::Not, vec![not_w])]);
     let blame_z = apply(Op::Reductio { of: z.clone() }, vec![w_both]);
     let z_both = apply(Op::Join, vec![blame_z.clone(), input("zv")]);
     let e = apply(Op::Reductio { of: q.clone() }, vec![z_both]);
-    let inputs = leaves.iter().map(|(name, x, _)| (name.to_string(), Type::Opinion((*x).clone()))).collect();
-    assert_eq!(check(&Judgement::default(), &inputs, &e), Some(Type::Opinion(q.clone())));
+    let inputs = leaves
+        .iter()
+        .map(|(name, x, _)| (name.to_string(), Type::Opinion((*x).clone())))
+        .collect();
+    assert_eq!(
+        check(&Judgement::default(), &inputs, &e),
+        Some(Type::Opinion(q.clone()))
+    );
     let all = opinion(eval(&Judgement::default(), &values(None), &e));
     let fewer = opinion(eval(&Judgement::default(), &values(Some(&u)), &e));
     // The inner reductio: z follows from {wt, t7} (blaming u) and from
@@ -1189,7 +1658,11 @@ fn a_reductio_below_another() {
 #[test]
 fn a_thousand_levels() {
     let p = Prop::named("p");
-    let t = Prop::Implies { pre: vec![p.clone()], subject: "s".to_string(), post: vec![p.clone()] };
+    let t = Prop::Implies {
+        pre: vec![p.clone()],
+        subject: "s".to_string(),
+        post: vec![p.clone()],
+    };
     let deep = std::thread::Builder::new()
         .stack_size(2 << 20)
         .spawn(move || {
@@ -1198,17 +1671,39 @@ fn a_thousand_levels() {
             let mut e = input("p");
             for level in 0..levels {
                 e = match level % 2 {
-                    0 => apply(Op::Ponens { t: t.clone(), post: 0 }, vec![input("t"), e]),
+                    0 => apply(
+                        Op::Ponens {
+                            t: t.clone(),
+                            post: 0,
+                        },
+                        vec![input("t"), e],
+                    ),
                     _ => let_in(Op::Let, "o", e, input("o")),
                 };
             }
-            let inputs = BTreeMap::from([("p".to_string(), Type::Opinion(p.clone())), ("t".to_string(), Type::Opinion(t.clone()))]);
+            let inputs = BTreeMap::from([
+                ("p".to_string(), Type::Opinion(p.clone())),
+                ("t".to_string(), Type::Opinion(t.clone())),
+            ]);
             let values = BTreeMap::from([
-                ("p".to_string(), Value::Opinion(Opinion::taken(p.clone(), vec![take(&p, true, 1, "run")]).unwrap())),
-                ("t".to_string(), Value::Opinion(Opinion::taken(t.clone(), vec![take(&t, true, 1, "review")]).unwrap())),
+                (
+                    "p".to_string(),
+                    Value::Opinion(
+                        Opinion::taken(p.clone(), vec![take(&p, true, 1, "run")]).unwrap(),
+                    ),
+                ),
+                (
+                    "t".to_string(),
+                    Value::Opinion(
+                        Opinion::taken(t.clone(), vec![take(&t, true, 1, "review")]).unwrap(),
+                    ),
+                ),
             ]);
             let ty = check(&Judgement::default(), &inputs, &e);
-            (ty, opinion(eval(&Judgement::default(), &values, &e)).state())
+            (
+                ty,
+                opinion(eval(&Judgement::default(), &values, &e)).state(),
+            )
         })
         .unwrap()
         .join()
@@ -1223,8 +1718,16 @@ fn a_thousand_levels() {
 fn a_premise_that_holds_the_others() {
     let ps: Vec<Prop> = (0..16).map(|i| Prop::named(&format!("p{i}"))).collect();
     let z = Prop::named("z");
-    let tz = Prop::Implies { pre: [ps.clone(), ps.clone()].concat(), subject: "sz".to_string(), post: vec![z.clone()] };
-    let t = Prop::Implies { pre: [ps.clone(), vec![z]].concat(), subject: "s".to_string(), post: vec![Prop::named("q")] };
+    let tz = Prop::Implies {
+        pre: [ps.clone(), ps.clone()].concat(),
+        subject: "sz".to_string(),
+        post: vec![z.clone()],
+    };
+    let t = Prop::Implies {
+        pre: [ps.clone(), vec![z]].concat(),
+        subject: "s".to_string(),
+        post: vec![Prop::named("q")],
+    };
     let mut values = BTreeMap::new();
     let mut leaf = |name: String, x: &Prop, by: &[&str]| {
         let takings = by.iter().map(|b| take(x, true, 1, b)).collect();
@@ -1248,7 +1751,11 @@ fn a_premise_that_holds_the_others() {
     let start = std::time::Instant::now();
     let q = opinion(eval(&Judgement::default(), &values, &e));
     assert_eq!(q.rests_for().len(), 1);
-    assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
+    );
 }
 
 /// Judgement that knows these rules: a name, its pres and its posts.
@@ -1273,9 +1780,16 @@ fn a_rule_known_by_its_name() {
     assert_eq!(j.posts(&r), Some(&[q.clone()][..]));
     assert_eq!(j.premises(&p), None);
     assert_eq!(j.premises(&r.not()), None);
-    let (test, review, run) = (take(&p, true, 3, "test"), take(&r, true, 1, "review"), take(&q, false, 2, "run"));
-    let inputs =
-        BTreeMap::from([("p".to_string(), Type::Opinion(p.clone())), ("r".to_string(), Type::Opinion(r.clone())), ("q".to_string(), Type::Opinion(q.clone()))]);
+    let (test, review, run) = (
+        take(&p, true, 3, "test"),
+        take(&r, true, 1, "review"),
+        take(&q, false, 2, "run"),
+    );
+    let inputs = BTreeMap::from([
+        ("p".to_string(), Type::Opinion(p.clone())),
+        ("r".to_string(), Type::Opinion(r.clone())),
+        ("q".to_string(), Type::Opinion(q.clone())),
+    ]);
     let values: BTreeMap<String, Value> = [("p", &test), ("r", &review), ("q", &run)]
         .into_iter()
         .map(|(name, t)| {
@@ -1283,26 +1797,51 @@ fn a_rule_known_by_its_name() {
             (name.to_string(), Value::Opinion(o))
         })
         .collect();
-    let ponens = apply(Op::Ponens { t: r.clone(), post: 0 }, vec![input("r"), input("p")]);
+    let ponens = apply(
+        Op::Ponens {
+            t: r.clone(),
+            post: 0,
+        },
+        vec![input("r"), input("p")],
+    );
     assert_eq!(check(&j, &inputs, &ponens), Some(Type::Opinion(q.clone())));
     let given = opinion(eval(&j, &values, &ponens));
     assert_eq!(given.state(), State::True);
     let rest = BTreeSet::from([review.clone(), test.clone()]);
     assert_eq!(given.rests_for(), &BTreeSet::from([rest]));
-    let tollens = apply(Op::Tollens { t: r.clone(), post: 0, blame: 0 }, vec![input("q"), input("p")]);
+    let tollens = apply(
+        Op::Tollens {
+            t: r.clone(),
+            post: 0,
+            blame: 0,
+        },
+        vec![input("q"), input("p")],
+    );
     assert_eq!(check(&j, &inputs, &tollens), Some(Type::Opinion(r.clone())));
     let blamed = opinion(eval(&j, &values, &tollens));
     assert_eq!(blamed.state(), State::False);
     let rest = BTreeSet::from([run.clone(), test.clone()]);
     assert_eq!(blamed.rests_against(), &BTreeSet::from([rest]));
-    let defined = BTreeMap::from([("r".to_string(), Definition { pre: vec![p.clone()], post: vec![q.clone()] })]);
+    let defined = BTreeMap::from([(
+        "r".to_string(),
+        Definition {
+            pre: vec![p.clone()],
+            post: vec![q.clone()],
+        },
+    )]);
     let meaning = Meaning::of(&[p.clone(), q.clone(), r.clone()], &defined, &[]);
     assert!(meaning.sound(&given) && meaning.sound(&blamed));
     // Not known: no type, and stuck if run anyway.
     let none = Judgement::default();
     assert_eq!(check(&none, &inputs, &ponens), None);
     assert_eq!(eval(&none, &values, &ponens), Err(Fault::Stuck));
-    let on_p = apply(Op::Ponens { t: p.clone(), post: 0 }, vec![input("p")]);
+    let on_p = apply(
+        Op::Ponens {
+            t: p.clone(),
+            post: 0,
+        },
+        vec![input("p")],
+    );
     assert_eq!(check(&j, &inputs, &on_p), None);
     assert_eq!(eval(&j, &values, &on_p), Err(Fault::Stuck));
     // Nor is a negation, or a name judgement does not know.
@@ -1312,7 +1851,11 @@ fn a_rule_known_by_its_name() {
         assert_eq!(eval(&j, &values, &e), Err(Fault::Stuck));
     }
     // A blame past the premises has no type.
-    let past = Op::Tollens { t: r.clone(), post: 0, blame: 2 };
+    let past = Op::Tollens {
+        t: r.clone(),
+        post: 0,
+        blame: 2,
+    };
     let past = apply(past, vec![input("q"), input("p")]);
     assert_eq!(check(&j, &inputs, &past), None);
 }
@@ -1330,9 +1873,17 @@ fn no_rule_is_defined_through_itself() {
     assert_eq!(knowing(&[("a", &[&a], &[&q])]), refused(&["a"]));
     assert_eq!(knowing(&[("a", &[&p], &[&a])]), refused(&["a"]));
     let not_a = a.not();
-    let both = knowing(&[("a", &[&b], &[&q]), ("b", &[&not_a], &[&q]), ("e", &[&a], &[&q])]);
+    let both = knowing(&[
+        ("a", &[&b], &[&q]),
+        ("b", &[&not_a], &[&q]),
+        ("e", &[&a], &[&q]),
+    ]);
     assert_eq!(both, refused(&["a", "b"]));
-    let inside = Prop::Implies { pre: vec![d.clone()], subject: "s".to_string(), post: vec![q.clone()] };
+    let inside = Prop::Implies {
+        pre: vec![d.clone()],
+        subject: "s".to_string(),
+        post: vec![q.clone()],
+    };
     let through = knowing(&[("c", &[&p], &[&inside]), ("d", &[&c], &[&q])]);
     assert_eq!(through, refused(&["c", "d"]));
     // Through the body of an all, and of an any.
@@ -1342,7 +1893,11 @@ fn no_rule_is_defined_through_itself() {
     let some = any_in("x", &s, inside.clone());
     assert_eq!(knowing(&[("d", &[&p], &[&some])]), refused(&["d"]));
     // Names that only name rules, or are no rule, are fine.
-    let fine = knowing(&[("c", &[&d, &d], &[&q]), ("d", &[&e, &p], &[&q]), ("e", &[&p], &[&q])]);
+    let fine = knowing(&[
+        ("c", &[&d, &d], &[&q]),
+        ("d", &[&e, &p], &[&q]),
+        ("e", &[&p], &[&q]),
+    ]);
     assert!(fine.is_ok());
 }
 
@@ -1418,7 +1973,13 @@ fn a_long_chain_of_names() {
                 (i, _) => Prop::named(&name(i - 1)),
             };
             let post = vec![Prop::named("q")];
-            (name(i), Definition { pre: vec![before], post })
+            (
+                name(i),
+                Definition {
+                    pre: vec![before],
+                    post,
+                },
+            )
         });
         Judgement::with(rules.collect())
     };
@@ -1439,10 +2000,16 @@ struct Bench {
 
 impl Bench {
     fn of(judgement: Judgement, taken: &[(&str, &Prop, Vec<Taking>)]) -> Bench {
-        let mut bench = Bench { judgement, inputs: BTreeMap::new(), values: BTreeMap::new() };
+        let mut bench = Bench {
+            judgement,
+            inputs: BTreeMap::new(),
+            values: BTreeMap::new(),
+        };
         for (name, p, takings) in taken {
             let o = Opinion::taken((*p).clone(), takings.clone()).unwrap();
-            bench.inputs.insert(name.to_string(), Type::Opinion((*p).clone()));
+            bench
+                .inputs
+                .insert(name.to_string(), Type::Opinion((*p).clone()));
             bench.values.insert(name.to_string(), Value::Opinion(o));
         }
         bench
@@ -1472,17 +2039,32 @@ fn a_set_and_its_points() {
     let lit = |n: i64| sim(O::Int(n.into()), vec![]);
     let real = |n: i64, d: i64| simulation::Value::Real(simulation::Rational::new(n, d).unwrap());
     let differ = sim(O::Not, vec![sim(O::Equal, vec![word("a"), word("b")])]);
-    let s = Set { ranges: vec![("a".into(), int(0), int(3)), ("b".into(), int(0), int(2))], such: Some(differ), defs: Default::default() };
+    let s = Set {
+        ranges: vec![("a".into(), int(0), int(3)), ("b".into(), int(0), int(2))],
+        such: Some(differ),
+        defs: Default::default(),
+    };
     assert!(s.well_formed());
     let points: Vec<Vec<simulation::Value>> = s.points().unwrap().flatten().collect();
     let expected = [[0, 1], [1, 0], [2, 0], [2, 1]].map(|p| p.map(int).to_vec());
     assert_eq!(points, expected);
     assert!(s.contains(&[int(2), int(1)]));
-    for out in [vec![int(1), int(1)], vec![int(3), int(0)], vec![int(-1), int(0)], vec![int(0)], vec![int(0), int(1), int(0)], vec![real(1, 1), int(0)]] {
+    for out in [
+        vec![int(1), int(1)],
+        vec![int(3), int(0)],
+        vec![int(-1), int(0)],
+        vec![int(0)],
+        vec![int(0), int(1), int(0)],
+        vec![real(1, 1), int(0)],
+    ] {
         assert!(!s.contains(&out), "{out:?} is not in it");
     }
     // Reals: in or not, never listed.
-    let r = Set { ranges: vec![("v".into(), real(0, 1), real(1, 1))], such: None, defs: Default::default() };
+    let r = Set {
+        ranges: vec![("v".into(), real(0, 1), real(1, 1))],
+        such: None,
+        defs: Default::default(),
+    };
     assert!(r.well_formed() && r.contains(&[real(1, 2)]));
     assert!(!r.contains(&[real(1, 1)]) && !r.contains(&[int(0)]));
     assert!(r.points().is_none());
@@ -1490,18 +2072,40 @@ fn a_set_and_its_points() {
     let one = sim(O::Real(simulation::Rational::integer(1)), vec![]);
     let four = sim(O::Real(simulation::Rational::integer(4)), vec![]);
     let inverse = sim(O::AtMost, vec![sim(O::Div, vec![one, word("v")]), four]);
-    let r = Set { ranges: vec![("v".into(), real(-1, 1), real(1, 1))], such: Some(inverse), defs: Default::default() };
+    let r = Set {
+        ranges: vec![("v".into(), real(-1, 1), real(1, 1))],
+        such: Some(inverse),
+        defs: Default::default(),
+    };
     assert!(r.well_formed() && r.contains(&[real(1, 2)]) && !r.contains(&[real(0, 1)]));
     // No point in an empty range; one point, of no number, with no range.
     assert_eq!(set("n", 3, 3, None).points().unwrap().flatten().count(), 0);
     assert_eq!(set("n", 5, 2, None).points().unwrap().flatten().count(), 0);
-    let none = Set { ranges: vec![], such: None, defs: Default::default() };
-    assert_eq!(none.points().unwrap().flatten().collect::<Vec<_>>(), [vec![]]);
+    let none = Set {
+        ranges: vec![],
+        such: None,
+        defs: Default::default(),
+    };
+    assert_eq!(
+        none.points().unwrap().flatten().collect::<Vec<_>>(),
+        [vec![]]
+    );
     // Not well formed: a range of two kinds, or of truths, a name twice,
     // `such` not a truth, or naming what is no range.
-    let (yes, no) = (simulation::Value::Truth(true), simulation::Value::Truth(false));
-    for bad in [vec![("a".into(), int(0), real(1, 1))], vec![("a".into(), no, yes)], vec![("a".into(), int(0), int(1)), ("a".into(), int(0), int(1))]] {
-        let bad = Set { ranges: bad, such: None, defs: Default::default() };
+    let (yes, no) = (
+        simulation::Value::Truth(true),
+        simulation::Value::Truth(false),
+    );
+    for bad in [
+        vec![("a".into(), int(0), real(1, 1))],
+        vec![("a".into(), no, yes)],
+        vec![("a".into(), int(0), int(1)), ("a".into(), int(0), int(1))],
+    ] {
+        let bad = Set {
+            ranges: bad,
+            such: None,
+            defs: Default::default(),
+        };
         assert!(!bad.well_formed(), "{bad:?}");
     }
     for such in [lit(1), sim(O::Equal, vec![word("z"), lit(0)])] {
@@ -1516,10 +2120,20 @@ fn a_set_and_its_points() {
 #[test]
 fn quantifiers_walked_through() {
     let s = set("n", 0, 3, None);
-    let (every, some) = (all_in("x", &s, correct("f", var("x"))), any_in("x", &s, correct("f", var("x"))));
+    let (every, some) = (
+        all_in("x", &s, correct("f", var("x"))),
+        any_in("x", &s, correct("f", var("x"))),
+    );
     let f = |n: i64| correct("f", point(n));
-    let (t0, t1, t2) = (take(&f(0), true, 1, "test"), take(&f(1), false, 1, "test"), take(&f(2), true, 1, "test"));
-    let (review, none) = (take(&every, true, 1, "review"), take(&some, false, 1, "review"));
+    let (t0, t1, t2) = (
+        take(&f(0), true, 1, "test"),
+        take(&f(1), false, 1, "test"),
+        take(&f(2), true, 1, "test"),
+    );
+    let (review, none) = (
+        take(&every, true, 1, "review"),
+        take(&some, false, 1, "review"),
+    );
     let b = Bench::of(
         Judgement::default(),
         &[
@@ -1530,17 +2144,29 @@ fn quantifiers_walked_through() {
             ("some", &some, vec![none.clone()]),
         ],
     );
-    let instance = |q: &Prop, n, x| apply(Op::Instance { q: q.clone() }, vec![input(x), literal(n)]);
+    let instance =
+        |q: &Prop, n, x| apply(Op::Instance { q: q.clone() }, vec![input(x), literal(n)]);
     let witness = |q: &Prop, n, x| apply(Op::Witness { q: q.clone() }, vec![input(x), literal(n)]);
-    let cases = |q: &Prop, xs: &[&str]| apply(Op::Cases { q: q.clone() }, xs.iter().map(|x| input(x)).collect());
+    let cases = |q: &Prop, xs: &[&str]| {
+        apply(
+            Op::Cases { q: q.clone() },
+            xs.iter().map(|x| input(x)).collect(),
+        )
+    };
 
     // Down: the review of the all says f is correct at 1; the review of
     // the any, false, says f is wrong at 1. Neither says the other side.
     let down = b.run(&instance(&every, 1, "every")).unwrap();
-    assert_eq!((down.about(), down.rests_for()), (&f(1), &rests(&[&[&review]])));
+    assert_eq!(
+        (down.about(), down.rests_for()),
+        (&f(1), &rests(&[&[&review]]))
+    );
     assert!(down.rests_against().is_empty());
     let down = b.run(&instance(&some, 1, "some")).unwrap();
-    assert_eq!((down.about(), down.rests_against()), (&f(1), &rests(&[&[&none]])));
+    assert_eq!(
+        (down.about(), down.rests_against()),
+        (&f(1), &rests(&[&[&none]]))
+    );
     assert!(down.rests_for().is_empty());
 
     // Up from one point: f wrong at 1 makes the all false; f correct at
@@ -1565,7 +2191,12 @@ fn quantifiers_walked_through() {
     // from the two tests and the review.
     let mixed = Expression::Apply(
         Op::Cases { q: every.clone() },
-        [input("o0"), instance(&every, 1, "every"), input("o2")].map(|body| Arg { binds: vec![], body }).to_vec(),
+        [input("o0"), instance(&every, 1, "every"), input("o2")]
+            .map(|body| Arg {
+                binds: vec![],
+                body,
+            })
+            .to_vec(),
     );
     let mixed = b.run(&mixed).unwrap();
     assert_eq!(mixed.rests_for(), &rests(&[&[&t0, &review, &t2]]));
@@ -1587,17 +2218,27 @@ fn quantifiers_walked_through() {
     let one = |args: Vec<E>| apply(Op::Instance { q: every.clone() }, args);
     assert!(b.run(&one(vec![input("every")])).is_none());
     assert!(b.run(&one(vec![literal(1), input("every")])).is_none());
-    assert!(b.run(&one(vec![input("every"), literal(1), literal(1)])).is_none());
+    assert!(b
+        .run(&one(vec![input("every"), literal(1), literal(1)]))
+        .is_none());
     let pair = apply(Op::Point(vec![int(1), int(1)]), vec![]);
     assert!(b.run(&one(vec![input("every"), pair])).is_none());
-    let shared = let_in(Op::Let, "p", literal(1), one(vec![input("every"), input("p")]));
+    let shared = let_in(
+        Op::Let,
+        "p",
+        literal(1),
+        one(vec![input("every"), input("p")]),
+    );
     assert_eq!(b.run(&shared), b.run(&instance(&every, 1, "every")));
     let not_q = Op::Cases { q: a };
     assert!(b.run(&apply(not_q, vec![])).is_none());
 
     // Over an empty set: an all is true from nothing, an any false.
     let empty = set("n", 0, 0, None);
-    let (every, some) = (all_in("x", &empty, correct("f", var("x"))), any_in("x", &empty, correct("f", var("x"))));
+    let (every, some) = (
+        all_in("x", &empty, correct("f", var("x"))),
+        any_in("x", &empty, correct("f", var("x"))),
+    );
     let vacuous = b.run(&cases(&every, &[])).unwrap();
     assert_eq!(vacuous.rests_for(), &rests(&[&[]]));
     assert_eq!(vacuous.state(), State::True);
@@ -1614,13 +2255,33 @@ fn quantifiers_walked_through() {
 fn intro_walked_through() {
     let s = set("n", 0, 3, None);
     let empty = set("n", 0, 0, None);
-    let (every, some_not) = (all_in("x", &s, correct("f", var("x"))), any_in("x", &s, Prop::Not(Box::new(correct("f", var("x"))))));
+    let (every, some_not) = (
+        all_in("x", &s, correct("f", var("x"))),
+        any_in("x", &s, Prop::Not(Box::new(correct("f", var("x"))))),
+    );
     let review = take(&every, true, 1, "review");
-    let mut b = Bench::of(Judgement::default(), &[("every", &every, vec![review.clone()])]);
+    let mut b = Bench::of(
+        Judgement::default(),
+        &[("every", &every, vec![review.clone()])],
+    );
     b.inputs.insert("one".into(), Type::Point(point(1)));
-    b.values.insert("one".into(), Value::Point(Point::of(vec![int(1)])));
-    let at_p = |q: &Prop| apply(Op::Instance { q: q.clone() }, vec![input("every"), input("p")]);
-    let intro = |q: &Prop, body: E| Expression::Apply(Op::Intro { q: q.clone() }, vec![Arg { binds: vec!["p".into()], body }]);
+    b.values
+        .insert("one".into(), Value::Point(Point::of(vec![int(1)])));
+    let at_p = |q: &Prop| {
+        apply(
+            Op::Instance { q: q.clone() },
+            vec![input("every"), input("p")],
+        )
+    };
+    let intro = |q: &Prop, body: E| {
+        Expression::Apply(
+            Op::Intro { q: q.clone() },
+            vec![Arg {
+                binds: vec!["p".into()],
+                body,
+            }],
+        )
+    };
     // All true from the body true at the point: f correct everywhere,
     // again, over the set or one within it, the empty set included.
     for over in [&s, &set("n", 1, 3, None), &empty] {
@@ -1630,13 +2291,17 @@ fn intro_walked_through() {
         assert!(o.rests_against().is_empty());
     }
     // Any false from the body false at the point: f wrong nowhere.
-    let o = b.run(&intro(&some_not, apply(Op::Not, vec![at_p(&every)]))).unwrap();
+    let o = b
+        .run(&intro(&some_not, apply(Op::Not, vec![at_p(&every)])))
+        .unwrap();
     assert_eq!(o.rests_against(), &rests(&[&[&review]]));
     assert!(o.rests_for().is_empty());
     // An all false at the point, or an any true there, says nothing of
     // the whole: the point is any point, not one that was tested.
     let wrong = all_in("x", &s, Prop::Not(Box::new(correct("f", var("x")))));
-    let o = b.run(&intro(&wrong, apply(Op::Not, vec![at_p(&every)]))).unwrap();
+    let o = b
+        .run(&intro(&wrong, apply(Op::Not, vec![at_p(&every)])))
+        .unwrap();
     assert!(o.rests_for().is_empty() && o.rests_against().is_empty());
     // A set not within the one read, or a body of another proposition:
     // nothing. Nor outside the intro, where `p` is unbound.
@@ -1649,34 +2314,71 @@ fn intro_walked_through() {
     // only if written the same: 0..3 is not within 0..3 where n != 1.
     let (not_one, _) = sets().swap_remove(1);
     let on_some = all_in("x", &not_one, correct("f", var("x")));
-    let c = Bench::of(Judgement::default(), &[("some", &on_some, vec![take(&on_some, true, 1, "review")])]);
-    let from_some = apply(Op::Instance { q: on_some.clone() }, vec![input("some"), input("p")]);
+    let c = Bench::of(
+        Judgement::default(),
+        &[("some", &on_some, vec![take(&on_some, true, 1, "review")])],
+    );
+    let from_some = apply(
+        Op::Instance { q: on_some.clone() },
+        vec![input("some"), input("p")],
+    );
     assert!(c.run(&intro(&every, from_some.clone())).is_none());
-    let o = c.run(&intro(&all_in("y", &not_one, correct("f", var("y"))), from_some)).unwrap();
+    let o = c
+        .run(&intro(
+            &all_in("y", &not_one, correct("f", var("y"))),
+            from_some,
+        ))
+        .unwrap();
     assert_eq!(o.state(), State::True);
     // The point given as an input is a point written in place, of its
     // own type only.
-    let at_one = apply(Op::Instance { q: every.clone() }, vec![input("every"), input("one")]);
+    let at_one = apply(
+        Op::Instance { q: every.clone() },
+        vec![input("every"), input("one")],
+    );
     assert_eq!(b.run(&at_one).unwrap().about(), &correct("f", point(1)));
     let two = Value::Point(Point::of(vec![int(2)]));
-    assert!(b.judgement.has_type(&b.values["one"], &Type::Point(point(1))));
+    assert!(b
+        .judgement
+        .has_type(&b.values["one"], &Type::Point(point(1))));
     assert!(!b.judgement.has_type(&two, &Type::Point(point(1))));
     assert!(!b.judgement.has_type(&two, &Type::Point(arbitrary(&every))));
     // The any point of a set that is not well formed is not well formed.
-    let bad = Set { ranges: vec![("n".into(), int(0), simulation::Value::Truth(true))], such: None, defs: Default::default() };
-    let nowhere = Term::Arbitrary { name: "x".into(), over: bad };
+    let bad = Set {
+        ranges: vec![("n".into(), int(0), simulation::Value::Truth(true))],
+        such: None,
+        defs: Default::default(),
+    };
+    let nowhere = Term::Arbitrary {
+        name: "x".into(),
+        over: bad,
+    };
     assert!(!correct("f", nowhere).well_formed());
     // Nothing taken, and no rule known by name, is about the point an
     // intro binds.
-    let arb = Term::Arbitrary { name: "x".into(), over: s.clone() };
+    let arb = Term::Arbitrary {
+        name: "x".into(),
+        over: s.clone(),
+    };
     assert!(Opinion::taken(correct("f", arb.clone()), vec![]).is_none());
-    let defined = BTreeMap::from([("r".to_string(), Definition { pre: vec![correct("f", arb.clone())], post: vec![Prop::named("a")] })]);
+    let defined = BTreeMap::from([(
+        "r".to_string(),
+        Definition {
+            pre: vec![correct("f", arb.clone())],
+            post: vec![Prop::named("a")],
+        },
+    )]);
     let j = Judgement::with(defined).unwrap();
     assert!(j.premises(&Prop::named("r")).is_none());
     // Inside an intro, the point may be taken back to its whole, or be
     // a witness: what follows is about any point of the set, so only
     // what the intro proves leaves it.
-    let up = apply(Op::Witness { q: any_in("z", &s, correct("f", var("z"))) }, vec![at_p(&every), input("p")]);
+    let up = apply(
+        Op::Witness {
+            q: any_in("z", &s, correct("f", var("z"))),
+        },
+        vec![at_p(&every), input("p")],
+    );
     let q = all_in("y", &s, correct("f", var("y")));
     let inside = let_in(Op::Let, "w", up, at_p(&every));
     let o = b.run(&intro(&q, inside)).unwrap();
@@ -1694,7 +2396,11 @@ fn only_well_formed_propositions() {
     assert!(Opinion::taken(open.clone(), vec![]).is_none());
     assert!(!all_in("x", &s, correct("f", var("y"))).well_formed());
     assert!(!Prop::Not(Box::new(open.clone())).well_formed());
-    let twice = Set { ranges: vec![("a".into(), int(0), int(1)), ("a".into(), int(0), int(1))], such: None, defs: Default::default() };
+    let twice = Set {
+        ranges: vec![("a".into(), int(0), int(1)), ("a".into(), int(0), int(1))],
+        such: None,
+        defs: Default::default(),
+    };
     assert!(!all_in("x", &twice, Prop::named("a")).well_formed());
     // Bound by an all around another.
     assert!(all_in("x", &s, any_in("y", &s, correct("f", var("x")))).well_formed());
@@ -1702,10 +2408,25 @@ fn only_well_formed_propositions() {
 
     // A rule that gives what is not well formed gives nothing.
     let (a, r) = (Prop::named("a"), Prop::named("r"));
-    let gives_open = Definition { pre: vec![a.clone()], post: vec![open.clone()] };
+    let gives_open = Definition {
+        pre: vec![a.clone()],
+        post: vec![open.clone()],
+    };
     let j = Judgement::with(BTreeMap::from([("r".to_string(), gives_open)])).unwrap();
-    let b = Bench::of(j, &[("a", &a, vec![take(&a, true, 1, "test")]), ("r", &r, vec![take(&r, true, 1, "review")])]);
-    let ponens = apply(Op::Ponens { t: r.clone(), post: 0 }, vec![input("r"), input("a")]);
+    let b = Bench::of(
+        j,
+        &[
+            ("a", &a, vec![take(&a, true, 1, "test")]),
+            ("r", &r, vec![take(&r, true, 1, "review")]),
+        ],
+    );
+    let ponens = apply(
+        Op::Ponens {
+            t: r.clone(),
+            post: 0,
+        },
+        vec![input("r"), input("a")],
+    );
     assert!(b.run(&ponens).is_none());
     let reductio = apply(Op::Reductio { of: open.clone() }, vec![input("a")]);
     assert!(b.run(&reductio).is_none());
@@ -1719,12 +2440,29 @@ fn only_well_formed_propositions() {
 fn a_name_bound_again_is_hidden() {
     let (s, t) = (set("n", 0, 3, None), set("n", 2, 3, None));
     let hidden = all_in("x", &s, any_in("x", &t, correct("f", var("x"))));
-    assert_eq!(hidden.at(&[int(0)]), Some(any_in("x", &t, correct("f", var("x")))));
+    assert_eq!(
+        hidden.at(&[int(0)]),
+        Some(any_in("x", &t, correct("f", var("x"))))
+    );
     let outer = all_in("x", &s, any_in("y", &t, correct("f", var("x"))));
-    assert_eq!(outer.at(&[int(0)]), Some(any_in("y", &t, correct("f", point(0)))));
-    let rule =
-        all_in("x", &s, Prop::Implies { pre: vec![correct("f", var("x"))], subject: "k".to_string(), post: vec![Prop::Not(Box::new(correct("g", var("x"))))] });
-    let at_2 = Prop::Implies { pre: vec![correct("f", point(2))], subject: "k".to_string(), post: vec![Prop::Not(Box::new(correct("g", point(2))))] };
+    assert_eq!(
+        outer.at(&[int(0)]),
+        Some(any_in("y", &t, correct("f", point(0))))
+    );
+    let rule = all_in(
+        "x",
+        &s,
+        Prop::Implies {
+            pre: vec![correct("f", var("x"))],
+            subject: "k".to_string(),
+            post: vec![Prop::Not(Box::new(correct("g", var("x"))))],
+        },
+    );
+    let at_2 = Prop::Implies {
+        pre: vec![correct("f", point(2))],
+        subject: "k".to_string(),
+        post: vec![Prop::Not(Box::new(correct("g", point(2))))],
+    };
     assert_eq!(rule.at(&[int(2)]), Some(at_2));
     assert_eq!(rule.at(&[int(3)]), None);
     assert_eq!(correct("f", point(0)).at(&[int(0)]), None);
@@ -1809,10 +2547,19 @@ fn an_ill_formed_quantifier_is_refused_by_every_rule() {
     let j = Judgement::default();
     let one = sim(simulation::Op::Int(1.into()), vec![]);
     let not_a_truth = set("n", 0, 2, Some(one));
-    let vacuous = apply(Op::Cases { q: all_in("x", &not_a_truth, correct("f", var("x"))) }, vec![]);
+    let vacuous = apply(
+        Op::Cases {
+            q: all_in("x", &not_a_truth, correct("f", var("x"))),
+        },
+        vec![],
+    );
     assert_eq!(check(&j, &BTreeMap::new(), &vacuous), None);
     assert_eq!(eval(&j, &BTreeMap::new(), &vacuous), Err(Fault::Stuck));
-    let twice = Set { ranges: vec![("a".into(), int(0), int(1)), ("a".into(), int(0), int(1))], such: None, defs: Default::default() };
+    let twice = Set {
+        ranges: vec![("a".into(), int(0), int(1)), ("a".into(), int(0), int(1))],
+        such: None,
+        defs: Default::default(),
+    };
     let q = any_in("x", &twice, correct("f", var("x")));
     let at = vec![int(0), int(0)];
     let inst = correct("f", Term::Point(at.clone()));
@@ -1821,7 +2568,10 @@ fn an_ill_formed_quantifier_is_refused_by_every_rule() {
     let o = Opinion::taken(inst.clone(), vec![take(&inst, true, 1, "test")]).unwrap();
     let values = BTreeMap::from([("i".to_string(), Value::Opinion(o))]);
     let point = apply(Op::Point(at), vec![]);
-    let w = apply(Op::Witness { q: q.clone() }, vec![input("i"), point.clone()]);
+    let w = apply(
+        Op::Witness { q: q.clone() },
+        vec![input("i"), point.clone()],
+    );
     assert_eq!(check(&j, &inputs, &w), None);
     assert_eq!(eval(&j, &values, &w), Err(Fault::Stuck));
     let c = apply(Op::Cases { q: q.clone() }, vec![input("i")]);
@@ -1855,7 +2605,11 @@ fn many_cases_run_in_linear_time() {
     let ways: Vec<usize> = o.rests_for().iter().map(BTreeSet::len).collect();
     assert_eq!(ways, [n as usize]);
     // Quadratic, as before, took 6 s in a debug build.
-    assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
+    );
 }
 
 /// S3, red team round 6: a set's condition runs inside the proof that
@@ -1867,20 +2621,36 @@ fn a_condition_adds_to_the_depth() {
         .stack_size(2 << 20)
         .spawn(|| {
             let p = Prop::named("p");
-            let t = Prop::Implies { pre: vec![p.clone()], subject: "s".into(), post: vec![p.clone()] };
+            let t = Prop::Implies {
+                pre: vec![p.clone()],
+                subject: "s".into(),
+                post: vec![p.clone()],
+            };
             let mut such = sim(simulation::Op::Truth(true), vec![]);
             for _ in 0..200 {
-                such = sim(simulation::Op::Not, vec![sim(simulation::Op::Not, vec![such])]);
+                such = sim(
+                    simulation::Op::Not,
+                    vec![sim(simulation::Op::Not, vec![such])],
+                );
             }
             let q = all_in("x", &set("n", 0, 1, Some(such)), p.clone());
             let mut e = apply(Op::Instance { q: q.clone() }, vec![input("q"), literal(0)]);
             for level in 0..600 {
                 e = match level % 2 {
-                    0 => apply(Op::Ponens { t: t.clone(), post: 0 }, vec![input("t"), e]),
+                    0 => apply(
+                        Op::Ponens {
+                            t: t.clone(),
+                            post: 0,
+                        },
+                        vec![input("t"), e],
+                    ),
                     _ => let_in(Op::Let, "o", e, input("o")),
                 };
             }
-            let inputs = BTreeMap::from([("q".to_string(), Type::Opinion(q)), ("t".to_string(), Type::Opinion(t))]);
+            let inputs = BTreeMap::from([
+                ("q".to_string(), Type::Opinion(q)),
+                ("t".to_string(), Type::Opinion(t)),
+            ]);
             check(&Judgement::default(), &inputs, &e)
         })
         .unwrap()
@@ -1894,11 +2664,19 @@ fn a_condition_adds_to_the_depth() {
 #[test]
 fn an_ill_formed_set_is_refused_before_its_points_are_listed() {
     let one = sim(simulation::Op::Int(1.into()), vec![]);
-    let q = all_in("x", &set("n", 0, 3_000_000, Some(one)), correct("f", var("x")));
+    let q = all_in(
+        "x",
+        &set("n", 0, 3_000_000, Some(one)),
+        correct("f", var("x")),
+    );
     let start = std::time::Instant::now();
     let e = apply(Op::Cases { q }, vec![]);
     assert_eq!(check(&Judgement::default(), &BTreeMap::new(), &e), None);
-    assert!(start.elapsed() < std::time::Duration::from_millis(500), "{:?}", start.elapsed());
+    assert!(
+        start.elapsed() < std::time::Duration::from_millis(500),
+        "{:?}",
+        start.elapsed()
+    );
 }
 
 /// Red team round 7: an intro of a proposition that already writes the point
@@ -1906,25 +2684,57 @@ fn an_ill_formed_set_is_refused_before_its_points_are_listed() {
 #[test]
 fn intro_of_a_proposition_that_names_its_own_point() {
     let s = set("n", 0, 2, None);
-    let arb = Term::Arbitrary { name: "x".into(), over: s.clone() };
-    let rule = |pre: Prop, post: Prop| Prop::Implies { pre: vec![pre], subject: "k".into(), post: vec![post] };
+    let arb = Term::Arbitrary {
+        name: "x".into(),
+        over: s.clone(),
+    };
+    let rule = |pre: Prop, post: Prop| Prop::Implies {
+        pre: vec![pre],
+        subject: "k".into(),
+        post: vec![post],
+    };
     // Taken: f at x gives g at x, at each x (the diagonal); and f at 0.
-    let diagonal = all_in("x", &s, rule(correct("f", var("x")), correct("g", var("x"))));
+    let diagonal = all_in(
+        "x",
+        &s,
+        rule(correct("f", var("x")), correct("g", var("x"))),
+    );
     let f0 = correct("f", point(0));
-    let (td, tf) = (take(&diagonal, true, 1, "review"), take(&f0, true, 1, "test"));
-    let b = Bench::of(Judgement::default(), &[("diag", &diagonal, vec![td]), ("f0", &f0, vec![tf])]);
-    let intro = |q: &Prop, body: E| Expression::Apply(Op::Intro { q: q.clone() }, vec![Arg { binds: vec!["p".into()], body }]);
+    let (td, tf) = (
+        take(&diagonal, true, 1, "review"),
+        take(&f0, true, 1, "test"),
+    );
+    let b = Bench::of(
+        Judgement::default(),
+        &[("diag", &diagonal, vec![td]), ("f0", &f0, vec![tf])],
+    );
+    let intro = |q: &Prop, body: E| {
+        Expression::Apply(
+            Op::Intro { q: q.clone() },
+            vec![Arg {
+                binds: vec!["p".into()],
+                body,
+            }],
+        )
+    };
     let instance = |q: &Prop, of: E, at: E| apply(Op::Instance { q: q.clone() }, vec![of, at]);
     // `all x in S: {f(ARB)} k {g(x)}`, ARB the point its own intro binds,
     // proved from the diagonal at that point.
     let q_k = all_in("x", &s, rule(correct("f", arb), correct("g", var("x"))));
     let square = intro(&q_k, instance(&diagonal, input("diag"), input("p")));
     // Closed by an intro whose body never reads its point: `all x in S: {f(x)} k {g(1)}`.
-    let q_j = all_in("x", &s, rule(correct("f", var("x")), correct("g", point(1))));
+    let q_j = all_in(
+        "x",
+        &s,
+        rule(correct("f", var("x")), correct("g", point(1))),
+    );
     let closed = intro(&q_j, instance(&q_k, square, literal(1)));
     // At 0, with f at 0: g is correct at 1.
     let at0 = rule(correct("f", point(0)), correct("g", point(1)));
-    let g1 = apply(Op::Ponens { t: at0, post: 0 }, vec![instance(&q_j, closed, literal(0)), input("f0")]);
+    let g1 = apply(
+        Op::Ponens { t: at0, post: 0 },
+        vec![instance(&q_j, closed, literal(0)), input("f0")],
+    );
     let got = b.run(&g1).map(|o| o.rests_for().clone());
     // Now Some({{diag, f0}}): g correct at 1 from the diagonal and f at 0,
     // which the lawful world f0, g0, !f1, !g1, {f0}k{g0}, {f1}k{g1},
@@ -1939,7 +2749,10 @@ fn arbitrary_points(p: &Prop, out: &mut Vec<Term>) {
     match p {
         Prop::Named(_) => {}
         Prop::Not(x) => arbitrary_points(x, out),
-        Prop::Implies { pre, post, .. } => pre.iter().chain(post).for_each(|q| arbitrary_points(q, out)),
+        Prop::Implies { pre, post, .. } => pre
+            .iter()
+            .chain(post)
+            .for_each(|q| arbitrary_points(q, out)),
         Prop::Correct { at, .. } => {
             if matches!(at, Term::Arbitrary { .. }) && !out.contains(at) {
                 out.push(at.clone());
@@ -2029,12 +2842,18 @@ fn the_generator_builds_intros_over_points() {
         own += found.iter().filter(|(o, _)| *o).count();
         let near = found.iter().filter(|(o, t)| !*o && *t).count();
         other += near;
-        if near > 0 && !found.iter().any(|(o, _)| *o) && check(&w.judgement, &w.inputs, &e).is_some() {
+        if near > 0
+            && !found.iter().any(|(o, _)| *o)
+            && check(&w.judgement, &w.inputs, &e).is_some()
+        {
             accepted += 1;
         }
     }
     println!("own {own}, other {other}, accepted {accepted}");
-    assert!(own > 0 && other > 0 && accepted > 0, "own {own}, other {other}, accepted {accepted}");
+    assert!(
+        own > 0 && other > 0 && accepted > 0,
+        "own {own}, other {other}, accepted {accepted}"
+    );
 }
 
 /// The rests cap counts the sets once only the smallest are kept, not the
@@ -2043,8 +2862,14 @@ fn the_generator_builds_intros_over_points() {
 #[test]
 fn ways_within_counts_the_smallest() {
     use mitra_lang::judgement::{ways_within, Rests, Taking};
-    let taking = |name: &str| Taking { prop: Prop::named(name), value: true, count: 1, by: "test:t".to_string() };
-    let side = |names: &[&str]| -> Rests { names.iter().map(|n| BTreeSet::from([taking(n)])).collect() };
+    let taking = |name: &str| Taking {
+        prop: Prop::named(name),
+        value: true,
+        count: 1,
+        by: "test:t".to_string(),
+    };
+    let side =
+        |names: &[&str]| -> Rests { names.iter().map(|n| BTreeSet::from([taking(n)])).collect() };
     // Three premises resting on the same three tests: 27 ways, 3
     // smallest, and no step builds more than 9.
     let shared = side(&["a", "b", "c"]);

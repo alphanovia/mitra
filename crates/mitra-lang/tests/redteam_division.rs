@@ -5,7 +5,9 @@
 use mitra_lang::check::check;
 use mitra_lang::expression::{eval, Arg, Expression, Fault};
 use mitra_lang::parse::parse;
-use mitra_lang::simulation::{covers, Bounds, Exact, Numbers, Op, Ranges, Rational, Type, Undefined, Value};
+use mitra_lang::simulation::{
+    covers, Bounds, Exact, Numbers, Op, Ranges, Rational, Type, Undefined, Value,
+};
 use num_bigint::BigInt;
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -17,7 +19,10 @@ fn name(n: &str) -> E {
 }
 
 fn two(op: Op, a: E, b: E) -> E {
-    let arg = |e| Arg { binds: vec![], body: e };
+    let arg = |e| Arg {
+        binds: vec![],
+        body: e,
+    };
     Expression::Apply(op, vec![arg(a), arg(b)])
 }
 
@@ -79,15 +84,31 @@ proptest! {
 
 #[test]
 fn at_one_point_the_bounds_are_the_value() {
-    let at = |a: i64, b: i64| BTreeMap::from([("a".to_string(), Bounds::exactly(&int(a))), ("b".to_string(), Bounds::exactly(&int(b)))]);
-    for (op, a, b, gives) in [(Op::Div, -7, 2, -3), (Op::Rem, -7, 2, -1), (Op::Div, 7, -2, -3), (Op::Rem, 7, -2, 1)] {
+    let at = |a: i64, b: i64| {
+        BTreeMap::from([
+            ("a".to_string(), Bounds::exactly(&int(a))),
+            ("b".to_string(), Bounds::exactly(&int(b))),
+        ])
+    };
+    for (op, a, b, gives) in [
+        (Op::Div, -7, 2, -3),
+        (Op::Rem, -7, 2, -1),
+        (Op::Div, 7, -2, -3),
+        (Op::Rem, 7, -2, 1),
+    ] {
         let e = two(op, name("a"), name("b"));
-        assert_eq!(eval(&Ranges::default(), &at(a, b), &e), Ok(Bounds::exactly(&int(gives))));
+        assert_eq!(
+            eval(&Ranges::default(), &at(a, b), &e),
+            Ok(Bounds::exactly(&int(gives)))
+        );
     }
 }
 
 fn errors(text: &str) -> Vec<String> {
-    check(&parse(text).unwrap()).iter().map(|e| e.to_string()).collect()
+    check(&parse(text).unwrap())
+        .iter()
+        .map(|e| e.to_string())
+        .collect()
 }
 
 #[test]
@@ -107,8 +128,14 @@ fn whole_numbers_divide_and_types_stay_apart() {
     fn f(x: integer) -> y: integer { x / 2.0 }
 }";
     let e = errors(mixed);
-    assert!(e[0].contains("`x` is integer and `2.0` is rational"), "{e:?}");
-    assert!(e[0].contains("= note: `/` takes two integer or two rational"), "{e:?}");
+    assert!(
+        e[0].contains("`x` is integer and `2.0` is rational"),
+        "{e:?}"
+    );
+    assert!(
+        e[0].contains("= note: `/` takes two integer or two rational"),
+        "{e:?}"
+    );
     let real_rem = "subject s {
     fn f(x: rational) -> y: rational { x % 2.0 }
 }";
@@ -129,12 +156,25 @@ fn agree_reads_whole_division() {
     // Bounds prove no law of algebra: unknown, and said (A007), never a
     // failure at any of the points tried.
     let (agreed, findings) = agree(&parse(text).unwrap(), &Settings::default());
-    assert!(agreed.iter().all(|a| !matches!(a.agreement, Agreement::Fails { .. })), "{agreed:#?}");
+    assert!(
+        agreed
+            .iter()
+            .all(|a| !matches!(a.agreement, Agreement::Fails { .. })),
+        "{agreed:#?}"
+    );
     let codes: Vec<String> = findings.iter().map(|f| f.code.to_string()).collect();
     assert_eq!(codes, ["A007", "A007"]);
     // Floor's rule is not Rust's: -7 / 2 is -3, not -4. Agree says where.
-    let floor = text.replace("claim smaller: !(0 < b) || r < b;", "claim floor: !(0 < b) || 0 <= r;");
+    let floor = text.replace(
+        "claim smaller: !(0 < b) || r < b;",
+        "claim floor: !(0 < b) || 0 <= r;",
+    );
     let (_, findings) = agree(&parse(&floor).unwrap(), &Settings::default());
     let shown: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
-    assert!(shown.iter().any(|f| f.starts_with("finding[A001]: the body breaks claim `floor` at a = -")), "{shown:?}");
+    assert!(
+        shown
+            .iter()
+            .any(|f| f.starts_with("finding[A001]: the body breaks claim `floor` at a = -")),
+        "{shown:?}"
+    );
 }

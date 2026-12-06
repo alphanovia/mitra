@@ -77,7 +77,11 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // On a thread of 256 MiB: a model as deep as the budgets allow
     // (`parse::Settings::depth`, `simulation::Budget::depth`) fits.
-    let ran = std::thread::Builder::new().stack_size(256 << 20).spawn(move || run(&args)).map_err(|e| format!("cannot start: {e}")).map(|t| t.join());
+    let ran = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || run(&args))
+        .map_err(|e| format!("cannot start: {e}"))
+        .map(|t| t.join());
     match ran {
         Ok(Ok(Ok(code))) => code,
         // A wrong command line, or a file it names that can't be read.
@@ -183,7 +187,9 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         }
         if flag == "--points" {
             let v = it.next().ok_or("`--points` needs a value")?;
-            let n: usize = v.parse().ok().filter(|n| *n > 0).ok_or(format!("`--points` takes a whole number above 0, not `{v}`"))?;
+            let n: usize = v.parse().ok().filter(|n| *n > 0).ok_or(format!(
+                "`--points` takes a whole number above 0, not `{v}`"
+            ))?;
             if given.points.replace(n).is_some() {
                 return Err("`--points` is given twice".to_string());
             }
@@ -207,12 +213,19 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         return Err("`--points` is for `check`: only it compares".to_string());
     }
     if given.no_test && given.report.is_some() {
-        return Err("`--no-test` and `--report` together: a report is of tests that ran".to_string());
+        return Err(
+            "`--no-test` and `--report` together: a report is of tests that ran".to_string(),
+        );
     }
     if given.command == "ties" && (given.report.is_some() || given.no_test) {
         return Err("`ties` reads the model, the code and the store: no test runs".to_string());
     }
-    if given.command == "check" && (given.report.is_some() || given.store.is_some() || !given.code.is_empty() || given.no_test) {
+    if given.command == "check"
+        && (given.report.is_some()
+            || given.store.is_some()
+            || !given.code.is_empty()
+            || given.no_test)
+    {
         return Err("`check` reads the model only".to_string());
     }
     Ok(given)
@@ -233,7 +246,11 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         true => match settings::read(&read(&toml)?) {
             Ok(s) => s,
             Err(e) => {
-                out!("{}", e.render(&toml.display().to_string(), &read(&toml)?).trim_end());
+                out!(
+                    "{}",
+                    e.render(&toml.display().to_string(), &read(&toml)?)
+                        .trim_end()
+                );
                 return Ok(ExitCode::from(1));
             }
         },
@@ -332,19 +349,32 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     let cargo = root.join("Cargo.toml").exists() && !given.no_test;
     let (report_name, report) = match &given.report {
         Some(r) => (r.display().to_string(), Some(read(r)?)),
-        None if cargo => (settings.test.command.join(" "), Some(cargo_test(&root, &settings.test.command)?)),
+        None if cargo => (
+            settings.test.command.join(" "),
+            Some(cargo_test(&root, &settings.test.command)?),
+        ),
         None => (String::new(), None),
     };
     let mut tests: Option<(usize, usize)> = None;
     if let Some(text) = &report {
         let runs = reader::read_cargo_test(text);
-        let passed = runs.iter().filter(|r| r.outcome == reader::Outcome::Passed).count();
-        let failed = runs.iter().filter(|r| r.outcome == reader::Outcome::Failed).count();
+        let passed = runs
+            .iter()
+            .filter(|r| r.outcome == reader::Outcome::Passed)
+            .count();
+        let failed = runs
+            .iter()
+            .filter(|r| r.outcome == reader::Outcome::Failed)
+            .count();
         let ran = match given.report {
             Some(_) => format!("read {report_name}"),
             None => format!("ran `{report_name}` in {}", root.display()),
         };
-        out!("{ran}: {} tests, {passed} passed, {failed} failed, {} ignored\n", runs.len(), runs.len() - passed - failed);
+        out!(
+            "{ran}: {} tests, {passed} passed, {failed} failed, {} ignored\n",
+            runs.len(),
+            runs.len() - passed - failed
+        );
         tests = Some((runs.len(), failed));
     }
     // Code read with no report: its tests ran in none, and say so.
@@ -356,7 +386,12 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     let store_text = given.store.as_deref().map(read).transpose()?;
     let store_name = given.store.as_ref().map(|p| p.display().to_string());
     let store = store_name.as_deref().zip(store_text.as_deref());
-    let (ties, ledger, reader_findings) = match reader::ledger(&model, &code, report.as_deref().map(|r| (report_name.as_str(), r)), store) {
+    let (ties, ledger, reader_findings) = match reader::ledger(
+        &model,
+        &code,
+        report.as_deref().map(|r| (report_name.as_str(), r)),
+        store,
+    ) {
         Ok(read) => read,
         Err(e) => {
             let (name, text) = store.unwrap_or(("store", ""));
@@ -398,7 +433,12 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     errors_out(&refused);
     let e = explain::explain(&model, &ledger, &settings.explain);
     let n = Numbers::of(&e, &settings.numbers);
-    out!("evidence: {} measurements, {} reviews, {} ties", ledger.measurements.len(), ledger.reviews.len(), model.ties.len());
+    out!(
+        "evidence: {} measurements, {} reviews, {} ties",
+        ledger.measurements.len(),
+        ledger.reviews.len(),
+        model.ties.len()
+    );
     let ladder = explain::Ladder::of(&e, refused.len(), tests.filter(|(n, _)| *n > 0));
     match given.command.as_str() {
         "explain" => explain_out(&e, &n, read_findings),
@@ -435,14 +475,7 @@ fn findings_out(findings: &[Finding]) {
 /// Where the function at `path` is written: its file, from the root,
 /// and the line and column of its `fn`; with `at`, that place in its
 /// file instead (a call its body makes).
-fn site_of(
-    model: &Model,
-    project: &mitra_lang::parse::Project,
-    source: &str,
-    shown: &str,
-    path: &str,
-    at: Option<mitra_lang::simulation::Site>,
-) -> Option<String> {
+fn site_of(model: &Model, project: &mitra_lang::parse::Project, source: &str, shown: &str, path: &str, at: Option<mitra_lang::simulation::Site>) -> Option<String> {
     let (part, name) = path.rsplit_once("::")?;
     let p = model.parts.iter().find(|p| p.name == part)?;
     let (file, text) = match &p.file {
@@ -529,8 +562,15 @@ fn check_out(model: &Model, settings: &agree::Settings) -> ExitCode {
     for h in agree::hints(&agreed) {
         out!("{h}\n");
     }
-    let holds = agreed.iter().filter(|a| a.agreement == agree::Agreement::Holds).count();
-    out!("check: well formed; agree: {} comparisons, {holds} hold, {} findings", agreed.len(), findings.len());
+    let holds = agreed
+        .iter()
+        .filter(|a| a.agreement == agree::Agreement::Holds)
+        .count();
+    out!(
+        "check: well formed; agree: {} comparisons, {holds} hold, {} findings",
+        agreed.len(),
+        findings.len()
+    );
     ExitCode::SUCCESS
 }
 
@@ -599,14 +639,26 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize) {
         let mut said = vec![format!("{runs} for"), format!("{against} against")];
         // A way a measured run went, read by the model (finding 14):
         // said on the line, for or against.
-        let ways = [r_for, r_against].into_iter().flatten().flatten().filter(|t| t.by == PATH).count();
+        let ways = [r_for, r_against]
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|t| t.by == PATH)
+            .count();
         let ways_said = match ways {
             0 => None,
             1 => Some("assuming 1 way the code went as the model reads it".to_string()),
-            n => Some(format!("assuming {n} ways the code went as the model reads it")),
+            n => Some(format!(
+                "assuming {n} ways the code went as the model reads it"
+            )),
         };
         // A test tied to an ensure, no one reviewed (finding 1).
-        let tests = [r_for, r_against].into_iter().flatten().flatten().filter(|t| t.by == SHOWS).count();
+        let tests = [r_for, r_against]
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|t| t.by == SHOWS)
+            .count();
         let tests_said = match tests {
             0 => None,
             1 => Some("assuming 1 test shows what it is tied to".to_string()),
@@ -614,7 +666,12 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize) {
         };
         match &v.verdict {
             // What it assumes, and what a review would lift.
-            Verdict::Assumed { links, requires, paths, .. } => {
+            Verdict::Assumed {
+                links,
+                requires,
+                paths,
+                ..
+            } => {
                 let many = |n: usize, one: &str, more: &str| match n {
                     1 => format!("1 {one}"),
                     _ => format!("{n} {more}"),
@@ -649,7 +706,15 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize) {
             _ => {}
         }
         said.extend(voices);
-        out!("{word:<12} {} {:.2} (b {:.2}, d {:.2}, u {:.2}: {})", print::print_prop(&v.prop), b.expected(), b.b, b.d, b.u, said.join(", "));
+        out!(
+            "{word:<12} {} {:.2} (b {:.2}, d {:.2}, u {:.2}: {})",
+            print::print_prop(&v.prop),
+            b.expected(),
+            b.b,
+            b.d,
+            b.u,
+            said.join(", ")
+        );
     }
     out!();
     findings_out(&e.findings);
@@ -785,7 +850,10 @@ fn asks_out(e: &Explanation, read: usize) {
             places.join(", ")
         );
     }
-    let by: Vec<String> = codes.iter().map(|c| format!("{} {c}", all.iter().filter(|a| a.code == *c).count())).collect();
+    let by: Vec<String> = codes
+        .iter()
+        .map(|c| format!("{} {c}", all.iter().filter(|a| a.code == *c).count()))
+        .collect();
     out!(
         "asks: {} ({}); not shown here: {} findings of explain, {read} of reading the code and the report (`mitra explain` shows them)",
         all.len(),
@@ -802,14 +870,23 @@ fn suspect_text(ledger: &evidence::Ledger, e: &Explanation, s: &Suspect) -> Stri
     match s {
         Suspect::Measurement(i) => {
             let m = &ledger.measurements[*i];
-            let outputs: Vec<String> = m.outputs.iter().map(|(p, v)| format!("{p} = {}", print::value(v))).collect();
+            let outputs: Vec<String> = m
+                .outputs
+                .iter()
+                .map(|(p, v)| format!("{p} = {}", print::value(v)))
+                .collect();
             let seen = if m.seen { "saw" } else { "did not see" };
             // Measurements that say the same are one suspect.
             let all: Vec<String> = match e.same.get(i) {
                 Some(same) => same.iter().map(usize::to_string).collect(),
                 None => vec![i.to_string()],
             };
-            format!("measurements::{} ({}, {seen} {})", all.join(" and "), m.by, outputs.join(", "))
+            format!(
+                "measurements::{} ({}, {seen} {})",
+                all.join(" and "),
+                m.by,
+                outputs.join(", ")
+            )
         }
         Suspect::Review(i) => {
             let r = &ledger.reviews[*i];
@@ -822,10 +899,16 @@ fn suspect_text(ledger: &evidence::Ledger, e: &Explanation, s: &Suspect) -> Stri
                 Some(Source::Proof) => "a proof the checker took",
                 Some(Source::Named) => "a require naming an ensure, the checker took",
                 Some(Source::Link) => "a link no one reviewed, taken as written",
-                Some(Source::Path(_)) => "read where the model's run called it: the code assumed to go that way",
-                Some(Source::Shows) => "a test tied to an ensure, assumed to show it: no one reviewed",
+                Some(Source::Path(_)) => {
+                    "read where the model's run called it: the code assumed to go that way"
+                }
+                Some(Source::Shows) => {
+                    "a test tied to an ensure, assumed to show it: no one reviewed"
+                }
                 Some(Source::Support(_)) => "the run of a test tied to an ensure",
-                Some(Source::Lent) => "the model proves it on every case and a measured run took each: the code assumed to decide as the model does",
+                Some(Source::Lent) => {
+                    "the model proves it on every case and a measured run took each: the code assumed to decide as the model does"
+                }
                 Some(Source::Written) => "a rule explain wrote, the checker took",
                 Some(Source::Measurement(_) | Source::Review(_)) => "evidence",
             };
@@ -835,7 +918,13 @@ fn suspect_text(ledger: &evidence::Ledger, e: &Explanation, s: &Suspect) -> Stri
 }
 
 /// Question 3.
-fn blame_out(model: &Model, ledger: &evidence::Ledger, e: &Explanation, n: &Numbers, settings: &blame::Settings) {
+fn blame_out(
+    model: &Model,
+    ledger: &evidence::Ledger,
+    e: &Explanation,
+    n: &Numbers,
+    settings: &blame::Settings,
+) {
     let b = blame::blame(model, e, settings);
     if b.conflicts.is_empty() {
         out!("blame: nothing conflicts, nothing to blame");
@@ -844,8 +933,16 @@ fn blame_out(model: &Model, ledger: &evidence::Ledger, e: &Explanation, n: &Numb
     }
     let ranked = n.rank(&b);
     for (i, (d, doubt)) in ranked.iter().enumerate() {
-        let drop: Vec<String> = d.suspects.iter().map(|s| suspect_text(ledger, e, s)).collect();
-        out!("diagnosis {} (doubt {doubt:.2}): drop {}", i + 1, drop.join("; "));
+        let drop: Vec<String> = d
+            .suspects
+            .iter()
+            .map(|s| suspect_text(ledger, e, s))
+            .collect();
+        out!(
+            "diagnosis {} (doubt {doubt:.2}): drop {}",
+            i + 1,
+            drop.join("; ")
+        );
     }
     out!();
     findings_out(&b.findings);

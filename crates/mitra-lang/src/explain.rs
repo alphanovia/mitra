@@ -22,7 +22,10 @@
 //! false from some, and unsupported otherwise. Nothing given is dropped
 //! quietly: what explain cannot read is a finding (suit `X`).
 
-use crate::catalogue::{Ask, Finding, Hint, X001, X002, X003, X004, X005, X006, X007, X008, X009, X010, X011, X012, X013, X014, X015, X016, X021};
+use crate::catalogue::{
+    Ask, Finding, Hint, X001, X002, X003, X004, X005, X006, X007, X008, X009, X010, X011, X012,
+    X013, X014, X015, X016, X021,
+};
 use crate::evidence::{self, port, Ledger, Measurement};
 use crate::expression::{eval, Arg, Expression, Fault};
 use crate::judgement::{self, Definition, Judgement, Opinion, Point, Prop, Rests, Taking, Term};
@@ -216,8 +219,13 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         return explain(&tied, ledger, settings);
     }
     let index = Index::of(model);
-    let library = model::calls(model).unwrap_or_default().budget(settings.budget);
-    let refused: BTreeSet<Path> = evidence::check(model, ledger).into_iter().map(|e| e.at).collect();
+    let library = model::calls(model)
+        .unwrap_or_default()
+        .budget(settings.budget);
+    let refused: BTreeSet<Path> = evidence::check(model, ledger)
+        .into_iter()
+        .map(|e| e.at)
+        .collect();
     let mut given = Given {
         index: &index,
         model,
@@ -245,9 +253,15 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     // a link no one reviewed, `LINK` takes.
     for (at, prop) in model::leaves(model) {
         let links = evidence::links(&index, &at);
-        let link = links.iter().any(|list| model::link(&index, &at, list).as_ref() == Some(&prop));
+        let link = links
+            .iter()
+            .any(|list| model::link(&index, &at, list).as_ref() == Some(&prop));
         let source = match index.items.get(&at) {
-            Some(Item::Rule(rule)) if prop == Prop::Named(at.to_string()) && index.shows(&at, rule) == Some(true) => Source::Proof,
+            Some(Item::Rule(rule))
+                if prop == Prop::Named(at.to_string()) && index.shows(&at, rule) == Some(true) =>
+            {
+                Source::Proof
+            }
             Some(Item::Require(_)) if link => Source::Named,
             Some(Item::Ensure(_)) if link && reviewed.contains(&prop) => continue,
             Some(Item::Ensure(_)) if link => Source::Link,
@@ -278,7 +292,12 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         let props = match (&r.from, index.prop_at(&r.prop)) {
             (Some(from), _) => model::link(&index, &r.prop, from).into_iter().collect(),
             (None, Some(p)) => vec![p],
-            (None, None) => model.ties.iter().filter(|t| t.item == r.prop).map(|t| t.prop()).collect(),
+            (None, None) => model
+                .ties
+                .iter()
+                .filter(|t| t.item == r.prop)
+                .map(|t| t.prop())
+                .collect(),
         };
         for p in props {
             given.take(p, r.holds, 1, &r.by, Source::Review(i));
@@ -294,19 +313,31 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         let ran = Prop::Named(format!("the test `{name}` passed"));
         given.take(ran.clone(), s.passed, 1, &s.by, Source::Support(i));
         let shows = Prop::Named(format!("the test `{name}` shows {}", s.prop));
-        let review = ledger
-            .reviews
-            .iter()
-            .enumerate()
-            .find(|(j, r)| r.from.is_none() && r.prop == s.prop && r.seeing.contains(&s.by) && !refused.contains(&Path::to(&["reviews", &j.to_string()])));
+        let review = ledger.reviews.iter().enumerate().find(|(j, r)| {
+            r.from.is_none()
+                && r.prop == s.prop
+                && r.seeing.contains(&s.by)
+                && !refused.contains(&Path::to(&["reviews", &j.to_string()]))
+        });
         match review {
             Some((j, r)) => given.take(shows.clone(), r.holds, 1, &r.by, Source::Review(j)),
             None => given.take(shows.clone(), true, 1, SHOWS, Source::Shows),
         }
-        given.write(format!("{}, shown by the test `{name}`", s.prop), vec![ran.clone(), shows.clone()], ensure.clone());
-        given.write(format!("{}, against the test `{name}`, failed", s.prop), vec![Prop::Not(Box::new(ran)), shows], Prop::Not(Box::new(ensure)));
+        given.write(
+            format!("{}, shown by the test `{name}`", s.prop),
+            vec![ran.clone(), shows.clone()],
+            ensure.clone(),
+        );
+        given.write(
+            format!("{}, against the test `{name}`, failed", s.prop),
+            vec![Prop::Not(Box::new(ran)), shows],
+            Prop::Not(Box::new(ensure)),
+        );
         if !s.passed {
-            let message = format!("the test `{name}`, tied to `{}`, failed: it counts against it, assuming the test shows what it is tied to", s.prop);
+            let message = format!(
+                "the test `{name}`, tied to `{}`, failed: it counts against it, assuming the test shows what it is tied to",
+                s.prop
+            );
             given.finding(X015, &s.prop, message);
         }
     }
@@ -359,7 +390,15 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     for c in side.columns.iter().filter(|c| c.lent) {
         given.take(Prop::Named(c.at.to_string()), true, 1, PATH, Source::Lent);
     }
-    let Given { takings, sources, rules, written, mut findings, observed, .. } = given;
+    let Given {
+        takings,
+        sources,
+        rules,
+        written,
+        mut findings,
+        observed,
+        ..
+    } = given;
     let hints = observations(model, observed, &mut findings);
     // Judge.
     let names: Vec<Prop> = rules.keys().map(|n| Prop::Named(n.clone())).collect();
@@ -373,7 +412,13 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         }
         grouped.entry(t.prop.clone()).or_default().push(t);
     }
-    let mut judge = Judge { judgement, opinions: BTreeMap::new(), changed: Changed::default(), stopped: BTreeSet::new(), alike: BTreeMap::new() };
+    let mut judge = Judge {
+        judgement,
+        opinions: BTreeMap::new(),
+        changed: Changed::default(),
+        stopped: BTreeSet::new(),
+        alike: BTreeMap::new(),
+    };
     for (p, ts) in grouped {
         if let Some(o) = Opinion::taken(p, ts) {
             judge.add(o);
@@ -383,8 +428,13 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     rule_props.extend(names);
     rule_props.retain(|p| judge.judgement.premises(p).is_some());
     let rule_props: Vec<Prop> = rule_props.into_iter().collect();
-    let quantified: Vec<Prop> =
-        props.iter().map(|(_, p)| p.clone()).filter(|p| matches!(p, Prop::All { .. } | Prop::Any { .. })).collect::<BTreeSet<Prop>>().into_iter().collect();
+    let quantified: Vec<Prop> = props
+        .iter()
+        .map(|(_, p)| p.clone())
+        .filter(|p| matches!(p, Prop::All { .. } | Prop::Any { .. }))
+        .collect::<BTreeSet<Prop>>()
+        .into_iter()
+        .collect();
     for q in &quantified {
         if let Some(point) = undecided(q, settings) {
             let at = props.iter().find(|(_, p)| p == q).map(|(at, _)| at.clone());
@@ -443,7 +493,10 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         findings.push(Finding {
             code: X006,
             at: Path::to(&["explain"]),
-            message: format!("judging stopped after {} rounds (`Settings::rounds`): what follows further is not said", settings.rounds),
+            message: format!(
+                "judging stopped after {} rounds (`Settings::rounds`): what follows further is not said",
+                settings.rounds
+            ),
         });
     }
     // Verdicts.
@@ -462,12 +515,35 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     // The links to review first are those the most verdicts assume.
     let (mut asks, answered) = asked(model, ledger, &refused);
     let reviewed = (answered, answered + asks.len());
-    let assuming = |link: &Prop| verdicts.iter().filter(|v| matches!(&v.verdict, Verdict::Assumed { links, .. } if links.contains(link))).count();
+    let assuming = |link: &Prop| {
+        verdicts
+            .iter()
+            .filter(
+                |v| matches!(&v.verdict, Verdict::Assumed { links, .. } if links.contains(link)),
+            )
+            .count()
+    };
     asks.sort_by_key(|a| {
-        let link = a.from.as_ref().and_then(|from| model::link(&index, &a.at, from));
+        let link = a
+            .from
+            .as_ref()
+            .and_then(|from| model::link(&index, &a.at, from));
         std::cmp::Reverse(link.map_or(0, |l| assuming(&l)))
     });
-    Explanation { verdicts, opinions: judge.opinions, sources, same, alike: judge.alike, findings, hints, asks, model: side, model_reviews, e2e, reviewed }
+    Explanation {
+        verdicts,
+        opinions: judge.opinions,
+        sources,
+        same,
+        alike: judge.alike,
+        findings,
+        hints,
+        asks,
+        model: side,
+        model_reviews,
+        e2e,
+        reviewed,
+    }
 }
 
 /// Each end to end example of the model, and whether a measured run of
@@ -501,7 +577,10 @@ pub fn end_to_end(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> V
                             None => true,
                         });
                     let row = m.world.0.iter().any(|(h, seen, w)| {
-                        h == g && fits(v, w) && seen.len() == args.len() && seen.iter().zip(args).all(|(s, a)| a.as_ref().is_none_or(|a| fits(a, s)))
+                        h == g
+                            && fits(v, w)
+                            && seen.len() == args.len()
+                            && seen.iter().zip(args).all(|(s, a)| a.as_ref().is_none_or(|a| fits(a, s)))
                     });
                     ported || row
                 });
@@ -528,9 +607,11 @@ fn row_text(e: &crate::model::ModelExample) -> String {
         false => format!("given {} ", given.join(", ")),
     };
     match &e.when {
-        Some((f, args, gives)) => {
-            format!("{given}when {f}{}{}", print::values(args), gives.as_ref().map_or(String::new(), |v| format!(" then {}", print::value(v))))
-        }
+        Some((f, args, gives)) => format!(
+            "{given}when {f}{}{}",
+            print::values(args),
+            gives.as_ref().map_or(String::new(), |v| format!(" then {}", print::value(v)))
+        ),
         // Settled into ports: of one function, written as its call.
         None => {
             let owner = |p: &Path| Path { names: p.names[..p.names.len().saturating_sub(1)].to_vec() };
@@ -582,7 +663,14 @@ impl Ladder {
             }
         }
         let sum = cases.values().fold((0, 0), |(a, b), (m, n)| (a + m, b + n));
-        Ladder { refused, tests, contradicted: (system, model), e2e: (e.e2e.iter().filter(|(_, m)| *m).count(), e.e2e.len()), cases: sum, reviewed: e.reviewed }
+        Ladder {
+            refused,
+            tests,
+            contradicted: (system, model),
+            e2e: (e.e2e.iter().filter(|(_, m)| *m).count(), e.e2e.len()),
+            cases: sum,
+            reviewed: e.reviewed,
+        }
     }
     /// Each rung, said, and whether it is complete.
     pub fn rungs(&self) -> Vec<(String, bool)> {
@@ -687,11 +775,12 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
         // review of the ensure seeing the test says so (finding 1).
         let mut tied = false;
         for s in ledger.supports.iter().filter(|s| &s.prop == at) {
-            let seen = ledger
-                .reviews
-                .iter()
-                .enumerate()
-                .any(|(j, r)| r.from.is_none() && &r.prop == at && r.seeing.contains(&s.by) && !refused.contains(&Path::to(&["reviews", &j.to_string()])));
+            let seen = ledger.reviews.iter().enumerate().any(|(j, r)| {
+                r.from.is_none()
+                    && &r.prop == at
+                    && r.seeing.contains(&s.by)
+                    && !refused.contains(&Path::to(&["reviews", &j.to_string()]))
+            });
             tied = true;
             if seen {
                 answered += 1;
@@ -718,7 +807,9 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
                     code: X012,
                     at: at.clone(),
                     from: None,
-                    message: format!("only words say `{at}`, and nothing below gives it: review it, seeing the test that shows it if one does"),
+                    message: format!(
+                        "only words say `{at}`, and nothing below gives it: review it, seeing the test that shows it if one does"
+                    ),
                     line: format!("review {at} holds by \"human:<name>\" seeing \"test:<name>\";"),
                     blocking: false,
                 });
@@ -761,9 +852,14 @@ fn verdict(opinion: Option<&Opinion>, requires: &BTreeSet<Prop>) -> Verdict {
         return Verdict::Unsupported;
     };
     if !o.rests_against().is_empty() {
-        return Verdict::Contradicted { against: o.rests_against().clone() };
+        return Verdict::Contradicted {
+            against: o.rests_against().clone(),
+        };
     }
-    let evidenced = |rest: &BTreeSet<Taking>| rest.iter().all(|t| ![MODEL, LINK, PATH, SHOWS].contains(&t.by.as_str()));
+    let evidenced = |rest: &BTreeSet<Taking>| {
+        rest.iter()
+            .all(|t| ![MODEL, LINK, PATH, SHOWS].contains(&t.by.as_str()))
+    };
     if o.rests_for().iter().any(evidenced) {
         return Verdict::Explained;
     }
@@ -790,9 +886,25 @@ fn verdict(opinion: Option<&Opinion>, requires: &BTreeSet<Prop>) -> Verdict {
         .rests_for()
         .iter()
         .filter_map(assumed)
-        .min_by(|(l, r, p, t), (m, s, q, u)| (l.len(), r.len(), p.len(), t.len(), l, r, p, t).cmp(&(m.len(), s.len(), q.len(), u.len(), m, s, q, u)));
+        .min_by(|(l, r, p, t), (m, s, q, u)| {
+            (l.len(), r.len(), p.len(), t.len(), l, r, p, t).cmp(&(
+                m.len(),
+                s.len(),
+                q.len(),
+                u.len(),
+                m,
+                s,
+                q,
+                u,
+            ))
+        });
     match fewest {
-        Some((links, requires, paths, tests)) => Verdict::Assumed { links, requires, paths, tests },
+        Some((links, requires, paths, tests)) => Verdict::Assumed {
+            links,
+            requires,
+            paths,
+            tests,
+        },
         None => Verdict::Unsupported,
     }
 }
@@ -804,7 +916,12 @@ fn measured_points(index: &Index, ledger: &Ledger) -> BTreeSet<(String, Vec<Valu
         let given: BTreeMap<&Path, &Value> = m.inputs.iter().map(|(p, v)| (p, v)).collect();
         for (o, _) in &m.outputs {
             let Some(port) = port(index, o) else { continue };
-            let args: Option<Vec<Value>> = port.function.takes.iter().map(|(n, _)| given.get(&port.at.then(n)).map(|v| (*v).clone())).collect();
+            let args: Option<Vec<Value>> = port
+                .function
+                .takes
+                .iter()
+                .map(|(n, _)| given.get(&port.at.then(n)).map(|v| (*v).clone()))
+                .collect();
             if let Some(args) = args {
                 points.insert((port.at.to_string(), args));
             }
@@ -848,10 +965,17 @@ struct Given<'a, 'm> {
 
 impl Given<'_, '_> {
     fn take(&mut self, prop: Prop, value: bool, count: u64, by: &str, source: Source) {
-        let taking = Taking { prop, value, count, by: by.to_string() };
+        let taking = Taking {
+            prop,
+            value,
+            count,
+            by: by.to_string(),
+        };
         // Two measurements that say one thing, by one voice and count, are
         // one taking: judgement cannot tell them apart.
-        if let (Some(Source::Measurement(j)), Source::Measurement(i)) = (self.sources.get(&taking), source) {
+        if let (Some(Source::Measurement(j)), Source::Measurement(i)) =
+            (self.sources.get(&taking), source)
+        {
             if *j != i {
                 let message = format!(
                     "it says `{}` is {}, as measurements::{j} does, by the same voice and count: read once, and blamed with measurements::{j}",
@@ -872,23 +996,37 @@ impl Given<'_, '_> {
         if self.rules.contains_key(&name) {
             return;
         }
-        self.rules.insert(name.clone(), Definition { pre, post: vec![post] });
+        self.rules.insert(
+            name.clone(),
+            Definition {
+                pre,
+                post: vec![post],
+            },
+        );
         self.take(Prop::Named(name), true, 1, CHECK, Source::Written);
     }
 
     fn finding(&mut self, code: crate::catalogue::Code, at: &Path, message: String) {
-        self.findings.push(Finding { code, at: at.clone(), message });
+        self.findings.push(Finding {
+            code,
+            at: at.clone(),
+            message,
+        });
     }
 
     /// The ties of these functions, each by its own tie or its part's.
     fn ties(&self, functions: &BTreeSet<String>) -> Vec<Prop> {
-        let parts: BTreeSet<&str> = functions.iter().filter_map(|f| f.rsplit_once("::").map(|(part, _)| part)).collect();
+        let parts: BTreeSet<&str> = functions
+            .iter()
+            .filter_map(|f| f.rsplit_once("::").map(|(part, _)| part))
+            .collect();
         self.model
             .ties
             .iter()
             .filter(|t| {
                 let item = t.item.to_string();
-                functions.contains(&item) || (t.item.names.len() == 1 && parts.contains(item.as_str()))
+                functions.contains(&item)
+                    || (t.item.names.len() == 1 && parts.contains(item.as_str()))
             })
             .map(|t| t.prop())
             .collect::<BTreeSet<Prop>>()
@@ -905,7 +1043,9 @@ impl Given<'_, '_> {
             if let Expression::Apply(op, args) = e {
                 if let Op::Call(f, _) = op {
                     if found.insert(f.clone()) {
-                        if let Some(body) = self.index.functions.get(f).and_then(|g| g.body.as_ref()) {
+                        if let Some(body) =
+                            self.index.functions.get(f).and_then(|g| g.body.as_ref())
+                        {
                             todo.push(body);
                         }
                     }
@@ -923,7 +1063,16 @@ impl Given<'_, '_> {
     /// there, by its ties: a drift between the model and the code, unless
     /// the measurement was taken wrong.
     #[allow(clippy::too_many_arguments)]
-    fn drift(&mut self, i: usize, m: &Measurement, at: &Path, f: &Path, x: &[Value], point: &str, drift: &str) {
+    fn drift(
+        &mut self,
+        i: usize,
+        m: &Measurement,
+        at: &Path,
+        f: &Path,
+        x: &[Value],
+        point: &str,
+        drift: &str,
+    ) {
         let message = match m.seen {
             true => format!("at {point}, {drift}: the system and the model disagree there, a drift between them or a measurement taken wrong"),
             false => format!("the test expected, at {point}, {drift}: the model says nothing there"),
@@ -933,10 +1082,17 @@ impl Given<'_, '_> {
             return;
         }
         let path = f.to_string();
-        let prop = Prop::Correct { function: path.clone(), at: Term::Point(x.to_vec()) };
+        let prop = Prop::Correct {
+            function: path.clone(),
+            at: Term::Point(x.to_vec()),
+        };
         self.take(prop.clone(), false, m.count, &m.by, Source::Measurement(i));
         let ties = self.ties(&BTreeSet::from([path.clone()]));
-        self.write(format!("{path} at {point}, by its ties"), ties, prop.clone());
+        self.write(
+            format!("{path} at {point}, by its ties"),
+            ties,
+            prop.clone(),
+        );
         self.written.push((f.clone(), prop));
     }
 
@@ -946,12 +1102,27 @@ impl Given<'_, '_> {
     /// caller, and written from the claim, the run the test saw and the
     /// ties (finding 14). A point a test saw itself is left to it.
     #[allow(clippy::too_many_arguments)]
-    fn ways(&mut self, i: usize, exact: &Exact, call: &Expression<Op>, args: &BTreeMap<String, Value>, (path, x): (&str, &[Value]), ran: &Prop, point: &str) {
-        let logged = Exact { log: crate::simulation::Log::kept(), ..exact.clone() };
+    fn ways(
+        &mut self,
+        i: usize,
+        exact: &Exact,
+        call: &Expression<Op>,
+        args: &BTreeMap<String, Value>,
+        (path, x): (&str, &[Value]),
+        ran: &Prop,
+        point: &str,
+    ) {
+        let logged = Exact {
+            log: crate::simulation::Log::kept(),
+            ..exact.clone()
+        };
         let _ = eval(&logged, args, call);
         let mut seen = BTreeSet::new();
         for (g, at) in logged.log.bodies() {
-            if (g.as_str() == path && at.as_slice() == x) || self.measured.contains(&(g.clone(), at.clone())) || !seen.insert((g.clone(), at.clone())) {
+            if (g.as_str() == path && at.as_slice() == x)
+                || self.measured.contains(&(g.clone(), at.clone()))
+                || !seen.insert((g.clone(), at.clone()))
+            {
                 continue;
             }
             let Some(function) = self.index.functions.get(g.as_str()).copied() else {
@@ -963,7 +1134,12 @@ impl Given<'_, '_> {
             };
             let called = format!("{g}{}", print::values(&at));
             let way = format!(" on the way of {path} at {point}");
-            let mut values: BTreeMap<String, Value> = function.takes.iter().map(|(n, _)| n.clone()).zip(at.iter().cloned()).collect();
+            let mut values: BTreeMap<String, Value> = function
+                .takes
+                .iter()
+                .map(|(n, _)| n.clone())
+                .zip(at.iter().cloned())
+                .collect();
             values.insert(function.gives.0.clone(), gave.clone());
             let mut said: Vec<(String, String, Value)> = Vec::new();
             for c in &function.claims {
@@ -994,7 +1170,11 @@ impl Given<'_, '_> {
                 self.take(instance.clone(), b, 1, PATH, Source::Path(i));
                 let mut through = BTreeSet::from([g.clone(), path.to_string()]);
                 through.extend(self.reach([call]));
-                let pre = [vec![ran.clone(), Prop::Named(claim.clone())], self.ties(&through)].concat();
+                let pre = [
+                    vec![ran.clone(), Prop::Named(claim.clone())],
+                    self.ties(&through),
+                ]
+                .concat();
                 let name = match instance {
                     Prop::Named(ref n) => format!("{n}, by its ties"),
                     _ => continue,
@@ -1009,9 +1189,17 @@ impl Given<'_, '_> {
     /// each record in it (finding 10b): a value the model says no one
     /// makes is said, never read as if it were one, by who gave it.
     fn record_claims(&mut self, m: &Measurement, at: &Path) {
-        let exact = Exact { calls: Arc::new(self.library.clone()), log: Default::default(), run: Default::default() };
+        let exact = Exact {
+            calls: Arc::new(self.library.clone()),
+            log: Default::default(),
+            run: Default::default(),
+        };
         let index = self.index;
-        let sides = m.inputs.iter().map(|p| (p, true)).chain(m.outputs.iter().map(|p| (p, false)));
+        let sides = m
+            .inputs
+            .iter()
+            .map(|p| (p, true))
+            .chain(m.outputs.iter().map(|p| (p, false)));
         for ((p, v), input) in sides {
             let world = port(index, p).is_some_and(|q| q.gives && q.function.body.is_none());
             let who = match (input, world, m.seen) {
@@ -1027,10 +1215,14 @@ impl Given<'_, '_> {
             };
             for (claim, w, agreement) in crate::agree::record_claims(&index.records, &exact, v) {
                 let message = match agreement {
-                    crate::agree::Agreement::Fails { .. } => format!("{who} `{p}` holding {}, which breaks record claim `{claim}`: {why}", print::value(&w)),
-                    crate::agree::Agreement::Unknown { why } => {
-                        format!("{who} `{p}` holding {}: record claim `{claim}` is not decided there, {why}", print::value(&w))
-                    }
+                    crate::agree::Agreement::Fails { .. } => format!(
+                        "{who} `{p}` holding {}, which breaks record claim `{claim}`: {why}",
+                        print::value(&w)
+                    ),
+                    crate::agree::Agreement::Unknown { why } => format!(
+                        "{who} `{p}` holding {}: record claim `{claim}` is not decided there, {why}",
+                        print::value(&w)
+                    ),
                     crate::agree::Agreement::Endless { fault, .. } => format!(
                         "{who} `{p}` holding {}: record claim `{claim}` is not decided there, {}",
                         print::value(&w),
@@ -1048,7 +1240,10 @@ impl Given<'_, '_> {
         let index = self.index;
         let given: BTreeMap<&Path, &Value> = m.inputs.iter().map(|(p, v)| (p, v)).collect();
         let args_of = |f: &Path, function: &Function| -> Option<Vec<Value>> {
-            let args = function.takes.iter().map(|(n, _)| given.get(&f.then(n)).map(|v| (*v).clone()));
+            let args = function
+                .takes
+                .iter()
+                .map(|(n, _)| given.get(&f.then(n)).map(|v| (*v).clone()));
             args.collect()
         };
         self.record_claims(m, &at);
@@ -1072,7 +1267,9 @@ impl Given<'_, '_> {
                 }
                 // Refused only for a value of another type, which V003
                 // refuses before.
-                library = library.given(&path, args, v.clone()).unwrap_or_else(|same| same);
+                library = library
+                    .given(&path, args, v.clone())
+                    .unwrap_or_else(|same| same);
                 rows.insert(path, p);
             }
         }
@@ -1088,7 +1285,11 @@ impl Given<'_, '_> {
             }
             library = library.given(g, args.clone(), v.clone()).unwrap_or_else(|same| same);
         }
-        let exact = Exact { calls: Arc::new(library), log: Default::default(), run: Default::default() };
+        let exact = Exact {
+            calls: Arc::new(library),
+            log: Default::default(),
+            run: Default::default(),
+        };
         let mut read: BTreeSet<&Path> = BTreeSet::new();
         let mut read_rows: BTreeSet<&str> = BTreeSet::new();
         for (o, y) in &m.outputs {
@@ -1147,7 +1348,10 @@ impl Given<'_, '_> {
             }
             let at_point = match world.0.is_empty() {
                 true => Term::Point(x.clone()),
-                false => Term::Given { point: x.clone(), world: world.clone() },
+                false => Term::Given {
+                    point: x.clone(),
+                    world: world.clone(),
+                },
             };
             let point = format!("{point}{}", print::world(&world));
             // What the model expects: the value it computes.
@@ -1157,7 +1361,10 @@ impl Given<'_, '_> {
             // `if`s and `match`es: the case of it this run measured.
             let way = match (m.seen, function.body.is_some()) {
                 (true, true) => {
-                    let logged = Exact { log: crate::simulation::Log::kept(), ..exact.clone() };
+                    let logged = Exact {
+                        log: crate::simulation::Log::kept(),
+                        ..exact.clone()
+                    };
                     let _ = eval(&logged, &args, &call);
                     Some(logged.log.own_path())
                 }
@@ -1187,8 +1394,12 @@ impl Given<'_, '_> {
                     self.finding(X002, &at, message);
                 }
                 Err(Fault::Op(Undefined::Unknown(g))) if g == &path => opaque = true,
-                Err(Fault::Op(Undefined::Unknown(g))) if !self.index.functions.contains_key(g.as_str()) => {
-                    let message = format!("at {point}, `{path}` reads `{g}`, which this measurement does not know");
+                Err(Fault::Op(Undefined::Unknown(g)))
+                    if !self.index.functions.contains_key(g.as_str()) =>
+                {
+                    let message = format!(
+                        "at {point}, `{path}` reads `{g}`, which this measurement does not know"
+                    );
                     self.finding(X010, &at, message);
                 }
                 Err(Fault::Op(Undefined::Budget(why))) => {
@@ -1199,13 +1410,18 @@ impl Given<'_, '_> {
                     self.finding(X016, &at, format!("at {point}, `{path}`: {why}"));
                 }
                 Err(Fault::Op(Undefined::Unknown(g))) => {
-                    let message = format!("at {point}, `{path}` needs what `{g}` gave, which nothing gives: measure it as an input");
+                    let message = format!(
+                        "at {point}, `{path}` needs what `{g}` gave, which nothing gives: measure it as an input"
+                    );
                     self.finding(X004, &at, message);
                 }
                 // The model gives no value there.
                 Err(_) if m.seen => correct = Some(false),
                 Err(_) => {
-                    let message = format!("the test expected {} at {point}, and the model gives no value there", shown(y));
+                    let message = format!(
+                        "the test expected {} at {point}, and the model gives no value there",
+                        shown(y)
+                    );
                     self.finding(X002, &at, message);
                 }
             }
@@ -1215,12 +1431,20 @@ impl Given<'_, '_> {
             // Each call the system made, as `then` lists it: one the
             // model's run does not make is against it (BDD step 2).
             if m.seen && !m.effects.0.is_empty() {
-                let logged = Exact { log: crate::simulation::Log::kept(), ..exact.clone() };
+                let logged = Exact {
+                    log: crate::simulation::Log::kept(),
+                    ..exact.clone()
+                };
                 let _ = eval(&logged, &args, &call);
                 let made = logged.log.calls();
                 for (g, want) in &m.effects.0 {
                     let fits = |(h, at): &(String, Vec<Value>)| {
-                        h == g && at.len() == want.len() && at.iter().zip(want).all(|(v, a)| a.as_ref().is_none_or(|a| a == v))
+                        h == g
+                            && at.len() == want.len()
+                            && at
+                                .iter()
+                                .zip(want)
+                                .all(|(v, a)| a.as_ref().is_none_or(|a| a == v))
                     };
                     if !made.iter().any(fits) {
                         correct = Some(false);
@@ -1231,22 +1455,36 @@ impl Given<'_, '_> {
             let mut held = Vec::new();
             let mut undecided = false;
             if m.seen {
-                let mut values: BTreeMap<String, Value> = function.takes.iter().map(|(n, _)| n.clone()).zip(x.iter().cloned()).collect();
+                let mut values: BTreeMap<String, Value> = function
+                    .takes
+                    .iter()
+                    .map(|(n, _)| n.clone())
+                    .zip(x.iter().cloned())
+                    .collect();
                 values.insert(function.gives.0.clone(), y.clone());
                 for c in &function.claims {
                     // An `all` read at the values the row holds.
                     let mut at_row = values.clone();
-                    let holds = crate::agree::drawn_at_row(&c.holds, &mut at_row, &exact, self.points).unwrap_or_else(|| c.holds.clone());
+                    let holds = crate::agree::drawn_at_row(&c.holds, &mut at_row, &exact, self.points)
+                        .unwrap_or_else(|| c.holds.clone());
                     match eval(&exact, &at_row, &holds) {
                         Ok(Value::Truth(b)) => held.push((c, b)),
-                        Err(Fault::Op(Undefined::Unknown(g))) if !self.index.functions.contains_key(g.as_str()) => {
+                        Err(Fault::Op(Undefined::Unknown(g)))
+                            if !self.index.functions.contains_key(g.as_str()) =>
+                        {
                             undecided = true;
-                            let message = format!("claim `{}` at {point}: it reads `{g}`, which this measurement does not know", c.name);
+                            let message = format!(
+                                "claim `{}` at {point}: it reads `{g}`, which this measurement does not know",
+                                c.name
+                            );
                             self.finding(X010, &at, message);
                         }
                         Err(Fault::Op(Undefined::Unknown(g))) => {
                             undecided = true;
-                            let message = format!("claim `{}` at {point}: it needs what `{g}` gave, which nothing gives", c.name);
+                            let message = format!(
+                                "claim `{}` at {point}: it needs what `{g}` gave, which nothing gives",
+                                c.name
+                            );
                             self.finding(X003, &at, message);
                         }
                         Err(Fault::Op(Undefined::Budget(why))) => {
@@ -1262,7 +1500,8 @@ impl Given<'_, '_> {
                         }
                         _ => {
                             undecided = true;
-                            let message = format!("claim `{}` at {point}: it gives no truth there", c.name);
+                            let message =
+                                format!("claim `{}` at {point}: it gives no truth there", c.name);
                             self.finding(X003, &at, message);
                         }
                     }
@@ -1286,9 +1525,16 @@ impl Given<'_, '_> {
             }
             if opaque && function.claims.is_empty() {
                 match m.seen {
-                    true => self.observed.entry((f.clone(), x.clone())).or_default().push((i, y.clone())),
+                    true => self
+                        .observed
+                        .entry((f.clone(), x.clone()))
+                        .or_default()
+                        .push((i, y.clone())),
                     false => {
-                        let message = format!("the test expected {} at {point}, and nothing in the model says what `{path}` gives there", shown(y));
+                        let message = format!(
+                            "the test expected {} at {point}, and nothing in the model says what `{path}` gives there",
+                            shown(y)
+                        );
                         self.finding(X002, &at, message);
                     }
                 }
@@ -1311,19 +1557,40 @@ impl Given<'_, '_> {
             }
             let ties = [vec![ran.clone()], ties].concat();
             if let Some(value) = correct {
-                let prop = Prop::Correct { function: path.clone(), at: at_point.clone() };
+                let prop = Prop::Correct {
+                    function: path.clone(),
+                    at: at_point.clone(),
+                };
                 self.take(prop.clone(), value, m.count, &m.by, Source::Measurement(i));
-                self.write(format!("{path} at {point}, by its ties"), ties.clone(), prop.clone());
+                self.write(
+                    format!("{path} at {point}, by its ties"),
+                    ties.clone(),
+                    prop.clone(),
+                );
                 self.written.push((f.clone(), prop));
             }
             for (c, value) in held {
                 let claim = f.then(&c.name);
                 let instance = Prop::Named(format!("{claim} at {point}"));
-                self.take(instance.clone(), value, m.count, &m.by, Source::Measurement(i));
+                self.take(
+                    instance.clone(),
+                    value,
+                    m.count,
+                    &m.by,
+                    Source::Measurement(i),
+                );
                 let mut through = self.reach([&c.holds]);
                 through.insert(path.clone());
-                let pre = [vec![ran.clone(), Prop::Named(claim.to_string())], self.ties(&through)].concat();
-                self.write(format!("{claim} at {point}, by its ties"), pre, instance.clone());
+                let pre = [
+                    vec![ran.clone(), Prop::Named(claim.to_string())],
+                    self.ties(&through),
+                ]
+                .concat();
+                self.write(
+                    format!("{claim} at {point}, by its ties"),
+                    pre,
+                    instance.clone(),
+                );
                 self.written.push((claim, instance));
             }
             // The functions its run went through, as the model runs it:
@@ -1335,13 +1602,18 @@ impl Given<'_, '_> {
         }
         for (p, _) in &m.inputs {
             if !read.contains(p) {
-                let message = format!("`{p}` is given, and nothing this measurement measures reads it");
+                let message =
+                    format!("`{p}` is given, and nothing this measurement measures reads it");
                 self.finding(X005, &at, message);
             }
         }
         for (g, args, v) in &m.world.0 {
             if !read_rows.contains(g.as_str()) {
-                let message = format!("`{g}{} -> {}` is given, and nothing this measurement measures reads it", print::values(args), print::value(v));
+                let message = format!(
+                    "`{g}{} -> {}` is given, and nothing this measurement measures reads it",
+                    print::values(args),
+                    print::value(v)
+                );
                 self.finding(X005, &at, message);
             }
         }
@@ -1370,14 +1642,25 @@ fn observations(model: &Model, observed: Observed, findings: &mut Vec<Finding>) 
     }
     let mut hints = Vec::new();
     for (f, points) in by_function {
-        let subject = model.parts.iter().any(|p| p.name == f.names[0] && p.kind == Kind::Subject);
-        let steady = points.iter().all(|(_, ys)| ys.windows(2).all(|w| w[0] == w[1]));
+        let subject = model
+            .parts
+            .iter()
+            .any(|p| p.name == f.names[0] && p.kind == Kind::Subject);
+        let steady = points
+            .iter()
+            .all(|(_, ys)| ys.windows(2).all(|w| w[0] == w[1]));
         if subject && steady {
-            let rows: Vec<String> = points.iter().map(|(x, ys)| print::print_row(x, &ys[0])).collect();
+            let rows: Vec<String> = points
+                .iter()
+                .map(|(x, ys)| print::print_row(x, &ys[0]))
+                .collect();
             hints.push(Hint {
                 code: X007,
                 at: f.clone(),
-                message: format!("`{f}` gave one value at each point measured: copy them as examples? `examples {{ {} }}`", rows.join(", ")),
+                message: format!(
+                    "`{f}` gave one value at each point measured: copy them as examples? `examples {{ {} }}`",
+                    rows.join(", ")
+                ),
             });
         }
     }
@@ -1419,7 +1702,10 @@ fn none_in(q: &Prop, settings: &Settings) -> bool {
         };
         size *= (hi - lo).max(num_bigint::BigInt::from(0));
     }
-    size <= num_bigint::BigInt::from(settings.cases) && over.points().is_some_and(|mut points| points.next().is_none())
+    size <= num_bigint::BigInt::from(settings.cases)
+        && over
+            .points()
+            .is_some_and(|mut points| points.next().is_none())
 }
 
 struct Judge {
@@ -1441,11 +1727,17 @@ fn outside(f: &Function, x: &[Value], y: &Value) -> Option<String> {
     let mut said = Vec::new();
     for ((n, _), v) in f.takes.iter().zip(x) {
         if let Some(range) = f.ranges.takes.get(n).filter(|r| !r.holds(v)) {
-            said.push(format!("`{n}` = {} lies outside its range {range}", print::value(v)));
+            said.push(format!(
+                "`{n}` = {} lies outside its range {range}",
+                print::value(v)
+            ));
         }
     }
     if let Some((q, range)) = f.ranges.gives.as_ref().filter(|(_, r)| !r.holds(y)) {
-        said.push(format!("`{q}` = {} lies outside its range {range}", print::value(y)));
+        said.push(format!(
+            "`{q}` = {} lies outside its range {range}",
+            print::value(y)
+        ));
     }
     match said.is_empty() {
         true => None,
@@ -1503,7 +1795,16 @@ impl Judge {
     /// What `op` gives on these values, `None` when it does not apply.
     fn apply(&self, op: judgement::Op, args: Vec<judgement::Value>) -> Option<Opinion> {
         let names: Vec<String> = (0..args.len()).map(|i| format!("a{i}")).collect();
-        let e = Expression::Apply(op, names.iter().map(|n| Arg { binds: vec![], body: Expression::Name(n.clone()) }).collect());
+        let e = Expression::Apply(
+            op,
+            names
+                .iter()
+                .map(|n| Arg {
+                    binds: vec![],
+                    body: Expression::Name(n.clone()),
+                })
+                .collect(),
+        );
         let values: BTreeMap<String, judgement::Value> = names.into_iter().zip(args).collect();
         match eval(&self.judgement, &values, &e) {
             Ok(judgement::Value::Opinion(o)) => Some(o),
@@ -1540,7 +1841,10 @@ impl Judge {
                 (o, sides.0, sides.1)
             }
             Some(old) => {
-                let both = vec![judgement::Value::Opinion(old.clone()), judgement::Value::Opinion(o)];
+                let both = vec![
+                    judgement::Value::Opinion(old.clone()),
+                    judgement::Value::Opinion(o),
+                ];
                 match self.apply(judgement::Op::Join, both) {
                     Some(j) if &j != old => {
                         let more_for = j.rests_for() != old.rests_for();
@@ -1583,7 +1887,10 @@ impl Judge {
             let first = round == 0;
             let mut gave: Vec<Opinion> = Vec::new();
             for t in rules {
-                let (Some(premises), Some(posts)) = (self.judgement.premises(t), self.judgement.posts(t).map(<[Prop]>::to_vec)) else {
+                let (Some(premises), Some(posts)) = (
+                    self.judgement.premises(t),
+                    self.judgement.posts(t).map(<[Prop]>::to_vec),
+                ) else {
                     continue;
                 };
                 let premises_more = first || premises.iter().any(|p| changed.true_of(p));
@@ -1618,11 +1925,17 @@ impl Judge {
                     if !premises_more && !changed.false_of(q) {
                         continue;
                     }
-                    let Some(false_q) = self.opinion(q).filter(|o| !o.rests_against().is_empty()) else {
+                    let Some(false_q) = self.opinion(q).filter(|o| !o.rests_against().is_empty())
+                    else {
                         continue;
                     };
                     for blame in 0..premises.len() {
-                        let others: Option<Vec<_>> = premises.iter().enumerate().filter(|(k, _)| *k != blame).map(|(_, p)| self.told_true(p)).collect();
+                        let others: Option<Vec<_>> = premises
+                            .iter()
+                            .enumerate()
+                            .filter(|(k, _)| *k != blame)
+                            .map(|(_, p)| self.told_true(p))
+                            .collect();
                         let Some(others) = others else { continue };
                         let sides: Vec<&Rests> = std::iter::once(false_q.rests_against())
                             .chain(others.iter().filter_map(|v| match v {
@@ -1634,8 +1947,13 @@ impl Judge {
                             self.stopped.insert(t.clone());
                             continue;
                         }
-                        let args = [vec![judgement::Value::Opinion(false_q.clone())], others].concat();
-                        let op = judgement::Op::Tollens { t: t.clone(), post, blame };
+                        let args =
+                            [vec![judgement::Value::Opinion(false_q.clone())], others].concat();
+                        let op = judgement::Op::Tollens {
+                            t: t.clone(),
+                            post,
+                            blame,
+                        };
                         gave.extend(self.apply(op, args));
                     }
                 }
@@ -1662,7 +1980,12 @@ impl Judge {
         };
         let points: BTreeSet<Term> = self.opinions.keys().filter_map(written).collect();
         let q_changed = first || changed.either(q);
-        let fresh_points: BTreeSet<Term> = changed.for_.iter().chain(&changed.against).filter_map(written).collect();
+        let fresh_points: BTreeSet<Term> = changed
+            .for_
+            .iter()
+            .chain(&changed.against)
+            .filter_map(written)
+            .collect();
         for x in points {
             let Some(body) = q.at_term(&x) else { continue };
             let fresh = fresh_points.contains(&x);
@@ -1673,7 +1996,8 @@ impl Judge {
             if q_changed || fresh {
                 if let Some(of_q) = self.opinions.get(q).cloned() {
                     let op = judgement::Op::Instance { q: q.clone() };
-                    if let Some(o) = self.apply(op, vec![judgement::Value::Opinion(of_q), point()]) {
+                    if let Some(o) = self.apply(op, vec![judgement::Value::Opinion(of_q), point()])
+                    {
                         self.add(o);
                     }
                 }
@@ -1681,7 +2005,9 @@ impl Judge {
             if first || fresh || changed.either(&body) {
                 if let Some(of_body) = self.opinion(&body) {
                     let op = judgement::Op::Witness { q: q.clone() };
-                    if let Some(o) = self.apply(op, vec![judgement::Value::Opinion(of_body), point()]) {
+                    if let Some(o) =
+                        self.apply(op, vec![judgement::Value::Opinion(of_body), point()])
+                    {
                         self.add(o);
                     }
                 }
@@ -1695,7 +2021,12 @@ impl Judge {
     /// every point grow as the product of the ways at each, so the
     /// others, and what the model alone says, are left to each point;
     /// the others are kept in `alike`, for blame.
-    fn cases(&mut self, q: &Prop, evidence: &BTreeMap<Prop, Vec<Taking>>, settings: &Settings) -> Option<Opinion> {
+    fn cases(
+        &mut self,
+        q: &Prop,
+        evidence: &BTreeMap<Prop, Vec<Taking>>,
+        settings: &Settings,
+    ) -> Option<Opinion> {
         let (Prop::All { over, .. } | Prop::Any { over, .. }) = q else {
             return None;
         };

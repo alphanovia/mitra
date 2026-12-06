@@ -136,7 +136,11 @@ pub(crate) fn side(
     // mc: each claim of a function with a body, its inputs free.
     for o in &report.outcomes {
         let at = o.at.then(&o.claim);
-        let row = report.findings.iter().find(|f| f.at == o.at && f.message.starts_with(&format!("claim `{}`", o.claim))).map(|f| f.message.clone());
+        let row = report
+            .findings
+            .iter()
+            .find(|f| f.at == o.at && f.message.starts_with(&format!("claim `{}`", o.claim)))
+            .map(|f| f.message.clone());
         let s = match &o.verdict {
             Verdict::Holds => Said::Proved,
             Verdict::HoldsOnRead { paths, why } => Said::Read { paths: *paths, why: why.clone() },
@@ -185,20 +189,37 @@ pub(crate) fn side(
     for c in &report.cases {
         cases.entry(c.at.clone()).or_default().push(c);
     }
-    let agreeing: BTreeSet<(String, Vec<u32>)> = ways.iter().filter(|(_, _, ok)| *ok).map(|(f, w, _)| (f.clone(), w.clone())).collect();
+    let agreeing: BTreeSet<(String, Vec<u32>)> = ways
+        .iter()
+        .filter(|(_, _, ok)| *ok)
+        .map(|(f, w, _)| (f.clone(), w.clone()))
+        .collect();
     let mut columns = Vec::new();
     for (at, (s, by)) in said {
         let function = at.names.len() >= 3 && matches!(index.items.get(&at), Some(Item::Claim));
         let owner = Path { names: at.names[..at.names.len().saturating_sub(1)].to_vec() };
         let counted = cases.get(&owner).filter(|_| function).map(|read| {
-            let measured = read.iter().filter(|c| agreeing.contains(&(owner.to_string(), c.way.clone()))).count();
-            Cases { read: read.len(), measured, whole: report.whole.get(&owner).is_some_and(|w| w.0), sampled: report.whole.get(&owner).is_some_and(|w| w.1) }
+            let measured = read
+                .iter()
+                .filter(|c| agreeing.contains(&(owner.to_string(), c.way.clone())))
+                .count();
+            Cases {
+                read: read.len(),
+                measured,
+                whole: report.whole.get(&owner).is_some_and(|w| w.0),
+                sampled: report.whole.get(&owner).is_some_and(|w| w.1),
+            }
         });
-        let lent = s == Said::Proved && counted.as_ref().is_some_and(|c| c.whole && c.read > 0 && c.measured == c.read);
+        let lent = s == Said::Proved
+            && counted.as_ref().is_some_and(|c| c.whole && c.read > 0 && c.measured == c.read);
         columns.push(Column { at, said: s, by, cases: counted, lent });
     }
     let asks = asks(model, index, &columns, &cases, &agreeing, symbolic);
-    Side { columns, asks, shown: settings.asks }
+    Side {
+        columns,
+        asks,
+        shown: settings.asks,
+    }
 }
 
 /// The tests the model says to write: unmeasured cases first (X017),
@@ -212,7 +233,14 @@ fn asks(
     agreeing: &BTreeSet<(String, Vec<u32>)>,
     symbolic: &search::Settings,
 ) -> Vec<Ask> {
-    let ask = |code: Code, at: &Path, message: String, line: String| Ask { code, at: at.clone(), from: None, message, line, blocking: false };
+    let ask = |code: Code, at: &Path, message: String, line: String| Ask {
+        code,
+        at: at.clone(),
+        from: None,
+        message,
+        line,
+        blocking: false,
+    };
     let mut out = Vec::new();
     // A case of a function whose claims the model holds, no measured run
     // took: the claims lend nothing there.
@@ -259,11 +287,17 @@ fn asks(
     }
     // A promise the model needs and no function with no body makes.
     for f in search::search(model, symbolic, true).findings {
-        out.push(ask(X019, &f.at, format!("{}: claim it in the model, and test that the real function gives it", f.message), f.message.clone()));
+        out.push(ask(
+            X019,
+            &f.at,
+            format!("{}: claim it in the model, and test that the real function gives it", f.message),
+            f.message.clone(),
+        ));
     }
     // An invariant: a property to test over many inputs of the code.
     for c in columns {
-        let invariant = c.by.iter().any(|b| b.contains(" over ")) || claim_of(model, &c.at).is_some_and(|cl| cl.invariant.is_some());
+        let invariant = c.by.iter().any(|b| b.contains(" over "))
+            || claim_of(model, &c.at).is_some_and(|cl| cl.invariant.is_some());
         if invariant && matches!(c.said, Said::Proved | Said::Read { .. }) {
             let _ = index;
             out.push(ask(
@@ -280,13 +314,26 @@ fn asks(
 /// The claim at `at`, a function's.
 fn claim_of<'m>(model: &'m Model, at: &Path) -> Option<&'m crate::model::Claim> {
     let [part, f, c] = at.names.as_slice() else { return None };
-    model.parts.iter().filter(|p| &p.name == part).flat_map(|p| &p.functions).find(|g| &g.name == f)?.claims.iter().find(|cl| &cl.name == c)
+    model
+        .parts
+        .iter()
+        .filter(|p| &p.name == part)
+        .flat_map(|p| &p.functions)
+        .find(|g| &g.name == f)?
+        .claims
+        .iter()
+        .find(|cl| &cl.name == c)
 }
 
 /// What an ensure says through what it is from, as the link is written:
 /// proved when every piece of one list is, contradicted when every list
 /// holds a piece the model breaks.
-fn through(index: &Index, at: &Path, done: &mut BTreeMap<Path, Said>, on: &mut BTreeSet<Path>) -> Said {
+fn through(
+    index: &Index,
+    at: &Path,
+    done: &mut BTreeMap<Path, Said>,
+    on: &mut BTreeSet<Path>,
+) -> Said {
     if let Some(s) = done.get(at).filter(|s| !matches!(s, Said::Unknown { .. })) {
         return s.clone();
     }

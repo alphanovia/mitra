@@ -239,7 +239,11 @@ impl Enum {
 pub fn tuple(of: Vec<Type>) -> Type {
     let fields = of.into_iter().enumerate();
     let fields = fields.map(|(i, t)| (i.to_string(), t)).collect();
-    Type::Record(Record { name: String::new(), args: vec![], fields })
+    Type::Record(Record {
+        name: String::new(),
+        args: vec![],
+        fields,
+    })
 }
 
 impl Record {
@@ -256,7 +260,9 @@ impl Record {
     }
     /// A tuple whose values have labels, `(sum: integer, n: integer)`.
     pub fn labelled(&self) -> bool {
-        self.name.is_empty() && !self.fields.is_empty() && self.fields.iter().all(|(n, _)| n.parse::<usize>().is_err())
+        self.name.is_empty()
+            && !self.fields.is_empty()
+            && self.fields.iter().all(|(n, _)| n.parse::<usize>().is_err())
     }
 }
 
@@ -274,7 +280,11 @@ pub fn carried(start: &Type) -> Vec<Type> {
 pub fn next_fits(start: &Type, next: &Type) -> bool {
     match (start, next) {
         (Type::Record(r), Type::Record(n)) if r.labelled() && n.name.is_empty() => {
-            r.fields.len() == n.fields.len() && r.fields.iter().zip(&n.fields).all(|((_, a), (_, b))| a == b)
+            r.fields.len() == n.fields.len()
+                && r.fields
+                    .iter()
+                    .zip(&n.fields)
+                    .all(|((_, a), (_, b))| a == b)
         }
         _ => start == next,
     }
@@ -402,12 +412,20 @@ impl Type {
             Type::Record(r) => Type::Record(Record {
                 name: r.name.clone(),
                 args: r.args.iter().map(|t| t.given(given)).collect(),
-                fields: r.fields.iter().map(|(n, t)| (n.clone(), t.given(given))).collect(),
+                fields: r
+                    .fields
+                    .iter()
+                    .map(|(n, t)| (n.clone(), t.given(given)))
+                    .collect(),
             }),
             Type::Enum(e) => Type::Enum(Enum {
                 name: e.name.clone(),
                 args: e.args.iter().map(|t| t.given(given)).collect(),
-                variants: e.variants.iter().map(|(n, ts)| (n.clone(), ts.iter().map(|t| t.given(given)).collect())).collect(),
+                variants: e
+                    .variants
+                    .iter()
+                    .map(|(n, ts)| (n.clone(), ts.iter().map(|t| t.given(given)).collect()))
+                    .collect(),
             }),
             Type::Seq(t) => Type::Seq(Box::new(t.given(given))),
             Type::Encoded(t) => Type::Encoded(Box::new(t.given(given))),
@@ -442,11 +460,18 @@ impl Type {
                     && a.args.len() == b.args.len()
                     && a.args.iter().zip(&b.args).all(|(x, y)| x.told_as(y))
                     && (!a.name.is_empty()
-                        || (a.fields.len() == b.fields.len() && a.fields.iter().zip(&b.fields).all(|((n, x), (m, y))| n == m && x.told_as(y))))
+                        || (a.fields.len() == b.fields.len()
+                            && a.fields.iter().zip(&b.fields).all(|((n, x), (m, y))| n == m && x.told_as(y))))
             }
-            (Type::Enum(a), Type::Enum(b)) => a.name == b.name && a.args.len() == b.args.len() && a.args.iter().zip(&b.args).all(|(x, y)| x.told_as(y)),
+            (Type::Enum(a), Type::Enum(b)) => {
+                a.name == b.name
+                    && a.args.len() == b.args.len()
+                    && a.args.iter().zip(&b.args).all(|(x, y)| x.told_as(y))
+            }
             (Type::Seq(a), Type::Seq(b)) | (Type::Encoded(a), Type::Encoded(b)) => a.told_as(b),
-            (Type::Fn(a, x), Type::Fn(b, y)) => a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.told_as(q)) && x.told_as(y),
+            (Type::Fn(a, x), Type::Fn(b, y)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.told_as(q)) && x.told_as(y)
+            }
             (a, b) => a == b,
         }
     }
@@ -464,11 +489,18 @@ impl Type {
                 }
             },
             (Type::Record(a), Type::Record(b)) => {
-                a.name == b.name && a.fields.len() == b.fields.len() && a.fields.iter().zip(&b.fields).all(|((n, x), (m, y))| n == m && x.learn(y, learnt))
+                a.name == b.name
+                    && a.fields.len() == b.fields.len()
+                    && a.fields
+                        .iter()
+                        .zip(&b.fields)
+                        .all(|((n, x), (m, y))| n == m && x.learn(y, learnt))
             }
             // By its arguments when both say them: an enum that holds
             // itself is written inside with no variant (`Tree<Op>`).
-            (Type::Enum(a), Type::Enum(b)) if a.name == b.name && !a.args.is_empty() && a.args.len() == b.args.len() => {
+            (Type::Enum(a), Type::Enum(b))
+                if a.name == b.name && !a.args.is_empty() && a.args.len() == b.args.len() =>
+            {
                 a.args.iter().zip(&b.args).all(|(x, y)| x.learn(y, learnt))
             }
             (Type::Enum(a), Type::Enum(b)) => {
@@ -477,10 +509,18 @@ impl Type {
                     && a.variants
                         .iter()
                         .zip(&b.variants)
-                        .all(|((n, xs), (m, ys))| n == m && xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| x.learn(y, learnt)))
+                        .all(|((n, xs), (m, ys))| {
+                            n == m
+                                && xs.len() == ys.len()
+                                && xs.iter().zip(ys).all(|(x, y)| x.learn(y, learnt))
+                        })
             }
-            (Type::Seq(a), Type::Seq(b)) | (Type::Encoded(a), Type::Encoded(b)) => a.learn(b, learnt),
-            (Type::Fn(a, x), Type::Fn(b, y)) => a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.learn(q, learnt)) && x.learn(y, learnt),
+            (Type::Seq(a), Type::Seq(b)) | (Type::Encoded(a), Type::Encoded(b)) => {
+                a.learn(b, learnt)
+            }
+            (Type::Fn(a, x), Type::Fn(b, y)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.learn(q, learnt)) && x.learn(y, learnt)
+            }
             (a, b) => a == b,
         }
     }
@@ -547,7 +587,13 @@ pub fn call_at(f: &str, args: &[Value]) -> (Expression<Op>, BTreeMap<String, Val
     let names: Vec<String> = (0..args.len()).map(|i| format!("#{i}")).collect();
     let call = Expression::Apply(
         Op::Call(f.to_string(), crate::simulation::Site::default()),
-        names.iter().map(|n| crate::expression::Arg { binds: vec![], body: Expression::Name(n.clone()) }).collect(),
+        names
+            .iter()
+            .map(|n| crate::expression::Arg {
+                binds: vec![],
+                body: Expression::Name(n.clone()),
+            })
+            .collect(),
     );
     (call, names.into_iter().zip(args.iter().cloned()).collect())
 }
@@ -594,7 +640,9 @@ fn alike(a: &Value, b: &Value, rest_free: bool) -> Result<bool, String> {
             let one = e == f || (e.name == f.name && e.args == f.args);
             Some((one && i == j && xs.len() == ys.len(), xs, ys))
         }
-        (Value::Seq(t, xs), Value::Seq(u, ys)) => Some((same_but_cut(t, u) && xs.len() == ys.len(), xs, ys)),
+        (Value::Seq(t, xs), Value::Seq(u, ys)) => {
+            Some((same_but_cut(t, u) && xs.len() == ys.len(), xs, ys))
+        }
         _ => None,
     };
     if let Some((alike, xs, ys)) = held {
@@ -678,7 +726,12 @@ impl Undefined {
     /// What an endless loop says: where it is, the state that came back.
     /// `here`, the function read, when no body it calls holds the loop.
     pub fn endless(&self, here: Option<&str>) -> Option<String> {
-        let Undefined::EndlessRepeat { inside, state, turns } = self else {
+        let Undefined::EndlessRepeat {
+            inside,
+            state,
+            turns,
+        } = self
+        else {
             return None;
         };
         let place = match inside.as_deref().or(here) {
@@ -689,7 +742,9 @@ impl Undefined {
             1 => "1 turn".to_string(),
             n => format!("{n} turns"),
         };
-        Some(format!("{place} never ends: what it carries, {state}, came back after {turns}"))
+        Some(format!(
+            "{place} never ends: what it carries, {state}, came back after {turns}"
+        ))
     }
 }
 
@@ -697,9 +752,15 @@ impl Undefined {
 /// no deeper body held it.
 fn held_in(f: &str, gives: Exactly) -> Exactly {
     match gives {
-        Err(Fault::Op(Undefined::EndlessRepeat { inside: None, state, turns })) => {
-            Err(Fault::Op(Undefined::EndlessRepeat { inside: Some(f.to_string()), state, turns }))
-        }
+        Err(Fault::Op(Undefined::EndlessRepeat {
+            inside: None,
+            state,
+            turns,
+        })) => Err(Fault::Op(Undefined::EndlessRepeat {
+            inside: Some(f.to_string()),
+            state,
+            turns,
+        })),
         gives => gives,
     }
 }
@@ -729,7 +790,11 @@ impl Range {
     }
     /// The bounds of its numbers; `None` when it has none.
     pub fn bounds(&self) -> Option<Bounds> {
-        Bounds::between(Numbers::Int, Rational::integer(self.low.clone()), Rational::integer(self.high.clone()))
+        Bounds::between(
+            Numbers::Int,
+            Rational::integer(self.low.clone()),
+            Rational::integer(self.high.clone()),
+        )
     }
     /// `b` cut to the range: `None` when no number of `b` is in it; and
     /// whether some of `b` is outside it.
@@ -737,13 +802,22 @@ impl Range {
         let Span::Number(Numbers::Int, low, high) = &b.span else {
             return Some((b.clone(), true));
         };
-        let (rl, rh) = (Rational::integer(self.low.clone()), Rational::integer(self.high.clone()));
+        let (rl, rh) = (
+            Rational::integer(self.low.clone()),
+            Rational::integer(self.high.clone()),
+        );
         let outside = End::low(low) < End::At(rl.clone()) || End::At(rh.clone()) < End::high(high);
         let low = low.clone().map_or(rl.clone(), |l| l.max(rl));
         let high = high.clone().map_or(rh.clone(), |h| h.min(rh));
         (low <= high).then(|| {
             let span = Span::Number(Numbers::Int, Some(low), Some(high));
-            (Bounds { span, may_fault: b.may_fault }, outside)
+            (
+                Bounds {
+                    span,
+                    may_fault: b.may_fault,
+                },
+                outside,
+            )
         })
     }
 }
@@ -767,7 +841,10 @@ pub struct Budget {
 /// 2 MiB holds in a debug build.
 impl Default for Budget {
     fn default() -> Budget {
-        Budget { steps: 100_000, depth: 1_000 }
+        Budget {
+            steps: 100_000,
+            depth: 1_000,
+        }
     }
 }
 
@@ -879,7 +956,10 @@ impl std::fmt::Debug for Memo {
 }
 
 fn plain_arg(body: Expression<Op>) -> crate::expression::Arg<Op> {
-    crate::expression::Arg { binds: vec![], body }
+    crate::expression::Arg {
+        binds: vec![],
+        body,
+    }
 }
 
 /// The levels of `e`.
@@ -898,7 +978,9 @@ struct Active<'m> {
 
 impl Drop for Active<'_> {
     fn drop(&mut self) {
-        self.memo.depth.fetch_sub(self.levels, std::sync::atomic::Ordering::SeqCst);
+        self.memo
+            .depth
+            .fetch_sub(self.levels, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -1175,9 +1257,17 @@ pub fn calls_type(callee: &Callee) -> Option<Type> {
         return None;
     }
     let takes = Type::Record(Record { name: String::new(), args: vec![], fields: callee.takes.clone().into() });
-    let fields =
-        vec![("at".to_string(), Type::Int), ("ended".to_string(), Type::Int), ("takes".to_string(), takes), ("gives".to_string(), callee.gives.clone())];
-    Some(Type::Seq(Box::new(Type::Record(Record { name: String::new(), args: vec![], fields: fields.into() }))))
+    let fields = vec![
+        ("at".to_string(), Type::Int),
+        ("ended".to_string(), Type::Int),
+        ("takes".to_string(), takes),
+        ("gives".to_string(), callee.gives.clone()),
+    ];
+    Some(Type::Seq(Box::new(Type::Record(Record {
+        name: String::new(),
+        args: vec![],
+        fields: fields.into(),
+    }))))
 }
 
 /// A function a call can name: what it takes, each by name, what it
@@ -1262,7 +1352,11 @@ pub fn decreasing(takes: &[(String, Type)], body: &Expression<Op>, path: &str) -
     type Scope = Vec<(String, Is)>;
     fn is(scope: &Scope, e: &Expression<Op>) -> Is {
         match e {
-            Expression::Name(n) => scope.iter().rev().find(|(m, _)| m == n).map_or(Is::Other, |(_, k)| *k),
+            Expression::Name(n) => scope
+                .iter()
+                .rev()
+                .find(|(m, _)| m == n)
+                .map_or(Is::Other, |(_, k)| *k),
             // An element of a sequence that is a part of an input is a
             // part of it too: `args[i]` of `Apply(o, args)` (a nested
             // tree, as Lean and Coq take it; the user, 2026-11-30).
@@ -1284,7 +1378,10 @@ pub fn decreasing(takes: &[(String, Type)], body: &Expression<Op>, path: &str) -
             return;
         };
         if matches!(op, Op::Call(g, _) if g == path) {
-            left.retain(|&k| args.get(k).is_some_and(|a| a.binds.is_empty() && is(scope, &a.body) == Is::Part(k)));
+            left.retain(|&k| {
+                args.get(k)
+                    .is_some_and(|a| a.binds.is_empty() && is(scope, &a.body) == Is::Part(k))
+            });
         }
         // What a match takes apart from an input, or from a part of
         // one, is a part of that input.
@@ -1319,7 +1416,11 @@ pub fn decreasing(takes: &[(String, Type)], body: &Expression<Op>, path: &str) -
             scope.truncate(depth);
         }
     }
-    let mut scope: Scope = takes.iter().enumerate().map(|(k, (n, _))| (n.clone(), Is::Input(k))).collect();
+    let mut scope: Scope = takes
+        .iter()
+        .enumerate()
+        .map(|(k, (n, _))| (n.clone(), Is::Input(k)))
+        .collect();
     let mut left: BTreeSet<usize> = (0..takes.len()).collect();
     walk(body, &mut scope, path, &mut left);
     left
@@ -1354,19 +1455,33 @@ impl Calls {
         use std::sync::atomic::Ordering::SeqCst;
         let levels = {
             let mut heights = self.memo.heights.lock().unwrap_or_else(|e| e.into_inner());
-            *heights.entry(f.to_string()).or_insert_with(|| self.callees.get(f).and_then(|c| c.body.as_ref()).map_or(1, height))
+            *heights.entry(f.to_string()).or_insert_with(|| {
+                self.callees
+                    .get(f)
+                    .and_then(|c| c.body.as_ref())
+                    .map_or(1, height)
+            })
         };
         let before = self.memo.depth.fetch_add(levels, SeqCst);
-        let active = Active { memo: &self.memo, levels };
+        let active = Active {
+            memo: &self.memo,
+            levels,
+        };
         if before == 0 {
             self.memo.steps.store(0, SeqCst);
         }
         let steps = self.memo.steps.fetch_add(1, SeqCst) + 1;
         if before + levels > self.budget.depth {
-            return Err(Fault::Op(Undefined::Budget(format!("the depth budget, {} levels of bodies through calls, reached at `{f}`", self.budget.depth))));
+            return Err(Fault::Op(Undefined::Budget(format!(
+                "the depth budget, {} levels of bodies through calls, reached at `{f}`",
+                self.budget.depth
+            ))));
         }
         if steps > self.budget.steps {
-            return Err(Fault::Op(Undefined::Budget(format!("the step budget, {} calls, reached at `{f}`", self.budget.steps))));
+            return Err(Fault::Op(Undefined::Budget(format!(
+                "the step budget, {} calls, reached at `{f}`",
+                self.budget.steps
+            ))));
         }
         Ok(active)
     }
@@ -1381,7 +1496,8 @@ impl Calls {
     /// it, A002).
     pub fn with(callees: BTreeMap<String, Callee>) -> Result<Calls, BTreeSet<String>> {
         let names: Vec<&String> = callees.keys().collect();
-        let place: BTreeMap<&String, usize> = names.iter().enumerate().map(|(i, n)| (*n, i)).collect();
+        let place: BTreeMap<&String, usize> =
+            names.iter().enumerate().map(|(i, n)| (*n, i)).collect();
         let mut out = vec![Vec::new(); names.len()];
         let mut refused = BTreeSet::new();
         for (i, callee) in callees.values().enumerate() {
@@ -1398,23 +1514,44 @@ impl Calls {
         }
         for (i, name) in names.iter().enumerate() {
             let callee = &callees[*name];
-            let own = out[i].contains(&i) && !callee.body.as_ref().is_some_and(|b| structural(&callee.takes, b, name));
+            let own = out[i].contains(&i)
+                && !callee
+                    .body
+                    .as_ref()
+                    .is_some_and(|b| structural(&callee.takes, b, name));
             if size[component[i]] > 1 || own {
                 refused.insert((*name).clone());
             }
         }
-        let standard = Simulation { calls: Arc::new(Calls { callees: callees.clone(), ..Calls::default() }) };
+        let standard = Simulation {
+            calls: Arc::new(Calls {
+                callees: callees.clone(),
+                ..Calls::default()
+            }),
+        };
         let exact = Exact::default();
         for (name, callee) in &callees {
             let open = callee.gives.open() || callee.takes.iter().any(|(_, t)| t.open());
             let inputs: BTreeMap<String, Type> = callee.takes.iter().cloned().collect();
             let distinct = inputs.len() == callee.takes.len();
-            let body = callee.body.as_ref().is_none_or(|body| !refused.contains(name) && check(&standard, &inputs, body) == Some(callee.gives.clone()));
+            let body = callee.body.as_ref().is_none_or(|body| {
+                !refused.contains(name)
+                    && check(&standard, &inputs, body) == Some(callee.gives.clone())
+            });
             let row = |(at, gives): &(Vec<Value>, Value)| {
-                at.len() == callee.takes.len() && at.iter().zip(&callee.takes).all(|(v, (_, t))| exact.has_type(v, t)) && exact.has_type(gives, &callee.gives)
+                at.len() == callee.takes.len()
+                    && at
+                        .iter()
+                        .zip(&callee.takes)
+                        .all(|(v, (_, t))| exact.has_type(v, t))
+                    && exact.has_type(gives, &callee.gives)
             };
             let bare = callee.body.is_none() && callee.rows.is_empty();
-            let one_value = callee.rows.iter().enumerate().all(|(i, (at, gives))| callee.rows[i + 1..].iter().all(|(other, g)| other != at || g == gives));
+            let one_value = callee.rows.iter().enumerate().all(|(i, (at, gives))| {
+                callee.rows[i + 1..]
+                    .iter()
+                    .all(|(other, g)| other != at || g == gives)
+            });
             if !distinct || !body || !callee.rows.iter().all(row) || !one_value || (open && !bare) {
                 refused.insert(name.clone());
             }
@@ -1427,7 +1564,9 @@ impl Calls {
                 back[to].push(from);
             }
         }
-        let mut walk: Vec<usize> = (0..names.len()).filter(|&i| refused.contains(names[i])).collect();
+        let mut walk: Vec<usize> = (0..names.len())
+            .filter(|&i| refused.contains(names[i]))
+            .collect();
         while let Some(node) = walk.pop() {
             for &from in &back[node] {
                 if refused.insert(names[from].clone()) {
@@ -1436,7 +1575,10 @@ impl Calls {
             }
         }
         match refused.is_empty() {
-            true => Ok(Calls { callees, ..Calls::default() }),
+            true => Ok(Calls {
+                callees,
+                ..Calls::default()
+            }),
             false => Err(refused),
         }
     }
@@ -1451,21 +1593,32 @@ impl Calls {
     /// `given`, an argument `None` standing for any value (`_`): a call
     /// at arguments some row gives with each written is read first, then
     /// one with `_`, the latest given first.
-    pub fn given_any(mut self, path: &str, at: Vec<Option<Value>>, gives: Value) -> Result<Calls, Calls> {
+    pub fn given_any(
+        mut self,
+        path: &str,
+        at: Vec<Option<Value>>,
+        gives: Value,
+    ) -> Result<Calls, Calls> {
         let exact = Exact::default();
         let fits = self.callees.get(path).is_some_and(|c| {
             c.body.as_ref().is_none_or(crate::holes::calls_hole)
                 && !c.gives.open()
                 && c.takes.iter().all(|(_, t)| !t.open())
                 && at.len() == c.takes.len()
-                && at.iter().zip(&c.takes).all(|(v, (_, t))| v.as_ref().is_none_or(|v| exact.has_type(v, t)))
+                && at
+                    .iter()
+                    .zip(&c.takes)
+                    .all(|(v, (_, t))| v.as_ref().is_none_or(|v| exact.has_type(v, t)))
                 && exact.has_type(&gives, &c.gives)
         });
         if !fits {
             return Err(self);
         }
         self.memo = Box::default();
-        self.given.entry(path.to_string()).or_default().insert(0, (at, gives));
+        self.given
+            .entry(path.to_string())
+            .or_default()
+            .insert(0, (at, gives));
         Ok(self)
     }
     /// With one more promise of the function with no body at `path`, at
@@ -1479,7 +1632,11 @@ impl Calls {
             return None;
         }
         let gives = callee.gives_name().to_string();
-        callee.promises.get_or_insert(Promises { gives, claims: vec![] }).claims.push((at.to_string(), holds));
+        callee
+            .promises
+            .get_or_insert(Promises { gives, claims: vec![] })
+            .claims
+            .push((at.to_string(), holds));
         c.memo = Box::default();
         Some(c)
     }
@@ -1540,7 +1697,16 @@ fn ordered(t: &Type) -> bool {
 }
 
 fn number(t: &Type) -> bool {
-    matches!(t, Type::Int | Type::Real | Type::Machine(_) | Type::Param { bound: Bound::Number, .. })
+    matches!(
+        t,
+        Type::Int
+            | Type::Real
+            | Type::Machine(_)
+            | Type::Param {
+                bound: Bound::Number,
+                ..
+            }
+    )
 }
 
 impl Standard for Simulation {
@@ -1559,8 +1725,14 @@ impl Standard for Simulation {
                 binds
             }
             (Op::Until, 1 | 2, [start, ..]) => carried(start),
-            (Op::Route(r), i, _) if matches!(r.kind, RouteKind::Always) && i + 1 == r.arity() => r.binder_types(&self.calls).unwrap_or_default(),
-            (Op::Match(e), i, _) if i >= 1 => e.variants.get(i - 1).map(|(_, ts)| ts.clone()).unwrap_or_default(),
+            (Op::Route(r), i, _) if matches!(r.kind, RouteKind::Always) && i + 1 == r.arity() => {
+                r.binder_types(&self.calls).unwrap_or_default()
+            }
+            (Op::Match(e), i, _) if i >= 1 => e
+                .variants
+                .get(i - 1)
+                .map(|(_, ts)| ts.clone())
+                .unwrap_or_default(),
             _ => vec![],
         }
     }
@@ -1579,14 +1751,25 @@ impl Standard for Simulation {
             (Op::Equal, [a, b]) if a == b => Truth,
             (Op::Within, [a, b, c]) if number(a) && a == b && b == c => Truth,
             (Op::If, [Truth, a, b]) if a == b => a.clone(),
-            (Op::Make(r), fields) if fits_fields(fields, r, |t, f| t == f) => Type::Record(r.clone()),
+            (Op::Make(r), fields) if fits_fields(fields, r, |t, f| t == f) => {
+                Type::Record(r.clone())
+            }
             (Op::Field(name), [Type::Record(r)]) => r.field(name)?.1.clone(),
             (Op::Let, [_, t]) => t.clone(),
             (Op::All, [Int, Int, Truth]) => Truth,
             (Op::Every(_), [Truth]) => Truth,
-            (Op::Variant(e, i), holds) if e.variants.get(*i).is_some_and(|(_, ts)| ts.as_slice() == holds) => Type::Enum(e.clone()),
+            (Op::Variant(e, i), holds)
+                if e.variants
+                    .get(*i)
+                    .is_some_and(|(_, ts)| ts.as_slice() == holds) =>
+            {
+                Type::Enum(e.clone())
+            }
             (Op::Match(e), [Type::Enum(t), arms @ ..])
-                if e == t && !arms.is_empty() && arms.len() == e.variants.len() && arms.iter().all(|a| a == &arms[0]) =>
+                if e == t
+                    && !arms.is_empty()
+                    && arms.len() == e.variants.len()
+                    && arms.iter().all(|a| a == &arms[0]) =>
             {
                 arms[0].clone()
             }
@@ -1638,7 +1821,8 @@ impl Standard for Simulation {
             (Op::Generic(f, given, _), takes) => {
                 let callee = self.calls.get(f)?;
                 let given: BTreeMap<String, Type> = given.iter().cloned().collect();
-                let fits = takes.len() == callee.takes.len() && takes.iter().zip(&callee.takes).all(|(t, (_, u))| u.given(&given).told_as(t));
+                let fits = takes.len() == callee.takes.len()
+                    && takes.iter().zip(&callee.takes).all(|(t, (_, u))| u.given(&given).told_as(t));
                 return fits.then(|| callee.gives.given(&given));
             }
             (Op::Call(f, _), takes) => {
@@ -1652,7 +1836,10 @@ impl Standard for Simulation {
                 // A function with type parameters: each told by what it
                 // is given, as Rust infers them.
                 let mut learnt = BTreeMap::new();
-                let fits = takes.iter().zip(&callee.takes).all(|(t, (_, u))| u.learn(t, &mut learnt));
+                let fits = takes
+                    .iter()
+                    .zip(&callee.takes)
+                    .all(|(t, (_, u))| u.learn(t, &mut learnt));
                 // An associated type is its owner's: with `Self` a
                 // parameter `S`, `Self::Op` is `S::Op`, nothing else.
                 let owned = learnt.iter().all(|(k, t)| match k.rsplit_once("::") {
@@ -1770,7 +1957,10 @@ impl Log {
         match &self.0 {
             Some(l) => {
                 let t = l.lock().unwrap_or_else(|e| e.into_inner());
-                t.calls[from.min(t.calls.len())..].iter().map(|c| Logged { ended: c.ended.map(|e| e - from), ..c.clone() }).collect()
+                t.calls[from.min(t.calls.len())..]
+                    .iter()
+                    .map(|c| Logged { ended: c.ended.map(|e| e - from), ..c.clone() })
+                    .collect()
             }
             None => vec![],
         }
@@ -1796,7 +1986,14 @@ impl Log {
     }
     fn made(&self, body: bool) -> Vec<(String, Vec<Value>)> {
         match &self.0 {
-            Some(l) => l.lock().unwrap_or_else(|e| e.into_inner()).calls.iter().filter(|c| c.body == body).map(|c| c.made.clone()).collect(),
+            Some(l) => l
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .calls
+                .iter()
+                .filter(|c| c.body == body)
+                .map(|c| c.made.clone())
+                .collect(),
             None => vec![],
         }
     }
@@ -1805,7 +2002,14 @@ impl Log {
         let l = self.0.as_ref()?;
         let mut t = l.lock().unwrap_or_else(|e| e.into_inner());
         t.open += usize::from(body);
-        t.calls.push(Logged { made: (f.to_string(), args.to_vec()), body, gave: None, ended: None, fault: None, site });
+        t.calls.push(Logged {
+            made: (f.to_string(), args.to_vec()),
+            body,
+            gave: None,
+            ended: None,
+            fault: None,
+            site,
+        });
         Some(t.calls.len() - 1)
     }
     #[inline(never)]
@@ -1837,7 +2041,14 @@ impl Log {
     /// through its own `if`s and `match`es.
     pub fn own_path(&self) -> Vec<u32> {
         match &self.0 {
-            Some(l) => l.lock().unwrap_or_else(|e| e.into_inner()).branches.iter().filter(|(d, _)| *d == 1).map(|(_, c)| *c).collect(),
+            Some(l) => l
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .branches
+                .iter()
+                .filter(|(d, _)| *d == 1)
+                .map(|(_, c)| *c)
+                .collect(),
             None => vec![],
         }
     }
@@ -1864,7 +2075,10 @@ impl Exact {
         for ((n, _), v) in callee.takes.iter().zip(args) {
             match callee.ranges.takes.get(n) {
                 Some(range) if !range.holds(v) => {
-                    return Err(Fault::Op(Undefined::Outside(format!("`{f}` takes `{n}` in {range}, given {}", crate::print::value(v)))))
+                    return Err(Fault::Op(Undefined::Outside(format!(
+                        "`{f}` takes `{n}` in {range}, given {}",
+                        crate::print::value(v)
+                    ))))
                 }
                 _ => {}
             }
@@ -1872,13 +2086,9 @@ impl Exact {
         // A partial body a row gives at these arguments: what it gives
         // (the user's topic 2, E; agree reads whether its `_` can).
         if callee.body.as_ref().is_some_and(crate::holes::calls_hole) {
-            let given = self
-                .calls
-                .given
-                .get(f)
-                .into_iter()
-                .flatten()
-                .find(|(at, _)| at.len() == args.len() && at.iter().zip(args).all(|(a, v)| a.as_ref().is_none_or(|a| a == v)));
+            let given = self.calls.given.get(f).into_iter().flatten().find(|(at, _)| {
+                at.len() == args.len() && at.iter().zip(args).all(|(a, v)| a.as_ref().is_none_or(|a| a == v))
+            });
             if let Some((_, gives)) = given {
                 let at = self.log.push(f, args, false, site);
                 let gives = Ok(gives.clone());
@@ -1892,7 +2102,10 @@ impl Exact {
             self.log.gave(at, &gives);
             return match (&gives, &callee.ranges.gives) {
                 (Ok(v), Some((q, range))) if !range.holds(v) => {
-                    Err(Fault::Op(Undefined::Outside(format!("`{f}` gives `{q}` in {range}, and its body gives {}", crate::print::value(v)))))
+                    Err(Fault::Op(Undefined::Outside(format!(
+                        "`{f}` gives `{q}` in {range}, and its body gives {}",
+                        crate::print::value(v)
+                    ))))
                 }
                 _ => gives,
             };
@@ -1917,8 +2130,16 @@ impl Exact {
             }
             false => args,
         };
-        let written = |at: &[Option<Value>]| at.len() == args.len() && at.iter().zip(args).all(|(a, v)| a.as_ref() == Some(v));
-        let any = |at: &[Option<Value>]| at.len() == args.len() && at.iter().zip(args).all(|(a, v)| a.as_ref().is_none_or(|a| a == v));
+        let written = |at: &[Option<Value>]| {
+            at.len() == args.len() && at.iter().zip(args).all(|(a, v)| a.as_ref() == Some(v))
+        };
+        let any = |at: &[Option<Value>]| {
+            at.len() == args.len()
+                && at
+                    .iter()
+                    .zip(args)
+                    .all(|(a, v)| a.as_ref().is_none_or(|a| a == v))
+        };
         if let Some((_, gives)) = given.iter().find(|(at, _)| written(at)) {
             return Ok(gives.clone());
         }
@@ -1941,7 +2162,14 @@ impl Exact {
             Some((_, gives)) => Ok(gives.clone()),
             // `()` is the one value of its type: a call made for what it
             // does gives it, with no row (BDD step 2).
-            None if callee.gives == tuple(vec![]) => Ok(Value::Record(Record { name: String::new(), args: vec![], fields: vec![].into() }, vec![])),
+            None if callee.gives == tuple(vec![]) => Ok(Value::Record(
+                Record {
+                    name: String::new(),
+                    args: vec![],
+                    fields: vec![].into(),
+                },
+                vec![],
+            )),
             None => match self.run.unknown_for(f, args, &callee.gives) {
                 Some(id) => Ok(Value::Unknown(id)),
                 None => Err(Fault::Op(Undefined::Unknown(f.to_string()))),
@@ -1988,7 +2216,9 @@ impl Exact {
             }
             // A budget reached depends on the way here: not remembered.
             if !kept && !matches!(gives, Err(Fault::Op(Undefined::Budget(_)))) {
-                memo.lock().unwrap_or_else(|e| e.into_inner()).insert(key, gives.clone());
+                memo.lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(key, gives.clone());
             }
             gives
         }
@@ -2009,7 +2239,11 @@ fn decides(h: &crate::symbolic::Handle, test: &Exactly) -> Result<bool, Fault<Un
 
 /// `xs.fold(start) { x -> next }`, exactly.
 #[inline(never)]
-fn fold_exactly(xs: &Exactly, start: &Exactly, run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly) -> Exactly {
+fn fold_exactly(
+    xs: &Exactly,
+    start: &Exactly,
+    run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly,
+) -> Exactly {
     let Value::Seq(_, holds) = xs.clone()? else {
         return Err(Fault::Stuck);
     };
@@ -2024,7 +2258,12 @@ fn fold_exactly(xs: &Exactly, start: &Exactly, run: &mut dyn FnMut(usize, &[Exac
 
 /// `until(start, done) { next }`, exactly, at most `steps` turns.
 #[inline(never)]
-fn until_exactly(h: &crate::symbolic::Handle, start: &Exactly, steps: usize, run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly) -> Exactly {
+fn until_exactly(
+    h: &crate::symbolic::Handle,
+    start: &Exactly,
+    steps: usize,
+    run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly,
+) -> Exactly {
     let mut carried = start.clone()?;
     let mut turns = 0;
     // Brent's cycle finding: a state kept, put by again at each power
@@ -2039,7 +2278,11 @@ fn until_exactly(h: &crate::symbolic::Handle, start: &Exactly, steps: usize, run
         if !known(&carried) {
             kept = None;
         } else if kept.as_ref() == Some(&carried) {
-            return Err(Fault::Op(Undefined::EndlessRepeat { inside: None, state: crate::print::value(&carried), turns: since }));
+            return Err(Fault::Op(Undefined::EndlessRepeat {
+                inside: None,
+                state: crate::print::value(&carried),
+                turns: since,
+            }));
         } else if kept.is_none() || since == power {
             kept = Some(carried.clone());
             power *= 2;
@@ -2048,7 +2291,9 @@ fn until_exactly(h: &crate::symbolic::Handle, start: &Exactly, steps: usize, run
         since += 1;
         turns += 1;
         if turns > steps {
-            return Err(Fault::Op(Undefined::Budget(format!("the step budget, {steps} turns of `until`, reached"))));
+            return Err(Fault::Op(Undefined::Budget(format!(
+                "the step budget, {steps} turns of `until`, reached"
+            ))));
         }
         carried = repack(&carried, run(2, &unpack(&carried))?);
     }
@@ -2067,7 +2312,9 @@ fn unpack(carried: &Value) -> Vec<Exactly> {
 /// labels of what it carried.
 fn repack(carried: &Value, next: Value) -> Value {
     match (carried, next) {
-        (Value::Record(r, _), Value::Record(n, values)) if r.labelled() && n.name.is_empty() => Value::Record(r.clone(), values),
+        (Value::Record(r, _), Value::Record(n, values)) if r.labelled() && n.name.is_empty() => {
+            Value::Record(r.clone(), values)
+        }
         (_, next) => next,
     }
 }
@@ -2084,7 +2331,9 @@ impl Reading for Exact {
 
     fn has_type(&self, value: &Value, of: &Type) -> bool {
         match (value, of) {
-            (Value::Truth(_), Type::Truth) | (Value::Int(_), Type::Int) | (Value::Real(_), Type::Real) => true,
+            (Value::Truth(_), Type::Truth)
+            | (Value::Int(_), Type::Int)
+            | (Value::Real(_), Type::Real) => true,
             (Value::Record(r, values), Type::Record(t)) => {
                 // Where a tree holds it, cut: the value's own fields.
                 let t = if t.fields.is_empty() && t.name == r.name && t.args == r.args { r } else { t };
@@ -2094,20 +2343,30 @@ impl Reading for Exact {
             (Value::Named(t, _), of) => t == of,
             // Known in part: each field it knows of its type, one not.
             (Value::Partial(r, values), Type::Record(t)) => {
-                r == t && values.iter().any(Option::is_none) && fits_fields(values, t, |v, f| v.as_ref().is_none_or(|v| self.has_type(v, f)))
+                r == t
+                    && values.iter().any(Option::is_none)
+                    && fits_fields(values, t, |v, f| {
+                        v.as_ref().is_none_or(|v| self.has_type(v, f))
+                    })
             }
             (Value::Variant(e, i, holds), Type::Enum(t)) => {
                 // Where a tree holds itself, the value's own variants.
                 let t = if t.cut() { e } else { t };
-                e == t && t.variants.get(*i).is_some_and(|(_, ts)| ts.len() == holds.len() && holds.iter().zip(ts).all(|(v, t)| self.has_type(v, t)))
+                e == t
+                    && t.variants.get(*i).is_some_and(|(_, ts)| {
+                        ts.len() == holds.len()
+                            && holds.iter().zip(ts).all(|(v, t)| self.has_type(v, t))
+                    })
             }
-            (Value::Seq(t, holds), Type::Seq(u)) => same_but_cut(t, u) && holds.iter().all(|v| self.has_type(v, t)),
+            (Value::Seq(t, holds), Type::Seq(u)) => {
+                same_but_cut(t, u) && holds.iter().all(|v| self.has_type(v, t))
+            }
             (Value::Text(_), Type::Encoded(t)) => **t == Type::Char,
             (Value::Byte(_), Type::Byte) => true,
             (Value::Fixed(m, n), Type::Machine(t)) => m == t && m.holds(n),
-            (Value::Unknown(id), t) => {
-                self.run.type_of(*id).is_some_and(|u| &u == t || matches!((&u, t), (Type::Enum(a), Type::Enum(b)) if a.name == b.name && (a.cut() || b.cut())))
-            }
+            (Value::Unknown(id), t) => self.run.type_of(*id).is_some_and(|u| {
+                &u == t || matches!((&u, t), (Type::Enum(a), Type::Enum(b)) if a.name == b.name && (a.cut() || b.cut()))
+            }),
             _ => false,
         }
     }
@@ -2122,7 +2381,12 @@ impl Reading for Exact {
         }
     }
 
-    fn bind(&self, op: &Op, args: &[Exactly], run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly) -> Exactly {
+    fn bind(
+        &self,
+        op: &Op,
+        args: &[Exactly],
+        run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly,
+    ) -> Exactly {
         match (op, args) {
             (Op::Let, [value, _]) => run(1, std::slice::from_ref(value)),
             _ => self.bind_more(op, args, run),
@@ -2162,9 +2426,16 @@ impl Exact {
     /// The binding operations but `let`, in a frame of their own: `let`
     /// is on the path of every level.
     #[inline(never)]
-    fn bind_more(&self, op: &Op, args: &[Exactly], run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly) -> Exactly {
+    fn bind_more(
+        &self,
+        op: &Op,
+        args: &[Exactly],
+        run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly,
+    ) -> Exactly {
         match (op, args) {
-            (Op::All, [lo, hi, _]) => all_exactly(&self.run, &self.run.resolved(lo), &self.run.resolved(hi), run),
+            (Op::All, [lo, hi, _]) => {
+                all_exactly(&self.run, &self.run.resolved(lo), &self.run.resolved(hi), run)
+            }
             // Every value of a finite type, each tried; over any other,
             // no value: a run cannot go through them all (the user's
             // quantifier, D; agree tries drawn values first).
@@ -2192,7 +2463,9 @@ impl Exact {
             (Op::Match(_), [scrutinee, ..]) => match self.run.resolved(scrutinee) {
                 // An arm that binds nothing was computed with the others
                 // (`needed`): run again, its calls would be made twice.
-                Ok(Value::Variant(_, i, holds)) if holds.is_empty() && args.get(1 + i).is_some_and(|a| a != &Err(Fault::Stuck)) => args[1 + i].clone(),
+                Ok(Value::Variant(_, i, holds)) if holds.is_empty() && args.get(1 + i).is_some_and(|a| a != &Err(Fault::Stuck)) => {
+                    args[1 + i].clone()
+                }
                 Ok(Value::Variant(_, i, holds)) => {
                     let holds: Vec<Exactly> = holds.iter().cloned().map(Ok).collect();
                     run(1 + i, &holds)
@@ -2244,7 +2517,10 @@ impl Exact {
                     }) =>
             {
                 let values: Vec<Option<Value>> = fields.iter().map(|f| f.clone().ok()).collect();
-                let typed = values.iter().zip(&r.fields).all(|(v, (_, t))| v.as_ref().is_none_or(|v| self.has_type(v, t)));
+                let typed = values
+                    .iter()
+                    .zip(&r.fields)
+                    .all(|(v, (_, t))| v.as_ref().is_none_or(|v| self.has_type(v, t)));
                 return match typed {
                     true => Ok(Value::partial(r.clone(), values)),
                     false => Err(Fault::Stuck),
@@ -2253,7 +2529,9 @@ impl Exact {
             // Arms that bind nothing: the one of its variant was computed.
             (Op::Match(_), [scrutinee, arms @ ..]) => {
                 return match self.run.resolved(scrutinee) {
-                    Ok(Value::Variant(_, i, _)) => arms.get(i).cloned().unwrap_or(Err(Fault::Stuck)),
+                    Ok(Value::Variant(_, i, _)) => {
+                        arms.get(i).cloned().unwrap_or(Err(Fault::Stuck))
+                    }
                     Ok(_) => Err(Fault::Stuck),
                     Err(fault) => Err(fault.clone()),
                 }
@@ -2324,7 +2602,9 @@ impl Exact {
             },
             // Toward zero, `%` of the sign of `a`, as Rust's `i64`; or
             // down, as the model's setting says.
-            (Op::Div | Op::Rem, [Int(_), Int(b)]) if b.is_zero() => return Err(Fault::Op(Undefined::DivisionByZero)),
+            (Op::Div | Op::Rem, [Int(_), Int(b)]) if b.is_zero() => {
+                return Err(Fault::Op(Undefined::DivisionByZero))
+            }
             (Op::Div, [Int(a), Int(b)]) => Int(how.divide(a, b).0),
             (Op::Rem, [Int(a), Int(b)]) => Int(how.divide(a, b).1),
             (Op::Less, [Int(a), Int(b)]) => Truth(a < b),
@@ -2337,23 +2617,39 @@ impl Exact {
             },
             (Op::Within, [Int(a), Int(b), Int(tol)]) => Truth((a - b).abs() <= *tol),
             (Op::Within, [Real(a), Real(b), Real(tol)]) => Truth(a.minus(b).abs() <= *tol),
-            (Op::Make(r), fields) if fits_fields(fields, r, |v, f| self.has_type(v, f)) => Value::Record(r.clone(), fields.to_vec()),
+            (Op::Make(r), fields) if fits_fields(fields, r, |v, f| self.has_type(v, f)) => {
+                Value::Record(r.clone(), fields.to_vec())
+            }
             (Op::Variant(e, i), holds)
-                if e.variants.get(*i).is_some_and(|(_, ts)| ts.len() == holds.len() && holds.iter().zip(ts).all(|(v, t)| self.has_type(v, t))) =>
+                if e.variants.get(*i).is_some_and(|(_, ts)| {
+                    ts.len() == holds.len()
+                        && holds.iter().zip(ts).all(|(v, t)| self.has_type(v, t))
+                }) =>
             {
                 Value::Variant(e.clone(), *i, holds.to_vec())
             }
-            (Op::Seq(t), holds) if holds.iter().all(|v| self.has_type(v, t)) => Value::Seq(t.clone(), holds.to_vec()),
+            (Op::Seq(t), holds) if holds.iter().all(|v| self.has_type(v, t)) => {
+                Value::Seq(t.clone(), holds.to_vec())
+            }
             (Op::Len, [Value::Seq(_, holds)]) => Int(BigInt::from(holds.len())),
             // Text: its bytes, as Rust's `str`.
             (Op::Text(s), []) => Value::Text(s.clone()),
             (Op::Len, [Value::Text(s)]) => Int(BigInt::from(s.len())),
-            (Op::Index, [Value::Text(s), Int(i)]) => match usize::try_from(i).ok().and_then(|k| s.as_bytes().get(k)) {
-                Some(b) => Value::Byte(*b),
-                None => return Err(Fault::Op(Undefined::Index(format!("the index is {i}, and the text holds {} bytes", s.len())))),
-            },
+            (Op::Index, [Value::Text(s), Int(i)]) => {
+                match usize::try_from(i).ok().and_then(|k| s.as_bytes().get(k)) {
+                    Some(b) => Value::Byte(*b),
+                    None => {
+                        return Err(Fault::Op(Undefined::Index(format!(
+                            "the index is {i}, and the text holds {} bytes",
+                            s.len()
+                        ))))
+                    }
+                }
+            }
             (Op::Join, [Value::Text(a), Value::Text(b)]) => Value::Text(format!("{a}{b}")),
-            (Op::Join, [Value::Seq(t, a), Value::Seq(u, b)]) if t == u => Value::Seq(t.clone(), [a.clone(), b.clone()].concat()),
+            (Op::Join, [Value::Seq(t, a), Value::Seq(u, b)]) if t == u => {
+                Value::Seq(t.clone(), [a.clone(), b.clone()].concat())
+            }
             (Op::StartsWith, [Value::Text(a), Value::Text(b)]) => Truth(a.starts_with(b.as_str())),
             (Op::StartsWith, [Value::Seq(t, a), Value::Seq(u, b)]) if t == u => {
                 if b.len() > a.len() {
@@ -2376,21 +2672,36 @@ impl Exact {
             (Op::Decoded, [v @ Value::Seq(..)]) => v.clone(),
             (Op::Less, [Value::Text(a), Value::Text(b)]) => Truth(a.as_bytes() < b.as_bytes()),
             (Op::AtMost, [Value::Text(a), Value::Text(b)]) => Truth(a.as_bytes() <= b.as_bytes()),
-            (Op::Index, [Value::Seq(_, holds), Int(i)]) => match usize::try_from(i).ok().and_then(|k| holds.get(k)) {
-                Some(v) => v.clone(),
-                None => return Err(Fault::Op(Undefined::Index(format!("the index is {i}, and the sequence holds {}", holds.len())))),
-            },
-            (Op::Field(name), [Value::Record(r, values)]) => match r.field(name).and_then(|(place, _)| values.get(place)) {
-                Some(v) => v.clone(),
-                None => return Err(Fault::Stuck),
-            },
+            (Op::Index, [Value::Seq(_, holds), Int(i)]) => {
+                match usize::try_from(i).ok().and_then(|k| holds.get(k)) {
+                    Some(v) => v.clone(),
+                    None => {
+                        return Err(Fault::Op(Undefined::Index(format!(
+                            "the index is {i}, and the sequence holds {}",
+                            holds.len()
+                        ))))
+                    }
+                }
+            }
+            (Op::Field(name), [Value::Record(r, values)]) => {
+                match r.field(name).and_then(|(place, _)| values.get(place)) {
+                    Some(v) => v.clone(),
+                    None => return Err(Fault::Stuck),
+                }
+            }
             // `#a`: nothing of it is known but its name.
-            (Op::Field(name), [Value::Named(_, n)]) => return Err(Fault::Op(Undefined::Unknown(format!("#{n}.{name}")))),
-            (Op::Field(name), [Value::Partial(r, values)]) => match r.field(name).and_then(|(place, _)| values.get(place)) {
-                Some(Some(v)) => v.clone(),
-                Some(None) => return Err(Fault::Op(Undefined::Unknown(format!("{}::{name}", r.name)))),
-                None => return Err(Fault::Stuck),
-            },
+            (Op::Field(name), [Value::Named(_, n)]) => {
+                return Err(Fault::Op(Undefined::Unknown(format!("#{n}.{name}"))))
+            }
+            (Op::Field(name), [Value::Partial(r, values)]) => {
+                match r.field(name).and_then(|(place, _)| values.get(place)) {
+                    Some(Some(v)) => v.clone(),
+                    Some(None) => {
+                        return Err(Fault::Op(Undefined::Unknown(format!("{}::{name}", r.name))))
+                    }
+                    None => return Err(Fault::Stuck),
+                }
+            }
             _ => return Err(Fault::Stuck),
         })
     }
@@ -2399,11 +2710,16 @@ impl Exact {
 /// An operation on machine integers, as Rust's debug build gives it:
 /// past the type's range, no value (`Undefined::Overflow`). `None` for
 /// any other operation.
-#[inline(never)]
+    #[inline(never)]
 fn fixed_op(op: &Op, args: &[Value], how: Arithmetic) -> Option<Exactly> {
     use Value::{Fixed, Truth};
     let past = |m: &Machine, what: String| {
-        Err(Fault::Op(Undefined::Overflow(format!("{what} is past `{}`, which holds {} to {}", m.name(), m.lowest(), m.highest()))))
+        Err(Fault::Op(Undefined::Overflow(format!(
+            "{what} is past `{}`, which holds {} to {}",
+            m.name(),
+            m.lowest(),
+            m.highest()
+        ))))
     };
     // A literal past its type is a mistake whatever the setting, as in
     // Rust (`300u8` does not compile).
@@ -2420,7 +2736,9 @@ fn fixed_op(op: &Op, args: &[Value], how: Arithmetic) -> Option<Exactly> {
         (Op::Add, [Fixed(m, a), Fixed(k, b)]) if m == k => within(m, a + b, format!("{a} + {b}")),
         (Op::Sub, [Fixed(m, a), Fixed(k, b)]) if m == k => within(m, a - b, format!("{a} - {b}")),
         (Op::Mul, [Fixed(m, a), Fixed(k, b)]) if m == k => within(m, a * b, format!("{a} * {b}")),
-        (Op::Div | Op::Rem, [Fixed(m, _), Fixed(k, b)]) if m == k && b.is_zero() => Err(Fault::Op(Undefined::DivisionByZero)),
+        (Op::Div | Op::Rem, [Fixed(m, _), Fixed(k, b)]) if m == k && b.is_zero() => {
+            Err(Fault::Op(Undefined::DivisionByZero))
+        }
         // `i64::MIN / -1` and `i64::MIN % -1` overflow in Rust; wrapped
         // or clamped, the remainder is 0 (`wrapping_rem`).
         (Op::Div, [Fixed(m, a), Fixed(k, b)]) if m == k => within(m, how.divide(a, b).0, format!("{a} / {b}")),
@@ -2433,7 +2751,9 @@ fn fixed_op(op: &Op, args: &[Value], how: Arithmetic) -> Option<Exactly> {
         }
         (Op::Less, [Fixed(m, a), Fixed(k, b)]) if m == k => Ok(Truth(a < b)),
         (Op::AtMost, [Fixed(m, a), Fixed(k, b)]) if m == k => Ok(Truth(a <= b)),
-        (Op::Within, [Fixed(m, a), Fixed(k, b), Fixed(j, t)]) if m == k && k == j => Ok(Truth((a - b).abs() <= *t)),
+        (Op::Within, [Fixed(m, a), Fixed(k, b), Fixed(j, t)]) if m == k && k == j => {
+            Ok(Truth((a - b).abs() <= *t))
+        }
         (Op::Widen(None), [Fixed(_, n)]) => Ok(Value::Int(n.clone())),
         (Op::Widen(Some(m)), [Fixed(from, n)]) if m.widens(*from) => Ok(Fixed(*m, n.clone())),
         // Past its range whatever the model's overflow: `narrow` says
@@ -2472,7 +2792,12 @@ impl Exact {
                 return Err(Fault::Stuck);
             };
             let ended = c.ended.unwrap_or(at + 1);
-            let values = vec![Value::Int(BigInt::from(at)), Value::Int(BigInt::from(ended)), Value::Record(takes.clone(), c.made.1), gave];
+            let values = vec![
+                Value::Int(BigInt::from(at)),
+                Value::Int(BigInt::from(ended)),
+                Value::Record(takes.clone(), c.made.1),
+                gave,
+            ];
             holds.push(Value::Record(r.clone(), values));
         }
         Ok(Value::Seq((*t).clone(), holds))
@@ -2480,7 +2805,12 @@ impl Exact {
 
     /// A route short form over the calls of the run read.
     #[inline(never)]
-    fn route(&self, r: &Route, args: &[Exactly], mut cond: Option<&mut dyn FnMut(&[Exactly]) -> Exactly>) -> Exactly {
+    fn route(
+        &self,
+        r: &Route,
+        args: &[Exactly],
+        mut cond: Option<&mut dyn FnMut(&[Exactly]) -> Exactly>,
+    ) -> Exactly {
         if !self.log.keeps() {
             return Err(Fault::Op(Undefined::Unknown("the calls of a run".to_string())));
         }
@@ -2615,7 +2945,12 @@ fn equal(h: &crate::symbolic::Handle, a: &Value, b: &Value) -> Result<bool, Faul
 /// `(lo..hi).all(|x| p)`: `p` at each number in turn, until one is not
 /// true.
 #[inline(never)]
-fn all_exactly(h: &crate::symbolic::Handle, lo: &Exactly, hi: &Exactly, run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly) -> Exactly {
+fn all_exactly(
+    h: &crate::symbolic::Handle,
+    lo: &Exactly,
+    hi: &Exactly,
+    run: &mut dyn FnMut(usize, &[Exactly]) -> Exactly,
+) -> Exactly {
     let (Value::Int(mut x), Value::Int(hi)) = (lo.clone()?, hi.clone()?) else {
         return Err(Fault::Stuck);
     };
@@ -2665,7 +3000,12 @@ fn kept_in(of: Numbers, b: Bounded, how: Arithmetic) -> Bounded {
     let (lo, hi) = (Rational::integer(m.lowest()), Rational::integer(m.highest()));
     let below = low.as_ref().is_none_or(|l| *l < lo);
     let above = high.as_ref().is_none_or(|h| *h > hi);
-    let span = |low: Rational, high: Rational, may_fault: bool| Ok(Bounds { span: Span::Number(of, Some(low), Some(high)), may_fault });
+    let span = |low: Rational, high: Rational, may_fault: bool| {
+        Ok(Bounds {
+            span: Span::Number(of, Some(low), Some(high)),
+            may_fault,
+        })
+    };
     match how.overflow {
         Overflow::Fail => {
             let low = low.clone().map_or(lo.clone(), |l| l.max(lo.clone()));
@@ -2679,7 +3019,9 @@ fn kept_in(of: Numbers, b: Bounded, how: Arithmetic) -> Bounded {
             let keep = |e: Rational| e.max(lo.clone()).min(hi.clone());
             span(low.clone().map_or(lo.clone(), keep), high.clone().map_or(hi.clone(), keep), b.may_fault)
         }
-        Overflow::Wrap if !below && !above => span(low.clone().unwrap_or(lo), high.clone().unwrap_or(hi), b.may_fault),
+        Overflow::Wrap if !below && !above => {
+            span(low.clone().unwrap_or(lo), high.clone().unwrap_or(hi), b.may_fault)
+        }
         Overflow::Wrap => {
             let turn = |e: &Option<Rational>| {
                 let n = e.as_ref()?.to_integer()?;
@@ -2688,7 +3030,9 @@ fn kept_in(of: Numbers, b: Bounded, how: Arithmetic) -> Bounded {
                 Some((floor.divide(&(&n - m.lowest()), &size).0, how.kept(&m, n)?))
             };
             match (turn(low), turn(high)) {
-                (Some((t, l)), Some((u, h))) if t == u => span(Rational::integer(l), Rational::integer(h), b.may_fault),
+                (Some((t, l)), Some((u, h))) if t == u => {
+                    span(Rational::integer(l), Rational::integer(h), b.may_fault)
+                }
                 _ => span(lo, hi, b.may_fault),
             }
         }
@@ -2740,7 +3084,10 @@ fn loop_bounds(xs: Option<&Bounded>, start: &Bounded) -> Bounded {
         }
     }
     let start = start.clone()?;
-    Ok(Bounds { may_fault: true, ..Bounds::any(&type_of(&start.span)) })
+    Ok(Bounds {
+        may_fault: true,
+        ..Bounds::any(&type_of(&start.span))
+    })
 }
 
 /// The type of the values a span holds.
@@ -2767,22 +3114,41 @@ pub fn lies_in(value: &Value, span: &Span) -> bool {
             true => *yes,
             false => *no,
         },
-        (Value::Int(n), Span::Number(Numbers::Int, low, high)) => inside(&Rational::integer(n.clone()), low, high),
+        (Value::Int(n), Span::Number(Numbers::Int, low, high)) => {
+            inside(&Rational::integer(n.clone()), low, high)
+        }
         (Value::Real(q), Span::Number(Numbers::Real, low, high)) => inside(q, low, high),
-        (Value::Fixed(m, n), Span::Number(Numbers::Fixed(k), low, high)) => m == k && inside(&Rational::integer(n.clone()), low, high),
-        (Value::Record(r, values), Span::Record(s, spans)) => r == s && values.len() == spans.len() && values.iter().zip(spans).all(|(v, s)| lies_in(v, s)),
+        (Value::Fixed(m, n), Span::Number(Numbers::Fixed(k), low, high)) => {
+            m == k && inside(&Rational::integer(n.clone()), low, high)
+        }
+        (Value::Record(r, values), Span::Record(s, spans)) => {
+            r == s
+                && values.len() == spans.len()
+                && values.iter().zip(spans).all(|(v, s)| lies_in(v, s))
+        }
         (Value::Partial(r, values), Span::Record(s, spans)) => {
-            r == s && values.len() == spans.len() && values.iter().zip(spans).all(|(v, s)| v.as_ref().is_none_or(|v| lies_in(v, s)))
+            r == s
+                && values.len() == spans.len()
+                && values
+                    .iter()
+                    .zip(spans)
+                    .all(|(v, s)| v.as_ref().is_none_or(|v| lies_in(v, s)))
         }
         // Any tree where a tree holds itself.
         (Value::Variant(e, _, _), Span::Variant(f, _)) if f.cut() => e == f,
         (Value::Variant(e, i, holds), Span::Variant(f, may)) => {
             e == f
-                && may
-                    .get(*i)
-                    .is_some_and(|m| m.as_ref().is_some_and(|spans| spans.len() == holds.len() && holds.iter().zip(spans).all(|(v, s)| lies_in(v, s))))
+                && may.get(*i).is_some_and(|m| {
+                    m.as_ref().is_some_and(|spans| {
+                        spans.len() == holds.len()
+                            && holds.iter().zip(spans).all(|(v, s)| lies_in(v, s))
+                    })
+                })
         }
-        (Value::Text(s), Span::Text(length, known)) => lies_in(&Value::Int(BigInt::from(s.len())), length) && known.as_ref().is_none_or(|k| k == s),
+        (Value::Text(s), Span::Text(length, known)) => {
+            lies_in(&Value::Int(BigInt::from(s.len())), length)
+                && known.as_ref().is_none_or(|k| k == s)
+        }
         (Value::Byte(b), Span::Byte(known)) => known.is_none_or(|k| k == *b),
         (Value::Seq(t, holds), Span::Seq(u, length, each, first)) => {
             t == u
@@ -2823,13 +3189,25 @@ impl Bounds {
                 Value::Fixed(m, n) => point(Numbers::Fixed(*m), Rational::integer(n.clone())),
                 // Never read by bounds: a symbolic run reads it exactly.
                 Value::Unknown(_) => Span::Rest,
-                Value::Record(r, values) => Span::Record(r.clone(), values.iter().map(span).collect()),
-                Value::Variant(e, i, holds) => {
-                    Span::Variant(e.clone(), (0..e.variants.len()).map(|k| (k == *i).then(|| holds.iter().map(span).collect())).collect())
+                Value::Record(r, values) => {
+                    Span::Record(r.clone(), values.iter().map(span).collect())
                 }
-                Value::Text(s) => Span::Text(Box::new(point(Numbers::Int, Rational::integer(BigInt::from(s.len())))), Some(s.clone())),
+                Value::Variant(e, i, holds) => Span::Variant(
+                    e.clone(),
+                    (0..e.variants.len())
+                        .map(|k| (k == *i).then(|| holds.iter().map(span).collect()))
+                        .collect(),
+                ),
+                Value::Text(s) => Span::Text(
+                    Box::new(point(
+                        Numbers::Int,
+                        Rational::integer(BigInt::from(s.len())),
+                    )),
+                    Some(s.clone()),
+                ),
                 Value::Byte(b) => Span::Byte(Some(*b)),
-                Value::Seq(t, holds) => held(t, holds.iter().map(span).collect()).unwrap_or_else(|| Bounds::any(&Type::Seq(Box::new(t.clone()))).span),
+                Value::Seq(t, holds) => held(t, holds.iter().map(span).collect())
+                    .unwrap_or_else(|| Bounds::any(&Type::Seq(Box::new(t.clone()))).span),
                 Value::Any(t) | Value::Named(t, _) => Bounds::any(t).span,
                 // A field not known: any value of its type.
                 Value::Partial(r, values) => Span::Record(
@@ -2845,33 +3223,65 @@ impl Bounds {
                 ),
             }
         }
-        Bounds { span: span(value), may_fault: false }
+        Bounds {
+            span: span(value),
+            may_fault: false,
+        }
     }
     /// Any value of the type.
     pub fn any(of: &Type) -> Bounds {
         fn span(t: &Type) -> Span {
             match t {
                 Type::Fn(..) => Span::Rest,
-                Type::Truth => Span::Truth { yes: true, no: true },
+                Type::Truth => Span::Truth {
+                    yes: true,
+                    no: true,
+                },
                 // No value is of a parameter: its span is never read.
                 Type::Int => Span::Number(Numbers::Int, None, None),
                 Type::Real | Type::Param { .. } => Span::Number(Numbers::Real, None, None),
                 // Bounded: the machine type's own range (choice S7).
-                Type::Machine(m) => Span::Number(Numbers::Fixed(*m), Some(Rational::integer(m.lowest())), Some(Rational::integer(m.highest()))),
+                Type::Machine(m) => Span::Number(
+                    Numbers::Fixed(*m),
+                    Some(Rational::integer(m.lowest())),
+                    Some(Rational::integer(m.highest())),
+                ),
                 Type::Record(r) if r.name == crate::model::REST => Span::Rest,
-                Type::Record(r) => Span::Record(r.clone(), r.fields.iter().map(|(_, f)| span(f)).collect()),
-                Type::Enum(e) => Span::Variant(e.clone(), e.variants.iter().map(|(_, ts)| Some(ts.iter().map(span).collect())).collect()),
-                Type::Seq(t) => Span::Seq((**t).clone(), Box::new(Span::Number(Numbers::Int, Some(Rational::integer(0)), None)), Box::new(span(t)), vec![]),
-                Type::Encoded(_) => Span::Text(Box::new(Span::Number(Numbers::Int, Some(Rational::integer(0)), None)), None),
+                Type::Record(r) => {
+                    Span::Record(r.clone(), r.fields.iter().map(|(_, f)| span(f)).collect())
+                }
+                Type::Enum(e) => Span::Variant(
+                    e.clone(),
+                    e.variants
+                        .iter()
+                        .map(|(_, ts)| Some(ts.iter().map(span).collect()))
+                        .collect(),
+                ),
+                Type::Seq(t) => Span::Seq(
+                    (**t).clone(),
+                    Box::new(Span::Number(Numbers::Int, Some(Rational::integer(0)), None)),
+                    Box::new(span(t)),
+                    vec![],
+                ),
+                Type::Encoded(_) => Span::Text(
+                    Box::new(Span::Number(Numbers::Int, Some(Rational::integer(0)), None)),
+                    None,
+                ),
                 Type::Byte => Span::Byte(None),
                 Type::Char => Span::Char,
             }
         }
-        Bounds { span: span(of), may_fault: false }
+        Bounds {
+            span: span(of),
+            may_fault: false,
+        }
     }
     /// A number from `low` to `high`. `None` when `low` is above `high`.
     pub fn between(of: Numbers, low: Rational, high: Rational) -> Option<Bounds> {
-        (low <= high).then_some(Bounds { span: Span::Number(of, Some(low), Some(high)), may_fault: false })
+        (low <= high).then_some(Bounds {
+            span: Span::Number(of, Some(low), Some(high)),
+            may_fault: false,
+        })
     }
     /// The truth every exact value is, when they are all one, with no
     /// fault.
@@ -2970,16 +3380,19 @@ fn fits(span: &Span, of: &Type) -> bool {
             e == t
                 && may.len() == t.variants.len()
                 && may.iter().any(Option::is_some)
-                && may
-                    .iter()
-                    .zip(&t.variants)
-                    .all(|(m, (_, ts))| m.as_ref().is_none_or(|spans| spans.len() == ts.len() && spans.iter().zip(ts).all(|(s, t)| fits(s, t))))
+                && may.iter().zip(&t.variants).all(|(m, (_, ts))| {
+                    m.as_ref().is_none_or(|spans| {
+                        spans.len() == ts.len() && spans.iter().zip(ts).all(|(s, t)| fits(s, t))
+                    })
+                })
         }
         (Span::Text(length, known), Type::Encoded(c)) => {
             **c == Type::Char
                 && fits(length, &Type::Int)
                 && matches!(&**length, Span::Number(_, Some(low), _) if low >= &Rational::integer(0))
-                && known.as_ref().is_none_or(|k| lies_in(&Value::Int(BigInt::from(k.len())), length))
+                && known
+                    .as_ref()
+                    .is_none_or(|k| lies_in(&Value::Int(BigInt::from(k.len())), length))
         }
         (Span::Byte(_), Type::Byte) | (Span::Char, Type::Char) => true,
         (Span::Rest, Type::Record(r)) => r.name == crate::model::REST,
@@ -3020,7 +3433,11 @@ impl Ranges {
                         outside |= out;
                         cut.push(b);
                     }
-                    None => return Err(Fault::Op(Undefined::Outside(format!("`{f}` takes `{n}` in {range}, given none of it")))),
+                    None => {
+                        return Err(Fault::Op(Undefined::Outside(format!(
+                            "`{f}` takes `{n}` in {range}, given none of it"
+                        ))))
+                    }
                 },
                 None => cut.push(b.clone()),
             }
@@ -3033,12 +3450,27 @@ impl Ranges {
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .get(f)
-                    .and_then(|seen| seen.iter().find(|(at, _)| at.as_slice() == args).map(|(_, g)| g.clone()));
-                let reading = || self.calls.memo.reading.lock().unwrap_or_else(|e| e.into_inner());
-                let again = reading().iter().any(|(g, at)| g == f && at.as_slice() == args);
+                    .and_then(|seen| {
+                        seen.iter()
+                            .find(|(at, _)| at.as_slice() == args)
+                            .map(|(_, g)| g.clone())
+                    });
+                let reading = || {
+                    self.calls
+                        .memo
+                        .reading
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                };
+                let again = reading()
+                    .iter()
+                    .any(|(g, at)| g == f && at.as_slice() == args);
                 match known {
                     Some(gives) => gives,
-                    None if again => Ok(Bounds { may_fault: true, ..Bounds::any(&callee.gives) }),
+                    None if again => Ok(Bounds {
+                        may_fault: true,
+                        ..Bounds::any(&callee.gives)
+                    }),
                     None => {
                         let active = self.calls.enter(f)?;
                         reading().push((f.to_string(), args.to_vec()));
@@ -3047,7 +3479,11 @@ impl Ranges {
                         reading().pop();
                         drop(active);
                         if !matches!(gives, Err(Fault::Op(Undefined::Budget(_)))) {
-                            memo.lock().unwrap_or_else(|e| e.into_inner()).entry(f.to_string()).or_default().push((args.to_vec(), gives.clone()));
+                            memo.lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .entry(f.to_string())
+                                .or_default()
+                                .push((args.to_vec(), gives.clone()));
                         }
                         gives
                     }
@@ -3061,14 +3497,22 @@ impl Ranges {
         // value; the world's value is in it (check and evidence say so).
         let gives = match (gives, &callee.ranges.gives) {
             (Ok(b), Some((_, range))) => match range.cut(&b) {
-                Some((cut, out)) => Ok(Bounds { may_fault: cut.may_fault || (out && callee.body.is_some()), ..cut }),
-                None if callee.body.is_some() => Err(Fault::Op(Undefined::Outside(format!("`{f}` gives in {range}, and its body gives none of it")))),
+                Some((cut, out)) => Ok(Bounds {
+                    may_fault: cut.may_fault || (out && callee.body.is_some()),
+                    ..cut
+                }),
+                None if callee.body.is_some() => Err(Fault::Op(Undefined::Outside(format!(
+                    "`{f}` gives in {range}, and its body gives none of it"
+                )))),
                 None => Ok(range.bounds().unwrap_or(b)),
             },
             (gives, _) => gives,
         };
         let may_fault = outside || args.iter().any(|b| b.may_fault);
-        gives.map(|b| Bounds { may_fault: b.may_fault || may_fault, ..b })
+        gives.map(|b| Bounds {
+            may_fault: b.may_fault || may_fault,
+            ..b
+        })
     }
 }
 
@@ -3077,36 +3521,56 @@ type Bounded = Outcome<Bounds, Undefined>;
 /// The smallest span holding both. `None` for two of different kinds.
 fn hull(a: &Span, b: &Span) -> Option<Span> {
     Some(match (a, b) {
-        (Span::Truth { yes: a, no: b }, Span::Truth { yes: c, no: d }) => Span::Truth { yes: *a || *c, no: *b || *d },
-        (Span::Number(a, al, ah), Span::Number(b, bl, bh)) if a == b => {
-            Span::Number(*a, End::low(al).min(End::low(bl)).finite(), End::high(ah).max(End::high(bh)).finite())
-        }
+        (Span::Truth { yes: a, no: b }, Span::Truth { yes: c, no: d }) => Span::Truth {
+            yes: *a || *c,
+            no: *b || *d,
+        },
+        (Span::Number(a, al, ah), Span::Number(b, bl, bh)) if a == b => Span::Number(
+            *a,
+            End::low(al).min(End::low(bl)).finite(),
+            End::high(ah).max(End::high(bh)).finite(),
+        ),
         (Span::Record(r, xs), Span::Record(s, ys)) if r == s && xs.len() == ys.len() => {
             let fields = xs.iter().zip(ys).map(|(x, y)| hull(x, y));
             Span::Record(r.clone(), fields.collect::<Option<_>>()?)
         }
         // Any tree, joined with a tree, is any tree.
-        (Span::Variant(e, _), Span::Variant(f, _)) if e == f && (e.cut() || f.cut()) => Span::Variant(if e.cut() { e.clone() } else { f.clone() }, vec![]),
+        (Span::Variant(e, _), Span::Variant(f, _)) if e == f && (e.cut() || f.cut()) => {
+            Span::Variant(if e.cut() { e.clone() } else { f.clone() }, vec![])
+        }
         (Span::Variant(e, xs), Span::Variant(f, ys)) if e == f && xs.len() == ys.len() => {
             let mut may = Vec::with_capacity(xs.len());
             for (x, y) in xs.iter().zip(ys) {
                 may.push(match (x, y) {
                     (None, None) => None,
                     (Some(x), None) | (None, Some(x)) => Some(x.clone()),
-                    (Some(x), Some(y)) if x.len() == y.len() => Some(x.iter().zip(y).map(|(a, b)| hull(a, b)).collect::<Option<_>>()?),
+                    (Some(x), Some(y)) if x.len() == y.len() => Some(
+                        x.iter()
+                            .zip(y)
+                            .map(|(a, b)| hull(a, b))
+                            .collect::<Option<_>>()?,
+                    ),
                     _ => return None,
                 });
             }
             Span::Variant(e.clone(), may)
         }
-        (Span::Text(al, a), Span::Text(bl, b)) => Span::Text(Box::new(hull(al, bl)?), a.clone().filter(|_| a == b)),
+        (Span::Text(al, a), Span::Text(bl, b)) => {
+            Span::Text(Box::new(hull(al, bl)?), a.clone().filter(|_| a == b))
+        }
         (Span::Byte(a), Span::Byte(b)) => Span::Byte(a.filter(|_| a == b)),
         (Span::Char, Span::Char) => Span::Char,
         (Span::Rest, Span::Rest) => Span::Rest,
         // The first places both surely hold, each joined.
-        (Span::Seq(t, al, ae, af), Span::Seq(u, bl, be, bf)) if t == u => {
-            Span::Seq(t.clone(), Box::new(hull(al, bl)?), Box::new(hull(ae, be)?), af.iter().zip(bf).map(|(a, b)| hull(a, b)).collect::<Option<_>>()?)
-        }
+        (Span::Seq(t, al, ae, af), Span::Seq(u, bl, be, bf)) if t == u => Span::Seq(
+            t.clone(),
+            Box::new(hull(al, bl)?),
+            Box::new(hull(ae, be)?),
+            af.iter()
+                .zip(bf)
+                .map(|(a, b)| hull(a, b))
+                .collect::<Option<_>>()?,
+        ),
         _ => return None,
     })
 }
@@ -3117,11 +3581,18 @@ fn join(a: Bounded, b: Bounded) -> Bounded {
         (Err(Fault::Stuck), _) | (_, Err(Fault::Stuck)) => Err(Fault::Stuck),
         // A side read past its budget tells nothing of what it gives:
         // said, not taken for a fault (finding 24).
-        (Err(Fault::Op(Undefined::Budget(why))), _) | (_, Err(Fault::Op(Undefined::Budget(why)))) => Err(Fault::Op(Undefined::Budget(why))),
+        (Err(Fault::Op(Undefined::Budget(why))), _)
+        | (_, Err(Fault::Op(Undefined::Budget(why)))) => Err(Fault::Op(Undefined::Budget(why))),
         (Err(fault), Err(_)) => Err(fault),
-        (Err(_), Ok(b)) | (Ok(b), Err(_)) => Ok(Bounds { may_fault: true, ..b }),
+        (Err(_), Ok(b)) | (Ok(b), Err(_)) => Ok(Bounds {
+            may_fault: true,
+            ..b
+        }),
         (Ok(a), Ok(b)) => match hull(&a.span, &b.span) {
-            Some(span) => Ok(Bounds { span, may_fault: a.may_fault || b.may_fault }),
+            Some(span) => Ok(Bounds {
+                span,
+                may_fault: a.may_fault || b.may_fault,
+            }),
             None => Err(Fault::Stuck),
         },
     }
@@ -3129,15 +3600,25 @@ fn join(a: Bounded, b: Bounded) -> Bounded {
 
 /// What a `match` on `scrutinee` may give: what the arm of each variant
 /// it may be gives, joined, and a fault if it may fault.
-fn arms(whole: &Enum, scrutinee: &Bounded, arm: &mut dyn FnMut(usize, &[Span]) -> Bounded) -> Bounded {
+fn arms(
+    whole: &Enum,
+    scrutinee: &Bounded,
+    arm: &mut dyn FnMut(usize, &[Span]) -> Bounded,
+) -> Bounded {
     let (may, may_fault) = match scrutinee {
         // Any tree where a tree holds itself: any variant of the enum the
         // `match` reads.
-        Ok(Bounds { span: Span::Variant(e, _), may_fault }) if e.cut() => match Bounds::any(&Type::Enum(whole.clone())).span {
+        Ok(Bounds {
+            span: Span::Variant(e, _),
+            may_fault,
+        }) if e.cut() => match Bounds::any(&Type::Enum(whole.clone())).span {
             Span::Variant(_, may) => (may, *may_fault),
             _ => return Err(Fault::Stuck),
         },
-        Ok(Bounds { span: Span::Variant(_, may), may_fault }) => (may.clone(), *may_fault),
+        Ok(Bounds {
+            span: Span::Variant(_, may),
+            may_fault,
+        }) => (may.clone(), *may_fault),
         Ok(_) => return Err(Fault::Stuck),
         Err(fault) => return Err(fault.clone()),
     };
@@ -3153,7 +3634,10 @@ fn arms(whole: &Enum, scrutinee: &Bounded, arm: &mut dyn FnMut(usize, &[Span]) -
     }
     match gives {
         None => Err(Fault::Stuck),
-        Some(Ok(b)) => Ok(Bounds { may_fault: b.may_fault || may_fault, ..b }),
+        Some(Ok(b)) => Ok(Bounds {
+            may_fault: b.may_fault || may_fault,
+            ..b
+        }),
         Some(fault) => fault,
     }
 }
@@ -3162,7 +3646,10 @@ fn arms(whole: &Enum, scrutinee: &Bounded, arm: &mut dyn FnMut(usize, &[Span]) -
 /// branch the test may take gives, and a fault if the test may fault.
 fn choose(test: &Bounded, then: Bounded, otherwise: Bounded) -> Bounded {
     let (yes, no, may_fault) = match test {
-        Ok(Bounds { span: Span::Truth { yes, no }, may_fault }) => (*yes, *no, *may_fault),
+        Ok(Bounds {
+            span: Span::Truth { yes, no },
+            may_fault,
+        }) => (*yes, *no, *may_fault),
         Ok(_) => return Err(Fault::Stuck),
         Err(fault) => return Err(fault.clone()),
     };
@@ -3173,7 +3660,10 @@ fn choose(test: &Bounded, then: Bounded, otherwise: Bounded) -> Bounded {
         (false, false) => return Err(Fault::Stuck),
     };
     match taken {
-        Ok(b) => Ok(Bounds { may_fault: b.may_fault || may_fault, ..b }),
+        Ok(b) => Ok(Bounds {
+            may_fault: b.may_fault || may_fault,
+            ..b
+        }),
         other => other,
     }
 }
@@ -3198,8 +3688,16 @@ fn arith(op: &Op, of: Numbers, a: &Ends, b: &Ends) -> Span {
         _ => None,
     };
     match op {
-        Op::Add => Span::Number(of, at(&al, &bl, Rational::plus), at(&ah, &bh, Rational::plus)),
-        Op::Sub => Span::Number(of, at(&al, &bh, Rational::minus), at(&ah, &bl, Rational::minus)),
+        Op::Add => Span::Number(
+            of,
+            at(&al, &bl, Rational::plus),
+            at(&ah, &bh, Rational::plus),
+        ),
+        Op::Sub => Span::Number(
+            of,
+            at(&al, &bh, Rational::minus),
+            at(&ah, &bl, Rational::minus),
+        ),
         _ => {
             let all = [al.times(&bl), al.times(&bh), ah.times(&bl), ah.times(&bh)];
             let low = all.iter().min().cloned().and_then(End::finite);
@@ -3220,20 +3718,33 @@ fn divide(of: Numbers, a: &Ends, b: &Ends, may_fault: bool, division: Division) 
         return Err(Fault::Op(Undefined::DivisionByZero));
     }
     if !(zero < bl || bh < zero) {
-        return Ok(Bounds { span: Span::Number(of, None, None), may_fault: true });
+        return Ok(Bounds {
+            span: Span::Number(of, None, None),
+            may_fault: true,
+        });
     }
     let over = |x: &End, y: &End| -> Option<End> {
         Some(match (x, y) {
             (End::At(x), End::At(y)) => End::At(x.over(y)?),
             (End::At(_), _) => zero.clone(),
             // No end over a number: no end, of the sign of the two.
-            (_, End::At(y)) => x.times(&End::At(Rational::integer(y.cmp(&Rational::integer(0)) as i64))),
+            (_, End::At(y)) => x.times(&End::At(Rational::integer(
+                y.cmp(&Rational::integer(0)) as i64
+            ))),
             _ => return None,
         })
     };
-    let all = [over(&al, &bl), over(&al, &bh), over(&ah, &bl), over(&ah, &bh)];
+    let all = [
+        over(&al, &bl),
+        over(&al, &bh),
+        over(&ah, &bl),
+        over(&ah, &bh),
+    ];
     let (low, high) = match all.into_iter().collect::<Option<Vec<End>>>() {
-        Some(all) => (all.iter().min().cloned().and_then(End::finite), all.iter().max().cloned().and_then(End::finite)),
+        Some(all) => (
+            all.iter().min().cloned().and_then(End::finite),
+            all.iter().max().cloned().and_then(End::finite),
+        ),
         None => (None, None),
     };
     // On whole numbers, the quotient rounded toward zero or down: both
@@ -3246,7 +3757,10 @@ fn divide(of: Numbers, a: &Ends, b: &Ends, may_fault: bool, division: Division) 
         Numbers::Int | Numbers::Fixed(_) => (low.map(round), high.map(round)),
         Numbers::Real => (low, high),
     };
-    Ok(Bounds { span: Span::Number(of, low, high), may_fault })
+    Ok(Bounds {
+        span: Span::Number(of, low, high),
+        may_fault,
+    })
 }
 
 /// `a % b` on two ranges of `Int`: a fault when `b` is zero; else of the
@@ -3274,13 +3788,17 @@ fn floored(a: &Ends, b: &Ends, may_fault: bool) -> Bounded {
     if is(&b.0, &zero) && is(&b.1, &zero) {
         return Err(Fault::Op(Undefined::DivisionByZero));
     }
-    let may_be_zero = End::low(&b.0) <= End::At(zero.clone()) && End::At(zero.clone()) <= End::high(&b.1);
+    let may_be_zero =
+        End::low(&b.0) <= End::At(zero.clone()) && End::At(zero.clone()) <= End::high(&b.1);
     if let ((Some(al), Some(ah)), (Some(bl), Some(bh))) = (a, b) {
         if al == ah && bl == bh {
             let at = al.to_integer().zip(bl.to_integer());
             if let Some((x, y)) = at.filter(|(_, y)| !y.is_zero()) {
                 let r = Arithmetic { division: Division::Floor, ..Arithmetic::default() }.divide(&x, &y).1;
-                return Ok(Bounds { span: point(Numbers::Int, Rational::integer(r)), may_fault });
+                return Ok(Bounds {
+                    span: point(Numbers::Int, Rational::integer(r)),
+                    may_fault,
+                });
             }
         }
     }
@@ -3298,7 +3816,10 @@ fn floored(a: &Ends, b: &Ends, may_fault: bool) -> Bounded {
         true => Some(zero.clone()),
         false => most.clone(),
     };
-    Ok(Bounds { span: Span::Number(Numbers::Int, low, high), may_fault: may_fault || may_be_zero })
+    Ok(Bounds {
+        span: Span::Number(Numbers::Int, low, high),
+        may_fault: may_fault || may_be_zero,
+    })
 }
 
 /// `a % b` with `/` rounded toward zero.
@@ -3309,13 +3830,17 @@ fn truncated(a: &Ends, b: &Ends, may_fault: bool) -> Bounded {
     if is(&b.0, &zero) && is(&b.1, &zero) {
         return Err(Fault::Op(Undefined::DivisionByZero));
     }
-    let may_be_zero = End::low(&b.0) <= End::At(zero.clone()) && End::At(zero.clone()) <= End::high(&b.1);
+    let may_be_zero =
+        End::low(&b.0) <= End::At(zero.clone()) && End::At(zero.clone()) <= End::high(&b.1);
     // At two points, the remainder itself.
     if let ((Some(al), Some(ah)), (Some(bl), Some(bh))) = (a, b) {
         if al == ah && bl == bh {
             let r = al.to_integer().zip(bl.to_integer()).map(|(x, y)| x % y);
             if let Some(r) = r {
-                return Ok(Bounds { span: point(Numbers::Int, Rational::integer(r)), may_fault });
+                return Ok(Bounds {
+                    span: point(Numbers::Int, Rational::integer(r)),
+                    may_fault,
+                });
             }
         }
     }
@@ -3342,7 +3867,10 @@ fn truncated(a: &Ends, b: &Ends, may_fault: bool) -> Bounded {
             (None, None) => None,
         },
     };
-    Ok(Bounds { span: Span::Number(Numbers::Int, low, high), may_fault: may_fault || may_be_zero })
+    Ok(Bounds {
+        span: Span::Number(Numbers::Int, low, high),
+        may_fault: may_fault || may_be_zero,
+    })
 }
 
 /// `a < b`, or `a <= b` when `or_equal`: whether it may be true, and
@@ -3360,11 +3888,16 @@ fn less(a: &Ends, b: &Ends, or_equal: bool) -> Span {
 /// `None` for spans of different kinds.
 fn compare(a: &Span, b: &Span) -> Option<(bool, bool)> {
     Some(match (a, b) {
-        (Span::Truth { yes: ay, no: an }, Span::Truth { yes: by, no: bn }) => ((*ay && *by) || (*an && *bn), (*ay && *bn) || (*an && *by)),
+        (Span::Truth { yes: ay, no: an }, Span::Truth { yes: by, no: bn }) => {
+            ((*ay && *by) || (*an && *bn), (*ay && *bn) || (*an && *by))
+        }
         (Span::Number(a, al, ah), Span::Number(b, bl, bh)) if a == b => {
             let ((al, ah), (bl, bh)) = (ends(al, ah), ends(bl, bh));
             let one = |l: &End, h: &End| matches!(l, End::At(_)) && l == h;
-            (al <= bh && bl <= ah, !(one(&al, &ah) && one(&bl, &bh) && al == bl))
+            (
+                al <= bh && bl <= ah,
+                !(one(&al, &ah) && one(&bl, &bh) && al == bl),
+            )
         }
         (Span::Record(r, xs), Span::Record(s, ys)) if r == s && xs.len() == ys.len() => {
             let (mut equal, mut differ) = (true, false);
@@ -3378,7 +3911,9 @@ fn compare(a: &Span, b: &Span) -> Option<(bool, bool)> {
         // Equal only in one variant both may be, each value it holds
         // equal; different in two variants, or in what one holds.
         // Any tree may be equal to a tree, or not.
-        (Span::Variant(e, _), Span::Variant(f, _)) if e == f && (e.cut() || f.cut()) => (true, true),
+        (Span::Variant(e, _), Span::Variant(f, _)) if e == f && (e.cut() || f.cut()) => {
+            (true, true)
+        }
         (Span::Variant(e, xs), Span::Variant(f, ys)) if e == f && xs.len() == ys.len() => {
             let may: Vec<usize> = (0..xs.len()).filter(|k| xs[*k].is_some()).collect();
             let other: Vec<usize> = (0..ys.len()).filter(|k| ys[*k].is_some()).collect();
@@ -3415,7 +3950,10 @@ fn compare(a: &Span, b: &Span) -> Option<(bool, bool)> {
         // differ in length, or in a value, unless both surely hold none.
         // Two of one length, each place known: place by place.
         (Span::Seq(t, al, _, af), Span::Seq(u, bl, _, bf))
-            if t == u && one_length(al) == Some(af.len()) && one_length(bl) == Some(af.len()) && bf.len() == af.len() =>
+            if t == u
+                && one_length(al) == Some(af.len())
+                && one_length(bl) == Some(af.len())
+                && bf.len() == af.len() =>
         {
             let (mut equal, mut differ) = (true, false);
             for (x, y) in af.iter().zip(bf) {
@@ -3429,9 +3967,13 @@ fn compare(a: &Span, b: &Span) -> Option<(bool, bool)> {
             let (same_length, other_length) = compare(al, bl)?;
             let (one_equal, one_differs) = compare(ae, be)?;
             let zero = Rational::integer(0);
-            let may_be_empty = |l: &Span| matches!(l, Span::Number(_, Some(low), _) if low == &zero);
+            let may_be_empty =
+                |l: &Span| matches!(l, Span::Number(_, Some(low), _) if low == &zero);
             let surely_empty = |l: &Span| matches!(l, Span::Number(_, Some(low), Some(high)) if low == &zero && high == &zero);
-            (same_length && (one_equal || (may_be_empty(al) && may_be_empty(bl))), other_length || (one_differs && !(surely_empty(al) && surely_empty(bl))))
+            (
+                same_length && (one_equal || (may_be_empty(al) && may_be_empty(bl))),
+                other_length || (one_differs && !(surely_empty(al) && surely_empty(bl))),
+            )
         }
         _ => return None,
     })
@@ -3441,7 +3983,10 @@ fn compare(a: &Span, b: &Span) -> Option<(bool, bool)> {
 fn within(a: &Ends, b: &Ends, tol: &Ends) -> Span {
     let zero = End::At(Rational::integer(0));
     let Span::Number(_, low, high) = arith(&Op::Sub, Numbers::Real, a, b) else {
-        return Span::Truth { yes: true, no: true };
+        return Span::Truth {
+            yes: true,
+            no: true,
+        };
     };
     let (low, high) = ends(&low, &high);
     let (tl, th) = ends(&tol.0, &tol.1);
@@ -3452,13 +3997,23 @@ fn within(a: &Ends, b: &Ends, tol: &Ends) -> Span {
     } else {
         (zero, low.abs().max(high.abs()))
     };
-    Span::Truth { yes: near <= th, no: far > tl }
+    Span::Truth {
+        yes: near <= th,
+        no: far > tl,
+    }
 }
 
 /// `xs[i]` on bounds: any value `xs` holds, which may be none when `i`
 /// may be below zero or at its length or past it; none at all when `i`
 /// surely is.
-fn index(length: &Span, each: &Span, first: &[Span], at: (&Option<Rational>, &Option<Rational>), may_fault: bool, text: bool) -> Bounded {
+fn index(
+    length: &Span,
+    each: &Span,
+    first: &[Span],
+    at: (&Option<Rational>, &Option<Rational>),
+    may_fault: bool,
+    text: bool,
+) -> Bounded {
     let Span::Number(_, low, high) = length else {
         return Err(Fault::Stuck);
     };
@@ -3479,8 +4034,16 @@ fn index(length: &Span, each: &Span, first: &[Span], at: (&Option<Rational>, &Op
         // At one index and one length, said as `Exact` says it.
         let why = match (&il, &ih, &ll, &lh) {
             (End::At(i), End::At(j), End::At(n), End::At(m)) if i == j && n == m => match text {
-                true => format!("the index is {}, and the text holds {} bytes", i.numer(), n.numer()),
-                false => format!("the index is {}, and the sequence holds {}", i.numer(), n.numer()),
+                true => format!(
+                    "the index is {}, and the text holds {} bytes",
+                    i.numer(),
+                    n.numer()
+                ),
+                false => format!(
+                    "the index is {}, and the sequence holds {}",
+                    i.numer(),
+                    n.numer()
+                ),
             },
             _ => "the index lies outside every place the sequence may have".to_string(),
         };
@@ -3488,18 +4051,28 @@ fn index(length: &Span, each: &Span, first: &[Span], at: (&Option<Rational>, &Op
     }
     // At one place surely held: what is known of it.
     let span = match (&il, &ih) {
-        (End::At(i), End::At(j)) if i == j => usize::try_from(i.numer()).ok().and_then(|k| first.get(k)).unwrap_or(each).clone(),
+        (End::At(i), End::At(j)) if i == j => usize::try_from(i.numer())
+            .ok()
+            .and_then(|k| first.get(k))
+            .unwrap_or(each)
+            .clone(),
         _ => each.clone(),
     };
-    Ok(Bounds { span, may_fault: may_fault || il < zero || ih > surely_held })
+    Ok(Bounds {
+        span,
+        may_fault: may_fault || il < zero || ih > surely_held,
+    })
 }
 
 /// The length of a join: the two lengths added.
 fn join_lengths(a: &Span, b: &Span) -> Result<Span, Fault<Undefined>> {
     match (a, b) {
-        (Span::Number(Numbers::Int, al, ah), Span::Number(Numbers::Int, bl, bh)) => {
-            Ok(arith(&Op::Add, Numbers::Int, &(al.clone(), ah.clone()), &(bl.clone(), bh.clone())))
-        }
+        (Span::Number(Numbers::Int, al, ah), Span::Number(Numbers::Int, bl, bh)) => Ok(arith(
+            &Op::Add,
+            Numbers::Int,
+            &(al.clone(), ah.clone()),
+            &(bl.clone(), bh.clone()),
+        )),
         _ => Err(Fault::Stuck),
     }
 }
@@ -3530,7 +4103,10 @@ fn held(t: &Type, holds: Vec<Span>) -> Option<Span> {
     }
     Some(Span::Seq(
         t.clone(),
-        Box::new(point(Numbers::Int, Rational::integer(BigInt::from(holds.len())))),
+        Box::new(point(
+            Numbers::Int,
+            Rational::integer(BigInt::from(holds.len())),
+        )),
         Box::new(each.unwrap_or_else(|| Bounds::any(t).span)),
         holds,
     ))
@@ -3563,7 +4139,12 @@ impl Reading for Ranges {
         }
     }
 
-    fn bind(&self, op: &Op, args: &[Bounded], run: &mut dyn FnMut(usize, &[Bounded]) -> Bounded) -> Bounded {
+    fn bind(
+        &self,
+        op: &Op,
+        args: &[Bounded],
+        run: &mut dyn FnMut(usize, &[Bounded]) -> Bounded,
+    ) -> Bounded {
         match (op, args) {
             (Op::Let, [value, _]) => run(1, std::slice::from_ref(value)),
             (Op::All, [lo, hi, _]) => all(lo, hi, run),
@@ -3572,7 +4153,10 @@ impl Reading for Ranges {
             (Op::Every(ts), [_]) => {
                 let given: Vec<Bounded> = ts.iter().map(|t| Ok(Bounds::any(t))).collect();
                 let sure = run(0, &given).ok().and_then(|b| b.surely()) == Some(true);
-                Ok(Bounds { span: Span::Truth { yes: true, no: !sure }, may_fault: false })
+                Ok(Bounds {
+                    span: Span::Truth { yes: true, no: !sure },
+                    may_fault: false,
+                })
             }
             (Op::Route(_), _) => self.traced(op, args),
             // A loop by bounds: any value of what it carries, perhaps no
@@ -3588,9 +4172,21 @@ impl Reading for Ranges {
 /// `match` by bounds, in a frame of its own: `bind` is on the path of
 /// every level.
 #[inline(never)]
-fn match_bounds(whole: &Enum, scrutinee: &Bounded, run: &mut dyn FnMut(usize, &[Bounded]) -> Bounded) -> Bounded {
+fn match_bounds(
+    whole: &Enum,
+    scrutinee: &Bounded,
+    run: &mut dyn FnMut(usize, &[Bounded]) -> Bounded,
+) -> Bounded {
     let mut arm = |k: usize, holds: &[Span]| {
-        let holds: Vec<Bounded> = holds.iter().map(|s| Ok(Bounds { span: s.clone(), may_fault: false })).collect();
+        let holds: Vec<Bounded> = holds
+            .iter()
+            .map(|s| {
+                Ok(Bounds {
+                    span: s.clone(),
+                    may_fault: false,
+                })
+            })
+            .collect();
         run(1 + k, &holds)
     };
     arms(whole, scrutinee, &mut arm)
@@ -3606,7 +4202,13 @@ impl Ranges {
             return any;
         };
         // A promise may call the function again: there, only its type.
-        let promising = || self.calls.memo.promising.lock().unwrap_or_else(|e| e.into_inner());
+        let promising = || {
+            self.calls
+                .memo
+                .promising
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+        };
         if !promising().insert(f.to_string()) {
             return any;
         }
@@ -3615,20 +4217,42 @@ impl Ranges {
         gives
     }
 
-    fn promised_by(&self, f: &str, callee: &Callee, p: &Promises, args: &[Bounds], any: Bounds) -> Bounds {
+    fn promised_by(
+        &self,
+        f: &str,
+        callee: &Callee,
+        p: &Promises,
+        args: &[Bounds],
+        any: Bounds,
+    ) -> Bounds {
         let Ok(_active) = self.calls.enter(f) else {
             return any;
         };
         let mut over = callee.takes.clone();
         over.push((p.gives.clone(), callee.gives.clone()));
-        let mut bounds: BTreeMap<String, Bounds> = callee.takes.iter().map(|(n, _)| n.clone()).zip(args.iter().cloned()).collect();
+        let mut bounds: BTreeMap<String, Bounds> = callee
+            .takes
+            .iter()
+            .map(|(n, _)| n.clone())
+            .zip(args.iter().cloned())
+            .collect();
         bounds.insert(p.gives.clone(), any.clone());
-        let all = p.claims.iter().map(|(_, c)| c.clone()).reduce(|a, b| Expression::Apply(Op::And, vec![plain_arg(a), plain_arg(b)])).expect("not empty");
+        let all = p
+            .claims
+            .iter()
+            .map(|(_, c)| c.clone())
+            .reduce(|a, b| Expression::Apply(Op::And, vec![plain_arg(a), plain_arg(b)]))
+            .expect("not empty");
         match self.kept(&over, &bounds, &all) {
             Some(kept) => {
                 let gives = kept.get(&p.gives).cloned().unwrap_or(any);
                 if gives != Bounds::any(&callee.gives) {
-                    let mut read = self.calls.memo.read.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut read = self
+                        .calls
+                        .memo
+                        .read
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner());
                     read.extend(p.claims.iter().map(|(path, _)| path.clone()));
                 }
                 gives
@@ -3643,7 +4267,12 @@ impl Ranges {
     /// name at a time. `None` when a span is cut to nothing: `e` is true
     /// nowhere in `bounds`. Strict on `Int`, not on `Real`, where the end
     /// stays in.
-    pub fn kept(&self, over: &[(String, Type)], bounds: &BTreeMap<String, Bounds>, e: &Expression<Op>) -> Option<BTreeMap<String, Bounds>> {
+    pub fn kept(
+        &self,
+        over: &[(String, Type)],
+        bounds: &BTreeMap<String, Bounds>,
+        e: &Expression<Op>,
+    ) -> Option<BTreeMap<String, Bounds>> {
         let mut kept = bounds.clone();
         let mut todo = vec![e];
         while let Some(e) = todo.pop() {
@@ -3664,11 +4293,20 @@ impl Ranges {
             // `n < x` cuts n's high end, `x < n` its low end.
             for (name, other, n_low) in [(a, b, false), (b, a, true)] {
                 let Expression::Name(n) = name else { continue };
-                let Some(Bounds { span: Span::Number(numbers, low, high), may_fault }) = kept.get(n).cloned() else {
+                let Some(Bounds {
+                    span: Span::Number(numbers, low, high),
+                    may_fault,
+                }) = kept.get(n).cloned()
+                else {
                     continue;
                 };
-                let whole = numbers == Numbers::Int || over.iter().any(|(m, t)| m == n && t == &Type::Int);
-                let Ok(Bounds { span: Span::Number(_, ol, oh), .. }) = eval(self, &kept, other) else {
+                let whole =
+                    numbers == Numbers::Int || over.iter().any(|(m, t)| m == n && t == &Type::Int);
+                let Ok(Bounds {
+                    span: Span::Number(_, ol, oh),
+                    ..
+                }) = eval(self, &kept, other)
+                else {
                     continue;
                 };
                 let strict = whole && matches!(op, Op::Less);
@@ -3700,7 +4338,13 @@ impl Ranges {
                         return None;
                     }
                 }
-                kept.insert(n.clone(), Bounds { span: Span::Number(numbers, low, high), may_fault });
+                kept.insert(
+                    n.clone(),
+                    Bounds {
+                        span: Span::Number(numbers, low, high),
+                        may_fault,
+                    },
+                );
             }
         }
         Some(kept)
@@ -3732,10 +4376,16 @@ impl Ranges {
     #[inline(never)]
     fn plain(&self, op: &Op, args: &[Bounded]) -> Bounded {
         match (op, args) {
-            (Op::If, [test, then, otherwise]) => return choose(test, then.clone(), otherwise.clone()),
+            (Op::If, [test, then, otherwise]) => {
+                return choose(test, then.clone(), otherwise.clone())
+            }
             (Op::And, [a, b]) => return choose(a, b.clone(), said(false)),
             // Arms that bind nothing: each computed, the possible joined.
-            (Op::Match(whole), [scrutinee, given @ ..]) => return arms(whole, scrutinee, &mut |k, _| given.get(k).cloned().unwrap_or(Err(Fault::Stuck))),
+            (Op::Match(whole), [scrutinee, given @ ..]) => {
+                return arms(whole, scrutinee, &mut |k, _| {
+                    given.get(k).cloned().unwrap_or(Err(Fault::Stuck))
+                })
+            }
             (Op::Or, [a, b]) => return choose(a, said(true), b.clone()),
             _ => {}
         }
@@ -3751,7 +4401,11 @@ impl Ranges {
         // Numbers of one type only, as the types say.
         let of = typed.first().map_or(Numbers::Real, |(of, _)| *of);
         let numbers: Vec<Ends> =
-            if typed.len() == spans.len() && typed.iter().all(|(o, _)| *o == of) { typed.into_iter().map(|(_, e)| e).collect() } else { vec![] };
+            if typed.len() == spans.len() && typed.iter().all(|(o, _)| *o == of) {
+                typed.into_iter().map(|(_, e)| e).collect()
+            } else {
+                vec![]
+            };
         let span = match (op, spans.as_slice()) {
             (Op::Truth(_) | Op::Int(_) | Op::Real(_) | Op::Fixed(..), []) => {
                 let exact = Exact::default().apply(op, &[])?;
@@ -3770,7 +4424,9 @@ impl Ranges {
             (Op::Add | Op::Sub | Op::Mul, [_, _]) if numbers.len() == 2 => {
                 return kept_in(of, Ok(Bounds { span: arith(op, of, &numbers[0], &numbers[1]), may_fault }), how)
             }
-            (Op::Div, [_, _]) if numbers.len() == 2 => return kept_in(of, divide(of, &numbers[0], &numbers[1], may_fault, how.division), how),
+            (Op::Div, [_, _]) if numbers.len() == 2 => {
+                return kept_in(of, divide(of, &numbers[0], &numbers[1], may_fault, how.division), how)
+            }
             (Op::Rem, [_, _]) if numbers.len() == 2 && of.whole() => {
                 // `MIN % -1` has a quotient past the type: no value when
                 // overflow fails, as in Rust (red team, 2026-11-28).
@@ -3792,22 +4448,38 @@ impl Ranges {
                 Some((yes, no)) => Span::Truth { yes, no },
                 None => return Err(Fault::Stuck),
             },
-            (Op::Within, [_, _, _]) if numbers.len() == 3 => within(&numbers[0], &numbers[1], &numbers[2]),
-            (Op::Make(r), fields) if fits_fields(fields, r, |s, f| fits(s, f)) => Span::Record(r.clone(), fields.iter().map(|s| (*s).clone()).collect()),
+            (Op::Within, [_, _, _]) if numbers.len() == 3 => {
+                within(&numbers[0], &numbers[1], &numbers[2])
+            }
+            (Op::Make(r), fields) if fits_fields(fields, r, |s, f| fits(s, f)) => {
+                Span::Record(r.clone(), fields.iter().map(|s| (*s).clone()).collect())
+            }
             (Op::Variant(e, i), holds)
-                if e.variants.get(*i).is_some_and(|(_, ts)| ts.len() == holds.len() && holds.iter().zip(ts).all(|(s, t)| fits(s, t))) =>
+                if e.variants.get(*i).is_some_and(|(_, ts)| {
+                    ts.len() == holds.len() && holds.iter().zip(ts).all(|(s, t)| fits(s, t))
+                }) =>
             {
-                Span::Variant(e.clone(), (0..e.variants.len()).map(|k| (k == *i).then(|| holds.iter().map(|s| (*s).clone()).collect())).collect())
+                Span::Variant(
+                    e.clone(),
+                    (0..e.variants.len())
+                        .map(|k| (k == *i).then(|| holds.iter().map(|s| (*s).clone()).collect()))
+                        .collect(),
+                )
             }
-            (Op::Field(name), [Span::Record(r, spans)]) => match r.field(name).and_then(|(place, _)| spans.get(place)) {
-                Some(s) => s.clone(),
-                None => return Err(Fault::Stuck),
-            },
-            (Op::Seq(t), holds) if holds.iter().all(|s| fits(s, t)) => held(t, holds.iter().map(|s| (*s).clone()).collect()).ok_or(Fault::Stuck)?,
+            (Op::Field(name), [Span::Record(r, spans)]) => {
+                match r.field(name).and_then(|(place, _)| spans.get(place)) {
+                    Some(s) => s.clone(),
+                    None => return Err(Fault::Stuck),
+                }
+            }
+            (Op::Seq(t), holds) if holds.iter().all(|s| fits(s, t)) => {
+                held(t, holds.iter().map(|s| (*s).clone()).collect()).ok_or(Fault::Stuck)?
+            }
             (Op::Len, [Span::Seq(_, length, _, _)]) => (**length).clone(),
-            (Op::Index, [Span::Seq(_, length, each, first), Span::Number(Numbers::Int, il, ih)]) => {
-                return index(length, each, first, (il, ih), may_fault, false)
-            }
+            (
+                Op::Index,
+                [Span::Seq(_, length, each, first), Span::Number(Numbers::Int, il, ih)],
+            ) => return index(length, each, first, (il, ih), may_fault, false),
             // Text: what is known of it; its bytes when it is known.
             (Op::Text(_), []) => {
                 let exact = Exact::default().apply(op, &[])?;
@@ -3815,7 +4487,10 @@ impl Ranges {
             }
             (Op::Len, [Span::Text(length, _)]) => (**length).clone(),
             (Op::Index, [Span::Text(length, known), Span::Number(Numbers::Int, il, ih)]) => {
-                let bytes: Vec<Span> = known.iter().flat_map(|k| k.bytes().map(|b| Span::Byte(Some(b)))).collect();
+                let bytes: Vec<Span> = known
+                    .iter()
+                    .flat_map(|k| k.bytes().map(|b| Span::Byte(Some(b))))
+                    .collect();
                 return index(length, &Span::Byte(None), &bytes, (il, ih), may_fault, true);
             }
             (Op::Join, [Span::Text(al, a), Span::Text(bl, b)]) => {
@@ -3845,33 +4520,47 @@ impl Ranges {
             (Op::StartsWith, [Span::Text(al, a), Span::Text(bl, b)]) => match (a, b) {
                 (Some(a), Some(b)) => said_span(a.starts_with(b.as_str())),
                 (_, Some(b)) if b.is_empty() => said_span(true),
-                _ => Span::Truth { yes: compare_lengths_may_fit(al, bl), no: true },
+                _ => Span::Truth {
+                    yes: compare_lengths_may_fit(al, bl),
+                    no: true,
+                },
             },
-            (Op::StartsWith, [Span::Seq(t, al, _, af), Span::Seq(u, bl, _, bf)]) if t == u => match (one_length(al), one_length(bl)) {
-                (_, Some(0)) => said_span(true),
-                (Some(n), Some(m)) if n == af.len() && m == bf.len() => {
-                    if m > n {
-                        said_span(false)
-                    } else {
-                        let (mut yes, mut no) = (true, false);
-                        for (x, y) in af.iter().zip(bf) {
-                            let (e, d) = compare(x, y).ok_or(Fault::Stuck)?;
-                            yes &= e;
-                            no |= d;
+            (Op::StartsWith, [Span::Seq(t, al, _, af), Span::Seq(u, bl, _, bf)]) if t == u => {
+                match (one_length(al), one_length(bl)) {
+                    (_, Some(0)) => said_span(true),
+                    (Some(n), Some(m)) if n == af.len() && m == bf.len() => {
+                        if m > n {
+                            said_span(false)
+                        } else {
+                            let (mut yes, mut no) = (true, false);
+                            for (x, y) in af.iter().zip(bf) {
+                                let (e, d) = compare(x, y).ok_or(Fault::Stuck)?;
+                                yes &= e;
+                                no |= d;
+                            }
+                            Span::Truth { yes, no }
                         }
-                        Span::Truth { yes, no }
                     }
+                    _ => Span::Truth {
+                        yes: compare_lengths_may_fit(al, bl),
+                        no: true,
+                    },
                 }
-                _ => Span::Truth { yes: compare_lengths_may_fit(al, bl), no: true },
-            },
+            }
             (Op::Less | Op::AtMost, [Span::Text(_, a), Span::Text(_, b)]) => match (a, b) {
                 (Some(a), Some(b)) => said_span(match op {
                     Op::Less => a.as_bytes() < b.as_bytes(),
                     _ => a.as_bytes() <= b.as_bytes(),
                 }),
-                _ => Span::Truth { yes: true, no: true },
+                _ => Span::Truth {
+                    yes: true,
+                    no: true,
+                },
             },
-            (Op::Less | Op::AtMost, [Span::Char, Span::Char]) => Span::Truth { yes: true, no: true },
+            (Op::Less | Op::AtMost, [Span::Char, Span::Char]) => Span::Truth {
+                yes: true,
+                no: true,
+            },
             (Op::Decoded, [s @ Span::Seq(..)]) => (*s).clone(),
             _ => return Err(Fault::Stuck),
         };
@@ -3890,19 +4579,40 @@ fn all(lo: &Bounded, hi: &Bounded, run: &mut dyn FnMut(usize, &[Bounded]) -> Bou
         (Err(fault), _) | (_, Err(fault)) => return Err(fault.clone()),
     };
     let gives = match (&lo.span, &hi.span) {
-        (Span::Number(_, Some(ll), Some(lh)), Span::Number(_, Some(hl), Some(hh))) if ll == lh && hl == hh => all_points(ll, hl, run),
-        (Span::Number(_, ll, lh), Span::Number(_, hl, hh)) => all_once(&(ll.clone(), lh.clone()), &(hl.clone(), hh.clone()), run),
+        (Span::Number(_, Some(ll), Some(lh)), Span::Number(_, Some(hl), Some(hh)))
+            if ll == lh && hl == hh =>
+        {
+            all_points(ll, hl, run)
+        }
+        (Span::Number(_, ll, lh), Span::Number(_, hl, hh)) => {
+            all_once(&(ll.clone(), lh.clone()), &(hl.clone(), hh.clone()), run)
+        }
         _ => Err(Fault::Stuck),
     };
-    gives.map(|b| Bounds { may_fault: b.may_fault || lo.may_fault || hi.may_fault, ..b })
+    gives.map(|b| Bounds {
+        may_fault: b.may_fault || lo.may_fault || hi.may_fault,
+        ..b
+    })
 }
 
 /// `p` at each number from `lo` up to `hi`, as `&&` reads it, until the
 /// outcome can no longer be true: no number after can change it.
 #[inline(never)]
-fn all_points(lo: &Rational, hi: &Rational, run: &mut dyn FnMut(usize, &[Bounded]) -> Bounded) -> Bounded {
+fn all_points(
+    lo: &Rational,
+    hi: &Rational,
+    run: &mut dyn FnMut(usize, &[Bounded]) -> Bounded,
+) -> Bounded {
     let (mut x, mut so_far) = (lo.clone(), said(true));
-    let may_be_true = |b: &Bounded| matches!(b, Ok(Bounds { span: Span::Truth { yes: true, .. }, .. }));
+    let may_be_true = |b: &Bounded| {
+        matches!(
+            b,
+            Ok(Bounds {
+                span: Span::Truth { yes: true, .. },
+                ..
+            })
+        )
+    };
     while &x < hi && may_be_true(&so_far) {
         so_far = and_at(so_far, &x, run);
         x = x.plus(&Rational::integer(1));
@@ -3912,7 +4622,11 @@ fn all_points(lo: &Rational, hi: &Rational, run: &mut dyn FnMut(usize, &[Bounded
 
 /// `so_far && p`, `p` read with `x` at one number.
 #[inline(never)]
-fn and_at(so_far: Bounded, x: &Rational, run: &mut dyn FnMut(usize, &[Bounded]) -> Bounded) -> Bounded {
+fn and_at(
+    so_far: Bounded,
+    x: &Rational,
+    run: &mut dyn FnMut(usize, &[Bounded]) -> Bounded,
+) -> Bounded {
     let p = read_at(point(Numbers::Int, x.clone()), run);
     choose(&so_far, p, said(false))
 }
@@ -3920,7 +4634,13 @@ fn and_at(so_far: Bounded, x: &Rational, run: &mut dyn FnMut(usize, &[Bounded]) 
 /// `p` read with `x` in `span`.
 #[inline(never)]
 fn read_at(span: Span, run: &mut dyn FnMut(usize, &[Bounded]) -> Bounded) -> Bounded {
-    run(2, &[Ok(Bounds { span, may_fault: false })])
+    run(
+        2,
+        &[Ok(Bounds {
+            span,
+            may_fault: false,
+        })],
+    )
 }
 
 /// `p` once, with `x` anywhere from the least `lo` to the most `hi`, `hi`
@@ -3938,9 +4658,21 @@ fn all_once(low: &Ends, high: &Ends, run: &mut dyn FnMut(usize, &[Bounded]) -> B
         _ => true,
     };
     match read_at(Span::Number(Numbers::Int, low.0.clone(), top), run) {
-        Ok(Bounds { span: Span::Truth { yes, no }, may_fault }) => Ok(Bounds { span: Span::Truth { yes: yes || may_be_empty, no }, may_fault }),
+        Ok(Bounds {
+            span: Span::Truth { yes, no },
+            may_fault,
+        }) => Ok(Bounds {
+            span: Span::Truth {
+                yes: yes || may_be_empty,
+                no,
+            },
+            may_fault,
+        }),
         Ok(_) => Err(Fault::Stuck),
-        Err(Fault::Op(_)) if may_be_empty => Ok(Bounds { may_fault: true, ..Bounds::exactly(&Value::Truth(true)) }),
+        Err(Fault::Op(_)) if may_be_empty => Ok(Bounds {
+            may_fault: true,
+            ..Bounds::exactly(&Value::Truth(true))
+        }),
         Err(fault) => Err(fault),
     }
 }

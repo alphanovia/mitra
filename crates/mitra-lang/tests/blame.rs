@@ -15,7 +15,10 @@ use mitra_lang::simulation::Value;
 use std::collections::BTreeSet;
 
 fn div() -> Model {
-    let path = format!("{}/examples/div/tied.mitra", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let path = format!(
+        "{}/examples/div/tied.mitra",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../..")
+    );
     let model = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
     // Its ties are in its store: the model writes none.
     let store = path.replace("div/tied.mitra", "div/tied.store.mitra").replace("fall/fall.mitra", "fall/evidence.mitra");
@@ -31,7 +34,10 @@ fn int(n: i64) -> Value {
 }
 fn divided(a: i64, b: i64, q: i64) -> Measurement {
     Measurement {
-        inputs: vec![(path("calc::div::a"), int(a)), (path("calc::div::b"), int(b))],
+        inputs: vec![
+            (path("calc::div::a"), int(a)),
+            (path("calc::div::b"), int(b)),
+        ],
         outputs: vec![(path("calc::div::q"), int(q))],
         seen: true,
         count: 1,
@@ -47,11 +53,17 @@ fn explained(model: &Model, ledger: &Ledger) -> Explanation {
 /// Each diagnosis meets every conflict, and no smaller set does.
 fn sound(conflicts: &[BTreeSet<Suspect>], diagnoses: &[BTreeSet<Suspect>]) {
     for d in diagnoses {
-        assert!(conflicts.iter().all(|c| !c.is_disjoint(d)), "{d:?} misses one");
+        assert!(
+            conflicts.iter().all(|c| !c.is_disjoint(d)),
+            "{d:?} misses one"
+        );
         for s in d {
             let mut less = d.clone();
             less.remove(s);
-            assert!(conflicts.iter().any(|c| c.is_disjoint(&less)), "{d:?} is not smallest");
+            assert!(
+                conflicts.iter().any(|c| c.is_disjoint(&less)),
+                "{d:?} is not smallest"
+            );
         }
     }
 }
@@ -63,7 +75,12 @@ fn sound(conflicts: &[BTreeSet<Suspect>], diagnoses: &[BTreeSet<Suspect>]) {
 #[test]
 fn a_failed_test_is_blamed_first() {
     let model = div();
-    let ledger = Ledger { ties: vec![], measurements: vec![divided(7, 2, 4), divided(6, 2, 3)], reviews: vec![], supports: vec![] };
+    let ledger = Ledger {
+        ties: vec![],
+        measurements: vec![divided(7, 2, 4), divided(6, 2, 3)],
+        reviews: vec![],
+        supports: vec![],
+    };
     let e = explained(&model, &ledger);
     let b = blame(&model, &e, &Settings::default());
     assert!(b.complete);
@@ -75,20 +92,42 @@ fn a_failed_test_is_blamed_first() {
     assert!(b.diagnoses[0].drop.iter().all(|t| t.by == "test:div_7_2"));
     assert!(b.diagnoses[0].drop.len() >= 2);
     // Next: what only the model says, the tie and the rule `everywhere`.
-    let tie = Suspect::Taking(Taking { prop: Prop::Named("calc::div at src/lib.rs/div".to_string()), value: true, count: 0, by: MODEL.to_string() });
-    let everywhere = Suspect::Taking(Taking { prop: Prop::Named("calc::div::everywhere".to_string()), value: true, count: 0, by: MODEL.to_string() });
+    let tie = Suspect::Taking(Taking {
+        prop: Prop::Named("calc::div at src/lib.rs/div".to_string()),
+        value: true,
+        count: 0,
+        by: MODEL.to_string(),
+    });
+    let everywhere = Suspect::Taking(Taking {
+        prop: Prop::Named("calc::div::everywhere".to_string()),
+        value: true,
+        count: 0,
+        by: MODEL.to_string(),
+    });
     assert_eq!(suspects[1], BTreeSet::from([tie, everywhere]));
     // The claims hold: no diagnosis drops one.
-    assert!(b.diagnoses.iter().flat_map(|d| &d.drop).all(|t| t.prop != Prop::Named("calc::div::spec".to_string())));
+    assert!(b
+        .diagnoses
+        .iter()
+        .flat_map(|d| &d.drop)
+        .all(|t| t.prop != Prop::Named("calc::div::spec".to_string())));
 }
 
 /// Nothing conflicts: nothing to blame.
 #[test]
 fn where_nothing_conflicts_nothing_is_blamed() {
     let model = div();
-    let ledger = Ledger { ties: vec![], measurements: vec![divided(7, 2, 3), divided(6, 2, 3)], reviews: vec![], supports: vec![] };
+    let ledger = Ledger {
+        ties: vec![],
+        measurements: vec![divided(7, 2, 3), divided(6, 2, 3)],
+        reviews: vec![],
+        supports: vec![],
+    };
     let b = blame(&model, &explained(&model, &ledger), &Settings::default());
-    assert_eq!((b.conflicts.len(), b.diagnoses.len(), b.complete), (0, 0, true));
+    assert_eq!(
+        (b.conflicts.len(), b.diagnoses.len(), b.complete),
+        (0, 0, true)
+    );
 }
 
 /// A review against a claim is blamed: the claim holds.
@@ -99,7 +138,13 @@ fn a_review_against_a_claim() {
     let ledger = Ledger {
         ties: vec![],
         measurements: vec![],
-        reviews: vec![Review { from: None, seeing: vec!["test:read".to_string()], prop: path("calc::div::spec"), holds: false, by: "human:ana".to_string() }],
+        reviews: vec![Review {
+            from: None,
+            seeing: vec!["test:read".to_string()],
+            prop: path("calc::div::spec"),
+            holds: false,
+            by: "human:ana".to_string(),
+        }],
         supports: vec![],
     };
     let b = blame(&model, &explained(&model, &ledger), &Settings::default());
@@ -113,8 +158,16 @@ fn each_finding_is_given() {
     let model = div();
     let mut given = BTreeSet::new();
     // More than the budget: the first only, and said so.
-    let ledger = Ledger { ties: vec![], measurements: vec![divided(7, 2, 4), divided(9, 3, 4)], reviews: vec![], supports: vec![] };
-    let tight = Settings { diagnoses: 1, ..Settings::default() };
+    let ledger = Ledger {
+        ties: vec![],
+        measurements: vec![divided(7, 2, 4), divided(9, 3, 4)],
+        reviews: vec![],
+        supports: vec![],
+    };
+    let tight = Settings {
+        diagnoses: 1,
+        ..Settings::default()
+    };
     let b = blame(&model, &explained(&model, &ledger), &tight);
     assert_eq!(b.diagnoses.len(), 1);
     assert!(!b.complete);
@@ -124,9 +177,17 @@ fn each_finding_is_given() {
     // A conflict of the model's claims alone, which today's explain
     // never makes: nothing to blame, and said so.
     let spec = Prop::Named("calc::div::spec".to_string());
-    let taking = |value| Taking { prop: spec.clone(), value, count: 0, by: MODEL.to_string() };
+    let taking = |value| Taking {
+        prop: spec.clone(),
+        value,
+        count: 0,
+        by: MODEL.to_string(),
+    };
     let mut e = Explanation::default();
-    e.opinions.insert(spec.clone(), Opinion::taken(spec.clone(), vec![taking(true), taking(false)]).unwrap());
+    e.opinions.insert(
+        spec.clone(),
+        Opinion::taken(spec.clone(), vec![taking(true), taking(false)]).unwrap(),
+    );
     e.sources.insert(taking(true), Source::Model);
     e.sources.insert(taking(false), Source::Model);
     let b = blame(&model, &e, &Settings::default());
@@ -167,7 +228,9 @@ subject calc {
     let codes: Vec<String> = b.findings.iter().map(|f| f.code.to_string()).collect();
     assert_eq!(codes, vec!["B003"]);
     given.insert("B003".to_string());
-    let listed = CATALOGUE.iter().filter(|e| e.code.suit == Suit::Blame && !e.retired);
+    let listed = CATALOGUE
+        .iter()
+        .filter(|e| e.code.suit == Suit::Blame && !e.retired);
     let listed: BTreeSet<String> = listed.map(|e| e.code.to_string()).collect();
     assert_eq!(given, listed);
 }

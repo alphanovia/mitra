@@ -18,7 +18,10 @@ subject Reporter {
 
 /// `load` over a project of these files, by their paths from its root.
 fn project(model: &str, files: &[(&str, &str)]) -> Result<Model, Loaded> {
-    let files = files.iter().map(|(n, t)| (n.to_string(), t.to_string())).collect();
+    let files = files
+        .iter()
+        .map(|(n, t)| (n.to_string(), t.to_string()))
+        .collect();
     load(model, &Project { files, model: None }, &Default::default())
 }
 
@@ -26,7 +29,12 @@ fn project(model: &str, files: &[(&str, &str)]) -> Result<Model, Loaded> {
 fn said(model: &str, files: &[(&str, &str)]) -> (Vec<String>, Vec<String>) {
     let m = project(model, files).unwrap_or_else(|e| panic!("{}", e.error));
     let errors = check(&m).iter().map(|e| e.to_string()).collect();
-    let idle = agree(&m, &Settings::default()).1.iter().map(|f| f.to_string()).filter(|f| f.starts_with("finding[A028]")).collect();
+    let idle = agree(&m, &Settings::default())
+        .1
+        .iter()
+        .map(|f| f.to_string())
+        .filter(|f| f.starts_with("finding[A028]"))
+        .collect();
     (errors, idle)
 }
 

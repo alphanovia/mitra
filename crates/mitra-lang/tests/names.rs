@@ -25,7 +25,11 @@ fn holds(text: &str) {
     }
     // And print writes what parse reads back.
     let printed = print(&m);
-    assert_eq!(parse(&printed).unwrap_or_else(|e| panic!("{}", e.render("p", &printed))), m, "{printed}");
+    assert_eq!(
+        parse(&printed).unwrap_or_else(|e| panic!("{}", e.render("p", &printed))),
+        m,
+        "{printed}"
+    );
 }
 
 /// Rust's `Taking` has a field `by`: a field, a field read, a literal.
@@ -131,11 +135,18 @@ fn a_raw_name_writes_a_reserved_word() {
 #[test]
 fn a_reserved_word_is_said() {
     // The words an expression can begin with, as docs/reference/2-parts.md lists them.
-    assert_eq!(RESERVED, ["let", "if", "else", "match", "true", "false", "all", "any", "crate"]);
+    assert_eq!(
+        RESERVED,
+        ["let", "if", "else", "match", "true", "false", "all", "any", "crate"]
+    );
     for w in RESERVED {
         let text = format!("subject s {{ fn f({w}: integer) -> y: integer {{ 0 }} }}");
         let e = parse(&text).unwrap_err();
-        assert_eq!(e.message, format!("expected a name, found `{w}`: `{w}` is reserved, and a raw name writes it, `r#{w}`"), "{w}");
+        assert_eq!(
+            e.message,
+            format!("expected a name, found `{w}`: `{w}` is reserved, and a raw name writes it, `r#{w}`"),
+            "{w}"
+        );
     }
 }
 
@@ -144,6 +155,7 @@ fn a_reserved_word_is_said() {
 fn a_typo_near_a_keyword_is_still_said() {
     let e = parse("subject s { ensure e: \"x\" form (a); }").unwrap_err();
     assert_eq!(e.message, "expected `;`, found `form`");
-    let e = parse("subject s { fn f(x: integer) -> y: integer wher { claim c: y == x; } }").unwrap_err();
+    let e = parse("subject s { fn f(x: integer) -> y: integer wher { claim c: y == x; } }")
+        .unwrap_err();
     assert_eq!(e.message, "expected `;`, found `wher`");
 }

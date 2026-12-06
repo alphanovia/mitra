@@ -29,12 +29,21 @@ pub struct ReaderFinding {
 /// `finding[R002]: …`, then where, as rustc writes it.
 impl std::fmt::Display for ReaderFinding {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "finding[{}]: {}\n --> {}:{}", self.code, self.message, self.file, self.line)
+        write!(
+            f,
+            "finding[{}]: {}\n --> {}:{}",
+            self.code, self.message, self.file, self.line
+        )
     }
 }
 
 pub fn finding(code: Code, file: &str, line: usize, message: impl Into<String>) -> ReaderFinding {
-    ReaderFinding { code, file: file.to_string(), line, message: message.into() }
+    ReaderFinding {
+        code,
+        file: file.to_string(),
+        line,
+        message: message.into(),
+    }
 }
 
 /// A `mitra:` comment of code: a tie, or a row a test measures.
@@ -49,22 +58,33 @@ pub enum Comment {
 /// `implements a::b` or `measures a::f (6, 2) -> 3`, after `// mitra:`.
 /// Main's `evidence for …` is not read here: it is a finding.
 pub fn read_comment(said: &str, model: &Model) -> Result<Comment, String> {
-    let shown = |e: ParseError| format!("{}, at column {} of what follows `mitra:`", e.message, e.at.column);
+    let shown = |e: ParseError| {
+        format!(
+            "{}, at column {} of what follows `mitra:`",
+            e.message, e.at.column
+        )
+    };
     let tokens = lex(said).map_err(shown)?;
     let context = crate::parse::Context::of(model);
     let mut p = Parser::new(tokens, Some(&context));
     if p.eat_word("implements") {
-        let path = Path { names: p.raw_path().map_err(shown)? };
+        let path = Path {
+            names: p.raw_path().map_err(shown)?,
+        };
         p.end().map_err(shown)?;
         return Ok(Comment::Implements(path));
     }
     if p.eat_word("supports") {
-        let path = Path { names: p.raw_path().map_err(shown)? };
+        let path = Path {
+            names: p.raw_path().map_err(shown)?,
+        };
         p.end().map_err(shown)?;
         return Ok(Comment::Supports(path));
     }
     if p.eat_word("measures") {
-        let path = Path { names: p.raw_path().map_err(shown)? };
+        let path = Path {
+            names: p.raw_path().map_err(shown)?,
+        };
         let (takes, gives) = p.row().map_err(shown)?;
         p.end().map_err(shown)?;
         return Ok(Comment::Measures(path, takes, gives));
@@ -94,12 +114,18 @@ pub struct TestRun {
 /// The function at `path`: whole, or its name alone when only one
 /// function has it.
 pub fn function_at<'m>(model: &'m Model, path: &Path) -> Option<(Path, &'m Function)> {
-    let all = model.parts.iter().flat_map(|p| p.functions.iter().map(move |f| (Path::to(&[&p.name, &f.name]), f)));
+    let all = model.parts.iter().flat_map(|p| {
+        p.functions
+            .iter()
+            .map(move |f| (Path::to(&[&p.name, &f.name]), f))
+    });
     let exact: Vec<_> = all.clone().filter(|(at, _)| at == path).collect();
     if let [one] = &exact[..] {
         return Some(one.clone());
     }
-    let named: Vec<_> = all.filter(|(at, _)| path.names.len() == 1 && at.names[1] == path.names[0]).collect();
+    let named: Vec<_> = all
+        .filter(|(at, _)| path.names.len() == 1 && at.names[1] == path.names[0])
+        .collect();
     match &named[..] {
         [one] => Some(one.clone()),
         _ => None,
@@ -118,24 +144,40 @@ pub fn measured(
     by: String,
 ) -> Result<Measurement, (Code, String)> {
     let Some((at, f)) = function_at(model, path) else {
-        return Err((R006, format!("`{path}` is no function of the model, or names several")));
+        return Err((
+            R006,
+            format!("`{path}` is no function of the model, or names several"),
+        ));
     };
     if !ties.iter().any(|t| t.item == at) {
-        return Err((R007, format!("`{at}` is tied to nothing: a measurement is always through a tie")));
+        return Err((
+            R007,
+            format!("`{at}` is tied to nothing: a measurement is always through a tie"),
+        ));
     }
     // A variant whose parameters the row does not tell (`None`) takes
     // them from where it goes.
     let settled = |f: &Function| -> (Vec<Value>, Value, bool) {
         let takes: Vec<Value> = takes
             .iter()
-            .zip(f.takes.iter().map(|(_, t)| Some(t)).chain(std::iter::repeat(None)))
+            .zip(
+                f.takes
+                    .iter()
+                    .map(|(_, t)| Some(t))
+                    .chain(std::iter::repeat(None)),
+            )
             .map(|(v, t)| match t {
                 Some(t) => crate::parse::settle_value(v.clone(), t),
                 None => v.clone(),
             })
             .collect();
         let gives = crate::parse::settle_value(gives.clone(), &f.gives.1);
-        let fits = takes.len() == f.takes.len() && takes.iter().zip(&f.takes).all(|(v, (_, t))| type_of(v) == *t) && type_of(&gives) == f.gives.1;
+        let fits = takes.len() == f.takes.len()
+            && takes
+                .iter()
+                .zip(&f.takes)
+                .all(|(v, (_, t))| type_of(v) == *t)
+            && type_of(&gives) == f.gives.1;
         (takes, gives, fits)
     };
     let (mut takes, mut gives, mut fits) = settled(f);
@@ -179,11 +221,28 @@ pub fn measured(
     let row = print::print_row(takes, gives);
     if !fits {
         let types: Vec<String> = f.takes.iter().map(|(_, t)| print::type_(t)).collect();
-        let message = format!("`{row}` is not of `{at}`, which takes ({}) and gives {}", types.join(", "), print::type_(&f.gives.1));
+        let message = format!(
+            "`{row}` is not of `{at}`, which takes ({}) and gives {}",
+            types.join(", "),
+            print::type_(&f.gives.1)
+        );
         return Err((R006, message));
     }
-    let inputs = f.takes.iter().zip(takes).map(|((n, _), v)| (at.then(n), v.clone())).collect();
-    Ok(Measurement { inputs, outputs: vec![(at.then(&f.gives.0), gives.clone())], seen, count, by, effects: Default::default(), world: Default::default() })
+    let inputs = f
+        .takes
+        .iter()
+        .zip(takes)
+        .map(|((n, _), v)| (at.then(n), v.clone()))
+        .collect();
+    Ok(Measurement {
+        inputs,
+        outputs: vec![(at.then(&f.gives.0), gives.clone())],
+        seen,
+        count,
+        by,
+        effects: Default::default(),
+        world: Default::default(),
+    })
 }
 
 /// The path of a function by its text, `agree::Settings::defaults`: its
@@ -198,18 +257,36 @@ fn function_path(g: &str) -> Path {
 /// `m`, with the calls the system made, as `then` lists them (BDD
 /// step 2): each to a function with no body of the model, by its whole
 /// path, its arguments read by what it takes; R006 otherwise.
-pub fn with_calls(model: &Model, mut m: Measurement, effects: crate::model::Effects) -> Result<Measurement, (Code, String)> {
+pub fn with_calls(
+    model: &Model,
+    mut m: Measurement,
+    effects: crate::model::Effects,
+) -> Result<Measurement, (Code, String)> {
     for (g, args) in effects.0 {
         let path = function_path(&g);
         let Some((at, f)) = function_at(model, &path) else {
-            return Err((R006, format!("`{g}` in `then` is no function of the model, or names several")));
+            return Err((
+                R006,
+                format!("`{g}` in `then` is no function of the model, or names several"),
+            ));
         };
         if f.body.is_some() {
-            return Err((R006, format!("`{at}` in `then` has a body: `then` lists calls the run made to the world, each a function with no body")));
+            return Err((
+                R006,
+                format!("`{at}` in `then` has a body: `then` lists calls the run made to the world, each a function with no body"),
+            ));
         }
         let n = args.len();
-        let args: Vec<Option<Value>> = args.into_iter().zip(&f.takes).map(|(a, (_, t))| a.map(|a| crate::parse::settle_value(a, t))).collect();
-        let fits = n == f.takes.len() && args.iter().zip(&f.takes).all(|(a, (_, t))| a.as_ref().is_none_or(|a| type_of(a) == *t));
+        let args: Vec<Option<Value>> = args
+            .into_iter()
+            .zip(&f.takes)
+            .map(|(a, (_, t))| a.map(|a| crate::parse::settle_value(a, t)))
+            .collect();
+        let fits = n == f.takes.len()
+            && args
+                .iter()
+                .zip(&f.takes)
+                .all(|(a, (_, t))| a.as_ref().is_none_or(|a| type_of(a) == *t));
         if !fits {
             let types: Vec<String> = f.takes.iter().map(|(_, t)| print::type_(t)).collect();
             return Err((
@@ -233,19 +310,38 @@ pub fn with_calls(model: &Model, mut m: Measurement, effects: crate::model::Effe
 /// (`sun::light::w = 2.0`), one called at several to `m.world`, a row a
 /// point. The same call printed twice with the same answer is one row;
 /// with two answers, R016: answers in turn are not read yet.
-pub fn with_world(model: &Model, mut m: Measurement, world: &crate::judgement::World) -> Result<Measurement, (Code, String)> {
+pub fn with_world(
+    model: &Model,
+    mut m: Measurement,
+    world: &crate::judgement::World,
+) -> Result<Measurement, (Code, String)> {
     let mut rows: Vec<(Path, Vec<Value>, Value)> = Vec::new();
     for (g, args, v) in &world.0 {
         let path = function_path(g);
         let Some((at, f)) = function_at(model, &path) else {
-            return Err((R006, format!("`{g}` in `given` is no function of the model, or names several")));
+            return Err((
+                R006,
+                format!("`{g}` in `given` is no function of the model, or names several"),
+            ));
         };
         if f.body.is_some() {
-            return Err((R006, format!("`{at}` in `given` has a body: `given` says what the environment gave, a function with no body")));
+            return Err((
+                R006,
+                format!("`{at}` in `given` has a body: `given` says what the environment gave, a function with no body"),
+            ));
         }
-        let args: Vec<Value> = args.iter().zip(&f.takes).map(|(v, (_, t))| crate::parse::settle_value(v.clone(), t)).collect();
+        let args: Vec<Value> = args
+            .iter()
+            .zip(&f.takes)
+            .map(|(v, (_, t))| crate::parse::settle_value(v.clone(), t))
+            .collect();
         let v = crate::parse::settle_value(v.clone(), &f.gives.1);
-        let fits = args.len() == f.takes.len() && args.iter().zip(&f.takes).all(|(v, (_, t))| type_of(v) == *t) && type_of(&v) == f.gives.1;
+        let fits = args.len() == f.takes.len()
+            && args
+                .iter()
+                .zip(&f.takes)
+                .all(|(v, (_, t))| type_of(v) == *t)
+            && type_of(&v) == f.gives.1;
         if !fits {
             let types: Vec<String> = f.takes.iter().map(|(_, t)| print::type_(t)).collect();
             return Err((
@@ -310,7 +406,10 @@ fn world_of(m: &Measurement, function: &str) -> (Vec<Value>, Vec<String>) {
     let mut takes = Vec::new();
     let mut rows: Vec<(String, Vec<Value>)> = Vec::new();
     for (p, v) in &m.inputs {
-        let f = Path { names: p.names[..p.names.len().saturating_sub(1)].to_vec() }.to_string();
+        let f = Path {
+            names: p.names[..p.names.len().saturating_sub(1)].to_vec(),
+        }
+        .to_string();
         if f == function {
             takes.push(v.clone());
             continue;
@@ -327,7 +426,9 @@ fn world_of(m: &Measurement, function: &str) -> (Vec<Value>, Vec<String>) {
             format!("{g}{} -> {}", print::values(&vs), print::value(&v))
         })
         .collect();
-    rows.extend(m.world.0.iter().map(|(g, args, v)| format!("{g}{} -> {}", print::values(args), print::value(v))));
+    rows.extend(
+        m.world.0.iter().map(|(g, args, v)| format!("{g}{} -> {}", print::values(args), print::value(v))),
+    );
     (takes, rows)
 }
 
@@ -349,21 +450,37 @@ fn world_of(m: &Measurement, function: &str) -> (Vec<Value>, Vec<String>) {
 /// of the model, a finding. `ties` are all the ties known besides the
 /// store's own, which are read first, wherever they are written, and
 /// given back in the ledger.
-pub fn read_store(file: &str, source: &str, model: &Model, ties: &[Tie]) -> Result<(Ledger, Vec<ReaderFinding>), ParseError> {
+pub fn read_store(
+    file: &str,
+    source: &str,
+    model: &Model,
+    ties: &[Tie],
+) -> Result<(Ledger, Vec<ReaderFinding>), ParseError> {
     read_store_seeing(file, source, model, ties, None)
 }
 
 /// `read_store`, each review that sees a test kept only where `runs`
 /// say it passed: one that failed, was ignored or did not run is
 /// dropped, and R008 says so. `None` reads no test.
-pub fn read_store_seeing(file: &str, source: &str, model: &Model, ties: &[Tie], runs: Option<&[TestRun]>) -> Result<(Ledger, Vec<ReaderFinding>), ParseError> {
+pub fn read_store_seeing(
+    file: &str,
+    source: &str,
+    model: &Model,
+    ties: &[Tie],
+    runs: Option<&[TestRun]>,
+) -> Result<(Ledger, Vec<ReaderFinding>), ParseError> {
     read_with(file, source, model, ties, runs, false)
 }
 
 /// `read_store`, of what the code printed (`mitra: row`): a value of a
 /// record with `..` is printed whole, every field of the struct, and is
 /// read known in part, its fields the model states, the others its `..`.
-pub fn read_printed(file: &str, source: &str, model: &Model, ties: &[Tie]) -> Result<(Ledger, Vec<ReaderFinding>), ParseError> {
+pub fn read_printed(
+    file: &str,
+    source: &str,
+    model: &Model,
+    ties: &[Tie],
+) -> Result<(Ledger, Vec<ReaderFinding>), ParseError> {
     read_with(file, source, model, ties, None, true)
 }
 
@@ -387,7 +504,10 @@ fn read_with(
     let context = crate::parse::Context::of(model);
     let mut p = Parser::new(lex(source)?, Some(&context));
     p.printed = printed;
-    let mut ledger = Ledger { ties: own, ..Ledger::default() };
+    let mut ledger = Ledger {
+        ties: own,
+        ..Ledger::default()
+    };
     let items = items(model, ties);
     let index = crate::model::Index::of(model);
     loop {
@@ -402,7 +522,9 @@ fn read_with(
                 false => crate::judgement::World::default(),
             };
             let bdd = p.eat_word("when");
-            let path = Path { names: p.raw_path()? };
+            let path = Path {
+                names: p.raw_path()?,
+            };
             let (takes, gives, effects) = match bdd {
                 true => {
                     let takes = p.values()?;
@@ -440,11 +562,17 @@ fn read_with(
                 Err((code, message)) => findings.push(finding(code, file, line, message)),
             }
         } else if p.eat_word("review") {
-            let prop = Path { names: p.raw_path()? };
+            let prop = Path {
+                names: p.raw_path()?,
+            };
             // `from`, alone or with the list it is from.
             let from = match p.eat_word("from") {
                 false => None,
-                true if p.eat("(") => Some(Some(p.list(")", |p| Ok(Path { names: p.raw_path()? }))?)),
+                true if p.eat("(") => Some(Some(p.list(")", |p| {
+                    Ok(Path {
+                        names: p.raw_path()?,
+                    })
+                })?)),
                 true => Some(None),
             };
             let holds = match (p.eat_word("holds"), p.eat_word("fails")) {
@@ -462,7 +590,13 @@ fn read_with(
                 }
             }
             p.expect(";")?;
-            let review = Review { prop, from: None, holds, by, seeing };
+            let review = Review {
+                prop,
+                from: None,
+                holds,
+                by,
+                seeing,
+            };
             let review = match reviewed(&index, &items, review, from) {
                 Ok(r) => r,
                 Err((code, message)) => {
@@ -477,16 +611,24 @@ fn read_with(
                     // A test a review of an ensure sees, that failed: the
                     // reviewer said it shows the ensure, so it counts
                     // against it, as a tied test that failed (finding 1).
-                    let ensure = matches!(index.items.get(&said.0), Some(crate::model::Item::Ensure(_)));
+                    let ensure = matches!(
+                        index.items.get(&said.0),
+                        Some(crate::model::Item::Ensure(_))
+                    );
                     if let (Some(by), true, true) = (failed, said.1, ensure) {
                         message.push_str(&format!("; it counts against `{}`", said.0));
-                        ledger.supports.push(crate::evidence::Support { prop: said.0, by, passed: false });
+                        ledger.supports.push(crate::evidence::Support {
+                            prop: said.0,
+                            by,
+                            passed: false,
+                        });
                     }
                     findings.push(finding(code, file, line, message));
                 }
             }
         } else {
-            p.end().or_else(|_| p.expected("`measure`, `review`, `tie` or the end"))?;
+            p.end()
+                .or_else(|_| p.expected("`measure`, `review`, `tie` or the end"))?;
             break;
         }
     }
@@ -497,7 +639,9 @@ fn read_with(
 /// place.
 fn tie_line(p: &mut Parser) -> Result<Tie, ParseError> {
     p.expect_word("tie")?;
-    let item = Path { names: p.raw_path()? };
+    let item = Path {
+        names: p.raw_path()?,
+    };
     p.expect_word("at")?;
     let at = crate::parse::location(&p.string()?);
     p.expect(";")?;
@@ -521,7 +665,11 @@ pub fn tied(model: &Model, store: &str) -> Result<(Model, Vec<ReaderFinding>), P
 /// The ties a store writes, each of a part, record, enum or function of
 /// the model, with its line; one of nothing is R015, and is not read. A
 /// tie written twice is one.
-pub fn store_ties(file: &str, source: &str, model: &Model) -> Result<(Vec<(Tie, usize)>, Vec<ReaderFinding>), ParseError> {
+pub fn store_ties(
+    file: &str,
+    source: &str,
+    model: &Model,
+) -> Result<(Vec<(Tie, usize)>, Vec<ReaderFinding>), ParseError> {
     let context = crate::parse::Context::of(model);
     let mut p = Parser::new(lex(source)?, Some(&context));
     let index = crate::model::Index::of(model);
@@ -540,7 +688,11 @@ pub fn store_ties(file: &str, source: &str, model: &Model) -> Result<(Vec<(Tie, 
                     }
                 }
                 _ => {
-                    let message = format!("`{}` is tied to `{}`, and is no part, record, enum or function of the model", tie.item, tie.at.path.join("/"));
+                    let message = format!(
+                        "`{}` is tied to `{}`, and is no part, record, enum or function of the model",
+                        tie.item,
+                        tie.at.path.join("/")
+                    );
                     findings.push(finding(R015, file, line, message));
                 }
             }
@@ -556,10 +708,16 @@ pub fn store_ties(file: &str, source: &str, model: &Model) -> Result<(Vec<(Tie, 
 
 /// The review read, made whole, or why it is of nothing: its piece, and
 /// the link it names, `from` alone where the piece has one link.
-fn reviewed(index: &crate::model::Index, items: &[Path], mut review: Review, from: Option<Option<Vec<Path>>>) -> Result<Review, (Code, String)> {
+fn reviewed(
+    index: &crate::model::Index,
+    items: &[Path],
+    mut review: Review,
+    from: Option<Option<Vec<Path>>>,
+) -> Result<Review, (Code, String)> {
     let prop = &review.prop;
     if !items.contains(prop) {
-        let message = format!("`{prop}` is no claim, rule, require, ensure or tied item of the model");
+        let message =
+            format!("`{prop}` is no claim, rule, require, ensure or tied item of the model");
         return Err((R006, message));
     }
     let links = crate::evidence::links(index, prop);
@@ -574,7 +732,11 @@ fn reviewed(index: &crate::model::Index, items: &[Path], mut review: Review, fro
             [] => return Err((R006, format!("`{prop}` is from nothing: no link to review"))),
             more => {
                 let lists: Vec<String> = more.iter().map(|l| shown(l)).collect();
-                let message = format!("`{prop}` is from {}: name the one reviewed, `from {}`", lists.join(" | "), lists[0]);
+                let message = format!(
+                    "`{prop}` is from {}: name the one reviewed, `from {}`",
+                    lists.join(" | "),
+                    lists[0]
+                );
                 return Err((R006, message));
             }
         },
@@ -584,7 +746,11 @@ fn reviewed(index: &crate::model::Index, items: &[Path], mut review: Review, fro
                 true => format!("`{prop}` is from nothing: no link to review"),
                 false => {
                     let lists: Vec<String> = links.iter().map(|l| shown(l)).collect();
-                    format!("`{prop}` is not from {}: it is from {}", shown(&list), lists.join(" | "))
+                    format!(
+                        "`{prop}` is not from {}: it is from {}",
+                        shown(&list),
+                        lists.join(" | ")
+                    )
                 }
             };
             return Err((R006, message));
@@ -601,7 +767,10 @@ fn reviewed(index: &crate::model::Index, items: &[Path], mut review: Review, fro
 
 /// The review, where each test it sees passed in `runs`; why not, if not.
 /// Of a test that failed, its voice too.
-fn seen(review: Review, runs: Option<&[TestRun]>) -> Result<Review, (Code, String, Option<String>)> {
+fn seen(
+    review: Review,
+    runs: Option<&[TestRun]>,
+) -> Result<Review, (Code, String, Option<String>)> {
     let Some(runs) = runs else {
         return Ok(review);
     };
@@ -621,7 +790,9 @@ fn seen(review: Review, runs: Option<&[TestRun]>) -> Result<Review, (Code, Strin
         };
         let matching: Vec<&TestRun> = runs
             .iter()
-            .filter(|r| r.name == name || r.name.ends_with(&format!("::{name}")) || undated(&r.name) == name)
+            .filter(|r| {
+                r.name == name || r.name.ends_with(&format!("::{name}")) || undated(&r.name) == name
+            })
             .filter(|r| {
                 binary.as_ref().is_none_or(|b| {
                     let run = r.binary.replace('-', "_");
@@ -641,11 +812,21 @@ fn seen(review: Review, runs: Option<&[TestRun]>) -> Result<Review, (Code, Strin
                 Outcome::Ignored => format!("the test `{}` was ignored", run.name),
             },
             _ => {
-                let names: Vec<String> = matching.iter().map(|r| format!("`{}::{}`", r.binary, r.name)).collect();
-                format!("the test `{name}` is any of {}: name its binary", names.join(", "))
+                let names: Vec<String> = matching
+                    .iter()
+                    .map(|r| format!("`{}::{}`", r.binary, r.name))
+                    .collect();
+                format!(
+                    "the test `{name}` is any of {}: name its binary",
+                    names.join(", ")
+                )
             }
         };
-        let message = format!("{why}: the review of `{}` by `{}` counts only while it passes", review.said(), review.by);
+        let message = format!(
+            "{why}: the review of `{}` by `{}` counts only while it passes",
+            review.said(),
+            review.by
+        );
         return Err((R008, message, failed));
     }
     Ok(review)
@@ -679,10 +860,16 @@ pub fn print_store(ledger: &Ledger) -> String {
         out.push_str(&format!("tie {} at {:?};\n", t.item, t.at.path.join("/")));
     }
     for m in &ledger.measurements {
-        let function = m.outputs.first().or(m.inputs.first()).map(|(p, _)| Path { names: p.names[..p.names.len().saturating_sub(1)].to_vec() });
+        let function = m.outputs.first().or(m.inputs.first()).map(|(p, _)| Path {
+            names: p.names[..p.names.len().saturating_sub(1)].to_vec(),
+        });
         let function = function.map(|p| p.to_string()).unwrap_or_default();
         let (takes, world) = world_of(m, &function);
-        let gives = m.outputs.first().map(|(_, v)| v.clone()).unwrap_or(Value::Truth(true));
+        let gives = m
+            .outputs
+            .first()
+            .map(|(_, v)| v.clone())
+            .unwrap_or(Value::Truth(true));
         let count = match m.count {
             1 => String::new(),
             n => format!(" count {n}"),
@@ -691,7 +878,10 @@ pub fn print_store(ledger: &Ledger) -> String {
         match world.is_empty() && m.effects.0.is_empty() {
             true => {
                 let row = print::print_row(&takes, &gives);
-                out.push_str(&format!("measure {function} {row}{count}{failed} by {:?};\n", m.by));
+                out.push_str(&format!(
+                    "measure {function} {row}{count}{failed} by {:?};\n",
+                    m.by
+                ));
             }
             false => {
                 let given = match world.is_empty() {
@@ -714,7 +904,11 @@ pub fn print_store(ledger: &Ledger) -> String {
             true => String::new(),
             false => format!(" seeing {}", seeing.join(", ")),
         };
-        out.push_str(&format!("review {} {said} by {:?}{seeing};\n", r.said(), r.by));
+        out.push_str(&format!(
+            "review {} {said} by {:?}{seeing};\n",
+            r.said(),
+            r.by
+        ));
     }
     out
 }

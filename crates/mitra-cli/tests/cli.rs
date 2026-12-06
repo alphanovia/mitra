@@ -6,18 +6,32 @@ use std::process::Command;
 
 fn mitra(args: &[&str]) -> (i32, String) {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let out = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(root).args(args).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_mitra"))
+        .current_dir(root)
+        .args(args)
+        .output()
+        .unwrap();
     let text = String::from_utf8(out.stdout).unwrap() + &String::from_utf8(out.stderr).unwrap();
     (out.status.code().unwrap_or(-1), text)
 }
 
-const EVIDENCE: [&str; 6] = ["--code", "examples/div/src", "--report", "examples/div/report.txt", "--store", "examples/div/evidence.mitra"];
+const EVIDENCE: [&str; 6] = [
+    "--code",
+    "examples/div/src",
+    "--report",
+    "examples/div/report.txt",
+    "--store",
+    "examples/div/evidence.mitra",
+];
 
 #[test]
 fn check_says_the_model_agrees() {
     let (code, out) = mitra(&["check", "examples/div/model.mitra"]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("check: well formed; agree: 9 comparisons, 9 hold, 0 findings"), "{out}");
+    assert!(
+        out.contains("check: well formed; agree: 9 comparisons, 9 hold, 0 findings"),
+        "{out}"
+    );
 }
 
 // mitra: supports explain::verdict_rule
@@ -27,24 +41,17 @@ fn explain_gives_a_verdict_on_each_proposition() {
     args.extend(EVIDENCE);
     let (code, out) = mitra(&args);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("evidence: 4 measurements, 1 reviews, 1 ties"), "{out}");
+    assert!(
+        out.contains("evidence: 4 measurements, 1 reviews, 1 ties"),
+        "{out}"
+    );
     assert!(out.contains("explained    correct(calc::div, (6, 2)) 0.67 (b 0.33, d 0.00, u 0.67: 1 for, 0 against, test:tests::div_by_two)"), "{out}");
     assert!(out.contains("contradicted calc::div::spec "), "{out}");
     // What rests on a link no one reviewed, and on a require said in
     // words, is assumed: the line says which, and what a review lifts.
-    assert!(
-        out.contains(
-            "assumed      calc::divides 0.54 (b 0.09, d 0.00, u 0.91: 1 for, 0 against, assuming 1 link to review and 1 require the world gives, human:bo)"
-        ),
-        "{out}"
-    );
+    assert!(out.contains("assumed      calc::divides 0.54 (b 0.09, d 0.00, u 0.91: 1 for, 0 against, assuming 1 link to review and 1 require the world gives, human:bo)"), "{out}");
     assert!(out.contains("assumed      calc::inputs 0.50 (b 0.00, d 0.00, u 1.00: 0 for, 0 against, assuming 1 require the world gives)"), "{out}");
-    assert!(
-        out.contains(
-            "explain: 20 propositions, 10 explained, 3 assumed (2 waiting on a review), 6 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked"
-        ),
-        "{out}"
-    );
+    assert!(out.contains("explain: 20 propositions, 10 explained, 3 assumed (2 waiting on a review), 6 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked"), "{out}");
 }
 
 // mitra: supports explain::all_asks
@@ -76,11 +83,7 @@ fn explain_and_asks_end_with_the_ladder() {
 fn a_blocking_ask_exits_with_3() {
     let dir = std::env::temp_dir().join(format!("mitra-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(
-        dir.join("model.mitra"),
-        "subject Sign {\n    fn sign(n: integer) -> s: integer { if n < 0 { -1 } else { 1 } }\n}\nexamples {\n    when Sign::sign(5) then 1\n}\n",
-    )
-    .unwrap();
+    std::fs::write(dir.join("model.mitra"), "subject Sign {\n    fn sign(n: integer) -> s: integer { if n < 0 { -1 } else { 1 } }\n}\nexamples {\n    when Sign::sign(5) then 1\n}\n").unwrap();
     let model = dir.join("model.mitra");
     let model = model.to_str().unwrap();
     std::fs::write(dir.join("mitra.toml"), "").unwrap();
@@ -103,7 +106,12 @@ fn blame_doubts_the_measurement_taken_wrong_first() {
     args.extend(EVIDENCE);
     let (code, out) = mitra(&args);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("diagnosis 1 (doubt 0.33): drop measurements::3 (human:ana, saw calc::div::q = 4)"), "{out}");
+    assert!(
+        out.contains(
+            "diagnosis 1 (doubt 0.33): drop measurements::3 (human:ana, saw calc::div::q = 4)"
+        ),
+        "{out}"
+    );
     assert!(out.contains("blame: 3 conflicts, 3 diagnoses"), "{out}");
 }
 
@@ -112,7 +120,11 @@ fn a_model_not_well_formed_stops_with_its_errors() {
     let dir = std::env::temp_dir().join(format!("mitra-cli-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let bad = dir.join("bad.mitra");
-    std::fs::write(&bad, "subject s { fn f(a: integer) -> b: integer { true } }").unwrap();
+    std::fs::write(
+        &bad,
+        "subject s { fn f(a: integer) -> b: integer { true } }",
+    )
+    .unwrap();
     let (code, out) = mitra(&["check", bad.to_str().unwrap()]);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("error[M005]"), "{out}");
@@ -143,7 +155,10 @@ fn points_decide_main_s_div_on_every_pair() {
     // 10 x 10 = 100 pairs: more than the 64 points agree tries by default.
     let (code, out) = mitra(&["check", d]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("finding[A007]: claim `spec`: unknown"), "{out}");
+    assert!(
+        out.contains("finding[A007]: claim `spec`: unknown"),
+        "{out}"
+    );
     let (code, out) = mitra(&["check", d, "--points", "100"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("3 comparisons, 3 hold, 0 findings"), "{out}");
@@ -151,10 +166,19 @@ fn points_decide_main_s_div_on_every_pair() {
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("finding[A007]"), "{out}");
     for (args, says) in [
-        (vec!["check", d, "--points", "0"], "takes a whole number above 0"),
-        (vec!["check", d, "--points", "x"], "takes a whole number above 0"),
+        (
+            vec!["check", d, "--points", "0"],
+            "takes a whole number above 0",
+        ),
+        (
+            vec!["check", d, "--points", "x"],
+            "takes a whole number above 0",
+        ),
         (vec!["check", d, "--points"], "needs a value"),
-        (vec!["check", d, "--points", "9", "--points", "9"], "given twice"),
+        (
+            vec!["check", d, "--points", "9", "--points", "9"],
+            "given twice",
+        ),
         (vec!["explain", d, "--points", "9"], "is for `check`"),
     ] {
         let (code, out) = mitra(&args);
@@ -166,7 +190,11 @@ fn points_decide_main_s_div_on_every_pair() {
 
 /// `mitra` run in `dir`.
 fn mitra_in(dir: &std::path::Path, args: &[&str]) -> (i32, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(dir).args(args).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_mitra"))
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .unwrap();
     let text = String::from_utf8(out.stdout).unwrap() + &String::from_utf8(out.stderr).unwrap();
     (out.status.code().unwrap_or(-1), text)
 }
@@ -190,13 +218,24 @@ fn a_part_is_read_from_the_project() {
     .unwrap();
     let (code, out) = mitra_in(&src, &["check", "calc.mitra"]);
     assert_eq!(code, 1, "{out}");
-    assert!(out.contains("error[P010]: no part `Point` from \"shapes\""), "{out}");
+    assert!(
+        out.contains("error[P010]: no part `Point` from \"shapes\""),
+        "{out}"
+    );
     assert!(out.contains("calc.mitra:2:9"), "{out}");
-    std::fs::write(shapes.join("point.mitra"), "subject record Point { x: rational, y: }\n").unwrap();
+    std::fs::write(
+        shapes.join("point.mitra"),
+        "subject record Point { x: rational, y: }\n",
+    )
+    .unwrap();
     let (code, out) = mitra_in(&src, &["check", "calc.mitra"]);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("shapes/point.mitra:1:"), "{out}");
-    std::fs::write(shapes.join("point.mitra"), "subject record Point { x: rational, y: rational }\n").unwrap();
+    std::fs::write(
+        shapes.join("point.mitra"),
+        "subject record Point { x: rational, y: rational }\n",
+    )
+    .unwrap();
     let (code, out) = mitra_in(&src, &["check", "calc.mitra"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("check: well formed"), "{out}");
@@ -206,7 +245,11 @@ fn a_part_is_read_from_the_project() {
     assert_eq!(code, 0, "{out}");
     // A folder `.gitignore` leaves out is no part of the project: with
     // no `from`, `Point` is still of one folder.
-    std::fs::write(dir.join("target/point.mitra"), "subject record Point { z: rational }\n").unwrap();
+    std::fs::write(
+        dir.join("target/point.mitra"),
+        "subject record Point { z: rational }\n",
+    )
+    .unwrap();
     let calc = std::fs::read_to_string(src.join("calc.mitra")).unwrap();
     let calc = calc.replace("use Point from \"shapes\";", "use Point;");
     std::fs::write(src.join("calc.mitra"), calc).unwrap();
@@ -247,7 +290,10 @@ fn mitra_toml_sets_the_settings() {
     std::fs::write(dir.join("mitra.toml"), "[agree]\npionts = 100\n").unwrap();
     let (code, out) = mitra_in(&dir, &["check", "div.mitra"]);
     assert_eq!(code, 1, "{out}");
-    assert!(out.contains("error[P015]: no setting `pionts` in `[agree]`"), "{out}");
+    assert!(
+        out.contains("error[P015]: no setting `pionts` in `[agree]`"),
+        "{out}"
+    );
     assert!(out.contains("mitra.toml:2:1"), "{out}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -258,7 +304,10 @@ fn mitra_toml_sets_the_settings() {
 fn the_dogfood_model_is_whole_and_checks() {
     let (code, out) = mitra(&["check", "crates/mitra-cli/src/main.mitra"]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("check: well formed; agree: 184 comparisons, 147 hold, 37 findings"), "{out}");
+    assert!(
+        out.contains("check: well formed; agree: 184 comparisons, 147 hold, 37 findings"),
+        "{out}"
+    );
     // Its ties (`src/simulation.rs/…`) are read from the root, not from
     // `crates/mitra-cli/src/`: each once, none twice by two spellings.
     // Mitra's own crates only: crates/mitra-factory has a model of its own.
@@ -278,7 +327,10 @@ fn the_dogfood_model_is_whole_and_checks() {
         "--no-test",
     ]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 111 ties")), "{out}");
+    assert!(
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 111 ties")),
+        "{out}"
+    );
 }
 
 /// With no `--report`, explain runs `cargo test` at the project's root,
@@ -286,23 +338,59 @@ fn the_dogfood_model_is_whole_and_checks() {
 /// `--no-test` runs none; with `--report`, it is a mistake.
 #[test]
 fn explain_runs_cargo_test_when_no_report_is_given() {
-    let (code, out) = mitra(&["explain", "examples/div/model.mitra", "--code", "examples/div/src", "--store", "examples/div/evidence.mitra"]);
+    let (code, out) = mitra(&[
+        "explain",
+        "examples/div/model.mitra",
+        "--code",
+        "examples/div/src",
+        "--store",
+        "examples/div/evidence.mitra",
+    ]);
     assert_eq!(code, 0, "{out}");
     assert!(
-        out.contains("ran `cargo test --no-fail-fast -- --show-output` in ") && out.contains("examples/div: 3 tests, 3 passed, 0 failed, 0 ignored"),
+        out.contains("ran `cargo test --no-fail-fast -- --show-output` in ")
+            && out.contains("examples/div: 3 tests, 3 passed, 0 failed, 0 ignored"),
         "{out}"
     );
-    assert!(out.contains("evidence: 4 measurements, 1 reviews, 1 ties"), "{out}");
-    let (_, out) = mitra(&["explain", "examples/div/model.mitra", "--code", "examples/div/src", "--no-test"]);
-    assert!(out.starts_with("`--no-test`: the tests in the code that measure ran in no report"), "{out}");
-    let (code, out) = mitra(&["explain", "examples/div/model.mitra", "--no-test", "--report", "examples/div/report.txt"]);
+    assert!(
+        out.contains("evidence: 4 measurements, 1 reviews, 1 ties"),
+        "{out}"
+    );
+    let (_, out) = mitra(&[
+        "explain",
+        "examples/div/model.mitra",
+        "--code",
+        "examples/div/src",
+        "--no-test",
+    ]);
+    assert!(
+        out.starts_with("`--no-test`: the tests in the code that measure ran in no report"),
+        "{out}"
+    );
+    let (code, out) = mitra(&[
+        "explain",
+        "examples/div/model.mitra",
+        "--no-test",
+        "--report",
+        "examples/div/report.txt",
+    ]);
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("`--no-test` and `--report` together"), "{out}");
     // A report whose binary stopped says so.
     let report = std::env::temp_dir().join(format!("mitra-stopped-{}.txt", std::process::id()));
     std::fs::write(&report, "     Running unittests src/lib.rs (target/debug/deps/div-1)\n\nrunning 3 tests\ntest tests::div_by_two ... ok\n").unwrap();
-    let (_, out) = mitra(&["explain", "examples/div/model.mitra", "--code", "examples/div/src", "--report", report.to_str().unwrap()]);
-    assert!(out.contains("finding[R009]: the test binary `div/src/lib.rs` stopped before its result"), "{out}");
+    let (_, out) = mitra(&[
+        "explain",
+        "examples/div/model.mitra",
+        "--code",
+        "examples/div/src",
+        "--report",
+        report.to_str().unwrap(),
+    ]);
+    assert!(
+        out.contains("finding[R009]: the test binary `div/src/lib.rs` stopped before its result"),
+        "{out}"
+    );
     std::fs::remove_file(&report).unwrap();
 }
 
@@ -312,11 +400,21 @@ fn explain_runs_cargo_test_when_no_report_is_given() {
 /// and asked for again; the row still measures what the system gave.
 #[test]
 fn rows_and_reviews_seeing_a_test() {
-    let (code, out) = mitra(&["explain", "examples/heater/model.mitra", "--code", "examples/heater/src", "--store", "examples/heater/evidence.mitra"]);
+    let (code, out) = mitra(&[
+        "explain",
+        "examples/heater/model.mitra",
+        "--code",
+        "examples/heater/src",
+        "--store",
+        "examples/heater/evidence.mitra",
+    ]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("examples/heater: 4 tests, 4 passed"), "{out}");
     assert!(!out.contains("finding[R"), "{out}");
-    assert!(out.contains("evidence: 4 measurements, 3 reviews, 4 ties"), "{out}");
+    assert!(
+        out.contains("evidence: 4 measurements, 3 reviews, 4 ties"),
+        "{out}"
+    );
     assert!(out.contains("explained    correct(Heater::decide, (Heater { target: 20, on: false }, 18)) 0.67 (b 0.33, d 0.00, u 0.67: 1 for, 0 against, test:tests::heats_below_the_target)"), "{out}");
     assert!(out.contains(", 0 reviews asked\nladder: "), "{out}");
     // What the fake room gave its test, `mitra::given!`: the world of the
@@ -333,28 +431,44 @@ fn rows_and_reviews_seeing_a_test() {
         .unwrap()
         .replace("../../rust/mitra-rust-test", &format!("{root}/rust/mitra-rust-test"));
     std::fs::write(dir.join("Cargo.toml"), cargo).unwrap();
-    let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap().replace("18), once);", "18), Heater { target: 21, ..once });");
+    let lib = std::fs::read_to_string(dir.join("src/lib.rs"))
+        .unwrap()
+        .replace("18), once);", "18), Heater { target: 21, ..once });");
     std::fs::write(dir.join("src/lib.rs"), lib).unwrap();
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_mitra"))
         .current_dir(&dir)
         .env("CARGO_TARGET_DIR", format!("{root}/target/heater-copy"))
-        .args(["explain", "model.mitra", "--code", "src", "--store", "evidence.mitra"])
+        .args([
+            "explain",
+            "model.mitra",
+            "--code",
+            "src",
+            "--store",
+            "evidence.mitra",
+        ])
         .output()
         .unwrap();
     let out = String::from_utf8(out.stdout).unwrap();
-    assert!(out.contains(": 4 tests, 3 passed, 1 failed, 0 ignored"), "{out}");
     assert!(
-        out.contains(
-            "finding[R008]: the test `tests::decides_the_same_twice` failed: the review of `Heater::steady` by `human:ana` counts only while it passes"
-        ),
+        out.contains(": 4 tests, 3 passed, 1 failed, 0 ignored"),
         "{out}"
     );
-    assert!(out.contains("evidence: 4 measurements, 2 reviews, 4 ties"), "{out}");
+    assert!(out.contains("finding[R008]: the test `tests::decides_the_same_twice` failed: the review of `Heater::steady` by `human:ana` counts only while it passes"), "{out}");
+    assert!(
+        out.contains("evidence: 4 measurements, 2 reviews, 4 ties"),
+        "{out}"
+    );
     // The test the review saw failed: it counts against the ensure,
     // loud (finding 1), and the review of that test is asked again.
     assert!(out.contains("contradicted Heater::steady "), "{out}");
-    assert!(out.contains("finding[X015]: the test `tests::decides_the_same_twice`"), "{out}");
-    assert!(out.contains("ask[X012]: Mitra assumes the test `tests::decides_the_same_twice` shows `Heater::steady`"), "{out}");
+    assert!(
+        out.contains("finding[X015]: the test `tests::decides_the_same_twice`"),
+        "{out}"
+    );
+    assert!(
+        out.contains("ask[X012]: Mitra assumes the test `tests::decides_the_same_twice` shows `Heater::steady`"),
+        "{out}"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -382,7 +496,10 @@ fn the_budget_reaches_a_set_condition() {
     assert!(!out.contains("X009"), "{out}");
     std::fs::write(dir.join("mitra.toml"), "[budget]\nsteps = 1\n").unwrap();
     let (_, out) = mitra_in(&dir, &["explain", "sets.mitra", "--no-test"]);
-    assert!(out.contains("finding[X009]") && out.contains("not read to its end at (0)"), "{out}");
+    assert!(
+        out.contains("finding[X009]") && out.contains("not read to its end at (0)"),
+        "{out}"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -396,18 +513,28 @@ fn the_assistant_rows_end_to_end() {
     let path = "examples/assistant/src/system.mitra";
     let (code, out) = mitra(&["check", path]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("check: well formed; agree: 142 comparisons, 127 hold, 15 findings"), "{out}");
+    assert!(
+        out.contains("check: well formed; agree: 142 comparisons, 127 hold, 15 findings"),
+        "{out}"
+    );
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let dir = std::env::temp_dir().join(format!("mitra-assistant-{}", std::process::id()));
     copy_dir(&std::path::Path::new(root).join("examples/assistant"), &dir);
     let system = dir.join("src/system.mitra");
     let text = std::fs::read_to_string(&system).unwrap();
-    let wrong = text.replacen("then (reply: Reply { text: \"hi\" }", "then (reply: Reply { text: \"ho\" }", 1);
+    let wrong = text.replacen(
+        "then (reply: Reply { text: \"hi\" }",
+        "then (reply: Reply { text: \"ho\" }",
+        1,
+    );
     assert_ne!(wrong, text);
     std::fs::write(&system, wrong).unwrap();
     let (_, out) = mitra(&["check", system.to_str().unwrap()]);
     std::fs::remove_dir_all(&dir).unwrap();
-    assert!(out.contains("finding[A006]: `Harness::serve::out`"), "{out}");
+    assert!(
+        out.contains("finding[A006]: `Harness::serve::out`"),
+        "{out}"
+    );
 }
 
 fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
@@ -433,7 +560,11 @@ fn a_used_function_comes_before_a_built_in() {
     let dir = std::env::temp_dir().join(format!("mitra-within-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("mitra.toml"), "").unwrap();
-    std::fs::write(dir.join("location.mitra"), "subject location {\n    fn within(a: integer, b: integer) -> yes: bool { a <= b }\n}\n").unwrap();
+    std::fs::write(
+        dir.join("location.mitra"),
+        "subject location {\n    fn within(a: integer, b: integer) -> yes: bool { a <= b }\n}\n",
+    )
+    .unwrap();
     std::fs::write(
         dir.join("s.mitra"),
         "subject s {\n    use location::within;\n    fn g(a: integer) -> y: bool { within(a, a - 1) } where {\n        examples { (3) -> false }\n    }\n}\n",
@@ -453,19 +584,43 @@ fn a_tied_test_is_said_on_its_line() {
     let dir = std::env::temp_dir().join(format!("mitra-supports-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(dir.join("mitra.toml"), "").unwrap();
-    std::fs::write(dir.join("model.mitra"), "subject codes {\n    ensure documented: \"every code has a page that explains it\";\n}\n").unwrap();
+    std::fs::write(
+        dir.join("model.mitra"),
+        "subject codes {\n    ensure documented: \"every code has a page that explains it\";\n}\n",
+    )
+    .unwrap();
     std::fs::write(
         dir.join("src/lib.rs"),
         "#[cfg(test)]\nmod tests {\n    // mitra: supports codes::documented\n    #[test]\n    fn every_code_has_a_page() {}\n}\n",
     )
     .unwrap();
-    std::fs::write(dir.join("ok.txt"), "test tests::every_code_has_a_page ... ok\n").unwrap();
-    std::fs::write(dir.join("ko.txt"), "test tests::every_code_has_a_page ... FAILED\n").unwrap();
-    let args = |report| ["explain", "model.mitra", "--code", "src", "--report", report];
+    std::fs::write(
+        dir.join("ok.txt"),
+        "test tests::every_code_has_a_page ... ok\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("ko.txt"),
+        "test tests::every_code_has_a_page ... FAILED\n",
+    )
+    .unwrap();
+    let args = |report| {
+        [
+            "explain",
+            "model.mitra",
+            "--code",
+            "src",
+            "--report",
+            report,
+        ]
+    };
     let (code, out) = mitra_in(&dir, &args("ok.txt"));
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("assumed      codes::documented "), "{out}");
-    assert!(out.contains("assuming 1 test shows what it is tied to"), "{out}");
+    assert!(
+        out.contains("assuming 1 test shows what it is tied to"),
+        "{out}"
+    );
     assert!(out.contains("1 assumed (1 waiting on a review)"), "{out}");
     assert!(!out.contains("R004"), "{out}");
     let (_, out) = mitra_in(&dir, &args("ko.txt"));
@@ -492,7 +647,14 @@ fn trace_prints_each_example_run_as_a_tree() {
 /// runs no test, and `--all` is its option only.
 #[test]
 fn ties_counts_both_ways() {
-    let (code, out) = mitra(&["ties", "examples/div/model.mitra", "--code", "examples/div/src", "--store", "examples/div/evidence.mitra"]);
+    let (code, out) = mitra(&[
+        "ties",
+        "examples/div/model.mitra",
+        "--code",
+        "examples/div/src",
+        "--store",
+        "examples/div/evidence.mitra",
+    ]);
     assert_eq!(code, 0, "{out}");
     assert!(
         out.starts_with("ties: 1 (1 from code comments, 0 from the store)\nmodel to code: 1 of 1 items tied (100%)\ncode to model: 1 of 1 items tied (100%)"),
