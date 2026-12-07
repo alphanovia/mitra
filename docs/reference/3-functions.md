@@ -331,6 +331,22 @@ contract Positive {
     }
 ```
 
+A function with type parameters may take a function over them, as
+Rust's `fn count<T>(xs: &[T], keep: fn(&T) -> bool)`:
+
+```mitra
+    fn count<T>(xs: [T], keep: fn(T) -> bool) -> n: integer {
+        xs.fold(n: 0) { x -> if keep(x) { n + 1 } else { n } }
+    } where {
+        examples { ([4.0, 12.0, 30.0], Prices::costly) -> 2 }
+    }
+```
+
+A bound may name an earlier parameter, `fn kept<T, F: Pred<T>>(xs:
+[T], f: F)`. Such a function is made at its types first, `count<rational>`,
+then at the functions it is given, `count<rational><Prices.costly>`;
+checked once, it is at stand-in types with `keep` opaque.
+
 Only named functions are values: no closure, and no name, record,
 sequence or result holds a function (P023). Functions are never
 compared with `==` (P022): two are the same when they give the same at

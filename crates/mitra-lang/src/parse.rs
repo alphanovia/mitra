@@ -2241,6 +2241,9 @@ impl<'c> Parser<'c> {
         if !self.eat("<") {
             return Ok((params, contracts, args));
         }
+        // Each parameter is known to the bounds after it: `<T, F:
+        // Pred<T>>` reads `Pred<T>` at the function's own `T`.
+        let was = self.params.clone();
         let all = self.list(">", |p| {
             let n = p.name()?;
             let bound = match p.eat(":") {
@@ -2255,8 +2258,16 @@ impl<'c> Parser<'c> {
                 }
                 false => None,
             };
+            let kind = match &bound {
+                Some((c, _)) if c == "Number" => simulation::Bound::Number,
+                _ => simulation::Bound::Any,
+            };
+            p.params.retain(|(m, _)| *m != n);
+            p.params.push((n.clone(), kind));
             Ok((n, bound))
-        })?;
+        });
+        self.params = was;
+        let all = all?;
         for (n, bound) in all {
             match bound {
                 None => params.push((n, simulation::Bound::Any)),
@@ -6368,13 +6379,17 @@ fn files(
     }
     crate::model::settle_supers(&mut model);
     crate::holes::settle_holes(&mut model);
+    // Type parameters first: a generic function that takes a function,
+    // `count<T>(xs: [T], p: fn(T) -> bool)`, is made at its types, and
+    // each made one, whose function inputs name no parameter left, is
+    // then made at the functions it is given.
+    crate::generic::instances(&mut model);
     if let Err(r) = crate::higher::instances(&mut model) {
         let at = Pos { line: r.site.line.max(1) as usize, column: r.site.column.max(1) as usize };
         let source = sources.get(&r.file).cloned().unwrap_or_default();
         let name = Some(r.file.clone()).filter(|n| !n.is_empty());
         return Err(failed(&name, &source, error(P020, at, r.message)));
     }
-    crate::generic::instances(&mut model);
     crate::model::settle_worlds(&mut model);
     crate::model::define_sets(&mut model, crate::simulation::Budget::default());
     Ok(model)

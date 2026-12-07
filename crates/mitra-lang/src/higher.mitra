@@ -15,5 +15,6 @@ subject higher {
     // Shown by tests/functions_as_values.rs.
     ensure made_at_functions: "each call that gives a function input a named function calls a function of its own, whose body calls that function where it called the input; a row runs the function it names";
     ensure checked_opaque: "a function that takes a function is also checked once with that input opaque, known only by the claims of the contract that bounds it";
+    ensure generic_inputs: "a function with type parameters may take a function over them, and a bound may name an earlier parameter: it is made at its types first, then at the functions it is given, and a row's function tells its types";
     ensure only_called: "a function value is only called or passed on: none is stored, given back or compared, and only a function input is called";
 }

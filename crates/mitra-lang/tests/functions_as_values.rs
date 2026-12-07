@@ -141,3 +141,75 @@ fn only_a_function_input_is_called() {
     let said = refused("subject S { record { } fn call(a: integer) -> q: integer { a(1) } }");
     assert!(said.contains("P024") && said.contains("`a` is `integer`"), "{said}");
 }
+
+const COUNT: &str = "contract Pred<T> {
+    fn holds(x: T) -> b: bool;
+}
+subject S {
+    record { }
+    fn is_pos(x: integer) -> b: bool { x > 0 }
+    fn id(x: bool) -> b: bool { x }
+    impl Pred<integer> for is_pos;
+    fn count<T>(xs: [T], p: fn(T) -> bool) -> n: integer {
+        xs.fold(n: 0) { x -> if p(x) { n + 1 } else { n } }
+    } where {
+        examples { ([1, -2, 3], S::is_pos) -> 2, ([true, false], S::id) -> 1, ([], S::is_pos) -> 0 }
+    }
+    fn every<T>(xs: [T], p: fn(T) -> bool) -> b: bool { count(xs, p) == xs.len() }
+    fn kept<T, F: Pred<T>>(xs: [T], f: F) -> n: integer { count(xs, f) } where {
+        examples { ([1, -2, 3], S::is_pos) -> 2 }
+    }
+    fn positive(xs: [integer]) -> b: bool { every(xs, is_pos) } where {
+        examples { ([1, 2]) -> true, ([1, -2]) -> false }
+    }
+}";
+
+// mitra: supports higher::generic_inputs
+#[test]
+fn a_generic_function_takes_a_function_over_its_type_parameter() {
+    let fs = functions(COUNT);
+    for f in [
+        "S::count",
+        "S::count.p.fn",
+        "S::count<integer>",
+        "S::count<integer><S.is_pos>",
+        "S::count<bool><S.id>",
+        "S::every<integer><S.is_pos>",
+        "S::kept<integer>.f.Pred",
+    ] {
+        assert!(fs.contains(&f.to_string()), "{f} in {fs:?}");
+    }
+    assert!(findings(COUNT).is_empty(), "{:?}", findings(COUNT));
+}
+
+// mitra: supports higher::generic_inputs
+#[test]
+fn a_row_of_a_generic_function_runs_the_function_it_names_at_its_types() {
+    let wrong = COUNT.replace("([1, -2, 3], S::is_pos) -> 2, ", "([1, -2, 3], S::is_pos) -> 3, ");
+    let found = findings(&wrong);
+    assert!(
+        found.iter().any(|f| f.contains("A002") && f.contains("count<integer><S.is_pos>") && f.contains("gives 2")),
+        "{found:?}"
+    );
+}
+
+// mitra: supports higher::generic_inputs
+#[test]
+fn a_bound_may_name_an_earlier_type_parameter() {
+    let bad = COUNT.replace(
+        "fn positive(xs: [integer])",
+        "fn wrong(xs: [integer]) -> n: integer { kept(xs, id) }\n    fn positive(xs: [integer])",
+    );
+    let e = refused(&bad);
+    assert!(e.contains("P020") && e.contains("Pred<integer>") && e.contains("`id`"), "{e}");
+}
+
+#[test]
+fn a_function_inputs_type_nothing_declares_names_the_input() {
+    let model = parse("subject S { record { } fn a(p: fn(Foo) -> bool) -> b: bool { true } }").unwrap();
+    let errors: Vec<String> = check(&model).iter().map(|e| e.to_string()).collect();
+    assert!(
+        errors.iter().any(|e| e.contains("M003") && e.contains("the function input `p` of `a`")),
+        "{errors:?}"
+    );
+}

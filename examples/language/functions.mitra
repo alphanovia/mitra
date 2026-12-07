@@ -40,4 +40,18 @@ subject Prices {
         claim paid: c >= 2;
         examples { (Prices::fee, 3) -> 4 }
     }
+
+    fn costly(p: rational) -> b: bool { p > 10.0 }
+
+    // A generic function may take a function over its own type
+    // parameter: made at its types first, then at the functions given.
+    fn count<T>(xs: [T], keep: fn(T) -> bool) -> n: integer {
+        xs.fold(n: 0) { x -> if keep(x) { n + 1 } else { n } }
+    } where {
+        examples { ([4.0, 12.0, 30.0], Prices::costly) -> 2 }
+    }
+    fn every<T>(xs: [T], keep: fn(T) -> bool) -> b: bool { count(xs, keep) == xs.len() }
+    fn all_costly(ps: [rational]) -> b: bool { every(ps, costly) } where {
+        examples { ([12.0, 30.0]) -> true, ([4.0, 30.0]) -> false }
+    }
 }

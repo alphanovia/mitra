@@ -215,10 +215,10 @@ pub fn instances(model: &mut Model) {
         for e in &g.function.examples {
             let mut learnt = BTreeMap::new();
             for ((_, t), v) in g.function.takes.iter().zip(&e.takes) {
-                learn(t, &crate::parse::type_of(v), &mut learnt);
+                learn(t, &value_type(model, v), &mut learnt);
             }
             if let Some(v) = &e.gives {
-                learn(&g.function.gives.1, &crate::parse::type_of(v), &mut learnt);
+                learn(&g.function.gives.1, &value_type(model, v), &mut learnt);
             }
             let types = g.types(&learnt);
             let given = g.given(&types, &tables);
@@ -319,10 +319,10 @@ pub fn types_of_row(model: &Model, path: &str, takes: &[Value], gives: Option<&V
     let g = model.generics.list.get(path)?;
     let mut learnt = BTreeMap::new();
     for ((_, t), v) in g.function.takes.iter().zip(takes) {
-        learn(t, &crate::parse::type_of(v), &mut learnt);
+        learn(t, &value_type(model, v), &mut learnt);
     }
     if let Some(v) = gives {
-        learn(&g.function.gives.1, &crate::parse::type_of(v), &mut learnt);
+        learn(&g.function.gives.1, &value_type(model, v), &mut learnt);
     }
     let types = g.types(&learnt);
     (types != g.stand_types()).then_some(types)
@@ -401,6 +401,25 @@ pub fn make_measured(model: &mut Model, measurements: &[crate::evidence::Measure
     }
 }
 
+/// The type of the value `v` of a row: a function a row names,
+/// `S::is_pos`, is of the type of that function, so `count<T>(xs: [T],
+/// p: fn(T) -> bool)` at `([], S::is_pos)` is at `integer`.
+fn value_type(model: &Model, v: &Value) -> Type {
+    if let Value::Fn(path) = v {
+        let (part, name) = path.rsplit_once("::").unwrap_or(("", path));
+        let f = model
+            .parts
+            .iter()
+            .filter(|p| p.name == part)
+            .flat_map(|p| p.functions.iter())
+            .find(|f| f.name == name && f.params.is_empty());
+        if let Some(f) = f {
+            return Type::Fn(f.takes.iter().map(|(_, t)| t.clone()).collect(), Box::new(f.gives.1.clone()));
+        }
+    }
+    crate::parse::type_of(v)
+}
+
 /// `learn`, keeping only what tells a type: a parameter or a type not
 /// told yet learns nothing.
 fn learn(open: &Type, actual: &Type, learnt: &mut BTreeMap<String, Type>) {
@@ -446,7 +465,13 @@ impl Fitter<'_> {
             name,
             params: vec![],
             contracts: vec![],
-            fn_inputs: vec![],
+            // An input a contract bounds stays bound, at these types:
+            // `F: Pred<T>` is `Pred<integer>` in `kept<integer>`.
+            fn_inputs: f
+                .fn_inputs
+                .iter()
+                .map(|(n, c, ts)| (n.clone(), c.clone(), ts.iter().map(|t| t.given(&given)).collect()))
+                .collect(),
             takes: f.takes.iter().map(|(n, t)| (n.clone(), t.given(&given))).collect(),
             gives: (f.gives.0.clone(), f.gives.1.given(&given)),
             body: f.body.as_ref().map(|b| self.fit(b, &given)),

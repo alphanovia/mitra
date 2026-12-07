@@ -612,14 +612,26 @@ fn typed_in<'a>(
             all = false;
             continue;
         }
+        // The opaque function standing for a function input, `count.p.fn`
+        // (`higher::instances`): named as written, the input `p` of `count`.
+        let item = at.names.last().map(String::as_str).unwrap_or_default();
+        let input = match item.split('.').collect::<Vec<_>>()[..] {
+            [f, p, _] if crate::generic::is_stub(item) => {
+                let f = f.split_once('<').map_or(f, |(own, _)| own);
+                format!("the function input `{p}` of `{f}`: ")
+            }
+            _ => String::new(),
+        };
         let message = match t.open() && params.is_empty() {
-            true => format!("the type of `{name}` is a type parameter: only a contract, a record or an enum names one"),
+            true => format!(
+                "{input}the type of `{name}` is a type parameter nothing here declares: declare it after the name of the function, record, enum or contract, `fn count<T>(xs: [T], p: fn(T) -> bool)`"
+            ),
             false => match std_named(t) {
                 Some(n) => format!(
-                    "the type of `{name}` names `{n}`, which no part of the model declares: it is in Mitra's standard model, `use {n} from \"std\";`"
+                    "{input}the type of `{name}` names `{n}`, which no part of the model declares: it is in Mitra's standard model, `use {n} from \"std\";`"
                 ),
                 None => format!(
-                    "the type of `{name}` names no record or enum of the model as declared"
+                    "{input}the type of `{name}` names no record or enum of the model as declared"
                 ),
             },
         };
