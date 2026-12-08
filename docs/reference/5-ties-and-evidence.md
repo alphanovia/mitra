@@ -250,6 +250,48 @@ the same answer is one row. The same call with two answers, a retry
 that fails then works, is R016: answers in turn are not read yet, and
 the run is refused rather than read in part.
 
+## Tests of an evaluation
+
+A test of an evaluation ([chapter 2](2-parts.md#evaluations)) is judged
+twice. `check` runs it on the model, entry by entry: false is
+[A029](codes/A029.md), naming the entry; a call with no value there
+leaves that run unknown, said with the call. `explain` judges it on the
+system: a Rust test runs it on each entry, says each real call with
+`given!`, and prints its verdict with `check!`; its function is tied to
+the test. From [examples/evaluation/src/lib.rs](../../examples/evaluation/src/lib.rs):
+
+```rust
+    // mitra: implements Spotting::noise
+    fn noise(e: Spotting) -> bool {
+        !e.m.text.is_empty() || screened(&e.m) == Verdict::Noise
+    }
+
+    #[test]
+    fn spotting_noise() {
+        for e in mitra::entries::<Spotting>("labelled.values") {
+            mitra::check!(noise(e));
+        }
+    }
+```
+
+Mitra then runs the **model's** test in the world that run gave, the
+real gate's answers: true at every entry, the test is explained; false
+at one, contradicted. The Rust verdict is only compared: a Rust test
+that says otherwise than the model's test in its own world does not
+judge as the evaluation does ([X024](codes/X024.md)). A test no run
+measured is asked for ([X022](codes/X022.md)), and so are the entries
+no run measured ([X023](codes/X023.md)).
+
+`mitra::entries::<T>(path)` reads a file of Mitra values, one per line,
+as the model does; derive `mitra::Parse` for `T` as for `Observe`. A
+line that is no `T` stops the test with its file and line.
+
+Entries the system reads (`fn from`) are what a measured run of the
+code tied to it gave at the place: a test prints that row,
+`check_eq!(read("runs.jsonl"), …)`. A test that calls no function of
+the system is then judged on those entries directly, by the reader's
+run.
+
 ## The store: evidence by hand
 
 Not all evidence comes from tests. A store is a file of measurements,

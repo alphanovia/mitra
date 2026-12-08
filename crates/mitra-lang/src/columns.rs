@@ -133,6 +133,26 @@ pub(crate) fn side(
         };
         put(at, s, by);
     }
+    // Tests of evaluations: true only where true at every entry, so the
+    // weakest of its runs (the user's form, 2026-12-08).
+    let mut tests: BTreeMap<Path, Said> = BTreeMap::new();
+    for a in agreed.iter().filter(|a| matches!(index.items.get(&a.at), Some(Item::Test))) {
+        let s = match &a.agreement {
+            Agreement::Holds => Said::Proved,
+            Agreement::Wrong { why, .. } => Said::Contradicted { why: format!("{}: {why}", a.against) },
+            Agreement::Unknown { why } => Said::Unknown { why: format!("{}: {why}", a.against) },
+            Agreement::Endless { .. } => Said::Unknown { why: format!("{}: a loop never ends", a.against) },
+            Agreement::Fails { .. } | Agreement::Uncalled { .. } => Said::Unknown { why: a.against.clone() },
+        };
+        let was = tests.remove(&a.at);
+        tests.insert(a.at.clone(), match was {
+            Some(w) => weaker(&w, &s),
+            None => s,
+        });
+    }
+    for (at, s) in tests {
+        put(at, s, "check".to_string());
+    }
     // mc: each claim of a function with a body, its inputs free.
     for o in &report.outcomes {
         let at = o.at.then(&o.claim);

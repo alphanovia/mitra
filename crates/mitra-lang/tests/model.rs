@@ -91,6 +91,8 @@ fn sun() -> Part {
         claims: vec![],
         file: None,
         idle_uses: vec![],
+        tests: vec![],
+        entries: Default::default(),
         enums: vec![],
         name: "sun".to_string(),
         kind: Kind::Environment,
@@ -165,6 +167,8 @@ fn stone() -> Part {
         claims: vec![],
         file: None,
         idle_uses: vec![],
+        tests: vec![],
+        entries: Default::default(),
         enums: vec![],
         name: "stone".to_string(),
         kind: Kind::Subject,
@@ -801,6 +805,10 @@ fn each_error_is_found() {
     given.push("M038".to_string());
     // M039, a step that does not fit: in tests/model_column.rs.
     given.push("M039".to_string());
+    // M040 to M044, evaluations: in tests/evaluations.rs.
+    for code in ["M040", "M041", "M042", "M043", "M044"] {
+        given.push(code.to_string());
+    }
     let listed = CATALOGUE
         .iter()
         .filter(|e| e.code.suit == Suit::Model && !e.retired);

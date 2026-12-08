@@ -17,7 +17,7 @@
 //! It reads a model `check` accepts: on another, it compares nothing.
 
 use crate::catalogue::{
-    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028,
+    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028, A029,
 };
 use crate::evidence::port;
 use crate::expression::{eval, Arg, Expression, Fault};
@@ -252,6 +252,7 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
             });
         }
     }
+    agreed.extend(tests(model, &reading.exact));
     for c in contract_claims(model) {
         let agreement = match reading.claim(&c.over, &c.holds, &[]) {
             // Read through the function's body: as linear facts, and on
@@ -289,6 +290,85 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
     );
     findings.sort_by(|a, b| (&a.at, a.code, &a.message).cmp(&(&b.at, b.code, &b.message)));
     (agreed, findings)
+}
+
+/// Each test of each evaluation, run on the model (the user's form,
+/// 2026-12-08): on each entry, once on all of them, or once. A test the
+/// model makes false is A029, naming the entry; one a run cannot decide
+/// (a call with no value there) is unknown, said with why. An
+/// evaluation whose entries the system reads is known only to explain.
+pub fn tests(model: &Model, exact: &Exact) -> Vec<Agreed> {
+    use crate::model::{Entries, Kind, Over};
+    let mut agreed = Vec::new();
+    for part in model.parts.iter().filter(|p| p.kind == Kind::Evaluation) {
+        for name in &part.tests {
+            let Some((_, Some(over))) = part.test(name) else { continue };
+            let at = Path::to(&[&part.name, name]);
+            let path = at.to_string();
+            let entries: Vec<Value> = match (&part.entries, over) {
+                (_, Over::Once) => vec![],
+                (Entries::Values { values, .. } | Entries::Measured { values, .. }, _) => values.clone(),
+                (Entries::Reader { place }, _) => {
+                    agreed.push(Agreed {
+                        at: at.clone(),
+                        against: format!("test `{name}`"),
+                        agreement: Agreement::Unknown {
+                            why: format!(
+                                "its entries are what `{}::from` reads at \"{place}\", known once a run of the system measured it: `mitra explain` runs it on them",
+                                part.name
+                            ),
+                        },
+                        given: vec![],
+                    });
+                    continue;
+                }
+                _ => continue,
+            };
+            let entry_type = part
+                .records
+                .iter()
+                .find(|r| r.name == part.name)
+                .map(|r| r.type_())
+                .unwrap_or(Type::Truth);
+            let runs: Vec<(String, Vec<Value>, String)> = match over {
+                Over::Once => vec![(format!("test `{name}`"), vec![], String::new())],
+                Over::Each => entries
+                    .iter()
+                    .enumerate()
+                    .map(|(k, v)| (format!("test `{name}` on entry {k}"), vec![v.clone()], format!(" at {}", print::value(v))))
+                    .collect(),
+                Over::All => vec![(
+                    format!("test `{name}` on all {} entries", entries.len()),
+                    vec![Value::Seq(entry_type, entries.clone())],
+                    String::new(),
+                )],
+            };
+            for (against, args, where_) in runs {
+                let (call, values) = crate::simulation::call_at(&path, &args);
+                let agreement = match eval(exact, &values, &call) {
+                    Ok(Value::Truth(true)) => Agreement::Holds,
+                    Ok(_) => Agreement::Wrong {
+                        code: A029,
+                        why: format!("the model gives false{where_}: it fails its own evaluation there"),
+                    },
+                    Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
+                        why: format!("`{g}` has no value there: no example, claim or body of it says what it gives, so the run is not decided"),
+                    },
+                    Err(Fault::Op(Undefined::Budget(why))) => Agreement::Unknown { why },
+                    Err(Fault::Op(e @ Undefined::EndlessRepeat { .. })) => endless(&[], &e),
+                    Err(e) => Agreement::Wrong {
+                        code: A029,
+                        why: format!(
+                            "the model gives no value{where_}: {}",
+                            said(&e).unwrap_or_else(|| "its run is stuck".to_string())
+                        ),
+                    },
+                };
+                agreed.push(Agreed { at: at.clone(), against, agreement, given: vec![] });
+            }
+        }
+    }
+    agreed
 }
 
 /// The claims of the step function at `at`, each read over the steps

@@ -682,7 +682,7 @@ pub fn store_ties(
             let tie = tie_line(&mut p)?;
             use crate::model::Item;
             match index.items.get(&tie.item) {
-                Some(Item::Part | Item::Record | Item::Enum | Item::Function) => {
+                Some(Item::Part | Item::Record | Item::Enum | Item::Function | Item::Test) => {
                     if !ties.iter().any(|(t, _)| *t == tie) {
                         ties.push((tie, line));
                     }

@@ -115,6 +115,11 @@ pub const M036: Code = model(36);
 pub const M037: Code = model(37);
 pub const M038: Code = model(38);
 pub const M039: Code = model(39);
+pub const M040: Code = model(40);
+pub const M041: Code = model(41);
+pub const M042: Code = model(42);
+pub const M043: Code = model(43);
+pub const M044: Code = model(44);
 
 const fn agree(number: u16) -> Code {
     Code {
@@ -151,6 +156,7 @@ pub const A025: Code = agree(25);
 pub const A026: Code = agree(26);
 pub const A027: Code = agree(27);
 pub const A028: Code = agree(28);
+pub const A029: Code = agree(29);
 
 const fn evidence(number: u16) -> Code {
     Code {
@@ -197,6 +203,9 @@ pub const X018: Code = explain(18);
 pub const X019: Code = explain(19);
 pub const X020: Code = explain(20);
 pub const X021: Code = explain(21);
+pub const X022: Code = explain(22);
+pub const X023: Code = explain(23);
+pub const X024: Code = explain(24);
 
 const fn blame(number: u16) -> Code {
     Code {
@@ -242,6 +251,8 @@ pub const P023: Code = parse(23);
 pub const P024: Code = parse(24);
 pub const P025: Code = parse(25);
 pub const P026: Code = parse(26);
+pub const P027: Code = parse(27);
+pub const P028: Code = parse(28);
 
 const fn reader(number: u16) -> Code {
     Code {
@@ -363,6 +374,11 @@ pub const CATALOGUE: &[Entry] = &[
     entry(M037, "an impl of a contract without one of the contracts it extends"),
     entry(M038, "a named value `#a` of a type whose values are written, or of two types"),
     entry(M039, "a step whose shape or start does not fit"),
+    entry(M040, "a test that takes or gives what no test does"),
+    entry(M041, "a test with no body"),
+    entry(M042, "a call into an evaluation from the system"),
+    entry(M043, "an evaluation's entries that do not fit its tests or its record"),
+    entry(M044, "an evaluation's reader that does not read entries"),
     entry(A001, "a body that breaks a claim"),
     entry(A002, "a body that disagrees with an example"),
     entry(A003, "an example that breaks a claim"),
@@ -401,6 +417,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(A026, "two givens with `_` match one call and give two values"),
     entry(A027, "a `given` its function's partial body cannot give"),
     entry(A028, "a `use` that changes nothing"),
+    entry(A029, "the model fails a test of its own evaluation"),
     entry(V001, "a measurement that names no input or output"),
     entry(V002, "a measurement through no tie"),
     entry(
@@ -455,6 +472,9 @@ pub const CATALOGUE: &[Entry] = &[
     entry(X019, "a promise the model needs that nothing makes: claim it, test it"),
     entry(X020, "an invariant of the model: a property to test over the code"),
     entry(X021, "an end to end example of the model never run on the system"),
+    entry(X022, "a test of an evaluation never run on the system"),
+    entry(X023, "entries of an evaluation no run of the system measured"),
+    entry(X024, "a system test whose verdict is not the model's test on what the system gave"),
     entry(B001, "a conflict the model's claims alone hold"),
     entry(B002, "more diagnoses than blame looked for"),
     entry(B003, "a diagnosis a proof by cases may outlive"),
@@ -490,6 +510,8 @@ pub const CATALOGUE: &[Entry] = &[
     entry(P024, "a call of an input that is no function"),
     entry(P025, "`all` outside a claim"),
     entry(P026, "a tie written in the model"),
+    entry(P027, "a test or entries outside an evaluation"),
+    entry(P028, "a file of entries that cannot be read"),
     entry(R001, "a `mitra:` comment the reader cannot read"),
     entry(R002, "a tie comment on no item, or to nothing of the model"),
     entry(R003, "a `measures` comment on no test"),
@@ -561,7 +583,7 @@ impl std::fmt::Display for Ask {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         // The tests the model says to run (X017 to X020): the row or
         // the property to test; the others, a review to write.
-        let help = match self.code.suit == Suit::Explain && (17..=21).contains(&self.code.number) {
+        let help = match self.code.suit == Suit::Explain && (17..=23).contains(&self.code.number) {
             true => format!("a test of the system: {}", self.line),
             false => format!("once reviewed, write in the store `{}`", self.line),
         };

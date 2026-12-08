@@ -341,6 +341,7 @@ impl Writer<'_> {
         let kind = match part.kind {
             Kind::Subject => "subject",
             Kind::Environment => "environment",
+            Kind::Evaluation => "evaluation",
         };
         let here = Path::to(&[&part.name]);
         // Inside the part that holds it, a part is written by its own name.
@@ -402,7 +403,21 @@ impl Writer<'_> {
                 false => String::new(),
             };
             let own = r.name == part.name && r.params.is_empty();
-            blocks.push(self.record(r, &ties, own));
+            let written = self.record(r, &ties, own);
+            // An evaluation's entries, after its record.
+            let from = match (&part.entries, own) {
+                (crate::model::Entries::File { place } | crate::model::Entries::Reader { place } | crate::model::Entries::Measured { place, .. }, true)
+                | (crate::model::Entries::Values { place: Some(place), .. }, true) => format!(" from {place:?};"),
+                (crate::model::Entries::Values { place: None, values }, true) => {
+                    let shown: Vec<String> = values.iter().map(value).collect();
+                    format!(" from [{}];", shown.join(", "))
+                }
+                _ => String::new(),
+            };
+            blocks.push(match from.is_empty() {
+                true => written,
+                false => format!("{}{from}\n", written.trim_end()),
+            });
         }
         for e in &part.enums {
             let ties = match seen.insert(e.name.clone()) {
@@ -416,7 +431,11 @@ impl Writer<'_> {
                 true => tied(&here.then(&f.name), placed),
                 false => String::new(),
             };
-            blocks.push(self.function(f, &ties));
+            let written = self.function(f, &ties);
+            blocks.push(match part.tests.contains(&f.name) {
+                true => written.replacen("fn ", "test ", 1),
+                false => written,
+            });
         }
         let impls: String = part
             .implements

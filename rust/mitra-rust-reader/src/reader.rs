@@ -539,9 +539,17 @@ pub fn rows(
             findings.push(finding(R014, file, line, message));
         }
     };
+    // The line before: a failed `check!` panics with its row as the
+    // message, the row printed again, which is not a second run.
+    let mut after_panic = false;
     for (i, line) in report.lines().enumerate() {
         let line_no = i + 1;
         let trimmed = line.trim();
+        let panicked = after_panic;
+        after_panic = trimmed.starts_with("thread '") && trimmed.contains(" panicked at ");
+        if panicked && trimmed.starts_with("mitra: row ") {
+            continue;
+        }
         if let Some(name) = trimmed
             .strip_prefix("---- ")
             .and_then(|r| r.strip_suffix(" stdout ----"))

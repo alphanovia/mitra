@@ -31,6 +31,8 @@ example, and the fix. The letter says which step found it.
 - [P024](P024.md): a call of an input that is no function
 - [P025](P025.md): `all` outside a claim
 - [P026](P026.md): a tie written in the model
+- [P027](P027.md): a test or entries outside an evaluation
+- [P028](P028.md): a file of entries that cannot be read
 
 ## M (model): names, types and structure (`check`, before agree)
 
@@ -73,6 +75,11 @@ example, and the fix. The letter says which step found it.
 - [M037](M037.md): an impl of a contract without one of the contracts it extends
 - [M038](M038.md): a named value `#a` of a type whose values are written, or of two types
 - [M039](M039.md): a step whose shape or start does not fit
+- [M040](M040.md): a test that takes or gives what no test does
+- [M041](M041.md): a test with no body
+- [M042](M042.md): a call into an evaluation from the system
+- [M043](M043.md): an evaluation's entries that do not fit its tests or its record
+- [M044](M044.md): an evaluation's reader that does not read entries
 
 ## A (agree): the model compared with itself (`check`)
 
@@ -104,6 +111,7 @@ example, and the fix. The letter says which step found it.
 - [A026](A026.md): two givens with `_` match one call and give two values
 - [A027](A027.md): a `given` its function's partial body cannot give
 - [A028](A028.md): a `use` that changes nothing
+- [A029](A029.md): the model fails a test of its own evaluation
 
 ## R (reader): `mitra:` comments in code and the test report
 
@@ -160,6 +168,9 @@ example, and the fix. The letter says which step found it.
 - [X019](X019.md): a promise the model needs that nothing makes: claim it, test it
 - [X020](X020.md): an invariant of the model: a property to test over the code
 - [X021](X021.md): an end to end example of the model never run on the system
+- [X022](X022.md): a test of an evaluation never run on the system
+- [X023](X023.md): entries of an evaluation no run of the system measured
+- [X024](X024.md): a system test whose verdict is not the model's test on what the system gave
 
 ## B (blame): diagnoses
 

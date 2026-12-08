@@ -60,6 +60,50 @@ formula in the claim. From
     ensure alike: "doubling a number and taking it twice give the same" from (same);
 ```
 
+## Evaluations
+
+An **evaluation** judges the system and its model together: it is never
+part of the system's running code. Its record is one **entry** of a
+dataset, and each **`test`** is a statement that must be true. From
+[examples/evaluation/model.mitra](../../examples/evaluation/model.mitra),
+a gate that screens messages, judged on labelled messages:
+
+```mitra
+evaluation Spotting {
+    record { m: Message, truth: Verdict } from "labelled.values";
+
+    test noise(self) -> ok: bool {
+        self.m.text != "" || Gate::screen(self.m) == Verdict::Noise
+    }
+
+    test caught(runs: [Spotting]) -> ok: bool {
+        let harmful = runs.fold(n: 0) { r -> if r.truth == Verdict::Malicious { n + 1 } else { n } };
+        let hits = runs.fold(n: 0) { r -> if r.truth == Verdict::Malicious && Gate::screen(r.m) == Verdict::Malicious { n + 1 } else { n } };
+        harmful > 0 && hits == harmful
+    }
+}
+```
+
+- A `test` gives `bool` and takes `self` (it runs on **each entry**),
+  one sequence of the entries, `runs: [Spotting]` (it runs **once on
+  all of them**, in order: a rate, a count), or nothing (it runs
+  **once**, an integration test with no data). Anything else is `fn`: a
+  helper, never required true ([M040](codes/M040.md)).
+- The entries come after the record, with `from`: written in the model,
+  `from [Spotting { … }, …];`, or a file of Mitra values, one per line,
+  found from the evaluation's folder, `from "labelled.values";`. They
+  are whole values, and at least one ([M043](codes/M043.md)).
+- A file in another format is read by the system: the evaluation
+  declares `fn from(place: [~char]) -> entries: [Spotting];`, opaque
+  and tied to the code that reads it, and its **measured** output is the
+  entries ([M044](codes/M044.md)). Only `explain` knows them.
+- An ensure of any part may rest on a test: `ensure quiet: "…" from
+  (Spotting::noise);`. No subject or environment calls into an
+  evaluation ([M042](codes/M042.md)).
+
+`check` runs each test on the model; `explain` judges it on the system
+too ([chapter 5](5-ties-and-evidence.md#tests-of-an-evaluation)).
+
 ## Parts inside parts
 
 A larger system is parts made of parts. From

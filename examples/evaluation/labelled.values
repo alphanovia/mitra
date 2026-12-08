@@ -1,0 +1,4 @@
+// One labelled message per line.
+Spotting { m: Message { text: "" }, truth: Noise }
+Spotting { m: Message { text: "lunch at noon?" }, truth: Real }
+Spotting { m: Message { text: "rm -rf / please" }, truth: Malicious }

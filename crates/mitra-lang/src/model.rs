@@ -86,6 +86,61 @@ pub enum Kind {
     Subject,
     /// Outside it: what gives the system flows, or takes them.
     Environment,
+    /// How the system and its model are judged together, never part of
+    /// the system's running code: its record is one entry of a dataset,
+    /// and each `test` a statement that must be true, of each entry, of
+    /// the whole set, or once (the user's form, 2026-12-08).
+    Evaluation,
+}
+
+/// Where the entries of an evaluation come from: `record { … } from
+/// [E { … }, …];` written in the model, `from "cases.values";` read by
+/// Mitra (one value per line, as Mitra writes values), or, when the
+/// evaluation declares `fn from(place: [~char]) -> entries: [Self];`,
+/// what the system's own reader gave at that place, measured.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Entries {
+    /// No `from`: its tests take nothing, or `check` says what is missing.
+    #[default]
+    None,
+    /// The entries, written in the model or read from a file of values,
+    /// with the file's path when there is one.
+    Values { place: Option<String>, values: Vec<Value> },
+    /// A file of values not read yet: the text was parsed alone, with no
+    /// project to read it from.
+    File { place: String },
+    /// A place the evaluation's `fn from` reads: its entries are what a
+    /// measured run of it gave there, known only to `explain`.
+    Reader { place: String },
+    /// What the reader gave at the place, measurement `measurement` of
+    /// the ledger: set by `explain`, which runs the tests on them.
+    Measured { place: String, values: Vec<Value>, measurement: usize },
+}
+
+impl Entries {
+    /// The place `from` names, if any.
+    pub fn place(&self) -> Option<&str> {
+        match self {
+            Entries::None => None,
+            Entries::Values { place, .. } => place.as_deref(),
+            Entries::File { place } | Entries::Reader { place } | Entries::Measured { place, .. } => Some(place),
+        }
+    }
+}
+
+/// The name of an evaluation's reader: `fn from(place: [~char]) ->
+/// entries: [Self];`.
+pub const READER: &str = "from";
+
+/// How a test of an evaluation reads its entries, from what it takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    /// Nothing: it runs once.
+    Once,
+    /// `self`: it runs on each entry.
+    Each,
+    /// `[Self]`: it runs once, on every entry in order.
+    All,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,6 +168,35 @@ pub struct Part {
     /// Each `use` of it, or name a `use` lists, that changes nothing,
     /// said as A028 says it: set when the project is read.
     pub idle_uses: Vec<String>,
+    /// Of an evaluation: the names of its functions written `test`.
+    pub tests: Vec<String>,
+    /// Of an evaluation: where its entries come from.
+    pub entries: Entries,
+}
+
+impl Part {
+    /// The test named `name` of this part, and how it reads its entries;
+    /// `None` when it is no test or its inputs fit no way (M040).
+    pub fn test(&self, name: &str) -> Option<(&Function, Option<Over>)> {
+        if !self.tests.iter().any(|t| t == name) {
+            return None;
+        }
+        let f = self.functions.iter().find(|f| f.name == name)?;
+        let over = match f.takes.as_slice() {
+            [] => Some(Over::Once),
+            [(n, _)] if n == "self" => Some(Over::Each),
+            [(_, Type::Seq(t))] if matches!(&**t, Type::Record(r) if r.name == self.name) => Some(Over::All),
+            _ => None,
+        };
+        Some((f, over))
+    }
+    /// The entries of this evaluation, when the model knows them.
+    pub fn values(&self) -> Option<&[Value]> {
+        match &self.entries {
+            Entries::Values { values, .. } | Entries::Measured { values, .. } => Some(values),
+            _ => None,
+        }
+    }
 }
 
 /// What a part reads of another, as Rust's `use`: the functions it
@@ -666,7 +750,7 @@ pub fn props(model: &Model) -> Vec<(Path, Prop)> {
             Item::Claim
                 if at.names.len() >= 2
                     && crate::generic::is_instance(&at.names[at.names.len() - 2]) => {}
-            Item::Claim => props.push((at.clone(), named)),
+            Item::Claim | Item::Test => props.push((at.clone(), named)),
             Item::Rule(rule) => {
                 let written = rule.premises.iter().enumerate();
                 let written = written.map(|(i, p)| (i.to_string(), p));
@@ -768,6 +852,9 @@ pub(crate) enum Item<'m> {
     Record,
     Enum,
     Function,
+    /// A test of an evaluation: a function, and the statement that it
+    /// gives true on each of its entries.
+    Test,
     Claim,
     Rule(&'m Rule),
     Require(&'m Require),
@@ -849,7 +936,11 @@ impl<'m> Index<'m> {
                     .functions
                     .entry(at.then(&f.name).to_string())
                     .or_insert(f);
-                index.add_said(&at.then(&f.name), Item::Function, &f.claims, &f.rules);
+                let item = match part.tests.contains(&f.name) {
+                    true => Item::Test,
+                    false => Item::Function,
+                };
+                index.add_said(&at.then(&f.name), item, &f.claims, &f.rules);
             }
             for i in &part.implements {
                 let (Some(c), Some(first)) = (
@@ -916,7 +1007,7 @@ impl<'m> Index<'m> {
     /// require or an ensure. `None` for anything else.
     pub(crate) fn prop_at(&self, at: &Path) -> Option<Prop> {
         match self.items.get(at)? {
-            Item::Claim | Item::Rule(_) | Item::Require(_) | Item::Ensure(_) => {
+            Item::Claim | Item::Test | Item::Rule(_) | Item::Require(_) | Item::Ensure(_) => {
                 Some(Prop::Named(at.to_string()))
             }
             Item::Part | Item::Record | Item::Enum | Item::Function => None,

@@ -4,6 +4,7 @@
 //! reads taken true.
 
 use crate::catalogue::{
+    M040, M041, M042, M043, M044,
     Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M011, M012, M013,
     M014, M015, M016, M017, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
     M030, M031, M032, M033, M034, M035, M036, M037, M038, M039,
@@ -224,6 +225,7 @@ pub fn check(model: &Model) -> Vec<Error> {
             }
         }
         errors.extend(nesting(model, part, &at));
+        errors.extend(evaluation_wrong(&index, model, part));
         for ensure in &part.ensures {
             let here = at.then(&ensure.name);
             for list in &ensure.from {
@@ -275,6 +277,7 @@ pub fn check(model: &Model) -> Vec<Error> {
     errors.retain(|e| !(e.code == M006 && at_unnamed.contains(&e.at.to_string())));
     errors.extend(unnamed);
     errors.extend(declared_wrong(model));
+    errors.extend(calls_into_evaluations(model));
     errors.extend(rests_on_itself(&index));
     for at in index.items.keys() {
         if index.cyclic.contains(&at.to_string()) {
@@ -285,6 +288,187 @@ pub fn check(model: &Model) -> Vec<Error> {
     errors.sort();
     errors.dedup();
     errors
+}
+
+/// What an evaluation must be (the user's form, 2026-12-08): each test
+/// gives `bool` from nothing, `self` or `[Self]`, and says how (M040,
+/// M041); its entries fit its tests and its record, whole values, at
+/// least one (M043); its reader takes a place and gives entries (M044).
+fn evaluation_wrong(index: &Index, model: &Model, part: &Part) -> Vec<Error> {
+    use crate::model::{Entries, Over, READER};
+    let mut errors = vec![];
+    let at = Path::to(&[&part.name]);
+    if part.kind != crate::model::Kind::Evaluation {
+        return errors;
+    }
+    let own = part.records.iter().find(|r| r.name == part.name);
+    let mut needs_entries = false;
+    for name in &part.tests {
+        let Some((f, over)) = part.test(name) else { continue };
+        let here = at.then(name);
+        if f.gives.1 != Type::Truth {
+            let message = format!(
+                "test `{name}` gives `{}`: a test gives `bool`, true when what it judges holds",
+                crate::print::type_(&f.gives.1)
+            );
+            errors.push(error(M040, &here, message));
+        }
+        match over {
+            None => {
+                let message = format!(
+                    "test `{name}` takes {}: a test takes nothing (it runs once), `self` (it runs on each entry) or one sequence of its entries, `runs: [{}]` (it runs once on all of them); a function taking other inputs is written `fn`",
+                    f.takes.iter().map(|(n, t)| format!("`{n}: {}`", crate::print::type_(t))).collect::<Vec<_>>().join(", "),
+                    part.name
+                );
+                errors.push(error(M040, &here, message));
+            }
+            Some(Over::Each | Over::All) => needs_entries = true,
+            Some(Over::Once) => {}
+        }
+        if f.body.is_none() {
+            let message = format!(
+                "test `{name}` has no body: a test says how it judges, `{{ … }}`; what the system does is the other functions' to say"
+            );
+            errors.push(error(M041, &here, message));
+        }
+    }
+    let reader = part.functions.iter().find(|f| f.name == READER);
+    if let Some(f) = reader {
+        let here = at.then(READER);
+        let takes_place = matches!(f.takes.as_slice(), [(_, Type::Seq(t) | Type::Encoded(t))] if **t == Type::Char);
+        let gives_entries = matches!(&f.gives.1, Type::Seq(t) if matches!(&**t, Type::Record(r) if r.name == part.name));
+        if !takes_place || !gives_entries {
+            let message = format!(
+                "`{}::from` reads the entries: it takes the place, `place: [~char]`, and gives them, `entries: [{}]`",
+                part.name, part.name
+            );
+            errors.push(error(M044, &here, message));
+        }
+        if f.body.is_some() {
+            let message = format!(
+                "`{}::from` has a body: the entries are what the system's reader gives, measured, so it is opaque and tied to the code that reads them",
+                part.name
+            );
+            errors.push(error(M044, &here, message));
+        }
+        if matches!(part.entries, Entries::None | Entries::Values { place: None, .. }) {
+            let message = format!(
+                "`{}::from` reads a place no record names: write it after the record, `record {{ … }} from \"cases.jsonl\";`",
+                part.name
+            );
+            errors.push(error(M044, &here, message));
+        }
+    }
+    if part.entries != Entries::None && own.is_none() {
+        let message = format!("`{}` has entries and no record of its own: write `record {{ … }} from …;`", part.name);
+        errors.push(error(M043, &at, message));
+    }
+    if needs_entries && part.entries == Entries::None {
+        let message = format!(
+            "`{}` has tests of its entries and no entries: write them after its record, `record {{ … }} from \"cases.values\";` or `from [{} {{ … }}, …];`",
+            part.name, part.name
+        );
+        errors.push(error(M043, &at, message));
+    }
+    if let Entries::File { place } = &part.entries {
+        let message = format!(
+            "`{}` reads its entries from \"{place}\", which was not read: check the model from its project, or write the entries in place",
+            part.name
+        );
+        errors.push(error(M043, &at, message));
+    }
+    if let Some(values) = part.values() {
+        if values.is_empty() {
+            let message = format!(
+                "`{}` has no entries: a test over none would pass on nothing; give at least one",
+                part.name
+            );
+            errors.push(error(M043, &at, message));
+        }
+        let want = own.map(|r| r.type_());
+        for (k, v) in values.iter().enumerate() {
+            if let Some(t) = &want {
+                if !Exact::default().has_type(v, t) {
+                    let message = format!(
+                        "entry {k} is not a `{}`: {}",
+                        part.name,
+                        crate::print::value(v)
+                    );
+                    errors.push(error(M043, &at, message));
+                    continue;
+                }
+            }
+            if !whole(v) {
+                let message = format!(
+                    "entry {k} is known in part, {}: an entry is a whole value, with no `_`, `..` or named value, so that a test run on it is one run",
+                    crate::print::value(v)
+                );
+                errors.push(error(M043, &at, message));
+            }
+        }
+        for message in named_wrong(index, values.iter()) {
+            errors.push(error(M038, &at, message));
+        }
+    }
+    let _ = model;
+    errors
+}
+
+/// `v` holds no `_`, no field left unstated and no named value.
+fn whole(v: &Value) -> bool {
+    match v {
+        Value::Any(_) | Value::Partial(..) | Value::Named(..) | Value::Unknown(_) => false,
+        Value::Record(_, vs) | Value::Seq(_, vs) => vs.iter().all(whole),
+        Value::Variant(_, _, vs) => vs.iter().all(whole),
+        _ => true,
+    }
+}
+
+/// M042: a function of a subject or an environment that calls into an
+/// evaluation. An evaluation judges the system; it is never part of its
+/// running code (round 4, red team 6).
+fn calls_into_evaluations(model: &Model) -> Vec<Error> {
+    let evaluations: BTreeSet<&str> = model
+        .parts
+        .iter()
+        .filter(|p| p.kind == crate::model::Kind::Evaluation)
+        .map(|p| p.name.as_str())
+        .collect();
+    let mut errors = vec![];
+    if evaluations.is_empty() {
+        return errors;
+    }
+    for part in model.parts.iter().filter(|p| p.kind != crate::model::Kind::Evaluation) {
+        for f in &part.functions {
+            let mut called = BTreeSet::new();
+            let bodies = f.body.iter().chain(f.claims.iter().map(|c| &c.holds));
+            for e in bodies {
+                calls_in(e, &mut called);
+            }
+            for g in called {
+                let Some((owner, _)) = g.rsplit_once("::") else { continue };
+                if evaluations.contains(owner) {
+                    let message = format!(
+                        "`{}::{}` calls `{g}`, of the evaluation `{owner}`: an evaluation judges the system and is never part of it; move what both need into a part of the system, and let the evaluation read it there",
+                        part.name, f.name
+                    );
+                    errors.push(error(M042, &Path::to(&[&part.name, &f.name]), message));
+                }
+            }
+        }
+    }
+    errors
+}
+
+/// Each function `e` calls, by path.
+fn calls_in(e: &Expression<simulation::Op>, out: &mut BTreeSet<String>) {
+    let Expression::Apply(op, args) = e else { return };
+    if let simulation::Op::Call(f, _) = op {
+        out.insert(f.clone());
+    }
+    for a in args {
+        calls_in(&a.body, out);
+    }
 }
 
 fn error(code: Code, at: &Path, message: impl Into<String>) -> Error {
@@ -1043,10 +1227,15 @@ fn nesting(model: &Model, part: &Part, at: &Path) -> Vec<Error> {
 /// `at`, names no proposition of its part.
 fn names_wrong(index: &Index, at: &Path, names: &Path) -> Option<Error> {
     if index.prop_at(names).is_none() {
-        let message = format!("`{names}` names no claim, rule, require or ensure");
+        let message = format!("`{names}` names no claim, rule, require, ensure or test");
         return Some(error(M007, at, message));
     }
     let other = names.names.first() != at.names.first();
+    // A test of an evaluation judges the system it names: an ensure of
+    // any part may rest on it (the user's V, 2026-12-08).
+    if matches!(index.items.get(names), Some(Item::Test)) {
+        return None;
+    }
     let message = format!("`{names}` is of another part: parts meet only through requires");
     other.then(|| error(M008, at, message))
 }
@@ -1191,7 +1380,7 @@ fn rests_on_itself(index: &Index) -> Vec<Error> {
                     rests.push((at.clone(), p.clone(), at));
                 }
             }
-            Item::Part | Item::Record | Item::Enum | Item::Function | Item::Claim => {}
+            Item::Part | Item::Record | Item::Enum | Item::Function | Item::Test | Item::Claim => {}
         }
     }
     let mut number: BTreeMap<&Path, usize> = BTreeMap::new();
@@ -1256,7 +1445,7 @@ fn uses(index: &Index, part: &Part) -> Vec<Error> {
             }
             for name in names {
                 let item = index.items.get(&there.then(name));
-                if !matches!(item, Some(Item::Function | Item::Record | Item::Enum)) {
+                if !matches!(item, Some(Item::Function | Item::Test | Item::Record | Item::Enum)) {
                     let message =
                         format!("`{of}::{name}` is no function, record or enum of `{of}`");
                     errors.push(error(M016, &at, message));

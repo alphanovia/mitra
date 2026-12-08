@@ -14,7 +14,7 @@
 
 use crate::catalogue::{
     Code, P001, P002, P003, P004, P005, P006, P007, P008, P009, P010, P011, P012, P013, P014, P016,
-    P017, P018, P019, P020, P021, P022, P023, P024, P025, P026,
+    P017, P018, P019, P020, P021, P022, P023, P024, P025, P026, P027, P028,
 };
 use crate::expression::{check as typed, Arg, Expression};
 use crate::judgement::{self, Prop, Set};
@@ -137,6 +137,8 @@ pub fn parse_row(source: &str, model: &Model) -> Result<(Vec<Value>, Value)> {
 pub const KEYWORDS: &[&str] = &[
     "subject",
     "environment",
+    "evaluation",
+    "test",
     "record",
     "fn",
     "require",
@@ -672,6 +674,7 @@ fn add_part(parts: &mut Vec<Part>, part: Part, at: Pos) -> Result<()> {
         let kind = |k: &Kind| match k {
             Kind::Subject => "a subject",
             Kind::Environment => "an environment",
+            Kind::Evaluation => "an evaluation",
         };
         let message = format!(
             "`{}` is {}, reopened here as {}: a part keeps its kind",
@@ -1555,7 +1558,7 @@ impl<'c> Parser<'c> {
                     self.expect("{")?;
                     examples.extend(self.list("}", |p| p.model_example())?);
                 }
-                Tok::Word(w) if w == "subject" || w == "environment" => {
+                Tok::Word(w) if w == "subject" || w == "environment" || w == "evaluation" => {
                     for (part, at) in self.part_()? {
                         add_part(&mut parts, part, at)?;
                     }
@@ -1563,7 +1566,7 @@ impl<'c> Parser<'c> {
                 Tok::Word(w) if w == "tie" => return Err(self.tie_in_model()),
                 _ => {
                     return self
-                        .expected("`subject`, `environment`, `contract` or `examples`")
+                        .expected("`subject`, `environment`, `evaluation`, `contract` or `examples`")
                 }
             }
         }
@@ -1973,6 +1976,7 @@ impl<'c> Parser<'c> {
         let at = self.pos();
         let kind = match self.bump() {
             Tok::Word(w) if w == "subject" => Kind::Subject,
+            Tok::Word(w) if w == "evaluation" => Kind::Evaluation,
             _ => Kind::Environment,
         };
         let empty = |name: String| Part {
@@ -1989,6 +1993,8 @@ impl<'c> Parser<'c> {
             inner: vec![],
             file: None,
             idle_uses: vec![],
+            tests: vec![],
+            entries: Default::default(),
         };
         // Its whole path: inside a part, from that part (finding 13).
         let outer = self.part.clone();
@@ -2070,11 +2076,39 @@ impl<'c> Parser<'c> {
                     self.ties_of(&here.then(crate::model::own(&part.name)))?;
                     part.records
                         .push(self.record_body(part.name.clone(), vec![])?);
+                    // `from "cases.values";` or `from [E { … }, …];`: an
+                    // evaluation's entries.
+                    if self.is_word("from") {
+                        let at = self.pos();
+                        if part.kind != Kind::Evaluation {
+                            let message = format!(
+                                "`{}` is no evaluation: only an evaluation's record has entries, `record {{ … }} from \"cases.values\";`",
+                                part.name
+                            );
+                            return Err(error(P027, at, message));
+                        }
+                        self.bump();
+                        part.entries = self.entries(&part.name)?;
+                        self.expect(";")?;
+                    }
+                }
+                Tok::Word(w) if w == "test" => {
+                    let at = self.pos();
+                    if part.kind != Kind::Evaluation {
+                        let message = format!(
+                            "`{}` is no evaluation: a `test` is a statement of an evaluation, which judges the system and its model together; here write `fn`",
+                            part.name
+                        );
+                        return Err(error(P027, at, message));
+                    }
+                    let f = self.function(here)?;
+                    part.tests.push(f.name.clone());
+                    part.functions.push(f);
                 }
                 Tok::Word(w) if w == "fn" => part.functions.push(self.function(here)?),
                 Tok::Word(w) if w == "use" => part.uses.push(self.use_()?),
                 Tok::Word(w) if w == "impl" => part.implements.push(self.implements()?),
-                Tok::Word(w) if w == "subject" || w == "environment" => {
+                Tok::Word(w) if w == "subject" || w == "environment" || w == "evaluation" => {
                     let inner = self.deeper(|p| p.part_())?;
                     if let Some((first, _)) = inner.first() {
                         if !part.inner.contains(&first.name) {
@@ -2090,7 +2124,7 @@ impl<'c> Parser<'c> {
                     self.examples.extend(rows);
                 }
                 _ => return self.expected(
-                    "`use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `examples` or `}`",
+                    "`use`, `require`, `ensure`, `claim`, `record`, `fn`, `test`, `impl`, a part, `examples` or `}`",
                 ),
             }
         }
@@ -2212,7 +2246,11 @@ impl<'c> Parser<'c> {
     /// `fn speed(h: Real) -> v: Real at "…" { body } where { … }`, or
     /// with no body, or no where, or neither and then `;`.
     fn function(&mut self, part: &Path) -> Result<Function> {
-        self.expect_word("fn")?;
+        // `test name(…) -> ok: bool { … }`: read as a function; its part
+        // marks it a test.
+        if !self.eat_word("test") {
+            self.expect_word("fn")?;
+        }
         let name = self.name()?;
         // `fn first<T>(…)`: its parameters, read in its types beside the
         // part's own; `S: Standard`, a contract's, with its associated
@@ -2945,6 +2983,28 @@ impl<'c> Parser<'c> {
             true => Type::Record(self.record_type(&name)),
             false => Type::Param { name: format!("?#{name}"), bound: simulation::Bound::Any },
         }
+    }
+
+    /// After `from` on an evaluation's record: `"cases.values"`, a place,
+    /// or `[E { … }, …]`, its entries written here, each of the record's
+    /// type.
+    fn entries(&mut self, part: &str) -> Result<crate::model::Entries> {
+        if let Tok::Str(place) = self.peek().clone() {
+            self.bump();
+            return Ok(crate::model::Entries::File { place });
+        }
+        if !self.is("[") {
+            return self.expected("a place, `\"cases.values\"`, or the entries, `[E { … }, …]`");
+        }
+        let at = self.pos();
+        self.expect("[")?;
+        let values = self.list("]", |p| p.value())?;
+        let want = Type::Record(self.record_type(part));
+        let values = values
+            .into_iter()
+            .map(|v| self.settled_value(v, &want, at))
+            .collect::<Result<Vec<Value>>>()?;
+        Ok(crate::model::Entries::Values { place: None, values })
     }
 
     fn record_type(&self, name: &str) -> simulation::Record {
@@ -5937,6 +5997,83 @@ fn named_by(path: &str, from: &str) -> bool {
 }
 
 /// The folder of a path from the root.
+/// Each evaluation's entries from a file: what its `fn from` reads when
+/// it declares one (measured, known to explain only), else the file's
+/// lines, each a value of its record as Mitra writes values (blank lines
+/// and lines starting `//` aside). The file is found from the folder of
+/// the file the evaluation is written in, then from the project's root.
+fn entries_read(model: &mut Model, project: Option<&Project>, context: &Context) -> std::result::Result<(), (String, String, ParseError)> {
+    use crate::model::Entries;
+    for part in model.parts.iter_mut().filter(|p| p.kind == Kind::Evaluation) {
+        let Entries::File { place } = &part.entries else { continue };
+        let place = place.clone();
+        if part.functions.iter().any(|f| f.name == crate::model::READER) {
+            part.entries = Entries::Reader { place };
+            continue;
+        }
+        let Some(project) = project else { continue };
+        let here = part.file.clone().or_else(|| project.model.clone()).unwrap_or_default();
+        let folder = folder_of(&here);
+        let wanted = [
+            match folder.is_empty() {
+                true => place.clone(),
+                false => format!("{folder}/{place}"),
+            },
+            place.clone(),
+        ];
+        let wanted: Vec<String> = wanted.iter().map(|w| w.trim_start_matches("./").to_string()).collect();
+        let Some((path, text)) = wanted
+            .iter()
+            .find_map(|w| project.files.iter().find(|(p, _)| p == w))
+        else {
+            let message = format!(
+                "`{}` reads its entries from \"{place}\", and no file of the project is there (looked for {}): give the path from the evaluation's folder, or declare `fn from(place: [~char]) -> entries: [{}];` for a file the system reads",
+                part.name,
+                wanted.iter().map(|w| format!("\"{w}\"")).collect::<Vec<_>>().join(", "),
+                part.name
+            );
+            let at = Pos { line: 1, column: 1 };
+            return Err((here.clone(), String::new(), error(P028, at, message)));
+        };
+        let want = match context.records.get(part.name.as_str()) {
+            Some(r) => Type::Record(r.clone()),
+            None => continue,
+        };
+        let mut values = vec![];
+        for (k, line) in text.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with("//") {
+                continue;
+            }
+            let at = Pos { line: k + 1, column: 1 };
+            let read = lex(trimmed).and_then(|tokens| {
+                let mut p = Parser::new(tokens, Some(context));
+                let v = p.value()?;
+                p.end()?;
+                let v = p.settled_value(v, &want, at)?;
+                match crate::expression::Reading::has_type(&crate::simulation::Exact::default(), &v, &want) {
+                    true => Ok(v),
+                    false => Err(error(P028, at, format!("{} is not of its type", crate::print::value(&v)))),
+                }
+            });
+            match read {
+                Ok(v) => values.push(v),
+                Err(e) => {
+                    let message = format!(
+                        "line {} of \"{path}\" is no value of `{}`: {}",
+                        k + 1,
+                        part.name,
+                        e.message
+                    );
+                    return Err((path.clone(), text.clone(), error(P028, at, message)));
+                }
+            }
+        }
+        part.entries = Entries::Values { place: Some(place), values };
+    }
+    Ok(())
+}
+
 fn folder_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(f, _)| f)
 }
@@ -6098,7 +6235,7 @@ fn declared_in(text: &str) -> Result<BTreeSet<String>> {
             }
             continue;
         }
-        if !matches!(word(i), Some("subject" | "environment")) {
+        if !matches!(word(i), Some("subject" | "environment" | "evaluation")) {
             continue;
         }
         let at = match word(i + 1) {
@@ -6142,7 +6279,7 @@ fn files(
         let others = project
             .files
             .iter()
-            .filter(|(p, _)| Some(p) != model_path.as_ref());
+            .filter(|(p, _)| p.ends_with(".mitra") && Some(p) != model_path.as_ref());
         index.extend(others.cloned());
     }
     // What each file of the index declares, read once, when first needed.
@@ -6151,6 +6288,20 @@ fn files(
     let mut named: BTreeSet<String> = BTreeSet::new();
     let mut done: Vec<File> = Vec::new();
     let mut todo: Vec<ToRead> = vec![(None, source.to_string())];
+    // Every evaluation of the project is read, used or not: it judges
+    // the system, and nothing of the system names it (round 3, O).
+    if let Some(project) = project {
+        for (path, text) in &project.files {
+            if !path.ends_with(".mitra") || Some(path) == model_path.as_ref() || !text.contains("evaluation") {
+                continue;
+            }
+            if lex(text).is_ok_and(|tokens| {
+                tokens.windows(2).any(|w| matches!((&w[0].0, &w[1].0), (Tok::Word(k), Tok::Word(_)) if k == "evaluation"))
+            }) {
+                todo.insert(0, (Some(path.clone()), text.clone()));
+            }
+        }
+    }
     while let Some((name, text)) = todo.pop() {
         let tokens = lex(&text).map_err(|e| failed(&name, &text, e))?;
         let (first, reads) = Parser::new(tokens.clone(), None)
@@ -6286,7 +6437,7 @@ fn files(
     let declared_at = |tokens: &[(Tok, Pos)], name: &str| {
         tokens
             .windows(2)
-            .find(|w| matches!((&w[0].0, &w[1].0), (Tok::Word(k), Tok::Word(n)) if (k == "subject" || k == "environment") && n == name))
+            .find(|w| matches!((&w[0].0, &w[1].0), (Tok::Word(k), Tok::Word(n)) if (k == "subject" || k == "environment" || k == "evaluation") && n == name))
             .map_or(Pos { line: 1, column: 1 }, |w| w[0].1)
     };
     // A part reopened in another file is one part, its pieces merged.
@@ -6377,6 +6528,7 @@ fn files(
         }
         part.idle_uses = idle;
     }
+    entries_read(&mut model, project, &context).map_err(|(file, text, e)| failed(&Some(file), &text, e))?;
     crate::model::settle_supers(&mut model);
     crate::holes::settle_holes(&mut model);
     // Type parameters first: a generic function that takes a function,

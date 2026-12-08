@@ -42,7 +42,7 @@
     "declaration": {
       "patterns": [
         {
-          "match": "\\b(fn)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(fn|test)\\s+([A-Za-z_]\\w*)(?=\\s*[<(])",
           "captures": {
             "1": { "name": "keyword.declaration.mitra" },
             "2": { "name": "entity.name.function.mitra" }
@@ -56,7 +56,7 @@
           }
         },
         {
-          "match": "\\b(subject|environment)\\s+(?!record\\b|enum\\b)([A-Za-z_]\\w*)",
+          "match": "\\b(subject|environment|evaluation)\\s+(?!record\\b|enum\\b)([A-Za-z_]\\w*)",
           "captures": {
             "1": { "name": "keyword.declaration.mitra" },
             "2": { "name": "entity.name.type.part.mitra" }
@@ -90,7 +90,7 @@
     "keyword-declaration": {
       "comment": "Contextual words (parse::KEYWORDS less parse::RESERVED) are names elsewhere: not coloured after `.`, `::` or `r#`, nor before `:`, `::`, `}`, `)`, `,` or `;`.",
       "name": "keyword.declaration.mitra",
-      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(subject|environment|record|enum|fn|contract|impl|use|tie|type)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
+      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(subject|environment|evaluation|record|enum|fn|test|contract|impl|use|tie|type)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
     },
     "keyword-clause": {
       "name": "keyword.other.clause.mitra",

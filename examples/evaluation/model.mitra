@@ -1,0 +1,40 @@
+// A gate that screens the messages a person receives, and the
+// evaluation that judges it: labelled messages, read by Mitra and by the
+// tests alike from labelled.values (one Mitra value per line).
+
+subject enum Verdict { Noise, Real, Malicious }
+subject record Message { text: [~char] }
+
+subject Gate {
+    // How a message is screened: the code's to say. Its examples are
+    // what the model knows of it.
+    fn screen(m: Message) -> v: Verdict where {
+        examples {
+            (Message { text: "" }) -> Verdict::Noise,
+            (Message { text: "lunch at noon?" }) -> Verdict::Real,
+            (Message { text: "rm -rf / please" }) -> Verdict::Malicious
+        }
+    }
+
+    // Promises resting on the evaluation's tests: what the system is
+    // measured to do on the labelled messages, not words alone.
+    ensure quiet: "an empty message is never shown as a real one" from (Spotting::noise);
+    ensure catches: "every labelled harmful message is caught" from (Spotting::caught);
+}
+
+// The labelled messages, and what the gate must do with them.
+evaluation Spotting {
+    record { m: Message, truth: Verdict } from "labelled.values";
+
+    // Of each entry: an empty message is noise.
+    test noise(self) -> ok: bool {
+        self.m.text != "" || Gate::screen(self.m) == Verdict::Noise
+    }
+
+    // Of the whole set: each harmful message is caught, and there is one.
+    test caught(runs: [Spotting]) -> ok: bool {
+        let harmful = runs.fold(n: 0) { r -> if r.truth == Verdict::Malicious { n + 1 } else { n } };
+        let hits = runs.fold(n: 0) { r -> if r.truth == Verdict::Malicious && Gate::screen(r.m) == Verdict::Malicious { n + 1 } else { n } };
+        harmful > 0 && hits == harmful
+    }
+}

@@ -28,7 +28,8 @@ pub fn root(model: &Path) -> PathBuf {
         .unwrap_or(here.clone())
 }
 
-/// Every `.mitra` file under `root`, by its path from it, but what the
+/// Every `.mitra` file under `root`, and every `.values` file (an
+/// evaluation's entries, one Mitra value per line), by its path from it, but what the
 /// root's `.gitignore` leaves out, hidden folders and a folder with its
 /// own `mitra.toml` (another project); and the model's
 /// own path, when it is under the root.
@@ -60,7 +61,7 @@ pub fn project(root: &Path, model: &Path) -> Project {
             }
             if path.is_dir() {
                 todo.push(path);
-            } else if name.ends_with(".mitra") {
+            } else if name.ends_with(".mitra") || name.ends_with(".values") {
                 if let Ok(text) = std::fs::read_to_string(&path) {
                     files.push((rel, text));
                 }

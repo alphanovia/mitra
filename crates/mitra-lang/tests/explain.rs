@@ -560,7 +560,8 @@ subject location {
     );
     given.insert("X016".to_string());
     // X017 to X020, the tests the model asks for: in tests/model_column.rs.
-    for code in ["X017", "X018", "X019", "X020", "X021"] {
+    // X022 to X024, tests of evaluations: in tests/evaluations.rs.
+    for code in ["X017", "X018", "X019", "X020", "X021", "X022", "X023", "X024"] {
         given.insert(code.to_string());
     }
     let listed = CATALOGUE

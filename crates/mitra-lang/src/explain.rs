@@ -24,7 +24,7 @@
 
 use crate::catalogue::{
     Ask, Finding, Hint, X001, X002, X003, X004, X005, X006, X007, X008, X009, X010, X011, X012,
-    X013, X014, X015, X016, X021,
+    X013, X014, X015, X016, X021, X022, X023, X024,
 };
 use crate::evidence::{self, port, Ledger, Measurement};
 use crate::expression::{eval, Arg, Expression, Fault};
@@ -218,6 +218,11 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     if let Some(tied) = evidence::with_ties(model, ledger) {
         return explain(&tied, ledger, settings);
     }
+    // An evaluation's entries its reader gave, measured: the tests run
+    // on exactly what the system read (round 5, W).
+    if let Some(read) = measured_entries(model, ledger) {
+        return explain(&read, ledger, settings);
+    }
     let index = Index::of(model);
     let library = model::calls(model)
         .unwrap_or_default()
@@ -239,6 +244,8 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         measured: measured_points(&index, ledger),
         points: settings.points,
         ways: Vec::new(),
+        test_runs: Vec::new(),
+        asks: Vec::new(),
     };
     // The links a review answers: those are not taken as written.
     let reviewed: BTreeSet<Prop> = ledger
@@ -360,6 +367,10 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     for (i, m) in &read {
         given.measurement(*i, m);
     }
+    // Each test of an evaluation, on the system: the model's test run in
+    // the world each measured run gave, entry by entry.
+    given.tests(ledger);
+    let test_asks = std::mem::take(&mut given.asks);
     // The model column, and what it lends the system: a claim the model
     // proves on every case, each case measured agreeing.
     let mut side = match settings.runs {
@@ -387,6 +398,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         })
         .collect();
     side.asks.splice(0..0, never);
+    side.asks.splice(0..0, test_asks);
     for c in side.columns.iter().filter(|c| c.lent) {
         given.take(Prop::Named(c.at.to_string()), true, 1, PATH, Source::Lent);
     }
@@ -961,6 +973,29 @@ struct Given<'a, 'm> {
     ways: Vec<(String, Vec<u32>, bool)>,
     /// How many points an `all` of a claim is drawn at (`Settings::points`).
     points: usize,
+    /// Each measured run of a test: what the system's test said, and
+    /// what the model's test gives in the world the run gave.
+    test_runs: Vec<TestRun>,
+    /// The tests of the system the evaluations ask for (X022, X023).
+    asks: Vec<Ask>,
+}
+
+/// A measured run of a test of an evaluation.
+struct TestRun {
+    /// The test, `Spotting::noise`.
+    test: String,
+    /// What it took: the entry, all of them, or nothing.
+    at: Vec<Value>,
+    /// What the system's test said.
+    said: Value,
+    /// What the model's test gives in the world the run gave.
+    model: Option<Value>,
+    /// Its measurement, count and voice.
+    measurement: usize,
+    count: u64,
+    by: String,
+    /// The world, as written for the run.
+    point: String,
 }
 
 impl Given<'_, '_> {
@@ -1004,6 +1039,162 @@ impl Given<'_, '_> {
             },
         );
         self.take(Prop::Named(name), true, 1, CHECK, Source::Written);
+    }
+
+    /// Each test of each evaluation, on the system (round 4): at each
+    /// entry (or all of them, or once), the model's test run in the world
+    /// a measured run of the system's test gave; or, on the entries the
+    /// system's reader gave, the model's test itself, where it calls no
+    /// function of the system. The test holds of the system when it holds
+    /// at every one, and is false when it is false at one. A run of the
+    /// system's test that said otherwise than the model's test in its own
+    /// world is X024; what no run measured is asked for (X022, X023).
+    fn tests(&mut self, ledger: &Ledger) {
+        use crate::model::{Entries, Over};
+        let model = self.model;
+        let exact = Exact {
+            calls: Arc::new(self.library.clone()),
+            log: Default::default(),
+            run: Default::default(),
+        };
+        for part in model.parts.iter().filter(|p| p.kind == Kind::Evaluation) {
+            let entry_type = part
+                .records
+                .iter()
+                .find(|r| r.name == part.name)
+                .map(|r| r.type_())
+                .unwrap_or(crate::simulation::Type::Truth);
+            let reader = match &part.entries {
+                Entries::Measured { measurement, .. } => ledger.measurements.get(*measurement).map(|m| (*measurement, m)),
+                _ => None,
+            };
+            for name in &part.tests {
+                let Some((f, Some(over))) = part.test(name) else { continue };
+                let at = Path::to(&[&part.name, name]);
+                let path = at.to_string();
+                let values: Vec<Value> = part.values().map(<[Value]>::to_vec).unwrap_or_default();
+                if over != Over::Once && part.values().is_none() {
+                    if let Entries::Reader { place } = &part.entries {
+                        self.asks.push(Ask {
+                            code: X023,
+                            at: at.clone(),
+                            from: None,
+                            message: format!(
+                                "the entries of `{}` are what `{}::from` reads at \"{place}\", and no run of it was measured: `{path}` has nothing to run on",
+                                part.name, part.name
+                            ),
+                            line: format!("a run of the code tied to `{}::from` at \"{place}\", its value printed as a row", part.name),
+                            blocking: false,
+                        });
+                    }
+                    continue;
+                }
+                let points: Vec<(String, Vec<Value>)> = match over {
+                    Over::Once => vec![("once".to_string(), vec![])],
+                    Over::Each => values
+                        .iter()
+                        .enumerate()
+                        .map(|(k, v)| (format!("on entry {k}"), vec![v.clone()]))
+                        .collect(),
+                    Over::All => vec![(
+                        format!("on all {} entries", values.len()),
+                        vec![Value::Seq(entry_type.clone(), values.clone())],
+                    )],
+                };
+                // On the reader's entries alone, only a test that calls no
+                // function of the system: the rest needs the system's run.
+                let reached = self.reach(f.body.iter());
+                let alone = reached.iter().all(|g| {
+                    let owner = g.rsplit_once("::").map_or(g.as_str(), |(o, _)| o);
+                    model.parts.iter().any(|p| {
+                        p.name == owner
+                            && (p.kind == Kind::Evaluation || p.file.as_deref().is_some_and(|f| f.starts_with("std/")))
+                    })
+                });
+                let mut pre = vec![];
+                let mut unmeasured = vec![];
+                for (label, args) in &points {
+                    let prop = Prop::Named(format!("{path} {label}"));
+                    pre.push(prop.clone());
+                    let runs: Vec<(Option<Value>, Value, u64, String, usize, String)> = self
+                        .test_runs
+                        .iter()
+                        .filter(|r| r.test == path && r.at == *args)
+                        .map(|r| (r.model.clone(), r.said.clone(), r.count, r.by.clone(), r.measurement, r.point.clone()))
+                        .collect();
+                    let mut taken = false;
+                    for (judged, said, count, by, i, point) in runs {
+                        let shown = |v: &Value| print::value(v);
+                        match judged {
+                            Some(Value::Truth(b)) => {
+                                self.take(prop.clone(), b, count, &by, Source::Measurement(i));
+                                taken = true;
+                                if said != Value::Truth(b) {
+                                    let message = format!(
+                                        "the system's test `{path}` said {} {label}, and the model's test gives {b} in the world that run gave{point}: the system's test does not judge as the evaluation does, and the model's test is taken",
+                                        shown(&said)
+                                    );
+                                    self.finding(X024, &Path::to(&["measurements", &i.to_string()]), message);
+                                }
+                            }
+                            _ => {
+                                let message = format!(
+                                    "the system's test `{path}` said {} {label}, and the model's test gives no truth in the world that run gave{point}: a call it makes has no value there; give it with `given!`",
+                                    shown(&said)
+                                );
+                                self.finding(X024, &Path::to(&["measurements", &i.to_string()]), message);
+                            }
+                        }
+                    }
+                    if !taken && alone {
+                        if let Some((j, m)) = reader {
+                            let (call, named) = call_at(&path, args);
+                            if let Ok(Value::Truth(b)) = eval(&exact, &named, &call) {
+                                self.take(prop.clone(), b, m.count, &m.by, Source::Measurement(j));
+                                taken = true;
+                            }
+                        }
+                    }
+                    if !taken {
+                        unmeasured.push(label.clone());
+                    }
+                    self.write(
+                        format!("{path}, false {label}"),
+                        vec![Prop::Not(Box::new(prop.clone()))],
+                        Prop::Not(Box::new(Prop::Named(path.clone()))),
+                    );
+                }
+                self.write(format!("{path}, at every point"), pre, Prop::Named(path.clone()));
+                let tie = format!("`// mitra: implements {path}` above a function of the tests that runs it on an entry, calls the code through `given!`, and prints its verdict with `check!`");
+                if !unmeasured.is_empty() && unmeasured.len() == points.len() {
+                    self.asks.push(Ask {
+                        code: X022,
+                        at: at.clone(),
+                        from: None,
+                        message: format!("test `{path}` was never run on the system: no measured run of a test tied to it, {}", match points.len() {
+                            1 => "so the evaluation says nothing of the system yet".to_string(),
+                            n => format!("at any of its {n} entries"),
+                        }),
+                        line: tie,
+                        blocking: false,
+                    });
+                } else if !unmeasured.is_empty() {
+                    self.asks.push(Ask {
+                        code: X023,
+                        at: at.clone(),
+                        from: None,
+                        message: format!(
+                            "{} of the {} entries of `{path}` no run of the system measured: {}",
+                            unmeasured.len(),
+                            points.len(),
+                            unmeasured.join(", ")
+                        ),
+                        line: tie,
+                        blocking: false,
+                    });
+                }
+            }
+        }
     }
 
     fn finding(&mut self, code: crate::catalogue::Code, at: &Path, message: String) {
@@ -1357,6 +1548,19 @@ impl Given<'_, '_> {
             // What the model expects: the value it computes.
             let (call, args) = call_at(&path, &x);
             let expected = eval(&exact, &args, &call);
+            // A test of an evaluation: judged by `tests`, entry by entry.
+            if m.seen && matches!(index.items.get(&f), Some(Item::Test)) {
+                self.test_runs.push(TestRun {
+                    test: path.clone(),
+                    at: x.clone(),
+                    said: y.clone(),
+                    model: expected.as_ref().ok().cloned(),
+                    measurement: i,
+                    count: m.count,
+                    by: m.by.clone(),
+                    point: point.clone(),
+                });
+            }
             // The way the model's run took through the function's own
             // `if`s and `match`es: the case of it this run measured.
             let way = match (m.seen, function.body.is_some()) {
@@ -1618,6 +1822,34 @@ impl Given<'_, '_> {
             }
         }
     }
+}
+
+/// The model with each evaluation's entries its reader gave: the last
+/// measured run of `E::from` at the place the record names. `None` when
+/// no evaluation reads its entries, or none was measured.
+fn measured_entries(model: &Model, ledger: &Ledger) -> Option<Model> {
+    use crate::model::Entries;
+    let mut changed = false;
+    let mut model = model.clone();
+    for part in model.parts.iter_mut() {
+        let Entries::Reader { place } = &part.entries else { continue };
+        let reader = format!("{}::{}", part.name, crate::model::READER);
+        let found = ledger.measurements.iter().enumerate().rev().find_map(|(i, m)| {
+            let at_place = m.inputs.iter().any(|(p, v)| {
+                p.names.len() == 3 && format!("{}::{}", p.names[0], p.names[1]) == reader && *v == Value::Text(place.clone())
+            });
+            let gave = m.outputs.iter().find(|(p, _)| p.names.len() == 3 && format!("{}::{}", p.names[0], p.names[1]) == reader);
+            match (m.seen && at_place, gave) {
+                (true, Some((_, Value::Seq(_, values)))) => Some((i, values.clone())),
+                _ => None,
+            }
+        });
+        if let Some((measurement, values)) = found {
+            part.entries = Entries::Measured { place: place.clone(), values, measurement };
+            changed = true;
+        }
+    }
+    changed.then_some(model)
 }
 
 /// What opaque functions gave where nothing said what they should: each

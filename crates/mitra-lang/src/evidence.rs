@@ -332,7 +332,7 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
         };
         let prop = matches!(
             index.items.get(&r.prop),
-            Some(Item::Claim | Item::Rule(_) | Item::Require(_) | Item::Ensure(_))
+            Some(Item::Claim | Item::Test | Item::Rule(_) | Item::Require(_) | Item::Ensure(_))
         );
         if let Some(from) = &r.from {
             if !links(&index, &r.prop).contains(from) {
