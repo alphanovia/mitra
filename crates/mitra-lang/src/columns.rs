@@ -295,10 +295,22 @@ fn asks(
     for c in columns {
         if let Said::Contradicted { why } = &c.said {
             if c.by.iter().any(|b| b.starts_with("check") || b == "mc") {
+                // A test of an evaluation whose entries the system gave:
+                // what failed is the system's run, judged by the model.
+                let measured = c.at.names.len() == 2
+                    && model.parts.iter().any(|p| {
+                        p.name == c.at.names[0]
+                            && p.kind == crate::model::Kind::Evaluation
+                            && matches!(p.entries, crate::model::Entries::Measured { .. } | crate::model::Entries::Reader { .. })
+                    });
+                let message = match measured {
+                    true => format!("the system fails `{}` on entries it gave: fix the system, or the evaluation if it asks the wrong thing, then run it again", c.at),
+                    false => format!("the model breaks `{}`: fix the model, then keep the case as a test of the system", c.at),
+                };
                 out.push(ask(
                     X018,
                     &c.at,
-                    format!("the model breaks `{}`: fix the model, then keep the case as a test of the system", c.at),
+                    message,
                     // The row alone, when the reading wrote one.
                     why.split_once("the first: ").map_or(why.clone(), |(_, row)| row.to_string()),
                 ));

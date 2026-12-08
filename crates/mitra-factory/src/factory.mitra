@@ -248,18 +248,18 @@ subject Factory {
     // Correctness: done means a working, verified and validated
     // program, and the model's changes shown.
     ensure only_checked: "the run is done only when Intuition says so and, on what is committed, the program builds clean, some test ran and all pass, nothing is contradicted, and every end-to-end example of the model was measured on it"
-        from (verdict::done_only_held, strict, Runs::done_checked);
+        from (verdict::done_only_held, strict, Runs::done_checked, Ends::done_checked);
     ensure faithful: "the report lists every promise of the requested model the output no longer states, and the diff between them"
-        from (compares);
+        from (compares, Ends::faithful);
 
     // Interface: how a run is asked for and read, kept so that any
     // factory built from this model can be evaluated the same way.
     ensure usage: "the factory runs as `mitra-factory --settings FILE --model DIR --entry FILE --at REV --output BRANCH [--ask TEXT | --ask-file FILE] [--report FILE]`, with settings as factory.example.toml shows (harness claude, opencode or command); --report writes the report as JSON: branch (name, from, tip, or null), stop (Done, OutOfBudget, Stalled or Failed(cause)), cycles, spent (tokens, seconds), tests (run, failed, lint), tally (explained, assumed, contradicted, unsupported, unmeasured), lost, change, and log, a line per session that starts `cycle N Role: T tokens, S s;`"
-        from (traced);
+        from (traced, Cli::exits, Cli::told, Cli::shaped, Cli::every_exit);
 
     // Observability: the input and output, and a line per session.
     ensure traced: "the report holds the requested and output models, their diff, the lost promises, and a line per session with its role, cost, tests, verdicts, size and summary; each session that changed something is a commit"
-        from (writes);
+        from (writes, Ends::committed, Ends::logged);
     ensure accounted: "a run's log accounts for every token the run spent, for each cycle it counted and no other, with the three sessions of each cycle but the last"
         from (Runs::paid, Runs::counted, Runs::cycles_whole);
 
@@ -269,5 +269,5 @@ subject Factory {
 
     // Robustness: faults told, budgets kept.
     ensure robust: "every stop names its cause; a harness or git that fails stops the run as that failure; no session starts past the budget, which is passed by one session at most"
-        from (ended::told, bounded, cycle::stall_counted);
+        from (ended::told, bounded, cycle::stall_counted, Ends::nothing_started, Ends::harness_tried, Ends::every_end);
 }

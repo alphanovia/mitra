@@ -1,0 +1,13 @@
+// The scenarios of the evaluation `Ends` (src/ends.mitra), one a line:
+// tests/ends.rs runs the factory once for each, its sessions scripted.
+Case { name: "done" }
+Case { name: "unformatted" }
+Case { name: "failing_test" }
+Case { name: "contradicted" }
+Case { name: "stalled" }
+Case { name: "harness_twice" }
+Case { name: "harness_once" }
+Case { name: "reworded" }
+Case { name: "refused" }
+Case { name: "no_machine" }
+Case { name: "bad_branch" }

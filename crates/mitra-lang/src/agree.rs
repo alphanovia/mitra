@@ -343,13 +343,17 @@ pub fn tests(model: &Model, exact: &Exact) -> Vec<Agreed> {
                     String::new(),
                 )],
             };
+            let measured = matches!(part.entries, Entries::Measured { .. });
             for (against, args, where_) in runs {
                 let (call, values) = crate::simulation::call_at(&path, &args);
                 let agreement = match eval(exact, &values, &call) {
                     Ok(Value::Truth(true)) => Agreement::Holds,
                     Ok(_) => Agreement::Wrong {
                         code: A029,
-                        why: format!("the model gives false{where_}: it fails its own evaluation there"),
+                        why: match measured {
+                            true => format!("it is false{where_}, an entry the system gave: the system fails the evaluation there"),
+                            false => format!("the model gives false{where_}: it fails its own evaluation there"),
+                        },
                     },
                     Err(Fault::Op(Undefined::Unknown(g))) => Agreement::Unknown {
                         why: format!("`{g}` has no value there: no example, claim or body of it says what it gives, so the run is not decided"),

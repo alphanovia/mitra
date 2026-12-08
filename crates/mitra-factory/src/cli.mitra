@@ -1,0 +1,53 @@
+// The factory from its command line, end to end: the real
+// `mitra-factory` binary run once for each case of cli.cases on the toy
+// counter, its sessions a shell script (the `command` harness). Each
+// case names the stop its report should give; each entry is what the
+// binary then did: its exit code, whether it said why on its error
+// output, and the JSON report it wrote. The tests are the interface
+// `Factory::usage` promises, judged on those runs.
+
+evaluation Cli {
+
+    // One call of the binary: the case, the stop expected ("" where the
+    // command line or the settings are wrong, so no run starts), the exit
+    // code, whether anything was written on the error output, and of the
+    // report: whether it was written, whether its branch is not null,
+    // its stop, and its top-level keys in name order.
+    record {
+        name: [~char], expected: [~char], exit: integer, said: bool,
+        report: bool, branch: bool, stop: [~char], keys: [[~char]]
+    } from "cli.cases";
+
+    // Runs the binary once for each case of the file, in order. Done by
+    // the system: opaque.
+    fn from(place: [~char]) -> entries: [Cli];
+
+    // Exit 0 with a branch, 1 with none (the report says why), 2 when
+    // the command line or the settings are wrong (said on the error
+    // output, and no report).
+    test exits(self) -> ok: bool {
+        (self.exit == 0 && self.report && self.branch)
+            || (self.exit == 1 && self.report && !self.branch)
+            || (self.exit == 2 && !self.report && self.said)
+    }
+
+    // The report names the stop the case expects: its cause, as it is.
+    test told(self) -> ok: bool {
+        self.stop == self.expected
+    }
+
+    // The report holds what `usage` lists: branch, stop, cycles, spent,
+    // tests, tally, lost, change and log; no more.
+    test shaped(self) -> ok: bool {
+        !self.report
+            || self.keys == ["branch", "change", "cycles", "log", "lost", "spent", "stop", "tally", "tests"]
+    }
+
+    // The cases reach each exit code.
+    test every_exit(runs: [Cli]) -> ok: bool {
+        let seen = runs.fold((zero: false, one: false, two: false)) { r ->
+            (zero || r.exit == 0, one || r.exit == 1, two || r.exit == 2)
+        };
+        seen.zero && seen.one && seen.two
+    }
+}

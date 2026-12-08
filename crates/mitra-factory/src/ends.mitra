@@ -1,0 +1,91 @@
+// Every way a run can end, end to end: the real factory (real git,
+// cargo and mitra, on the toy counter) run once for each scenario of
+// ends.cases, its sessions scripted. Each entry puts what the scripted
+// sessions did (files changed, promises reworded, harness faults, a
+// `done` said) beside what the run's report and the repository it
+// delivered to then show. The tests are the factory's promises about a
+// whole run, judged on those runs.
+
+evaluation Ends {
+
+    // One scenario's run. `changed`: sessions that changed files;
+    // `played`: sessions run, retries included; `faults`: tries the
+    // harness failed; `lines`: the log's session lines; `commits`: on the
+    // output branch past the request's revision; `reworded`: promises a
+    // session loosened; `main_kept`: the requested revision's branch
+    // untouched; `others`: branches the run made besides its output.
+    record {
+        name: [~char], stop: Stop, cycles: integer, branch: bool,
+        commits: integer, changed: integer, played: integer, faults: integer,
+        lines: integer, said_done: bool,
+        run: integer, failed: integer, lint: integer,
+        contradicted: integer, unmeasured: integer,
+        lost: [[~char]], reworded: [[~char]],
+        main_kept: bool, others: integer
+    } from "ends.cases";
+
+    // Runs the factory once for each scenario of the file, in order.
+    // Done by the system: opaque.
+    fn from(place: [~char]) -> entries: [Ends];
+
+    // Done only when Intuition said so on a build where tests ran and
+    // passed, the static checks passed, nothing was contradicted and
+    // every end-to-end example was measured.
+    test done_checked(self) -> ok: bool {
+        self.stop != Stop::Done
+            || (self.said_done && self.run > 0 && self.failed == 0 && self.lint == 0
+                && self.contradicted == 0 && self.unmeasured == 0)
+    }
+
+    // A branch holds the request's commit, then one commit for each
+    // session that changed something, and no other.
+    test committed(self) -> ok: bool {
+        !self.branch || self.commits == self.changed + 1
+    }
+
+    // A line in the log for each session that ran to its end.
+    test logged(self) -> ok: bool {
+        self.lines == self.played - self.faults
+    }
+
+    // The report lists exactly the promises the sessions loosened.
+    test faithful(self) -> ok: bool {
+        self.lost == self.reworded
+    }
+
+    // The run writes its output branch and nothing else of the
+    // repository: the requested revision's branch is where it was.
+    test confined(self) -> ok: bool {
+        self.main_kept && self.others == 0
+    }
+
+    // A refused model or a machine not ready: no session, no cycle, no
+    // branch.
+    test nothing_started(self) -> ok: bool {
+        (self.stop != Stop::Failed(Failure::ModelRefused) && self.stop != Stop::Failed(Failure::Environment))
+            || (!self.branch && self.cycles == 0 && self.played == 0)
+    }
+
+    // A run fails as the harness only once the harness failed twice in a
+    // row; one failure is tried again.
+    test harness_tried(self) -> ok: bool {
+        self.stop != Stop::Failed(Failure::Harness) || self.faults >= 2
+    }
+
+    // The scenarios reach every end: done, out of budget, stalled, and
+    // each failure; and a `done` said that the checks refused.
+    test every_end(runs: [Ends]) -> ok: bool {
+        let seen = runs.fold((done: false, budget: false, stalled: false, harness: false, refused: false, machine: false, git: false, refused_done: false)) { r ->
+            (done || r.stop == Stop::Done,
+             budget || r.stop == Stop::OutOfBudget,
+             stalled || r.stop == Stop::Stalled,
+             harness || r.stop == Stop::Failed(Failure::Harness),
+             refused || r.stop == Stop::Failed(Failure::ModelRefused),
+             machine || r.stop == Stop::Failed(Failure::Environment),
+             git || r.stop == Stop::Failed(Failure::Git),
+             refused_done || (r.said_done && r.stop != Stop::Done))
+        };
+        seen.done && seen.budget && seen.stalled && seen.harness && seen.refused
+            && seen.machine && seen.git && seen.refused_done
+    }
+}

@@ -1,0 +1,14 @@
+// The cases of the evaluation `Cli` (src/cli.mitra), one a line:
+// tests/cli.rs runs the mitra-factory binary once for each. `expected`:
+// the stop its report should name ("" where no report should be written).
+Case { name: "done", expected: "Done" }
+Case { name: "stalled", expected: "Stalled" }
+Case { name: "refused", expected: "Failed(ModelRefused)" }
+Case { name: "harness_missing", expected: "Failed(Environment)" }
+Case { name: "no_mitra", expected: "Failed(Environment)" }
+Case { name: "unknown_option", expected: "" }
+Case { name: "twice", expected: "" }
+Case { name: "bare", expected: "" }
+Case { name: "both_asks", expected: "" }
+Case { name: "unknown_harness", expected: "" }
+Case { name: "no_settings", expected: "" }
