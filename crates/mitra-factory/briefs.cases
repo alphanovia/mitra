@@ -1,0 +1,5 @@
+// The scenarios of the evaluation `Briefs` (src/briefs.mitra), one a
+// line: tests/briefs.rs runs the factory once for each and keeps every brief.
+Case { name: "build" }
+Case { name: "failing" }
+Case { name: "evaluated" }

@@ -1,0 +1,11 @@
+// The changes of the evaluation `Losses` (src/tools.mitra), made to the
+// toy counter's model, and how many promises each loses.
+LossCase { name: "same", want: 0 }
+LossCase { name: "layout", want: 0 }
+LossCase { name: "reworded_claim", want: 1 }
+LossCase { name: "removed_claim", want: 1 }
+LossCase { name: "added_claim", want: 0 }
+LossCase { name: "reworded_ensure", want: 1 }
+LossCase { name: "weaker_ensure", want: 1 }
+LossCase { name: "removed_rule", want: 1 }
+LossCase { name: "removed_test", want: 1 }

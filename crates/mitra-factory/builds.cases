@@ -1,0 +1,11 @@
+// The trees of the evaluation `Builds` (src/tools.mitra), and what the
+// factory's build should count on each: tests run, tests failed (a build
+// that fails is a failed test), static checks failed.
+BuildCase { name: "clean", run: 2, failed: 0, lint: 0 }
+BuildCase { name: "unformatted", run: 2, failed: 0, lint: 1 }
+BuildCase { name: "clippy", run: 2, failed: 0, lint: 1 }
+BuildCase { name: "warning", run: 2, failed: 0, lint: 1 }
+BuildCase { name: "two_checks", run: 2, failed: 0, lint: 2 }
+BuildCase { name: "failing", run: 2, failed: 1, lint: 0 }
+BuildCase { name: "broken", run: 0, failed: 1, lint: 1 }
+BuildCase { name: "none", run: 0, failed: 1, lint: 0 }

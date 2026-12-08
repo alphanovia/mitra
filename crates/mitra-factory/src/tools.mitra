@@ -1,0 +1,94 @@
+// The factory's own checks, end to end, on labelled cases: the real
+// build (cargo, its static checks, the tests), the real `mitra explain`
+// and the factory's comparison of two models, each run on small trees
+// and models made for the purpose. Each case says what the check should
+// find; each entry puts that beside what the check found.
+
+// The build: one entry a tree of builds.cases.
+evaluation Builds {
+
+    // `run`, `failed`, `lint`: what `Build::run` found; `want_*`: what
+    // the case says it should.
+    record {
+        name: [~char], run: integer, failed: integer, lint: integer,
+        want_run: integer, want_failed: integer, want_lint: integer
+    } from "builds.cases";
+
+    // Builds each tree of the file with the factory's build. Opaque.
+    fn from(place: [~char]) -> entries: [Builds];
+
+    // The tests are run and counted: how many ran, how many failed (a
+    // build that fails is a failed test).
+    test tests_counted(self) -> ok: bool {
+        self.run == self.want_run && self.failed == self.want_failed
+    }
+
+    // Format, lints and compiler warnings are checked: each check that
+    // fails is counted.
+    test checks_counted(self) -> ok: bool {
+        self.lint == self.want_lint
+    }
+
+    // The cases reach a clean build, a failed test, a build that fails,
+    // and a check that fails on code whose tests pass.
+    test every_outcome(runs: [Builds]) -> ok: bool {
+        let seen = runs.fold((clean: false, failing: false, broken: false, lint: false)) { b ->
+            (clean || (b.want_run > 0 && b.want_failed == 0 && b.want_lint == 0),
+             failing || (b.want_run > 0 && b.want_failed > 0),
+             broken || (b.want_run == 0 && b.want_failed > 0),
+             lint || (b.want_failed == 0 && b.want_lint > 0))
+        };
+        seen.clean && seen.failing && seen.broken && seen.lint
+    }
+}
+
+// Mitra's verdicts: one entry a tree of verdicts.cases, built, then
+// judged by `Mitra::explain` against the toy's model.
+evaluation Verdicts {
+
+    // What `Mitra::explain` counted, and whether the case says something
+    // must come out contradicted, or explained.
+    record {
+        name: [~char], explained: integer, assumed: integer,
+        contradicted: integer, unsupported: integer, asks: integer,
+        want_contradicted: bool, want_explained: bool
+    } from "verdicts.cases";
+
+    // Builds each tree and asks Mitra. Opaque.
+    fn from(place: [~char]) -> entries: [Verdicts];
+
+    // Every promise of the model gets a verdict: some are counted, and
+    // every ask comes with them.
+    test judged(self) -> ok: bool {
+        self.explained + self.assumed + self.contradicted + self.unsupported > 0
+    }
+
+    // Code that breaks the model, or a test tied to a promise that
+    // fails, is counted as contradicted; code that keeps it is not.
+    test contradiction_seen(self) -> ok: bool {
+        (self.contradicted > 0) == self.want_contradicted
+    }
+
+    // Code tied to the model with tests that pass explains something.
+    test explanation_seen(self) -> ok: bool {
+        !self.want_explained || self.explained > 0
+    }
+}
+
+// The comparison of the requested model with the output: one entry a
+// change of losses.cases, made to the toy's model.
+evaluation Losses {
+
+    // The promises `Mitra::lost` lists, and how many the case says the
+    // change loses.
+    record { name: [~char], lost: [[~char]], want: integer } from "losses.cases";
+
+    // Changes the toy's model as each case says and compares. Opaque.
+    fn from(place: [~char]) -> entries: [Losses];
+
+    // Each promise the change loses is listed, and no other: claims,
+    // ensures, requires, rules and the tests of evaluations alike.
+    test listed(self) -> ok: bool {
+        self.lost.len() == self.want
+    }
+}

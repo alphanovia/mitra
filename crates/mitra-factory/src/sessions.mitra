@@ -1,0 +1,74 @@
+// The machine and the sessions on it, end to end: the real factory
+// (real git, cargo and mitra, on the toy counter) run once for each case
+// of sessions.cases, every session a fake `claude` given the factory's
+// real Claude Code command line. The fake writes down each call: its
+// arguments, its folder, whether it inherited the factory's own Claude
+// Code, the commits it could read, whether a keep-awake process ran,
+// whether it was the machine's probe, and the tokens it said it spent.
+// Each case says whether the machine has what the sessions need.
+
+// One call of the harness, as the fake wrote it down; `logged_tokens`:
+// what the run's log line for that session says it cost (0 for a probe).
+evaluation record Call {
+    probe: bool, args: [[~char]], in_folder: bool, history: integer,
+    nested: bool, awake: bool, said_tokens: integer, logged_tokens: integer
+}
+
+evaluation Sessions {
+
+    // One run: the case, whether the case says the machine is ready,
+    // whether the run got past the probe, and every call of the harness.
+    record { name: [~char], want_ready: bool, ready: bool, calls: [Call] } from "sessions.cases";
+
+    // Runs the factory once for each case of the file. Opaque.
+    fn from(place: [~char]) -> entries: [Sessions];
+
+    fn has(xs: [[~char]], x: [~char]) -> h: bool {
+        xs.fold(found: false) { y -> found || y == x }
+    }
+
+    // A run starts only where the machine is ready (git, the build, the
+    // checks, mitra, each harness's shell), and where it is not, no
+    // session runs: only the probe.
+    test ready_checked(self) -> ok: bool {
+        self.ready == self.want_ready
+            && (self.ready || self.calls.fold(none: true) { c -> none && c.probe })
+    }
+
+    // Each harness runs bare: none of the user's own instructions,
+    // memory, hooks or tools (`--safe-mode`, `--strict-mcp-config`), and
+    // not as a part of a Claude Code the factory itself runs in.
+    test bare(self) -> ok: bool {
+        self.calls.fold(every: true) { c ->
+            every && Sessions::has(c.args, "--safe-mode") && Sessions::has(c.args, "--strict-mcp-config") && !c.nested
+        }
+    }
+
+    // A session starts with no memory but its brief, the git history and
+    // the folder: no session kept, in the work folder, with the commits
+    // before it to read.
+    test fresh(self) -> ok: bool {
+        self.calls.fold(every: true) { c ->
+            every && Sessions::has(c.args, "--no-session-persistence")
+                && (c.probe || (c.in_folder && c.history > 0))
+        }
+    }
+
+    // A session gives back its cost: the log counts the tokens the
+    // harness said, no more, no less.
+    test paid(self) -> ok: bool {
+        self.calls.fold(every: true) { c -> every && (c.probe || c.said_tokens == c.logged_tokens) }
+    }
+
+    // Once the machine is found ready, it is kept awake until the run
+    // ends: a keep-awake process runs during every session.
+    test awake(self) -> ok: bool {
+        self.calls.fold(every: true) { c -> every && (c.probe || c.awake) }
+    }
+
+    // The cases reach a ready machine and one that is not.
+    test both(runs: [Sessions]) -> ok: bool {
+        let seen = runs.fold((ready: false, not: false)) { r -> (ready || r.want_ready, not || !r.want_ready) };
+        seen.ready && seen.not
+    }
+}

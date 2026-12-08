@@ -1,0 +1,7 @@
+// The cases of the evaluation `Sessions` (src/sessions.mitra), one a line:
+// tests/machine.rs runs the factory once for each, every session a fake
+// `claude`. `ready`: whether the machine has what the sessions need.
+Case { name: "ready", ready: true }
+Case { name: "no_mitra", ready: false }
+Case { name: "bad_check", ready: false }
+Case { name: "no_probe", ready: false }

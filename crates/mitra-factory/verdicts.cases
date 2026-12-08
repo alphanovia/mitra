@@ -1,0 +1,7 @@
+// The trees of the evaluation `Verdicts` (src/tools.mitra), judged by
+// `mitra explain` against the toy counter's model: whether something must
+// come out contradicted, and whether something must come out explained.
+VerdictCase { name: "clean", contradicted: false, explained: true }
+VerdictCase { name: "buggy", contradicted: true, explained: false }
+VerdictCase { name: "failing", contradicted: true, explained: false }
+VerdictCase { name: "none", contradicted: false, explained: false }

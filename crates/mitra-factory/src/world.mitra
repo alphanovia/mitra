@@ -37,8 +37,10 @@ environment Mitra {
     // The promises of `old` that `new` no longer states as written.
     fn lost(old: Model, new: Model) -> ps: [Promise];
 
-    ensure judges: "Mitra gives each thing a model promises a verdict, from the code, its tests and the store, and counts the end-to-end examples of the model that no test of the built program measured";
-    ensure compares: "Mitra lists each promise of a model that another no longer states as it does";
+    ensure judges: "Mitra gives each thing a model promises a verdict, from the code, its tests and the store, and counts the end-to-end examples of the model that no test of the built program measured"
+        from (Verdicts::judged, Verdicts::contradiction_seen, Verdicts::explanation_seen);
+    ensure compares: "Mitra lists each promise of a model that another no longer states as it does"
+        from (Losses::listed);
 }
 
 environment Build {
@@ -50,7 +52,8 @@ environment Build {
     // The code and model's size: their lines, blank lines and comments aside.
     fn size(m: Model, t: Tree) -> n: integer;
 
-    ensure tested: "the factory builds the code, checks its format, lints and warnings, and runs its tests itself";
+    ensure tested: "the factory builds the code, checks its format, lints and warnings, and runs its tests itself"
+        from (Builds::tests_counted, Builds::checks_counted, Builds::every_outcome);
 }
 
 // A coding harness: Claude Code, opencode, a command (any program: the
@@ -68,7 +71,8 @@ environment Coder {
     // harness failed.
     fn work(self, b: Brief, f: Folder) -> r: Result<Session, Fault>;
 
-    ensure works: "a session starts with no memory but its brief, the git history and the folder, and gives back its verdict and focus if asked, its summary and its cost";
+    ensure works: "a session starts with no memory but its brief, the git history and the folder, and gives back its verdict and focus if asked, its summary and its cost"
+        from (Sessions::fresh, Sessions::paid, Briefs::focus_told, Ends::done_checked);
 }
 
 // The machine the sessions run on.
@@ -81,7 +85,8 @@ environment Machine {
     // until the run ends, the machine is kept from sleeping.
     fn probe(f: Folder, cs: [Coder]) -> r: Result<Folder, Log>;
 
-    ensure ready: "a run starts only where git, the build, the tests, mitra and each harness's shell work, and each harness runs with nothing of the user's own, on a machine kept awake until the run ends";
+    ensure ready: "a run starts only where git, the build, the tests, mitra and each harness's shell work, and each harness runs with nothing of the user's own, on a machine kept awake until the run ends"
+        from (Sessions::ready_checked, Sessions::bare, Sessions::awake, Sessions::both);
 }
 
 // What each session is told. Opaque: text.
@@ -112,6 +117,8 @@ subject Briefing {
     // Compress: what the last search changed.
     fn compress(p: Prompt, ask: Prompt, last: Diff, f: Folder, w: Run) -> b: Brief;
 
-    ensure told: "each session is told its role, the ask and the state it starts from: Intuition the whole state, Search its focus, Compress what the search changed";
-    ensure guided: "each session is told which of Mitra's asks block done and which are only advice, and to meet the blocking ones first";
+    ensure told: "each session is told its role, the ask and the state it starts from: Intuition the whole state, Search its focus, Compress what the search changed"
+        from (Briefs::role_told, Briefs::ask_told, Briefs::state_told, Briefs::focus_told, Briefs::change_told, Briefs::every_role);
+    ensure guided: "each session is told which of Mitra's asks block done and which are only advice, and to meet the blocking ones first"
+        from (Briefs::guided, Briefs::classified);
 }

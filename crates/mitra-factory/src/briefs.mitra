@@ -1,0 +1,90 @@
+// What each session is told, end to end: the briefs the real factory
+// (real git, cargo and mitra, on the toy counter) gave its scripted
+// sessions, one entry a brief, for each scenario of briefs.cases. Each
+// entry holds the brief cut into its headings and its lines, beside
+// what the session should have been told: the ask, the focus Intuition
+// gave, the files the last search changed, and the codes of the asks
+// Mitra made. The tests are the promises of `Briefing`, judged on them.
+
+evaluation Briefs {
+
+    // One brief. `headings`: its lines that start with `#`; `lines`: all
+    // its lines, trimmed; `focus`: the focus Intuition gave before it ("" for
+    // none); `changed`: the files the last search wrote; `blocking` and
+    // `advice`: the ask codes its asks guide names on each side; `asked`:
+    // the codes of the asks Mitra made that the brief passes on.
+    record {
+        scenario: [~char], role: Role, cycle: integer,
+        headings: [[~char]], lines: [[~char]],
+        ask: [~char], focus: [~char], changed: [[~char]],
+        blocking: [[~char]], advice: [[~char]], asked: [[~char]]
+    } from "briefs.cases";
+
+    // Runs the factory once for each scenario of the file and keeps every
+    // brief its sessions got. Done by the system: opaque.
+    fn from(place: [~char]) -> entries: [Briefs];
+
+    // Whether a list of texts holds one.
+    fn has(xs: [[~char]], x: [~char]) -> h: bool {
+        xs.fold(found: false) { y -> found || y == x }
+    }
+
+    // Each session is told its role.
+    test role_told(self) -> ok: bool {
+        let role = match self.role { Role::Intuition => "Intuition", Role::Search => "Search", Role::Compress => "Compress" };
+        Briefs::has(self.headings, "# Your role: " ++ role)
+    }
+
+    // Each session is told the ask, as it was asked.
+    test ask_told(self) -> ok: bool {
+        Briefs::has(self.lines, self.ask)
+    }
+
+    // Each session is told the state it starts from; Intuition also the
+    // last cycle, the whole state.
+    test state_told(self) -> ok: bool {
+        Briefs::has(self.headings, "## The state")
+            && (self.role != Role::Intuition || Briefs::has(self.headings, "## The last cycle"))
+    }
+
+    // Search is told the focus Intuition gave.
+    test focus_told(self) -> ok: bool {
+        self.role != Role::Search
+            || (Briefs::has(self.headings, "## Your focus") && (self.focus == "" || Briefs::has(self.lines, self.focus)))
+    }
+
+    // Compress is told what the last search changed: each file it wrote.
+    test change_told(self) -> ok: bool {
+        self.role != Role::Compress
+            || (Briefs::has(self.headings, "## What the last search changed")
+                && self.changed.fold(every: true) { f -> every && Briefs::has(self.lines, "+++ b/" ++ f) })
+    }
+
+    // Each session is told which asks block done and which are advice:
+    // failures and contradictions (X015, X018) and unmeasured end-to-end
+    // examples (X021) block; links to review (X012) are advice; no code
+    // is on both sides.
+    test guided(self) -> ok: bool {
+        Briefs::has(self.headings, "## Mitra's asks: what blocks done, what is advice")
+            && Briefs::has(self.blocking, "X015") && Briefs::has(self.blocking, "X018")
+            && Briefs::has(self.blocking, "X021") && Briefs::has(self.advice, "X012")
+            && self.blocking.fold(apart: true) { c -> apart && !Briefs::has(self.advice, c) }
+    }
+
+    // Every ask Mitra made that the brief passes on is one the guide
+    // says blocks or is advice: none is left for the session to guess.
+    test classified(self) -> ok: bool {
+        self.asked.fold(every: true) { c -> every && (Briefs::has(self.blocking, c) || Briefs::has(self.advice, c)) }
+    }
+
+    // The scenarios give every role a brief, a search a focus, and a
+    // compression a change to be told.
+    test every_role(runs: [Briefs]) -> ok: bool {
+        let seen = runs.fold((intuition: false, search: false, compress: false)) { b ->
+            (intuition || b.role == Role::Intuition,
+             search || (b.role == Role::Search && b.focus != ""),
+             compress || (b.role == Role::Compress && b.changed.len() > 0))
+        };
+        seen.intuition && seen.search && seen.compress
+    }
+}
