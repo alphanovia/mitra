@@ -1,0 +1,16 @@
+// The budget's limit cases for the evaluation `Limits` (src/limits.mitra):
+// one Mitra value a line, read by tests/limits.rs, which runs the factory
+// once for each. Each scripted session costs 100 tokens; where the time
+// budget is under a minute, each also takes just over a second.
+Case { name: "no_cycle", budget: Budget { cycles: 0, tokens: 1000000, seconds: 3600, stall: 5 } }
+Case { name: "one_cycle", budget: Budget { cycles: 1, tokens: 1000000, seconds: 3600, stall: 5 } }
+Case { name: "two_cycles", budget: Budget { cycles: 2, tokens: 1000000, seconds: 3600, stall: 5 } }
+Case { name: "no_token", budget: Budget { cycles: 5, tokens: 0, seconds: 3600, stall: 5 } }
+Case { name: "one_token", budget: Budget { cycles: 5, tokens: 1, seconds: 3600, stall: 5 } }
+Case { name: "tokens_met", budget: Budget { cycles: 5, tokens: 300, seconds: 3600, stall: 5 } }
+Case { name: "tokens_one_over", budget: Budget { cycles: 5, tokens: 301, seconds: 3600, stall: 5 } }
+Case { name: "no_second", budget: Budget { cycles: 5, tokens: 1000000, seconds: 0, stall: 5 } }
+Case { name: "two_seconds", budget: Budget { cycles: 5, tokens: 1000000, seconds: 2, stall: 5 } }
+Case { name: "no_stall", budget: Budget { cycles: 5, tokens: 1000000, seconds: 3600, stall: 0 } }
+Case { name: "one_stall", budget: Budget { cycles: 5, tokens: 1000000, seconds: 3600, stall: 1 } }
+Case { name: "two_stalls", budget: Budget { cycles: 5, tokens: 1000000, seconds: 3600, stall: 2 } }

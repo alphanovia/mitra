@@ -1101,15 +1101,19 @@ impl Given<'_, '_> {
                         vec![Value::Seq(entry_type.clone(), values.clone())],
                     )],
                 };
-                // On the reader's entries alone, only a test that calls no
-                // function of the system: the rest needs the system's run.
+                // On the reader's entries alone, only a test whose calls
+                // the model can run itself: the evaluation's own, std's,
+                // and functions with a body (the model's rule, judging the
+                // measured entries). An opaque function needs the system's
+                // run, its values given by `given!`.
                 let reached = self.reach(f.body.iter());
                 let alone = reached.iter().all(|g| {
                     let owner = g.rsplit_once("::").map_or(g.as_str(), |(o, _)| o);
-                    model.parts.iter().any(|p| {
+                    let own = model.parts.iter().any(|p| {
                         p.name == owner
                             && (p.kind == Kind::Evaluation || p.file.as_deref().is_some_and(|f| f.starts_with("std/")))
-                    })
+                    });
+                    own || self.index.functions.get(g).is_some_and(|h| h.body.is_some())
                 });
                 let mut pre = vec![];
                 let mut unmeasured = vec![];

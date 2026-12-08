@@ -41,5 +41,5 @@ subject Judge {
     ensure strict: "the run is done only when the program builds clean of format, lint and compiler warnings, some test ran and none failed, nothing is contradicted, and every end-to-end example of the model was measured on the built program"
         from (holds::tested, holds::clean, holds::consistent, holds::validated);
     ensure bounded: "no session starts once the cycles, tokens or time are spent, or once too many cycles in a row changed nothing"
-        from (over::within);
+        from (over::within, Limits::kept, Limits::spent_out, Limits::stalled, Limits::limits);
 }

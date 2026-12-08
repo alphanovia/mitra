@@ -1,0 +1,60 @@
+// The budget judged at its limits: the real factory run (real git,
+// cargo and mitra; scripted sessions, each costing 100 tokens) with
+// very small budgets, one entry a run. The cases (their names and
+// budgets) are in limits.cases; the code that runs them is the reader.
+// What the runs must show is the model's own rule, `Judge::over`, read
+// on what each run's report says: no session starts once the budget
+// says stop, so tokens and time pass the budget by one session at most.
+
+evaluation Limits {
+
+    // One run: its case, the budget it was given, how it stopped, the
+    // cycles it counted, what it spent, and its sessions' log lines.
+    record {
+        case: [~char], budget: Budget, stop: Stop, cycles: integer,
+        spent: Spent, sessions: [Line]
+    } from "limits.cases";
+
+    // Runs the factory once for each case of the file, in order, and
+    // reads each run's report. Done by the system: opaque.
+    fn from(place: [~char]) -> entries: [Limits];
+
+    // Every session started while the budget allowed it: before each,
+    // the cycles already counted and what was spent left `Judge::over`
+    // saying go on. Stalls are judged by `stalled`, so none is counted
+    // here.
+    test kept(self) -> ok: bool {
+        self.sessions.fold((ok: true, spent: Spent { tokens: 0, seconds: 0 })) { s ->
+            (ok && match Judge::over(self.budget, s.cycle - 1, 0, spent) { Option::None => true, _ => false },
+             Spent { tokens: spent.tokens + s.spent.tokens, seconds: spent.seconds + s.spent.seconds })
+        }.ok
+    }
+
+    // A run out of budget stopped because the budget said so, on what it
+    // had counted and spent at the end.
+    test spent_out(self) -> ok: bool {
+        self.stop != Stop::OutOfBudget
+            || Judge::over(self.budget, self.cycles, 0, self.spent) == Option::Some(Stop::OutOfBudget)
+    }
+
+    // A stalled run counted as many cycles as the stall allows, and no
+    // more: none of the scripted sessions changes anything.
+    test stalled(self) -> ok: bool {
+        self.stop != Stop::Stalled || self.cycles == self.budget.stall
+    }
+
+    // The cases reach every limit: a run stopped by each of cycles,
+    // tokens, time and stall; one that started no session at all; and
+    // one whose last session passed the token budget.
+    test limits(runs: [Limits]) -> ok: bool {
+        let seen = runs.fold((cycles: false, tokens: false, seconds: false, stall: false, none: false, past: false)) { r ->
+            (cycles || (r.stop == Stop::OutOfBudget && r.cycles >= r.budget.cycles),
+             tokens || (r.stop == Stop::OutOfBudget && r.spent.tokens >= r.budget.tokens && r.cycles < r.budget.cycles),
+             seconds || (r.stop == Stop::OutOfBudget && r.spent.seconds >= r.budget.seconds && r.spent.tokens < r.budget.tokens),
+             stall || r.stop == Stop::Stalled,
+             none || r.sessions.len() == 0,
+             past || r.spent.tokens > r.budget.tokens)
+        };
+        seen.cycles && seen.tokens && seen.seconds && seen.stall && seen.none && seen.past
+    }
+}
