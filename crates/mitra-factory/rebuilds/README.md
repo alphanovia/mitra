@@ -11,5 +11,5 @@ cargo and mitra.
   three roles, Done in 4 cycles, 673k tokens, 25 min.
 
 A new run costs a real model (hundreds of thousands of tokens) and a
-signed-in harness: run `crates/mitra-factory/selfbuild/run.sh` where
+signed-in harness: run the factory on src/ in a fresh repository where
 Claude Code is signed in, then add the output here.
