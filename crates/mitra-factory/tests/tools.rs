@@ -37,6 +37,34 @@ struct Builds {
     want_lint: i64,
 }
 
+/// A test of the system for the evaluation `Counts`: the test run on
+/// its entry, its verdict printed as the test's row (its call has a body
+/// in the model: no given). `MITRA:` stands for the tag, so this crate's own
+/// reader does not take the toy's ties for its own.
+const MEASURED: &str = r#"
+#[cfg(test)]
+mod counts {
+    use super::*;
+
+    fn show(x: Counter) -> String {
+        format!("Counter {{ count: {}, limit: {} }}", x.count, x.limit)
+    }
+
+    // MITRA: implements Counts::capped
+    fn capped(c: Counter) -> bool {
+        c.inc().count <= c.limit
+    }
+
+    #[test]
+    fn counts_capped() {
+        let c = Counter { count: 0, limit: 2 };
+        let ok = capped(c);
+        println!("mitra: row capped (Counts {{ c: {} }}) -> {}", show(c), ok);
+        assert!(ok);
+    }
+}
+"#;
+
 const CLIPPY: &str = "\npub fn same(x: i64) -> bool {\n    x == x\n}\n";
 const WARNING: &str = "\npub fn unused() {\n    let x = 1;\n}\n";
 const BROKEN: &str = "\npub fn broken() -> i64 {\n    \"no\"\n}\n";
@@ -55,6 +83,8 @@ fn code(name: &str) -> Option<(String, String)> {
         "broken" => lib + BROKEN,
         "two_checks" => UNFORMATTED.replace("MITRA:", "mitra:") + CLIPPY,
         "buggy" => buggy,
+        "evaluated" => lib,
+        "evaluated_measured" => lib + &MEASURED.replace("MITRA:", "mitra:"),
         "none" => return None,
         other => panic!("no tree `{other}`"),
     };
@@ -96,6 +126,7 @@ struct VerdictCase {
     name: String,
     contradicted: bool,
     explained: bool,
+    unmeasured: i64,
 }
 
 // mitra: implements Verdicts
@@ -106,24 +137,43 @@ struct Verdicts {
     assumed: i64,
     contradicted: i64,
     unsupported: i64,
+    unmeasured: i64,
     asks: i64,
     want_contradicted: bool,
     want_explained: bool,
+    want_unmeasured: i64,
+}
+
+/// The toy's model, with the evaluation `Counts` added for the cases
+/// that have one.
+fn judged_model(name: &str) -> v::Model {
+    let mut m = counter();
+    if name.starts_with("evaluated") {
+        let text = String::from_utf8(m.files["model.mitra"].clone()).unwrap() + EVALUATION;
+        m.files.insert("model.mitra".into(), text.into_bytes());
+    }
+    m
 }
 
 fn judged(c: &VerdictCase) -> Verdicts {
     let f = folder(&c.name);
+    let m = judged_model(&c.name);
+    for (p, bytes) in &m.files {
+        std::fs::write(f.path.join(p), bytes).unwrap();
+    }
     let t = Cargo { checks: checks() }.run(&f, &mitra_factory::git::tree(&f));
-    let y = MitraCli { program: mitra() }.explain(&f, &counter(), &mitra_factory::git::tree(&f), &t);
+    let y = MitraCli { program: mitra() }.explain(&f, &m, &mitra_factory::git::tree(&f), &t);
     Verdicts {
         name: c.name.clone(),
         explained: y.explained,
         assumed: y.assumed,
         contradicted: y.contradicted,
         unsupported: y.unsupported,
+        unmeasured: y.unmeasured,
         asks: y.said.0.iter().filter(|l| l.starts_with("ask[")).count() as i64,
         want_contradicted: c.contradicted,
         want_explained: c.explained,
+        want_unmeasured: c.unmeasured,
     }
 }
 

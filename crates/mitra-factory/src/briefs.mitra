@@ -61,13 +61,17 @@ evaluation Briefs {
     }
 
     // Each session is told which asks block done and which are advice:
-    // failures and contradictions (X015, X018) and unmeasured end-to-end
-    // examples (X021) block; links to review (X012) are advice; no code
-    // is on both sides.
+    // failures and contradictions (X015, X018), unmeasured end-to-end
+    // examples (X021), evaluation tests not run on the system or not on
+    // every entry (X022, X023), and a system's test that judges otherwise
+    // than the evaluation (X024) block; links to review (X012) are
+    // advice; no code is on both sides.
     test guided(self) -> ok: bool {
         Briefs::has(self.headings, "## Mitra's asks: what blocks done, what is advice")
             && Briefs::has(self.blocking, "X015") && Briefs::has(self.blocking, "X018")
-            && Briefs::has(self.blocking, "X021") && Briefs::has(self.advice, "X012")
+            && Briefs::has(self.blocking, "X021") && Briefs::has(self.blocking, "X022")
+            && Briefs::has(self.blocking, "X023") && Briefs::has(self.blocking, "X024")
+            && Briefs::has(self.advice, "X012")
             && self.blocking.fold(apart: true) { c -> apart && !Briefs::has(self.advice, c) }
     }
 

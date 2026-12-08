@@ -1,7 +1,11 @@
 // The trees of the evaluation `Verdicts` (src/tools.mitra), judged by
 // `mitra explain` against the toy counter's model: whether something must
-// come out contradicted, and whether something must come out explained.
-VerdictCase { name: "clean", contradicted: false, explained: true }
-VerdictCase { name: "buggy", contradicted: true, explained: false }
-VerdictCase { name: "failing", contradicted: true, explained: false }
-VerdictCase { name: "none", contradicted: false, explained: false }
+// come out contradicted, whether something must come out explained, and
+// how many things the built program must leave unmeasured. The
+// `evaluated` cases add the evaluation `Counts` to the model.
+VerdictCase { name: "clean", contradicted: false, explained: true, unmeasured: 0 }
+VerdictCase { name: "buggy", contradicted: true, explained: false, unmeasured: 0 }
+VerdictCase { name: "failing", contradicted: true, explained: false, unmeasured: 0 }
+VerdictCase { name: "none", contradicted: false, explained: false, unmeasured: 0 }
+VerdictCase { name: "evaluated", contradicted: false, explained: true, unmeasured: 1 }
+VerdictCase { name: "evaluated_measured", contradicted: false, explained: true, unmeasured: 0 }

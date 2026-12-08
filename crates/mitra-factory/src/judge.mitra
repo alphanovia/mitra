@@ -10,8 +10,9 @@ subject Judge {
     // The program builds clean (format, lints and compiler warnings),
     // some test ran and none failed (a failed build is a failed test),
     // nothing is contradicted (by a test or by the model's own runs),
-    // and every end-to-end example of the model's outer parts was
-    // measured on the built program. What is assumed or unsupported is
+    // and every end-to-end example of the model's outer parts, and every
+    // test of its evaluations on every entry, was measured on the built
+    // program. What is assumed or unsupported is
     // reported, not counted against done.
     fn holds(t: Tests, y: Tally) -> h: bool {
         t.run > 0 && t.failed == 0 && t.lint == 0 && y.contradicted == 0 && y.unmeasured == 0
@@ -38,7 +39,7 @@ subject Judge {
         claim within: o != Option::None || (cycles < b.cycles && s.tokens < b.tokens && s.seconds < b.seconds && stall < b.stall);
     }
 
-    ensure strict: "the run is done only when the program builds clean of format, lint and compiler warnings, some test ran and none failed, nothing is contradicted, and every end-to-end example of the model was measured on the built program"
+    ensure strict: "the run is done only when the program builds clean of format, lint and compiler warnings, some test ran and none failed, nothing is contradicted, and every end-to-end example and evaluation test of the model was measured on the built program"
         from (holds::tested, holds::clean, holds::consistent, holds::validated);
     ensure bounded: "no session starts once the cycles, tokens or time are spent, or once too many cycles in a row changed nothing"
         from (over::within, Limits::kept, Limits::spent_out, Limits::stalled, Limits::limits);

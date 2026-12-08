@@ -43,15 +43,17 @@ evaluation Builds {
 }
 
 // Mitra's verdicts: one entry a tree of verdicts.cases, built, then
-// judged by `Mitra::explain` against the toy's model.
+// judged by `Mitra::explain` against the toy's model (with, for the
+// cases that say so, an evaluation added to it).
 evaluation Verdicts {
 
     // What `Mitra::explain` counted, and whether the case says something
     // must come out contradicted, or explained.
     record {
         name: [~char], explained: integer, assumed: integer,
-        contradicted: integer, unsupported: integer, asks: integer,
-        want_contradicted: bool, want_explained: bool
+        contradicted: integer, unsupported: integer, unmeasured: integer,
+        asks: integer,
+        want_contradicted: bool, want_explained: bool, want_unmeasured: integer
     } from "verdicts.cases";
 
     // Builds each tree and asks Mitra. Opaque.
@@ -67,6 +69,13 @@ evaluation Verdicts {
     // fails, is counted as contradicted; code that keeps it is not.
     test contradiction_seen(self) -> ok: bool {
         (self.contradicted > 0) == self.want_contradicted
+    }
+
+    // What the built program has not shown is counted as unmeasured:
+    // each end-to-end example no test ran, and each test of an
+    // evaluation no test of the system ran, on any or on some entries.
+    test unmeasured_counted(self) -> ok: bool {
+        self.unmeasured == self.want_unmeasured
     }
 
     // Code tied to the model with tests that pass explains something.

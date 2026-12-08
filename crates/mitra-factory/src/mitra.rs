@@ -13,10 +13,11 @@ pub struct MitraCli {
     pub program: String,
 }
 
-/// The ask Mitra gives for an end-to-end example of the model that no
-/// measured run of the built program gave (proposed as X021, not built
-/// yet: until then none is counted).
-pub const UNMEASURED: &str = "ask[X021";
+/// The asks Mitra gives for what the built program has not shown: an
+/// end-to-end example of the model no measured run gave (X021), a test
+/// of an evaluation no test of the system ran (X022), or ran on some of
+/// its entries only (X023). Each counts one.
+pub const UNMEASURED: [&str; 3] = ["ask[X021", "ask[X022", "ask[X023"];
 
 impl crate::world::Mitra for MitraCli {
     /// The model alone, written to a folder of its own first. A model
@@ -73,7 +74,7 @@ impl crate::world::Mitra for MitraCli {
                 // What explain found, then every ask (`mitra asks`).
                 let found = out.out.lines().filter(|l| ["contradicted", "finding[", "error["].iter().any(|w| l.starts_with(w)));
                 let said: Vec<String> = found.chain(asks.out.lines().filter(|l| !l.trim().is_empty())).map(String::from).collect();
-                let unmeasured = asks.out.lines().filter(|l| l.starts_with(UNMEASURED)).count() as i64;
+                let unmeasured = asks.out.lines().filter(|l| UNMEASURED.iter().any(|u| l.starts_with(u))).count() as i64;
                 Tally { contradicted: t.contradicted + model_contradicted(&out.out), unmeasured, said: Log(said), ..t }
             }
             None => unread(format!("mitra explain gave no verdict: {}", tail(&format!("{}{}", out.out, out.err), 30))),
@@ -81,9 +82,9 @@ impl crate::world::Mitra for MitraCli {
     }
 }
 
-/// The promises of `old` (each claim, ensure and require, whitespace
-/// and comments aside) that `new` no longer states, or states fewer
-/// times.
+/// The promises of `old` (each claim, ensure, require and rule, and
+/// each test of an evaluation with its body; whitespace and comments
+/// aside) that `new` no longer states, or states fewer times.
 pub fn lost(old: &Model, new: &Model) -> Vec<Promise> {
     let have = promises(new);
     let mut gone = vec![];
@@ -130,6 +131,8 @@ pub fn promises(m: &Model) -> BTreeMap<String, usize> {
 }
 
 /// The statements of one file that start with a promise's keyword.
+/// A word `rule` or `test` that is a name elsewhere (`fn test(…)`) is
+/// followed by `(`, not a space, and is not read as one.
 fn statements(text: &str) -> Vec<String> {
     // The text with comments out, and which characters are in a string.
     let (mut code, mut quoted) = (vec![], vec![]);
@@ -166,14 +169,32 @@ fn statements(text: &str) -> Vec<String> {
     let mut i = 0;
     while i < code.len() {
         let starts = !quoted[i] && (i == 0 || !word(code[i - 1]));
-        let kw = ["claim", "ensure", "require"].iter().any(|k| {
+        let kw = ["claim", "ensure", "require", "rule", "test"].into_iter().find(|k| {
             let k: Vec<char> = k.chars().collect();
             starts && code[i..].starts_with(&k) && code.get(i + k.len()).is_some_and(|c| c.is_whitespace())
         });
-        if kw {
+        if let Some(kw) = kw {
             let mut j = i;
-            while j < code.len() && !(code[j] == ';' && !quoted[j]) {
-                j += 1;
+            if kw == "test" {
+                // A test of an evaluation: its head and its whole body,
+                // up to the brace that closes it.
+                let mut depth = 0;
+                while j < code.len() {
+                    if !quoted[j] && code[j] == '{' {
+                        depth += 1;
+                    } else if !quoted[j] && code[j] == '}' {
+                        depth -= 1;
+                        if depth == 0 {
+                            j += 1;
+                            break;
+                        }
+                    }
+                    j += 1;
+                }
+            } else {
+                while j < code.len() && !(code[j] == ';' && !quoted[j]) {
+                    j += 1;
+                }
             }
             let s: String = code[i..j].iter().collect();
             out.push(s.split_whitespace().collect::<Vec<_>>().join(" "));

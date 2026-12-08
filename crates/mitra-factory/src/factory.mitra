@@ -247,7 +247,7 @@ subject Factory {
 
     // Correctness: done means a working, verified and validated
     // program, and the model's changes shown.
-    ensure only_checked: "the run is done only when Intuition says so and, on what is committed, the program builds clean, some test ran and all pass, nothing is contradicted, and every end-to-end example of the model was measured on it"
+    ensure only_checked: "the run is done only when Intuition says so and, on what is committed, the program builds clean, some test ran and all pass, nothing is contradicted, and every end-to-end example and evaluation test of the model was measured on it"
         from (verdict::done_only_held, strict, Runs::done_checked, Ends::done_checked);
     ensure faithful: "the report lists every promise of the requested model the output no longer states, and the diff between them"
         from (compares, Ends::faithful);

@@ -221,7 +221,7 @@ pub fn check(r: &Report, at: &Run, tip: &Path) -> Vec<Check> {
             let ran = run(&model, at.mitra, &refs);
             let mut asks = refs.clone();
             asks[0] = "asks";
-            let unmeasured = run(&model, at.mitra, &asks).out.lines().filter(|l| l.starts_with("ask[X021")).count() as i64;
+            let unmeasured = run(&model, at.mitra, &asks).out.lines().filter(|l| ["ask[X021", "ask[X022", "ask[X023"].iter().any(|u| l.starts_with(u))).count() as i64;
             let _ = std::fs::remove_file(&report);
             let y = tally_of(&ran.out).map(|y| Tally { unmeasured, ..y }).unwrap_or(Tally { unsupported: 1, ..Tally::default() });
             out.push(is(

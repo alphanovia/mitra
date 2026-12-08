@@ -61,8 +61,10 @@ subject record Tests { run: integer, failed: integer, lint: integer, said: Log, 
 // Mitra's verdicts, one for each thing it judges: an ensure, a require,
 // a claim, a rule, a link and a tie. `contradicted` counts the
 // system's contradictions and the model's own (a claim its runs break).
-// `unmeasured`: the end-to-end examples of the model's outer parts that
-// no measured run of the built program gave. `said`: every ask, as
+// `unmeasured`: what the built program has not shown: the end-to-end
+// examples of the model's outer parts no measured run gave, and the
+// tests of its evaluations no test of the built program ran, on any or
+// on some of their entries. `said`: every ask, as
 // `mitra asks` lists them by kind (explain shows only the first ones).
 subject record Tally { explained: integer, assumed: integer, contradicted: integer, unsupported: integer, unmeasured: integer, said: Log }
 // One promise of a model, as written.

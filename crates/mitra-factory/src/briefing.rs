@@ -21,7 +21,8 @@ The run is done only when Intuition says so and all of these hold on what is com
 - every test passes, and some test ran;
 - the static checks pass: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`;
 - nothing is contradicted: no test tied to a promise fails (X015), no case the model breaks (X018), no measured row disagrees with the model;
-- every end-to-end example of the model (the `examples` of an outer part) was run on the built program and gave its result (X021): write a test that runs it and prints its row.
+- every end-to-end example of the model (the `examples` of an outer part) was run on the built program and gave its result (X021): write a test that runs it and prints its row;
+- every test of the model's evaluations (a `test` in an `evaluation`) was run on the built program on every entry (X022, X023), and judges as the evaluation does (X024): write a test of the system tied `// mitra: implements Evaluation::test` that runs it on each entry against the real code and prints its verdict as a row (`mitra: row test (entry) -> true`), each real call the model leaves opaque printed before it as a given (`mitra: given Part::f (args) -> value`); entries in a file are one Mitra value a line; an evaluation whose entries the code reads (`fn from`) needs that code, tied `// mitra: implements Evaluation::from`, and a test that prints the row of its one run.
 Everything else Mitra asks is advice, to take once nothing blocks: a link or words to review (X012), a case no run took (X017), a promise to claim (X019), an invariant to test over many inputs (X020), a test that measures nothing the model knows (R004). Assumed and unsupported do not block done.
 ";
 

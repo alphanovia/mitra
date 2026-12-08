@@ -24,9 +24,10 @@ user's own setup (`--safe-mode --strict-mcp-config`).
 The run is **done** when Intuition says so and, on what is committed,
 a working, verified and validated program is there: some test ran and
 every test passes, every static check passes, nothing is contradicted
-(by a test, or by Mitra's runs of the model), and every end-to-end
+(by a test, or by Mitra's runs of the model), every test of the
+model's evaluations was run on every entry, and every end-to-end
 example of the model was measured on the built program (counted from
-Mitra's ask X021 once Mitra has it). What Mitra only asks to review
+Mitra's asks X021, X022 and X023). What Mitra only asks to review
 (assumed, unsupported) is advice, in every brief's asks guide, and does
 not block done. It also stops
 when the budget is spent, when cycles change nothing, or when the harness
