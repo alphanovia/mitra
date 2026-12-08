@@ -1,0 +1,46 @@
+// The factory built from scratch by the factory: given its own model
+// alone, in a repository with no code and no history of an earlier
+// factory, a run builds a whole factory. Each entry is such a run, kept
+// in rebuilds/ (the output branch as a git bundle, and the run's
+// report). The reader replays the branch and checks its last commit
+// again with today's build, static checks and mitra: Done then must
+// still be Done now, or the rebuild only met an older, weaker Done.
+
+evaluation Rebuilds {
+
+    // One rebuild: what came before the request (code files in the seed),
+    // what the request commit held besides the model, how the run
+    // stopped, its cycles and cost, then its last commit checked again
+    // today: the tests run and failed, the static checks that failed,
+    // Mitra's contradictions, and the end-to-end examples and evaluation
+    // tests no test of the rebuilt program measured.
+    record {
+        name: [~char], seed_code: integer, asked_code: integer,
+        stop: Stop, cycles: integer, spent: Spent,
+        run: integer, failed: integer, lint: integer,
+        contradicted: integer, unmeasured: integer
+    } from "rebuilds";
+
+    // Replays each folder's bundle, reads its report, and checks the tip
+    // with the factory's own build and Mitra. Done by the system: opaque.
+    fn from(place: [~char]) -> entries: [Rebuilds];
+
+    // From scratch: nothing before the request holds code, and the
+    // request holds the model only.
+    test fresh(self) -> ok: bool {
+        self.seed_code == 0 && self.asked_code == 0
+    }
+
+    // The run ended Done.
+    test done(self) -> ok: bool {
+        self.stop == Stop::Done
+    }
+
+    // What the run delivered still meets Done, checked today: tests ran
+    // and pass, the static checks pass, nothing is contradicted, and
+    // nothing of the model is left unmeasured.
+    test holds_today(self) -> ok: bool {
+        self.run > 0 && self.failed == 0 && self.lint == 0
+            && self.contradicted == 0 && self.unmeasured == 0
+    }
+}

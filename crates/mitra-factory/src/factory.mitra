@@ -264,6 +264,8 @@ subject Factory {
         from (writes, Ends::committed, Ends::logged);
     ensure accounted: "a run's log accounts for every token the run spent, for each cycle it counted and no other, with the three sessions of each cycle but the last"
         from (Runs::paid, Runs::counted, Runs::cycles_whole);
+    ensure rebuilds: "given its own model alone, in a repository with no code and no history of an earlier factory, the factory builds a factory that is done, and still is when checked again with today's tools"
+        from (Rebuilds::fresh, Rebuilds::done, Rebuilds::holds_today);
 
     // Test: the environment, ready before any session.
     ensure equipped: "every session works where git, the build, the tests, mitra and a shell are there, with nothing of the user's own, checked before the first session"
