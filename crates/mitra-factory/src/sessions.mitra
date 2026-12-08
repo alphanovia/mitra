@@ -17,8 +17,10 @@ evaluation record Call {
 evaluation Sessions {
 
     // One run: the case, whether the case says the machine is ready,
-    // whether the run got past the probe, and every call of the harness.
-    record { name: [~char], want_ready: bool, ready: bool, calls: [Call] } from "sessions.cases";
+    // whether the run got past the probe, whether the machine has
+    // something that puts it to sleep (systemd on Linux, macOS), and
+    // every call of the harness.
+    record { name: [~char], want_ready: bool, ready: bool, sleeps: bool, calls: [Call] } from "sessions.cases";
 
     // Runs the factory once for each case of the file. Opaque.
     fn from(place: [~char]) -> entries: [Sessions];
@@ -61,9 +63,10 @@ evaluation Sessions {
     }
 
     // Once the machine is found ready, it is kept awake until the run
-    // ends: a keep-awake process runs during every session.
+    // ends: on a machine that can sleep, a keep-awake process runs
+    // during every session.
     test awake(self) -> ok: bool {
-        self.calls.fold(every: true) { c -> every && (c.probe || c.awake) }
+        !self.sleeps || self.calls.fold(every: true) { c -> every && (c.probe || c.awake) }
     }
 
     // The cases reach a ready machine and one that is not.

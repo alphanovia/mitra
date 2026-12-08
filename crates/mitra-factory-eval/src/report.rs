@@ -19,9 +19,10 @@ pub struct Spent {
 pub struct Tests {
     pub run: i64,
     pub failed: i64,
-    /// The static checks that failed (absent in older reports: 0).
+    /// The static checks that failed. None in a report written before
+    /// the factory ran them: unknown, never read as 0.
     #[serde(default)]
-    pub lint: i64,
+    pub lint: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -30,10 +31,11 @@ pub struct Tally {
     pub assumed: i64,
     pub contradicted: i64,
     pub unsupported: i64,
-    /// The end-to-end examples no measured run gave (absent in older
-    /// reports: 0).
+    /// What no measured run of the built program gave: end-to-end
+    /// examples and evaluation tests. None in a report written before the
+    /// factory counted them: unknown, never read as 0.
     #[serde(default)]
-    pub unmeasured: i64,
+    pub unmeasured: Option<i64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

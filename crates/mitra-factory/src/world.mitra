@@ -84,10 +84,14 @@ environment Machine {
     // builds and tests a crate of one test, and each harness, asked to,
     // runs a shell command in a folder of its own. A harness runs bare: none of
     // the user's own instructions, memory, hooks or tools. From then
-    // until the run ends, the machine is kept from sleeping.
+    // until the run ends, the machine is kept from sleeping; a keep-awake
+    // that does not start is a machine not ready. A machine with nothing
+    // that puts it to sleep (Linux with no systemd: a container) needs
+    // none, and the factory says so. Probed before the model is checked:
+    // mitra missing is the machine's fault, not the model's.
     fn probe(f: Folder, cs: [Coder]) -> r: Result<Folder, Log>;
 
-    ensure ready: "a run starts only where git, the build, the tests, mitra and each harness's shell work, and each harness runs with nothing of the user's own, on a machine kept awake until the run ends"
+    ensure ready: "a run starts only where git, the build, the tests, mitra and each harness's shell work, and each harness runs with nothing of the user's own, on a machine kept awake until the run ends wherever something could put it to sleep"
         from (Sessions::ready_checked, Sessions::bare, Sessions::awake, Sessions::both);
 }
 

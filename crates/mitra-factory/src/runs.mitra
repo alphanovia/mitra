@@ -1,5 +1,8 @@
 // The factory judged on its own runs: each report.json a run wrote,
 // kept in runs/ (a folder a run), read by the code that reads reports.
+// Runs of a factory from before its static checks and unmeasured count
+// are kept apart, in runs/before-checks/, and not read: their Done is
+// not today's.
 // What the report checker of the factory's evaluation crate checks of a
 // report alone is stated here, so that the factory's promises about its
 // report rest on real runs, not on words.

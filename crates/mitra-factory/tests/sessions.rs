@@ -45,6 +45,7 @@ struct Sessions {
     name: String,
     want_ready: bool,
     ready: bool,
+    sleeps: bool,
     calls: Vec<Call>,
 }
 
@@ -148,7 +149,9 @@ fn ran(c: &Case) -> Sessions {
             }
         })
         .collect();
-    Sessions { name: c.name.clone(), want_ready: c.ready, ready: r.stop != v::Stop::Failed(v::Failure::Environment), calls }
+    // Something puts the machine to sleep: macOS, or Linux under systemd.
+    let sleeps = cfg!(target_os = "macos") || (cfg!(target_os = "linux") && Path::new("/run/systemd/system").exists());
+    Sessions { name: c.name.clone(), want_ready: c.ready, ready: r.stop != v::Stop::Failed(v::Failure::Environment), sleeps, calls }
 }
 
 /// Runs the factory once for each case of the file, in order.

@@ -23,12 +23,14 @@ subject Factory {
     require bounded: Judge::bounded;
 
     // ---- A request. An Err is a run with no branch; its report says why.
+    // The machine is probed first: a tool missing there (mitra itself)
+    // is the machine's fault, never the model's.
     fn run(self, q: Request) -> r: Result<Delivery, Report> {
-        match Mitra::check(q.model) {
-            Err(l) => Err(stopped(q, Failure::ModelRefused, l)),
-            Ok(_m) => match Machine::probe(self.folder, [self.agents.intuition.coder, self.agents.search.coder, self.agents.compress.coder]) {
-                Err(l) => Err(stopped(q, Failure::Environment, l)),
-                Ok(_f) => match Git::start(self.folder, q) {
+        match Machine::probe(self.folder, [self.agents.intuition.coder, self.agents.search.coder, self.agents.compress.coder]) {
+            Err(l) => Err(stopped(q, Failure::Environment, l)),
+            Ok(_f) => match Mitra::check(q.model) {
+                Err(l) => Err(stopped(q, Failure::ModelRefused, l)),
+                Ok(_m) => match Git::start(self.folder, q) {
                     Err(l) => Err(stopped(q, Failure::Git, l)),
                     Ok(tip) => self.cycles(q, tip)
                 }
@@ -172,15 +174,15 @@ subject Factory {
     // The settings: three cycles, one harness for the three roles.
     examples {
         // A model Mitra refuses: nothing is built, no branch, the report says why.
-        given Mitra::check(#model) -> Err(#why),
+        given Machine::probe(_, _) -> Ok(#folder),
+              Mitra::check(#model) -> Err(#why),
               Factory::stopped(_, Failure::ModelRefused, #why) -> Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, tests: _, tally: _, input: #model, output: #model, change: _, lost: [], log: #why }
         when Factory::run(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
                           Request { model: #model, ask: #ask, at: #at, output: #out })
         then Err(Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, tests: _, tally: _, input: #model, output: #model, change: _, lost: [], log: #why }),
 
         // A machine without what the sessions need: no session, no branch.
-        given Mitra::check(#model) -> Ok(#model),
-              Machine::probe(_, _) -> Err(#why),
+        given Machine::probe(_, _) -> Err(#why),
               Factory::stopped(_, Failure::Environment, #why) -> Report { stop: Stop::Failed(Failure::Environment), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, tests: _, tally: _, input: #model, output: #model, change: _, lost: [], log: #why }
         when Factory::run(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
                           Request { model: #model, ask: #ask, at: #at, output: #out })

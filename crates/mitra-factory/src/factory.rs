@@ -41,12 +41,14 @@ impl Factory {
     /// A request. An Err is a run with no branch; its report says why.
     #[allow(clippy::result_large_err)] // the model's Err is the whole report
     pub fn run(&self, q: &Request) -> Result<Delivery, Report> {
-        if let Err(l) = self.mitra.check(&q.model) {
-            return Err(stopped(q, Failure::ModelRefused, l));
-        }
+        // The machine first: a tool missing there (mitra itself) is the
+        // machine's fault, not the model's.
         let a = &self.agents;
         if let Err(l) = self.machine.probe(&self.folder, &[&*a.intuition.coder, &*a.search.coder, &*a.compress.coder]) {
             return Err(stopped(q, Failure::Environment, l));
+        }
+        if let Err(l) = self.mitra.check(&q.model) {
+            return Err(stopped(q, Failure::ModelRefused, l));
         }
         match self.git.start(&self.folder, q) {
             Err(l) => Err(stopped(q, Failure::Git, l)),
