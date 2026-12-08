@@ -1113,6 +1113,10 @@ impl Given<'_, '_> {
                 });
                 let mut pre = vec![];
                 let mut unmeasured = vec![];
+                // Points judged on the reader's one measurement: they are
+                // not separate runs of the system, so the test is taken
+                // from that measurement once, not as a conjunction of them.
+                let mut on_reader: Vec<bool> = vec![];
                 for (label, args) in &points {
                     let prop = Prop::Named(format!("{path} {label}"));
                     pre.push(prop.clone());
@@ -1151,6 +1155,7 @@ impl Given<'_, '_> {
                             let (call, named) = call_at(&path, args);
                             if let Ok(Value::Truth(b)) = eval(&exact, &named, &call) {
                                 self.take(prop.clone(), b, m.count, &m.by, Source::Measurement(j));
+                                on_reader.push(b);
                                 taken = true;
                             }
                         }
@@ -1164,7 +1169,12 @@ impl Given<'_, '_> {
                         Prop::Not(Box::new(Prop::Named(path.clone()))),
                     );
                 }
-                self.write(format!("{path}, at every point"), pre, Prop::Named(path.clone()));
+                match (on_reader.len() == points.len(), reader) {
+                    (true, Some((j, m))) if on_reader.iter().all(|b| *b) => {
+                        self.take(Prop::Named(path.clone()), true, m.count, &m.by, Source::Measurement(j));
+                    }
+                    _ => self.write(format!("{path}, at every point"), pre, Prop::Named(path.clone())),
+                }
                 let tie = format!("`// mitra: implements {path}` above a function of the tests that runs it on an entry, calls the code through `given!`, and prints its verdict with `check!`");
                 if !unmeasured.is_empty() && unmeasured.len() == points.len() {
                     self.asks.push(Ask {
@@ -1858,6 +1868,13 @@ fn measured_entries(model: &Model, ledger: &Ledger) -> Option<Model> {
 fn observations(model: &Model, observed: Observed, findings: &mut Vec<Finding>) -> Vec<Hint> {
     let mut by_function: BTreeMap<Path, Vec<Seen>> = BTreeMap::new();
     for ((f, x), seen) in observed {
+        // An evaluation's reader: what it gave are the entries, read.
+        let reader = f.names.len() == 2
+            && f.names[1] == crate::model::READER
+            && model.parts.iter().any(|p| p.name == f.names[0] && p.kind == Kind::Evaluation);
+        if reader {
+            continue;
+        }
         for (i, y) in &seen {
             findings.push(Finding {
                 code: X001,

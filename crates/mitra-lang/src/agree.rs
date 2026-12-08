@@ -335,7 +335,7 @@ pub fn tests(model: &Model, exact: &Exact) -> Vec<Agreed> {
                 Over::Each => entries
                     .iter()
                     .enumerate()
-                    .map(|(k, v)| (format!("test `{name}` on entry {k}"), vec![v.clone()], format!(" at {}", print::value(v))))
+                    .map(|(k, v)| (format!("test `{name}` on entry {k}"), vec![v.clone()], format!(" at {}", print::short(v, 100))))
                     .collect(),
                 Over::All => vec![(
                     format!("test `{name}` on all {} entries", entries.len()),

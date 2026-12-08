@@ -1,0 +1,31 @@
+{
+  "branch": {
+    "from": "f8e0a24d9605e1a26436e80c19bc83fc5179a82d",
+    "name": "iter2",
+    "tip": "7823cd468c3963ba3251012965286075799249e0"
+  },
+  "change": "diff --git a/old/evidence.mitra b/new/evidence.mitra\nindex e54e131..09ef50a 100644\n--- a/old/evidence.mitra\n+++ b/new/evidence.mitra\n@@ -35,6 +35,7 @@ review Git holds by \"agent:factory/intuition\";\n review Mitra holds by \"agent:factory/intuition\";\n review Build holds by \"agent:factory/intuition\";\n review Machine holds by \"agent:factory/intuition\";\n+review Coder holds by \"agent:factory/intuition\";\n review Briefing::intuition holds by \"agent:factory/intuition\";\n review Briefing::search holds by \"agent:factory/intuition\";\n review Briefing::compress holds by \"agent:factory/intuition\";\n",
+  "cycles": 2,
+  "log": [
+    "cycle 1 Intuition: 18319 tokens, 25 s; tests 0 run, 1 failed; 19 explained, 0 assumed, 0 contradicted, 38 unsupported; size 330; says go on; Intuition found the crate deleted (no Cargo.toml, no code, no tests) under an unchanged model; it added no reviews, as there was nothing to check",
+    "cycle 1 Search: 204378 tokens, 635 s; tests 33 run, 0 failed; 1338 explained, 0 assumed, 0 contradicted, 1 unsupported; size 2623; Rebuilt the Rust crate from scratch: Judge, the tool traits and briefs, the Factory, the real tools (git, mitra, cargo, harnesses, machine) and the CLI, with judge/factory/tools tests named as evidence.mitra expects; 33 tests pass and Mitra explains 1338 of 1339 (only the `Coder` tie is unreviewed).",
+    "cycle 1 Compress: 83049 tokens, 154 s; tests 33 run, 0 failed; 1338 explained, 0 assumed, 0 contradicted, 1 unsupported; size 2621; Compress: shared helpers in tools.rs (scratch folder, result counts, strings), 10 factory tests linked to their functions, unreadable rows fixed; 33 tests pass, 1338/1339 explained",
+    "cycle 2 Intuition: 9456 tokens, 21 s; tests 33 run, 0 failed; 1339 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2622; says done; Intuition reviewed the Coder tie (the trait's `work` matches the model; ProcCoder and FakeCoder implement it), the last unsupported item; 33 tests pass"
+  ],
+  "lost": [],
+  "spent": {
+    "seconds": 835,
+    "tokens": 315202
+  },
+  "stop": "Done",
+  "tally": {
+    "assumed": 0,
+    "contradicted": 0,
+    "explained": 1339,
+    "unsupported": 0
+  },
+  "tests": {
+    "failed": 0,
+    "run": 33
+  }
+}

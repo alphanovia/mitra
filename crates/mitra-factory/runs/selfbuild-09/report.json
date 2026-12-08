@@ -1,0 +1,31 @@
+{
+  "branch": {
+    "from": "b1077131c7f0ecd20c470e448786ddf2203bf8a4",
+    "name": "iter9",
+    "tip": "656427b17f012a96c98dec830b1d6a6e1d4f69ff"
+  },
+  "change": "",
+  "cycles": 2,
+  "log": [
+    "cycle 1 Intuition: 13789 tokens, 24 s; tests 0 run, 1 failed; 19 explained, 0 assumed, 0 contradicted, 37 unsupported; size 340; says go on; Intuition: the crate is gone (wiped again by the request commit), so there was nothing to review; the model is unchanged since b107713; no reviews written; mitra not installed here",
+    "cycle 1 Search: 10349 tokens, 21 s; tests 32 run, 0 failed; 290 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2723; Search: restored the Rust crate (Cargo.toml, Cargo.lock, src/*.rs, src/bin, tests/ with fakes and rows) from b107713 with the 12 `world.rs` per-method ties kept; 32 tests pass, mitra not run (not installed), model unchanged",
+    "cycle 1 Compress: 45216 tokens, 78 s; tests 32 run, 0 failed; 290 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2631; Compress: removed the 23 rows Mitra can't judge for the opaque tool methods (Git, Mitra, Build, Coder, Machine), dropped the `probe` wrapper and the unused row display code; 32 tests pass, mitra not run (not installed), model unchanged",
+    "cycle 2 Intuition: 20602 tokens, 33 s; tests 32 run, 0 failed; 290 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2631; says done; Intuition reviewed 656427b: 32 tests pass (run here), 290 explained per the factory's report (mitra not run here), the 25 R004 findings are the known rows-vs-opaque-values loop and can't be cleared; no reviews written, nothing changed"
+  ],
+  "lost": [],
+  "spent": {
+    "seconds": 156,
+    "tokens": 89956
+  },
+  "stop": "Done",
+  "tally": {
+    "assumed": 0,
+    "contradicted": 0,
+    "explained": 290,
+    "unsupported": 0
+  },
+  "tests": {
+    "failed": 0,
+    "run": 32
+  }
+}

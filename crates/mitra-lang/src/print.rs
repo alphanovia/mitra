@@ -1193,6 +1193,16 @@ pub fn value(v: &Value) -> String {
     }
 }
 
+/// A value as `value` prints it, cut after `most` characters with `…`:
+/// for a whole entry of an evaluation named in a message.
+pub fn short(v: &Value, most: usize) -> String {
+    let text = value(v);
+    match text.char_indices().nth(most) {
+        Some((cut, _)) => format!("{}…", &text[..cut]),
+        None => text,
+    }
+}
+
 /// `(6, 2)`: a list of values, in parentheses.
 pub fn values(vs: &[Value]) -> String {
     format!("({})", vs.iter().map(value).collect::<Vec<_>>().join(", "))

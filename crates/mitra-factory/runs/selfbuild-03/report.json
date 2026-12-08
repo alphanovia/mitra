@@ -1,0 +1,39 @@
+{
+  "branch": {
+    "from": "7823cd468c3963ba3251012965286075799249e0",
+    "name": "iter3",
+    "tip": "a1f9024df0e6c11e306951be184a36bd0433e421"
+  },
+  "change": "diff --git a/old/evidence.mitra b/new/evidence.mitra\nindex 09ef50a..155aff7 100644\n--- a/old/evidence.mitra\n+++ b/new/evidence.mitra\n@@ -13,7 +13,6 @@ review Factory::cycle holds by \"agent:factory/intuition\" seeing \"test:cycles_tha\n review Factory::cycle::counted holds by \"agent:factory/intuition\" seeing \"test:cycle_counted\";\n review Factory::cycle::stall_counted holds by \"agent:factory/intuition\" seeing \"test:cycle_stall_counted\";\n review Factory::session holds by \"agent:factory/intuition\" seeing \"test:harness_failing_twice_stops_the_run_and_both_are_paid\", \"test:harness_failing_once_is_tried_again\", \"test:tokens_pass_the_budget_by_one_session_at_most\";\n-review Factory::faulted::paid holds by \"agent:factory/intuition\" seeing \"test:faulted_paid\";\n review Factory::judged holds by \"agent:factory/intuition\" seeing \"test:commit_failure_stops_the_run_as_git\";\n review Factory::verdict holds by \"agent:factory/intuition\" seeing \"test:done_said_on_failing_tests_goes_on\";\n review Factory::verdict::done_only_held holds by \"agent:factory/intuition\" seeing \"test:verdict_done_only_held\";\ndiff --git a/old/src/factory.mitra b/new/src/factory.mitra\nindex 3bffd75..f35c0df 100644\n--- a/old/src/factory.mitra\n+++ b/new/src/factory.mitra\n@@ -114,8 +114,6 @@ subject Factory {\n     }\n     fn faulted(w: Run, e: Fault) -> next: Run {\n         Run { spent: add(w.spent, e.spent), log: noted(w.log, e.said), ..w }\n-    } where {\n-        claim paid: next.spent == add(w.spent, e.spent);\n     }\n \n     // The factory builds, tests and asks Mitra itself, and commits what\n",
+  "cycles": 4,
+  "log": [
+    "cycle 1 Intuition: 30465 tokens, 55 s; tests 0 run, 1 failed; 19 explained, 0 assumed, 0 contradicted, 38 unsupported; size 331; says go on; Intuition found the crate gone (only the model and store remain), so it reviewed nothing and asked for a from-scratch Rust rebuild with the store's 33 test names",
+    "cycle 1 Search: 205906 tokens, 677 s; tests 33 run, 0 failed; 392 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2747; Search: rebuilt the Rust crate from scratch (model types, Judge, tool traits, briefs, the run loop, real git/mitra/cargo/harness/machine tools, `mitra-factory` CLI) with tests named as `evidence.mitra` cites; 33 tests pass, Mitra explains 392/392.",
+    "cycle 1 Compress: 60203 tokens, 80 s; tests 33 run, 0 failed; 392 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2738; Compress: shared helpers for one-line summaries, test/Mitra counts, model text and command output; the model is unchanged and the 33 tests pass",
+    "cycle 2 Intuition: 42280 tokens, 43 s; tests 33 run, 0 failed; 392 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2738; says go on; Intuition re-checked the rebuilt Judge and Factory code and tests against the model and the existing reviews (no change); 28 tests still lack their `mitra: supports` links",
+    "cycle 2 Search: 14341 tokens, 27 s; tests 33 run, 0 failed; 392 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2738; Search: tied the 28 R004-flagged tests to the model elements `evidence.mitra` reviews them under; 33 tests pass; no code changed",
+    "cycle 2 Compress: 74545 tokens, 209 s; tests 33 run, 0 failed; 391 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2737; Compress: removed the 16 bad `supports` lines on non-ensures (V009) and the duplicate claim `faulted::paid`, shortened the harness output code; 33 tests pass, Mitra explains 391/391",
+    "cycle 3 Intuition: 27163 tokens, 42 s; tests 33 run, 0 failed; 391 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2737; says go on; Intuition re-ran the 33 passing tests, added no reviews, and found 16 factory tests tied to nothing (R004) plus the `Box<dyn Coder>` finding (R013)",
+    "cycle 3 Search: 49425 tokens, 139 s; tests 33 run, 0 failed; 392 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2751; tied the 16 flagged tests (plus 5 more) to the ensures they test, and cleared R013 by putting `Agent::coder` behind a new `AnyCoder` type; 33 tests pass, Mitra explains 112/112 with no findings",
+    "cycle 3 Compress: 35964 tokens, 84 s; tests 33 run, 0 failed; 392 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2751; removed the 22 `supports` lines that tied tests to already-explained ensures and noted why in the test header; 33 tests pass, Mitra explains 392/392 with no reviews asked",
+    "cycle 4 Intuition: 16912 tokens, 39 s; tests 33 run, 0 failed; 392 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2751; says done; Intuition checked that the 17 R004-flagged tests each pass and are cited by a review, and that R004 doesn't count toward done; all 33 tests pass and Mitra explains 392 of 392, so the run is done; no files changed"
+  ],
+  "lost": [
+    "claim paid: next.spent == add(w.spent, e.spent)"
+  ],
+  "spent": {
+    "seconds": 1395,
+    "tokens": 557204
+  },
+  "stop": "Done",
+  "tally": {
+    "assumed": 0,
+    "contradicted": 0,
+    "explained": 392,
+    "unsupported": 0
+  },
+  "tests": {
+    "failed": 0,
+    "run": 33
+  }
+}

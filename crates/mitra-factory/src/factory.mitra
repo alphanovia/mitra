@@ -248,7 +248,7 @@ subject Factory {
     // Correctness: done means a working, verified and validated
     // program, and the model's changes shown.
     ensure only_checked: "the run is done only when Intuition says so and, on what is committed, the program builds clean, some test ran and all pass, nothing is contradicted, and every end-to-end example of the model was measured on it"
-        from (verdict::done_only_held, strict);
+        from (verdict::done_only_held, strict, Runs::done_checked);
     ensure faithful: "the report lists every promise of the requested model the output no longer states, and the diff between them"
         from (compares);
 
@@ -260,6 +260,8 @@ subject Factory {
     // Observability: the input and output, and a line per session.
     ensure traced: "the report holds the requested and output models, their diff, the lost promises, and a line per session with its role, cost, tests, verdicts, size and summary; each session that changed something is a commit"
         from (writes);
+    ensure accounted: "a run's log accounts for every token the run spent, for each cycle it counted and no other, with the three sessions of each cycle but the last"
+        from (Runs::paid, Runs::counted, Runs::cycles_whole);
 
     // Test: the environment, ready before any session.
     ensure equipped: "every session works where git, the build, the tests, mitra and a shell are there, with nothing of the user's own, checked before the first session"

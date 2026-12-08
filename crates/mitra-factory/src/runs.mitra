@@ -1,0 +1,62 @@
+// The factory judged on its own runs: each report.json a run wrote,
+// kept in runs/ (a folder a run), read by the code that reads reports.
+// What the report checker of the factory's evaluation crate checks of a
+// report alone is stated here, so that the factory's promises about its
+// report rest on real runs, not on words.
+
+// One session's line of a run's log, read: `cycle N Role: T tokens, S s;`.
+evaluation record Line { cycle: integer, spent: Spent }
+
+evaluation Runs {
+
+    // One run, as its report says: how it stopped, its cycles and cost,
+    // the tests and static checks of its last commit, Mitra's
+    // contradictions and unmeasured end-to-end examples, and its
+    // sessions' log lines. `lint` and `unmeasured` are None in a report
+    // that does not have them (written before the factory counted them).
+    record {
+        name: [~char], stop: Stop, cycles: integer, spent: Spent,
+        run: integer, failed: integer, lint: Option<integer>,
+        contradicted: integer, unmeasured: Option<integer>,
+        sessions: [Line]
+    } from "runs";
+
+    // The reports of a folder, one entry for each folder in it holding a
+    // report.json, in name order. Done by the system (serde): opaque.
+    fn from(place: [~char]) -> entries: [Runs];
+
+    // Done only where today's checks ran and held: tests ran and
+    // passed, the static checks ran and passed, nothing contradicted,
+    // and every end-to-end example measured.
+    test done_checked(self) -> ok: bool {
+        self.stop != Stop::Done
+            || (self.run > 0 && self.failed == 0 && self.lint == Option::Some(0)
+                && self.contradicted == 0 && self.unmeasured == Option::Some(0))
+    }
+
+    // The log's sessions add up to what the run spent: every token, and
+    // no more seconds than the run took.
+    test paid(self) -> ok: bool {
+        let tokens = self.sessions.fold(n: 0) { s -> n + s.spent.tokens };
+        let seconds = self.sessions.fold(n: 0) { s -> n + s.spent.seconds };
+        tokens == self.spent.tokens && seconds <= self.spent.seconds
+    }
+
+    // Each cycle the report counts has its sessions in the log, and no
+    // session is logged past the last cycle.
+    test counted(self) -> ok: bool {
+        let last = self.sessions.fold(n: 0) { s -> if s.cycle > n { s.cycle } else { n } };
+        last == self.cycles
+    }
+
+    // Over every run: a run that ended past the first cycle logged three
+    // sessions a cycle (Intuition, Search, Compress) but in its last,
+    // which may stop early.
+    test cycles_whole(runs: [Runs]) -> ok: bool {
+        runs.fold(ok: true) { r ->
+            ok && r.sessions.fold(whole: true) { s ->
+                whole && (s.cycle == r.cycles || r.sessions.fold(n: 0) { t -> if t.cycle == s.cycle { n + 1 } else { n } } == 3)
+            }
+        }
+    }
+}

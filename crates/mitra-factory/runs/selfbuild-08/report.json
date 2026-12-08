@@ -1,0 +1,31 @@
+{
+  "branch": {
+    "from": "1e346cfe882602bb677c53e577102b0d7a6625fd",
+    "name": "iter8",
+    "tip": "b1077131c7f0ecd20c470e448786ddf2203bf8a4"
+  },
+  "change": "",
+  "cycles": 2,
+  "log": [
+    "cycle 1 Intuition: 11677 tokens, 28 s; tests 0 run, 1 failed; 19 explained, 0 assumed, 0 contradicted, 37 unsupported; size 340; says go on; Intuition: the crate is gone, so no reviews were written; checked that the last build (1e346cf) passes all 32 tests with the per-method ties in `src/world.rs`; the next step is a full rebuild",
+    "cycle 1 Search: 11628 tokens, 24 s; tests 32 run, 0 failed; 290 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2720; restored the Rust crate (Cargo.toml, src/*.rs, src/bin, tests/) from 1e346cf with all `world.rs` per-method ties kept; 32 tests pass, mitra not run (not installed), model unchanged",
+    "cycle 1 Compress: 40861 tokens, 51 s; tests 32 run, 0 failed; 290 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2723; Compress: one `exec` helper for programs run with no input, the clone done through the `git` helper, one `Factory::over` budget check for `cycle` and `session`; 32 tests pass, mitra not run (not installed), model unchanged",
+    "cycle 2 Intuition: 34722 tokens, 48 s; tests 32 run, 0 failed; 290 explained, 0 assumed, 0 contradicted, 0 unsupported; size 2723; says done; Intuition checked b107713: 32 tests pass, Compress changed no behaviour, every ensure, require, claim, link and tie is explained; the R004 and X001 findings are warnings about test output, so no reviews were added"
+  ],
+  "lost": [],
+  "spent": {
+    "seconds": 151,
+    "tokens": 98888
+  },
+  "stop": "Done",
+  "tally": {
+    "assumed": 0,
+    "contradicted": 0,
+    "explained": 290,
+    "unsupported": 0
+  },
+  "tests": {
+    "failed": 0,
+    "run": 32
+  }
+}
