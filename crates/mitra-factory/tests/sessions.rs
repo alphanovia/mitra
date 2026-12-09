@@ -163,7 +163,7 @@ fn run_machines(place: &str) -> Vec<Sessions> {
 #[test]
 fn sessions_read() {
     assert!(Path::new("sessions.cases").exists(), "the tests run from the crate's folder");
-    let runs = run_machines("sessions.cases");
+    let runs = mitra::measure!(run_machines("sessions.cases"));
     for m in &runs {
         println!("{} ready {} (want {}): {} calls", m.name, m.ready, m.want_ready, m.calls.len());
         for c in &m.calls {
@@ -171,5 +171,4 @@ fn sessions_read() {
         }
     }
     // The one run of the reader, printed as its row.
-    mitra::row("run_machines", &mitra::Inputs::inputs(&("sessions.cases",)), &runs);
 }

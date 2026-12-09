@@ -181,6 +181,21 @@ macro_rules! check_eq {
     }};
 }
 
+/// `measure!(f(a, b))`: call `f` once, print the row seen and give back
+/// what it gave, with no assertion: a measurement of the system, such as
+/// the entries an evaluation's reader (`fn from`) read at its place.
+/// `let runs = mitra::measure!(read("runs"));`
+#[macro_export]
+macro_rules! measure {
+    ($($f:ident)::+ ( $($a:expr),* $(,)? ) $(,)?) => {{
+        let args = ($($a,)*);
+        let inputs = $crate::Inputs::inputs(&args);
+        let got = $crate::Apply::apply(args, $($f)::+);
+        $crate::row(stringify!($($f)::+), &inputs, &got);
+        got
+    }};
+}
+
 /// `check!(f(a, b))`: call `f`, which gives `bool`, print the row seen,
 /// then assert it gave `true`.
 #[macro_export]

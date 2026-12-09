@@ -245,9 +245,9 @@ fn run_losses(place: &str) -> Vec<Losses> {
 #[test]
 fn tools_read() {
     assert!(Path::new("builds.cases").exists(), "the tests run from the crate's folder");
-    let builds = run_builds("builds.cases");
-    let verdicts = run_verdicts("verdicts.cases");
-    let losses = run_losses("losses.cases");
+    let builds = mitra::measure!(run_builds("builds.cases"));
+    let verdicts = mitra::measure!(run_verdicts("verdicts.cases"));
+    let losses = mitra::measure!(run_losses("losses.cases"));
     for b in &builds {
         println!("{b:?}");
     }
@@ -258,7 +258,4 @@ fn tools_read() {
         println!("{l:?}");
     }
     // The one run of each reader, printed as its row.
-    mitra::row("run_builds", &mitra::Inputs::inputs(&("builds.cases",)), &builds);
-    mitra::row("run_verdicts", &mitra::Inputs::inputs(&("verdicts.cases",)), &verdicts);
-    mitra::row("run_losses", &mitra::Inputs::inputs(&("losses.cases",)), &losses);
 }

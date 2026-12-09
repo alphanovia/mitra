@@ -184,12 +184,11 @@ fn run_cases(place: &str) -> Vec<Limits> {
 
 #[test]
 fn limits_read() {
-    let runs = run_cases("limits.cases");
+    let runs = mitra::measure!(run_cases("limits.cases"));
     assert!(!runs.is_empty(), "no case in limits.cases");
     for r in &runs {
         println!("{}: {:?}, {} cycles, {:?}, {} sessions", r.case, r.stop, r.cycles, r.spent, r.sessions.len());
     }
     // The row of the one run of the reader (no second run, as
     // `check_eq!` would make: each case is a run of the factory).
-    mitra::row("run_cases", &mitra::Inputs::inputs(&("limits.cases",)), &runs);
 }

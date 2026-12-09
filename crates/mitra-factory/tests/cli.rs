@@ -129,10 +129,9 @@ fn run_cli(place: &str) -> Vec<Cli> {
 #[test]
 fn cli_read() {
     assert!(Path::new("cli.cases").exists(), "the tests run from the crate's folder");
-    let runs = run_cli("cli.cases");
+    let runs = mitra::measure!(run_cli("cli.cases"));
     for r in &runs {
         println!("{r:?}");
     }
     // The one run of the reader, printed as its row.
-    mitra::row("run_cli", &mitra::Inputs::inputs(&("cli.cases",)), &runs);
 }

@@ -4,7 +4,7 @@
 // the derive's paths are `::mitra::…`.
 extern crate mitra_rust_test as mitra;
 
-use mitra::{check, check_eq, given, row, Observe};
+use mitra::{check, check_eq, given, measure, row, Observe};
 
 #[derive(Debug, PartialEq, Observe)]
 struct Point {
@@ -113,4 +113,18 @@ fn heat(h: i64) -> i64 {
 #[test]
 fn a_given_is_what_the_environment_gave_and_is_given_back() {
     check_eq!(heat(5), 17);
+}
+
+static READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn read(place: &str) -> Vec<i64> {
+    READS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    vec![place.len() as i64]
+}
+
+#[test]
+fn measure_calls_once_and_gives_back() {
+    let got = measure!(read("runs"));
+    assert_eq!(got, vec![4]);
+    assert_eq!(READS.load(std::sync::atomic::Ordering::SeqCst), 1);
 }

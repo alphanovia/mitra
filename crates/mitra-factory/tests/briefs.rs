@@ -209,10 +209,9 @@ fn run_briefs(place: &str) -> Vec<Briefs> {
 #[test]
 fn briefs_read() {
     assert!(Path::new("briefs.cases").exists(), "the tests run from the crate's folder");
-    let briefs = run_briefs("briefs.cases");
+    let briefs = mitra::measure!(run_briefs("briefs.cases"));
     for b in &briefs {
         println!("{} {:?} {}: {} headings, focus {:?}, changed {:?}, blocking {:?}, advice {:?}, asked {:?}", b.scenario, b.role, b.cycle, b.headings.len(), b.focus, b.changed, b.blocking, b.advice, b.asked);
     }
     // The one run of the reader, printed as its row.
-    mitra::row("run_briefs", &mitra::Inputs::inputs(&("briefs.cases",)), &briefs);
 }

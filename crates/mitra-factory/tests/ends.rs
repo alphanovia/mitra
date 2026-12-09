@@ -262,10 +262,9 @@ fn run_scenarios(place: &str) -> Vec<Ends> {
 #[test]
 fn ends_read() {
     assert!(Path::new("ends.cases").exists(), "the tests run from the crate's folder");
-    let runs = run_scenarios("ends.cases");
+    let runs = mitra::measure!(run_scenarios("ends.cases"));
     for r in &runs {
         println!("{r:?}");
     }
     // The one run of the reader, printed as its row.
-    mitra::row("run_scenarios", &mitra::Inputs::inputs(&("ends.cases",)), &runs);
 }

@@ -108,7 +108,6 @@ fn read(place: &str) -> Vec<Runs> {
 #[test]
 fn runs_read() {
     assert!(Path::new("runs").is_dir(), "the tests run from the crate's folder");
-    let runs = read("runs");
+    let runs = mitra::measure!(read("runs"));
     assert!(!runs.is_empty(), "no run in runs/");
-    mitra::check_eq!(read("runs"), runs);
 }

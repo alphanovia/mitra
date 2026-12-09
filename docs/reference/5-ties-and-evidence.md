@@ -287,8 +287,10 @@ as the model does; derive `mitra::Parse` for `T` as for `Observe`. A
 line that is no `T` stops the test with its file and line.
 
 Entries the system reads (`fn from`) are what a measured run of the
-code tied to it gave at the place: a test prints that row,
-`check_eq!(read("runs.jsonl"), …)`. A test that calls no function of
+code tied to it gave at the place: a test prints that row with
+`let runs = mitra::measure!(read("runs.jsonl"));`, which calls the
+reader once, prints its row and gives back the entries, asserting
+nothing. A test that calls no function of
 the system is then judged on those entries directly, by the reader's
 run.
 

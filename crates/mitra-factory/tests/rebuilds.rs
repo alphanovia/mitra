@@ -141,10 +141,9 @@ fn run_rebuilds(place: &str) -> Vec<Rebuilds> {
 #[test]
 fn rebuilds_read() {
     assert!(Path::new("rebuilds").is_dir(), "the tests run from the crate's folder");
-    let all = run_rebuilds("rebuilds");
+    let all = mitra::measure!(run_rebuilds("rebuilds"));
     assert!(!all.is_empty(), "no rebuild in rebuilds/");
     for r in &all {
         println!("{r:?}");
     }
-    mitra::row("run_rebuilds", &mitra::Inputs::inputs(&("rebuilds",)), &all);
 }
