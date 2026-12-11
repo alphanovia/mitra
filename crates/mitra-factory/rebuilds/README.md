@@ -10,6 +10,7 @@ cargo and mitra.
 - rebuild-10: 2026-12-06, the factory of 27a370d, Claude Code in the
   three roles, Done in 4 cycles, 673k tokens, 25 min.
 
-A new run costs a real model (hundreds of thousands of tokens) and a
-signed-in harness: run the factory on src/ in a fresh repository where
-Claude Code is signed in, then add the output here.
+A new run costs a real model (about 700k tokens) and a signed-in Claude
+Code: from the repository's root, `sh crates/mitra-factory/rebuilds/run.sh
+rebuild-11` builds rebuild-10's model again in a fresh repository and
+keeps the run here.
