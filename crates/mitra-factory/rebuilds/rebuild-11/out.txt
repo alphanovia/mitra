@@ -1,0 +1,135 @@
+branch rebuild from cd54f9eed23be9f790775c7a49aac25158ccf8fa to 2086f54df17255b349eed415798011211c65b701
+stop: Done, 2 cycles, spent 220283 tokens and 989 s
+tests: 10 run, 0 failed, 0 static checks failed
+mitra: 73 explained, 61 assumed, 0 contradicted, 70 unsupported, 0 end-to-end examples not measured
+
+promises of the requested model the output no longer states: 0
+
+model change (requested to output):
+diff --git a/new/evidence.mitra b/new/evidence.mitra
+new file mode 100644
+index 0000000..11c689d
+--- /dev/null
++++ b/new/evidence.mitra
+@@ -0,0 +1,8 @@
++// Reviews: what a voice checked itself.
++
++review Judge::holds holds by "agent:factory/intuition";
++review Judge::over holds by "agent:factory/intuition";
++review Judge::strict from holds by "agent:factory/intuition";
++review Judge::bounded from holds by "agent:factory/intuition";
++review Judge::strict holds by "agent:factory/intuition" seeing "test:holds_examples";
++review Judge::bounded holds by "agent:factory/intuition" seeing "test:over_cases";
+diff --git a/old/src/factory.mitra b/new/src/factory.mitra
+index 7aa1467..5b95312 100644
+--- a/old/src/factory.mitra
++++ b/new/src/factory.mitra
+@@ -118,7 +118,7 @@ subject Factory {
+         let y = Mitra::explain(x.model, x.tree, t);
+         let n = Build::size(x.model, x.tree);
+         match Git::commit(self.folder, w.tip, message(k, x)) {
+-            Err(l) => ended(noted_run(w, l), Stop::Failed(Failure::Git)),
++            Err(l) => ended(Run { log: noted(w.log, l), ..w }, Stop::Failed(Failure::Git)),
+             Ok(tip) => Run { model: x.model, tree: x.tree, tip: tip, tests: t, tally: y, size: n,
+                              spent: add(w.spent, x.spent),
+                              focus: if k == Role::Intuition { x.focus } else { w.focus },
+@@ -154,7 +154,6 @@ subject Factory {
+         match w.stop { Option::Some(s) => s, Option::None => Stop::OutOfBudget }
+     }
+     fn add(a: Spent, b: Spent) -> s: Spent { Spent { tokens: a.tokens + b.tokens, seconds: a.seconds + b.seconds } }
+-    fn noted_run(w: Run, l: Log) -> next: Run { Run { log: noted(w.log, l), ..w } }
+ 
+     // Opaque: empty values, the log's lines, a commit's message (its role
+     // and the agent's own summary), and the report of a run with no branch.
+@@ -192,8 +191,8 @@ subject Factory {
+               Machine::probe(_, _) -> Ok(#folder),
+               Git::start(_, _) -> Ok(#tip),
+               Factory::no_code() -> #none,
+-              Build::run(#none) -> #tests,
+-              Mitra::explain(#model, #none, #tests) -> Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said },
++              Build::run(#none) -> Tests { run: 0, failed: 1, lint: 0, said: #nobuild },
++              Mitra::explain(#model, #none, Tests { run: 0, failed: 1, lint: 0, said: #nobuild }) -> Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said },
+               Build::size(#model, #none) -> 4,
+               Factory::no_focus() -> #focus,
+               Factory::no_diff() -> #diff,
+@@ -206,7 +205,7 @@ subject Factory {
+               Git::branch(_, #at, #tip, #out) -> Ok(#branch)
+         when Factory::run(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
+                           Request { model: #model, ask: #ask, at: #at, output: #out })
+-        then Ok(Delivery { branch: #branch, report: Report { stop: Stop::Failed(Failure::Harness), cycles: 1, spent: Spent { tokens: 20, seconds: 10 }, tests: #tests, tally: Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said }, input: #model, output: #model, change: #change, lost: [], log: #log2 } }),
++        then Ok(Delivery { branch: #branch, report: Report { stop: Stop::Failed(Failure::Harness), cycles: 1, spent: Spent { tokens: 20, seconds: 10 }, tests: Tests { run: 0, failed: 1, lint: 0, said: #nobuild }, tally: Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said }, input: #model, output: #model, change: #change, lost: [], log: #log2 } }),
+ 
+         // Intuition says done on a clean, tested, consistent build: the
+         // run is done after one session, on its commit.
+@@ -214,15 +213,15 @@ subject Factory {
+               Machine::probe(_, _) -> Ok(#folder),
+               Git::start(_, _) -> Ok(#start),
+               Factory::no_code() -> #none,
+-              Build::run(#none) -> #nothing,
+-              Mitra::explain(#model, #none, #nothing) -> Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said },
++              Build::run(#none) -> Tests { run: 0, failed: 1, lint: 0, said: #nobuild },
++              Mitra::explain(#model, #none, Tests { run: 0, failed: 1, lint: 0, said: #nobuild }) -> Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said },
+               Build::size(#model, #none) -> 4,
+               Factory::no_focus() -> #focus,
+               Factory::no_diff() -> #diff,
+               Factory::empty_log() -> #log,
+               Briefing::intuition(_, _, _, _) -> #brief,
+               Coder::work(_, #brief, _) -> Ok(Session { model: #model, tree: #tree, done: true, focus: #focus2, summary: #summary, spent: Spent { tokens: 10, seconds: 5 } }),
+-              Build::run(#tree) -> Tests { run: 2, failed: 0, lint: 0, said: Log { .. }, .. },
++              Build::run(#tree) -> Tests { run: 2, failed: 0, lint: 0, said: Log { .. } },
+               Mitra::explain(#model, #tree, _) -> Tally { explained: 5, assumed: 2, contradicted: 0, unsupported: 1, unmeasured: 0, said: #asks },
+               Build::size(#model, #tree) -> 30,
+               Factory::message(Role::Intuition, _) -> #message,
+@@ -234,7 +233,7 @@ subject Factory {
+               Git::branch(_, #at, #tip, #out) -> Ok(#branch)
+         when Factory::run(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
+                           Request { model: #model, ask: #ask, at: #at, output: #out })
+-        then Ok(Delivery { branch: #branch, report: Report { stop: Stop::Done, cycles: 1, spent: Spent { tokens: 10, seconds: 5 }, tests: Tests { run: 2, failed: 0, lint: 0, said: Log { .. }, .. }, tally: Tally { explained: 5, assumed: 2, contradicted: 0, unsupported: 1, unmeasured: 0, said: #asks }, input: #model, output: #model, change: #change, lost: [], log: #log2 } })
++        then Ok(Delivery { branch: #branch, report: Report { stop: Stop::Done, cycles: 1, spent: Spent { tokens: 10, seconds: 5 }, tests: Tests { run: 2, failed: 0, lint: 0, said: Log { .. } }, tally: Tally { explained: 5, assumed: 2, contradicted: 0, unsupported: 1, unmeasured: 0, said: #asks }, input: #model, output: #model, change: #change, lost: [], log: #log2 } })
+     }
+ 
+     // ---- The promises, by property.
+diff --git a/old/src/judge.mitra b/new/src/judge.mitra
+index 2b52df6..574ca00 100644
+--- a/old/src/judge.mitra
++++ b/new/src/judge.mitra
+@@ -21,11 +21,11 @@ subject Judge {
+         claim consistent: !h || y.contradicted == 0;
+         claim validated: !h || y.unmeasured == 0;
+         examples {
+-            (Tests { run: 3, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 1, unmeasured: 0, said: Log { .. } }) -> true,
+-            (Tests { run: 0, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false,
+-            (Tests { run: 3, failed: 0, lint: 1, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false,
+-            (Tests { run: 3, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 1, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false,
+-            (Tests { run: 3, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 1, said: Log { .. } }) -> false
++            (Tests { run: 3, failed: 0, lint: 0, said: Log { .. } }, Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 1, unmeasured: 0, said: Log { .. } }) -> true,
++            (Tests { run: 0, failed: 0, lint: 0, said: Log { .. } }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false,
++            (Tests { run: 3, failed: 0, lint: 1, said: Log { .. } }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false,
++            (Tests { run: 3, failed: 0, lint: 0, said: Log { .. } }, Tally { explained: 2, assumed: 0, contradicted: 1, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false,
++            (Tests { run: 3, failed: 0, lint: 0, said: Log { .. } }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 1, said: Log { .. } }) -> false
+         }
+     }
+ 
+diff --git a/old/src/vocabulary.mitra b/new/src/vocabulary.mitra
+index 081d8f0..25b2e6c 100644
+--- a/old/src/vocabulary.mitra
++++ b/new/src/vocabulary.mitra
+@@ -55,9 +55,9 @@ subject record Request { model: Model, ask: Prompt, at: Revision, output: Locati
+ 
+ // The build and its tests, as the factory ran them. A build that fails
+ // is a failed test. `lint`: the static checks that failed (the format,
+-// the lints, the compiler's warnings). Beside these, the run's whole
+-// output, for Mitra.
+-subject record Tests { run: integer, failed: integer, lint: integer, said: Log, .. }
++// the lints, the compiler's warnings). `said`: the run's whole output,
++// for Mitra.
++subject record Tests { run: integer, failed: integer, lint: integer, said: Log }
+ // Mitra's verdicts, one for each thing it judges: an ensure, a require,
+ // a claim, a rule, a link and a tie. `contradicted` counts the
+ // system's contradictions and the model's own (a claim its runs break).
+
+log:
+cycle 1 Intuition: 26175 tokens, 21 s; tests 0 run, 1 failed, 0 checks failed; 10 explained, 10 assumed, 0 contradicted, 42 unsupported, 4 end-to-end unmeasured; size 319; says go on; Intuition read the empty starting state on top of d0e1bbc ("factory: the request"); there is no crate and no code yet, so no reviews and no changes.
+cycle 1 Search: 76317 tokens, 213 s; tests 10 run, 0 failed, 0 checks failed; 54 explained, 31 assumed, 0 contradicted, 47 unsupported, 4 end-to-end unmeasured; size 1329; Created the Rust crate with the model's types, Judge::holds/over, the Factory's run/cycle/session logic over swappable environments, and tests for the 4 end-to-end examples, Judge's examples and cases, and the cycle steps; fmt and clippy clean.
+cycle 1 Compress: 102025 tokens, 723 s; tests 10 run, 0 failed, 0 checks failed; 65 explained, 67 assumed, 0 contradicted, 72 unsupported, 0 end-to-end unmeasured; size 1342; Compress: tied the environment and opaque functions, printed opaque values as Mitra placeholders, closed `Tests`, inlined `noted_run`, removed claim-level `supports`; all 4 end-to-end examples measured, 0 errors and 0 findings.
+cycle 2 Intuition: 15766 tokens, 32 s; tests 10 run, 0 failed, 0 checks failed; 73 explained, 61 assumed, 0 contradicted, 70 unsupported, 0 end-to-end unmeasured; size 1348; says done; Checked tests, fmt, clippy and Mitra's state (all blocking asks met, no evaluations in the model); reviewed Judge's ties, links and tests against code in the new `evidence.mitra`; nothing else changed.
