@@ -214,7 +214,7 @@ subject Factory {
         // run is done after one session, on its commit.
         given Mitra::check(#model) -> Ok(#model),
               Machine::probe(_, _) -> Ok(#folder),
-              Git::start(_, _) -> Ok(#start),
+              Git::start(_, _) -> Ok(#tip),
               Factory::no_code() -> #none,
               Build::run(#none) -> #nothing,
               Mitra::explain(#model, #none, #nothing) -> Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said },
@@ -228,15 +228,15 @@ subject Factory {
               Mitra::explain(#model, #tree, _) -> Tally { explained: 5, assumed: 2, contradicted: 0, unsupported: 1, unmeasured: 0, said: #asks },
               Build::size(#model, #tree) -> 30,
               Factory::message(Role::Intuition, _) -> #message,
-              Git::commit(_, #start, #message) -> Ok(#tip),
+              Git::commit(_, #tip, #message) -> Ok(#tip2),
               Factory::line(Role::Intuition, _, _, _, 30) -> #line,
-              Factory::noted(#log, #line) -> #log2,
+              Factory::noted(#log, #line) -> #line,
               Git::diff(#model, #model) -> #change,
               Mitra::lost(#model, #model) -> [],
-              Git::branch(_, #at, #tip, #out) -> Ok(#branch)
+              Git::branch(_, #at, #tip2, #out) -> Ok(#branch)
         when Factory::run(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
                           Request { model: #model, ask: #ask, at: #at, output: #out })
-        then Ok(Delivery { branch: #branch, report: Report { stop: Stop::Done, cycles: 1, spent: Spent { tokens: 10, seconds: 5 }, tests: Tests { run: 2, failed: 0, lint: 0, said: Log { .. }, .. }, tally: Tally { explained: 5, assumed: 2, contradicted: 0, unsupported: 1, unmeasured: 0, said: #asks }, input: #model, output: #model, change: #change, lost: [], log: #log2 } })
+        then Ok(Delivery { branch: #branch, report: Report { stop: Stop::Done, cycles: 1, spent: Spent { tokens: 10, seconds: 5 }, tests: Tests { run: 2, failed: 0, lint: 0, said: Log { .. }, .. }, tally: Tally { explained: 5, assumed: 2, contradicted: 0, unsupported: 1, unmeasured: 0, said: #asks }, input: #model, output: #model, change: #change, lost: [], log: #line } })
     }
 
     // ---- The promises, by property.
