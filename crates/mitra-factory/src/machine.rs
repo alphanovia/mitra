@@ -58,7 +58,11 @@ impl crate::world::Machine for Host {
         }
         let _ = std::fs::remove_dir_all(&dir);
         if missing.is_empty() {
-            awake();
+            if let Err(e) = awake() {
+                missing.push(format!("nothing keeps the machine awake: {e}"));
+            }
+        }
+        if missing.is_empty() {
             Ok(f.clone())
         } else {
             Err(Log::of(format!("not ready on this machine: {}", missing.join("; "))))
@@ -68,23 +72,46 @@ impl crate::world::Machine for Host {
 
 /// The machine kept from sleeping until the factory exits: on macOS,
 /// `caffeinate` waits on the factory's process; on Linux,
-/// `systemd-inhibit` holds a lock while `tail --pid` waits on it. Where
-/// neither is there, nothing. A machine asleep fails the session it was
-/// running (seen on the first DRAFT 9 build: "Your computer went to sleep
-/// mid-response").
-fn awake() {
+/// `systemd-inhibit` holds a lock while `tail --pid` waits on it. A
+/// machine asleep fails the session it was running (seen on the first
+/// DRAFT 9 build: "Your computer went to sleep mid-response"), so a
+/// keep-awake that does not start is a machine not ready. A Linux
+/// machine with no systemd (a container: no /run/systemd/system) has
+/// nothing that would put it to sleep: nothing to keep awake, and it is
+/// said on the error output. Elsewhere, nothing is known to sleep.
+fn awake() -> Result<(), String> {
     let pid = std::process::id().to_string();
     let (program, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {
         ("caffeinate", vec!["-i", "-w", &pid])
     } else if cfg!(target_os = "linux") {
+        if !std::path::Path::new("/run/systemd/system").exists() {
+            eprintln!("mitra-factory: no systemd on this machine (no /run/systemd/system): nothing puts it to sleep, so nothing keeps it awake");
+            return Ok(());
+        }
         ("systemd-inhibit", vec!["--what=sleep:idle", "--why=mitra-factory run", "tail", "-f", "/dev/null", "--pid", &pid])
     } else {
-        return;
+        return Ok(());
     };
-    let _ = std::process::Command::new(program)
+    let mut child = std::process::Command::new(program)
         .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot run `{program}`: {e}"))?;
+    // A keep-awake that fails, fails at once (no bus, no right to
+    // inhibit): one that still runs after a moment holds.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    match child.try_wait() {
+        Ok(None) => Ok(()),
+        Ok(Some(status)) => {
+            let mut err = String::new();
+            if let Some(mut e) = child.stderr.take() {
+                use std::io::Read;
+                let _ = e.read_to_string(&mut err);
+            }
+            Err(format!("`{program}` stopped ({status}): {}", err.trim()))
+        }
+        Err(e) => Err(format!("`{program}`: {e}")),
+    }
 }
