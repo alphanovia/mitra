@@ -45,7 +45,7 @@ fn done_when_intuition_says_so_and_all_holds() {
     assert_eq!(d.report.stop, Stop::Done);
     assert_eq!(d.report.cycles, 2, "done in the second cycle's Intuition: that cycle started, so it counts");
     assert_eq!(roles(&w), [Role::Intuition, Role::Search, Role::Compress, Role::Intuition]);
-    assert_eq!(w.borrow().events[..3], ["check", "probe 3", "start"]);
+    assert_eq!(w.borrow().events[..3], ["probe 3", "check", "start"], "the machine before the model: mitra missing is the machine's fault");
     assert_eq!(w.borrow().events.last().unwrap(), "branch");
     assert_eq!(d.branch, Branch { name: "out".into(), from: Revision("r0".into()), tip: Revision("c2".into()) });
     assert_eq!(d.report.spent, Spent { tokens: 40, seconds: 4 });

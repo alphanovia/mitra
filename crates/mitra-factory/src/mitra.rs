@@ -81,8 +81,8 @@ impl crate::world::Mitra for MitraCli {
     }
 }
 
-/// The promises of `old` (each claim, ensure and require, whitespace
-/// and comments aside) that `new` no longer states, or states fewer
+/// The promises of `old` (each claim, ensure, require and rule,
+/// whitespace and comments aside) that `new` no longer states, or states fewer
 /// times.
 pub fn lost(old: &Model, new: &Model) -> Vec<Promise> {
     let have = promises(new);
@@ -166,7 +166,7 @@ fn statements(text: &str) -> Vec<String> {
     let mut i = 0;
     while i < code.len() {
         let starts = !quoted[i] && (i == 0 || !word(code[i - 1]));
-        let kw = ["claim", "ensure", "require"].iter().any(|k| {
+        let kw = ["claim", "ensure", "require", "rule"].iter().any(|k| {
             let k: Vec<char> = k.chars().collect();
             starts && code[i..].starts_with(&k) && code.get(i + k.len()).is_some_and(|c| c.is_whitespace())
         });
@@ -226,5 +226,16 @@ mod tests {
         let new = m("subject A {\n  ensure up:   \"goes up\";\n  fn f(x: integer) -> y: integer { x } where { claim same: y >= x; }\n}\n");
         assert_eq!(lost(&old, &new), vec![Promise("claim same: y == x".into())]);
         assert!(lost(&old, &old).is_empty());
+    }
+
+    // mitra: supports Mitra::compares
+    #[test]
+    fn a_dropped_rule_is_lost() {
+        let m = |text: &str| Model { files: [("m.mitra".to_string(), text.as_bytes().to_vec())].into(), entry: "m.mitra".into() };
+        let old = m("subject A {\n  ensure up: \"goes up\";\n  rule step: p, q |- r;\n}\n");
+        let new = m("subject A {\n  ensure up: \"goes up\";\n}\n");
+        assert_eq!(lost(&old, &new), vec![Promise("rule step: p, q |- r".into())]);
+        // `rule` as part of a name is no rule.
+        assert!(lost(&m("subject A { fn ruler(x: integer) -> y: integer { x } }"), &m("")).is_empty());
     }
 }
