@@ -58,7 +58,7 @@ impl Report {
     }
 
     /// The log's session lines: those that start `cycle N Role:`.
-    // mitra: implements Engine::sessions
+    // mitra: implements FactoryEval::sessions
     pub fn sessions(&self) -> Vec<Session> {
         self.log.iter().filter_map(|l| session(l)).collect()
     }

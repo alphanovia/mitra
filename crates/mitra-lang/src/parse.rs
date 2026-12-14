@@ -145,6 +145,8 @@ pub const KEYWORDS: &[&str] = &[
     "steps",
     "rule",
     "examples",
+    "fact",
+    "evals",
     "where",
     "at",
     "from",
@@ -1198,6 +1200,8 @@ pub(crate) struct Parser<'c> {
     quantified: bool,
     /// `steps from start;` read in a `where`, until its function takes it.
     steps_from: Option<(Vec<String>, Pos)>,
+    /// Each `evals` block read: the part, its name and its tests.
+    pub(crate) evals: Vec<(Path, String, Vec<String>)>,
     /// The built-ins this text names a function of its own after
     /// (`fn within`, `use location::within`): there, the model's wins.
     shadowed: BTreeSet<String>,
@@ -1237,6 +1241,7 @@ impl<'c> Parser<'c> {
     pub(crate) fn new(tokens: Vec<(Tok, Pos)>, context: Option<&'c Context>) -> Parser<'c> {
         Parser {
             shadowed: shadowed(&tokens),
+            evals: vec![],
             tokens,
             i: 0,
             context,
@@ -1995,6 +2000,7 @@ impl<'c> Parser<'c> {
             inner: vec![],
             file: None,
             idle_uses: vec![],
+            tests: vec![],
         };
         // Its whole path: inside a part, from that part (finding 13).
         let outer = self.part.clone();
@@ -2078,6 +2084,15 @@ impl<'c> Parser<'c> {
                         .push(self.record_body(part.name.clone(), vec![])?);
                 }
                 Tok::Word(w) if w == "fn" => part.functions.push(self.function(here)?),
+                // `evals name { … }`: each test read as a function of the
+                // part, its scenario as its rows (crate::evals).
+                Tok::Word(w) if w == "evals" => {
+                    let r = crate::evals::rewrite(&self.tokens[self.i..])?;
+                    let end = self.i + r.taken;
+                    self.tokens.splice(self.i..end, r.tokens);
+                    part.tests.extend(r.tests.iter().cloned());
+                    self.evals.push((here.clone(), r.block, r.tests));
+                }
                 Tok::Word(w) if w == "use" => part.uses.push(self.use_()?),
                 Tok::Word(w) if w == "impl" => {
                     let (i, functions) = self.implements(here)?;
@@ -2100,8 +2115,27 @@ impl<'c> Parser<'c> {
                     self.examples.extend(rows);
                 }
                 _ => return self.expected(
-                    "`use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `examples` or `}`",
+                    "`use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `evals`, `examples` or `}`",
                 ),
+            }
+        }
+        // `from (block)`: each test of the block, in a list of its own
+        // (the user's `ensure … from {factory_ends}`).
+        for ensure in &mut part.ensures {
+            for list in &mut ensure.from {
+                let mut out = vec![];
+                for p in list.drain(..) {
+                    let block = match p.names.as_slice() {
+                        [b] => Some(b),
+                        [q, b] if *q == part.name => Some(b),
+                        _ => None,
+                    };
+                    match block.and_then(|b| self.evals.iter().find(|(at, n, _)| at == here && n == b)) {
+                        Some((_, _, tests)) => out.extend(tests.iter().map(|t| here.then(t))),
+                        None => out.push(p),
+                    }
+                }
+                *list = out;
             }
         }
         Ok((part, nested))
@@ -2474,6 +2508,19 @@ impl<'c> Parser<'c> {
                 }
             } else if self.eat_word("rule") {
                 rules.push(self.rule(env)?);
+            } else if self.is_word("fact") {
+                // `fact label: (6, 2) -> 3;` or `fact (6, 2) -> 3;`, a row
+                // of its own: the label is the reader's (its name in
+                // findings, later); the row is what `examples` holds.
+                let at = self.pos();
+                self.bump();
+                if matches!(self.peek(), Tok::Word(w) if w != "given" && w != "when") && matches!(self.peek_at(1), Tok::Sym(":")) {
+                    self.bump();
+                    self.bump();
+                }
+                let row = self.example_row()?;
+                self.expect(";")?;
+                examples.push((row, at));
             } else if self.is_word("examples") {
                 let at = self.pos();
                 self.bump();
@@ -2481,7 +2528,7 @@ impl<'c> Parser<'c> {
                 let rows = self.list("}", |p| p.example_row())?;
                 examples.extend(rows.into_iter().map(|e| (e, at)));
             } else {
-                return self.expected("`claim`, `steps from`, `rule`, `examples` or `}`");
+                return self.expected("`claim`, `steps from`, `rule`, `fact`, `examples` or `}`");
             }
         }
         Ok((claims, rules, examples))

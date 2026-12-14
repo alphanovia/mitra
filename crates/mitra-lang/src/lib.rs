@@ -21,6 +21,7 @@ pub mod catalogue;
 pub mod columns;
 pub mod check;
 pub mod evidence;
+mod evals;
 pub mod explain;
 pub mod expression;
 pub mod generic;

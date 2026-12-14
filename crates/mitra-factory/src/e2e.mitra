@@ -1,150 +1,117 @@
-// The factory end to end, written as an ordinary subject in today's
-// Mitra (no new language): a BASELINE for the given/when/then design.
-// Each test function runs a whole `Factory::run` and says whether the
-// run went as the scenario wants; each row of `examples` is one
-// scenario: what the world answers (given), the run (when), true (then).
+// The factory end to end, written with `evals` (given / when / then,
+// review/evals-draft.md): each test runs a whole `Factory::run` in a
+// world its givens describe and says what must be true of the run. The
+// world's shared parts are contexts: `started` (the model passes, git
+// starts, the first reading is taken), `clean_session` (Intuition says
+// done on a clean build). tests/e2e.rs is the implementation: the real
+// `Factory::run` in a scripted world, printing each given and each row.
 //
-// Workarounds (see review/e2e-subject-baseline.md):
-// W1 every row restates the whole world: no named, shared givens.
-// W2 the settings are a long literal in every row: no shared value
-//    (a Factory has opaque parts, so no function can build one).
-// W3 the outcome is a function wrapping the run, `then true`: a row's
-//    own then can only compare one exact value.
-// W4 a call that answers differently over time (fails, then works)
-//    cannot be written: those scenarios are left out.
-// W5 the system side prints every given by hand (tests/e2e.rs),
-//    including the factory's own opaque helpers.
+// Not yet: answers in turn (`-> a; b`), so a harness failing ONCE and
+// then working cannot be written; the factory's own opaque helpers
+// (stopped, noted, line, …) still need givens here.
 
 subject EndToEndEvaluation {
 
-    // A run that delivers nothing fails as `cause`, before any cycle.
-    fn fails_as(f: Factory, q: Request, cause: Failure) -> ok: bool {
-        match f.run(q) {
-            Err(r) => r.stop == Stop::Failed(cause) && r.cycles == 0,
-            Ok(_d) => false
+    evals runs {
+        background {
+            let f: Factory = Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. };
+            let q: Request = Request { model: #model, ask: #ask, at: #at, output: #out };
+            given Machine::probe(_, _) -> Ok(#folder);
         }
-    }
 
-    // A run that delivers a branch, stopped as `stop`, after `cycles`.
-    fn delivers(f: Factory, q: Request, stop: Stop, cycles: integer) -> ok: bool {
-        match f.run(q) {
-            Ok(d) => d.report.stop == stop && d.report.cycles == cycles,
-            Err(_r) => false
+        // The report a run that stops before any cycle writes.
+        context stopped_as(cause: Failure) {
+            given Factory::stopped(_, cause, #why) -> Report { stop: Stop::Failed(cause), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, tests: _, tally: _, input: #model, output: #model, change: _, lost: [], log: #why };
         }
-    }
+        // The run delivered nothing, failed as `cause`, before any cycle.
+        context failed_before_cycles(cause: Failure) {
+            then match r { Err(x) => x.stop == Stop::Failed(cause), Ok(_d) => false };
+            then match r { Err(x) => x.cycles == 0, Ok(_d) => false };
+        }
+        // The run delivered a branch, stopped as `stop` after `cycles`.
+        context delivered(stop: Stop, cycles: integer) {
+            then match r { Ok(d) => d.report.stop == stop, Err(_x) => false };
+            then match r { Ok(d) => d.report.cycles == cycles, Err(_x) => false };
+        }
+        // The model passes, git starts, the first reading is taken.
+        context started {
+            given Mitra::check(#model) -> Ok(#model),
+                  Git::start(_, _) -> Ok(#tip),
+                  Factory::no_code() -> #none,
+                  Build::run(#none) -> #tests,
+                  Mitra::explain(#model, #none, #tests) -> Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said },
+                  Build::size(#model, #none) -> 4,
+                  Factory::no_focus() -> #focus,
+                  Factory::no_diff() -> #diff,
+                  Factory::empty_log() -> #log,
+                  Briefing::intuition(_, _, _, _) -> #brief;
+        }
+        // Intuition says done on a clean, tested build, and it is committed.
+        context clean_session {
+            given Coder::work(_, #brief, _) -> Ok(Session { model: #model, tree: #tree, done: true, focus: #focus2, summary: #summary, spent: Spent { tokens: 10, seconds: 5 } }),
+                  Build::run(#tree) -> Tests { run: 2, failed: 0, lint: 0, said: Log { .. }, .. },
+                  Mitra::explain(#model, #tree, _) -> Tally { explained: 5, assumed: 2, contradicted: 0, unsupported: 1, unmeasured: 0, said: #asks },
+                  Build::size(#model, #tree) -> 30,
+                  Factory::message(Role::Intuition, _) -> #message,
+                  Git::commit(_, #tip, #message) -> Ok(#tip2),
+                  Factory::line(Role::Intuition, _, _, _, 30) -> #line,
+                  Factory::noted(#log, #line) -> #line,
+                  Git::diff(#model, #model) -> #change,
+                  Mitra::lost(#model, #model) -> [];
+        }
 
-    // Properties of every run, as claims (W3's other road): Mitra checks
-    // them over all runs of the model, not only the rows'.
-    fn outcome(f: Factory, q: Request) -> r: Result<Delivery, Report> {
-        f.run(q)
-    } where {
-        // A run that delivers nothing never says Done.
-        claim err_not_done: match r { Err(x) => x.stop != Stop::Done, Ok(_d) => true };
-        // A run that is Done delivered a branch.
-        claim done_delivers: match r { Err(x) => x.stop != Stop::Done, Ok(d) => d.report.stop != Stop::Done || d.report.cycles > 0 };
-        // The report's input is the request's model.
-        claim input_kept: match r { Err(x) => x.input == q.model, Ok(d) => d.report.input == q.model };
-    }
-
-    examples {
-        // A model Mitra refuses: nothing is built.
-        given Machine::probe(_, _) -> Ok(#folder),
-              Mitra::check(#model) -> Err(#why),
-              Factory::stopped(_, Failure::ModelRefused, #why) -> Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, tests: _, tally: _, input: #model, output: #model, change: _, lost: [], log: #why }
-        when EndToEndEvaluation::fails_as(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
-                                          Request { model: #model, ask: #ask, at: #at, output: #out }, Failure::ModelRefused)
-        then true,
-
+        // A model Mitra refuses: nothing is built, no session starts.
+        test model_refused {
+            given Mitra::check(#model) -> Err(#why);
+            stopped_as(Failure::ModelRefused);
+            when let r = f.run(q);
+            failed_before_cycles(Failure::ModelRefused);
+            then never Coder::work(_, _, _);
+        }
         // A machine without what the sessions need: nothing is built.
-        given Machine::probe(_, _) -> Err(#why),
-              Factory::stopped(_, Failure::Environment, #why) -> Report { stop: Stop::Failed(Failure::Environment), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, tests: _, tally: _, input: #model, output: #model, change: _, lost: [], log: #why }
-        when EndToEndEvaluation::fails_as(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
-                                          Request { model: #model, ask: #ask, at: #at, output: #out }, Failure::Environment)
-        then true,
-
+        test machine_not_ready {
+            given Machine::probe(_, _) -> Err(#why);
+            stopped_as(Failure::Environment);
+            when let r = f.run(q);
+            failed_before_cycles(Failure::Environment);
+        }
         // Git cannot start the work folder: nothing is built.
-        given Machine::probe(_, _) -> Ok(#folder),
-              Mitra::check(#model) -> Ok(#model),
-              Git::start(_, _) -> Err(#why),
-              Factory::stopped(_, Failure::Git, #why) -> Report { stop: Stop::Failed(Failure::Git), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, tests: _, tally: _, input: #model, output: #model, change: _, lost: [], log: #why }
-        when EndToEndEvaluation::fails_as(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
-                                          Request { model: #model, ask: #ask, at: #at, output: #out }, Failure::Git)
-        then true,
-
-        // The harness fails on both tries: the run fails as the harness.
-        given Machine::probe(_, _) -> Ok(#folder),
-              Mitra::check(#model) -> Ok(#model),
-              Git::start(_, _) -> Ok(#tip),
-              Factory::no_code() -> #none,
-              Build::run(#none) -> #tests,
-              Mitra::explain(#model, #none, #tests) -> Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said },
-              Build::size(#model, #none) -> 4,
-              Factory::no_focus() -> #focus,
-              Factory::no_diff() -> #diff,
-              Factory::empty_log() -> #log,
-              Briefing::intuition(_, _, _, _) -> #brief,
-              Coder::work(_, #brief, _) -> Err(Fault { said: #asleep, spent: Spent { tokens: 10, seconds: 5 } }),
-              Factory::noted(_, #asleep) -> #log2,
-              Git::diff(#model, #model) -> #change,
-              Mitra::lost(#model, #model) -> [],
-              Git::branch(_, #at, #tip, #out) -> Ok(#branch)
-        when EndToEndEvaluation::delivers(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
-                                          Request { model: #model, ask: #ask, at: #at, output: #out }, Stop::Failed(Failure::Harness), 1)
-        then true,
-
+        test git_cannot_start {
+            given Mitra::check(#model) -> Ok(#model), Git::start(_, _) -> Err(#why);
+            stopped_as(Failure::Git);
+            when let r = f.run(q);
+            failed_before_cycles(Failure::Git);
+        }
+        // The harness fails on both tries: the run fails as the harness,
+        // and the branch still keeps what was done.
+        test harness_fails_twice {
+            started;
+            given Coder::work(_, #brief, _) -> Err(Fault { said: #asleep, spent: Spent { tokens: 10, seconds: 5 } }),
+                  Factory::noted(_, #asleep) -> #log2,
+                  Git::diff(#model, #model) -> #change,
+                  Mitra::lost(#model, #model) -> [],
+                  Git::branch(_, #at, #tip, #out) -> Ok(#branch);
+            when let r = f.run(q);
+            delivered(Stop::Failed(Failure::Harness), 1);
+            then exactly 2 Coder::work(_, _, _);
+        }
         // Intuition says done on a clean, tested build: done in one cycle.
-        given Machine::probe(_, _) -> Ok(#folder),
-              Mitra::check(#model) -> Ok(#model),
-              Git::start(_, _) -> Ok(#tip),
-              Factory::no_code() -> #none,
-              Build::run(#none) -> #tests,
-              Mitra::explain(#model, #none, #tests) -> Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said },
-              Build::size(#model, #none) -> 4,
-              Factory::no_focus() -> #focus,
-              Factory::no_diff() -> #diff,
-              Factory::empty_log() -> #log,
-              Briefing::intuition(_, _, _, _) -> #brief,
-              Coder::work(_, #brief, _) -> Ok(Session { model: #model, tree: #tree, done: true, focus: #focus2, summary: #summary, spent: Spent { tokens: 10, seconds: 5 } }),
-              Build::run(#tree) -> Tests { run: 2, failed: 0, lint: 0, said: Log { .. }, .. },
-              Mitra::explain(#model, #tree, _) -> Tally { explained: 5, assumed: 2, contradicted: 0, unsupported: 1, unmeasured: 0, said: #asks },
-              Build::size(#model, #tree) -> 30,
-              Factory::message(Role::Intuition, _) -> #message,
-              Git::commit(_, #tip, #message) -> Ok(#tip2),
-              Factory::line(Role::Intuition, _, _, _, 30) -> #line,
-              Factory::noted(#log, #line) -> #line,
-              Git::diff(#model, #model) -> #change,
-              Mitra::lost(#model, #model) -> [],
-              Git::branch(_, #at, #tip2, #out) -> Ok(#branch)
-        when EndToEndEvaluation::delivers(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
-                                          Request { model: #model, ask: #ask, at: #at, output: #out }, Stop::Done, 1)
-        then true,
-
+        test done_in_one {
+            started;
+            clean_session;
+            given Git::branch(_, #at, #tip2, #out) -> Ok(#branch);
+            when let r = f.run(q);
+            delivered(Stop::Done, 1);
+        }
         // Git refuses the output branch: the run fails as git, after its cycle.
-        given Machine::probe(_, _) -> Ok(#folder),
-              Mitra::check(#model) -> Ok(#model),
-              Git::start(_, _) -> Ok(#tip),
-              Factory::no_code() -> #none,
-              Build::run(#none) -> #tests,
-              Mitra::explain(#model, #none, #tests) -> Tally { explained: 0, assumed: 0, contradicted: 0, unsupported: 1, unmeasured: 0, said: #said },
-              Build::size(#model, #none) -> 4,
-              Factory::no_focus() -> #focus,
-              Factory::no_diff() -> #diff,
-              Factory::empty_log() -> #log,
-              Briefing::intuition(_, _, _, _) -> #brief,
-              Coder::work(_, #brief, _) -> Ok(Session { model: #model, tree: #tree, done: true, focus: #focus2, summary: #summary, spent: Spent { tokens: 10, seconds: 5 } }),
-              Build::run(#tree) -> Tests { run: 2, failed: 0, lint: 0, said: Log { .. }, .. },
-              Mitra::explain(#model, #tree, _) -> Tally { explained: 5, assumed: 2, contradicted: 0, unsupported: 1, unmeasured: 0, said: #asks },
-              Build::size(#model, #tree) -> 30,
-              Factory::message(Role::Intuition, _) -> #message,
-              Git::commit(_, #tip, #message) -> Ok(#tip2),
-              Factory::line(Role::Intuition, _, _, _, 30) -> #line,
-              Factory::noted(#log, #line) -> #line,
-              Git::diff(#model, #model) -> #change,
-              Mitra::lost(#model, #model) -> [],
-              Git::branch(_, #at, #tip2, #out) -> Err(#why),
-              Factory::noted(#line, #why) -> #log3
-        when EndToEndEvaluation::fails_as(Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. },
-                                          Request { model: #model, ask: #ask, at: #at, output: #out }, Failure::Git)
-        then false
+        test branch_refused {
+            started;
+            clean_session;
+            given Git::branch(_, #at, #tip2, #out) -> Err(#why),
+                  Factory::noted(#line, #why) -> #log3;
+            when let r = f.run(q);
+            then match r { Err(x) => x.stop == Stop::Failed(Failure::Git), Ok(_d) => false };
+            then match r { Err(x) => x.cycles == 1, Ok(_d) => false };
+        }
     }
 }

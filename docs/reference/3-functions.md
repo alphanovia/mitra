@@ -48,6 +48,23 @@ the result.
 
 One input is still written in parentheses: `(5.0) -> 98.1`.
 
+### Facts
+
+`fact` writes one row in the `where`, beside claims and rules, with a
+label if you want one. It is the same row as in `examples`: the function
+is the one the `where` belongs to.
+
+```mitra
+    fn twice(x: integer) -> y: integer { x + x } where {
+        fact small: (2) -> 4;
+        fact (3) -> 6;
+    }
+```
+
+A fact takes givens as a row does: `fact given Clock::now() -> 1 when
+(5) then 6;`. Scenarios over several calls go in an `evals` block
+([Parts](2-parts.md#evals-scenarios-in-given-when-then)).
+
 ### Examples in a world
 
 A function that calls the environment gives a result that depends on

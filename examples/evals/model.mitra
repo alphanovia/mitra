@@ -1,0 +1,45 @@
+// Scenarios in given / when / then: `fact` rows of one function, and an
+// `evals` block of tests over what a subject reaches.
+
+environment Clock {
+    fn now() -> t: integer;
+}
+
+subject Timer {
+    ensure late: "A timer rings the delay after the time it is set" from (timing);
+
+    fn twice(x: integer) -> y: integer { x + x } where {
+        fact small: (2) -> 4;
+        fact (3) -> 6;
+    }
+
+    fn later(d: integer) -> t: integer { Clock::now() + d }
+
+    evals timing {
+        // Played before each test.
+        background {
+            given Clock::now() -> 100;
+        }
+        // A group of steps a test names, with what it passes.
+        context rings_after(r: integer, d: integer) {
+            then r == 100 + d;
+        }
+
+        test five {
+            when let t = Timer::later(5);
+            rings_after(t, 5);
+            then once Clock::now();
+        }
+        // One row per line of the table.
+        test table for (d: integer, want: integer) in [(1, 101), (2, 102), (3, 103)] {
+            when let t = Timer::later(d);
+            then t == want;
+        }
+        // A given of the test replaces the background's on the same call.
+        test clock_moved {
+            given Clock::now() -> 7;
+            when let t = Timer::later(1);
+            then t == 8;
+        }
+    }
+}

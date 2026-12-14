@@ -247,3 +247,75 @@ A function of the model comes before a built-in of the same name: a
 part with its own `fn within(a, b)`, or one that uses one, calls it with
 `within(a, b)`, and the built-in `within(a, b, tolerance)` is not read
 there.
+
+## Evals: scenarios in given, when, then
+
+An `evals` block, in a subject or an environment, holds scenarios. Each
+`test` is a list of steps:
+
+- `given F(args) -> v;` what the world answers, as in a row;
+- `let x: T = v;` a value the scenario sets, written as a row writes
+  values (`..`, `#a`, `_`);
+- `let x = e;` and `when let x = e;` an expression, run in order;
+- `then e;` a truth that must hold, or `then never F(_);`, `then once
+  …`, `then exactly n …`, `then at most n …`, `then at least n …` for
+  the calls the run makes;
+- `name;` or `name(a, b);` a `context` of the block: its steps, each of
+  its parameters replaced by what is passed.
+
+A `background` is played before each test. A given of a test replaces
+the background's or a context's on the same call. `test t for (a: A, b:
+B) in [(…), (…)]` plays the test once per line.
+
+```mitra
+environment Clock {
+    fn now() -> t: integer;
+}
+
+subject Timer {
+    ensure late: "A timer rings the delay after the time it is set" from (timing);
+
+    fn later(d: integer) -> t: integer { Clock::now() + d }
+
+    evals timing {
+        background {
+            given Clock::now() -> 100;
+        }
+        context rings_after(r: integer, d: integer) {
+            then r == 100 + d;
+        }
+
+        test five {
+            when let t = Timer::later(5);
+            rings_after(t, 5);
+            then once Clock::now();
+        }
+        test table for (d: integer, want: integer) in [(1, 101), (2, 102), (3, 103)] {
+            when let t = Timer::later(d);
+            then t == want;
+        }
+        test clock_moved {
+            given Clock::now() -> 7;
+            when let t = Timer::later(1);
+            then t == 8;
+        }
+    }
+}
+```
+
+Each test is read as a function of the part, named after it: it takes
+the table's parameters and the values `let x: T = v;` sets, runs the
+steps, and gives one truth per `then` (`(true, true)` for two). Its
+scenario is its rows, one per line of the table, each with the givens.
+`mitra check` runs them on the model; a row that gives `false` somewhere
+is A002, which shows which `then` failed by its place.
+
+On the system, the evaluation's implementation plays each test, tied
+with `// mitra: implements Timer::five`, and prints what the world gave
+and the test's row (`mitra::given!`, `mitra::check_eq!`). A test is a
+proposition: an ensure rests on it with `from (Timer::five)`, or on all
+the tests of a block with `from (timing)`. It is explained when every
+row of it was measured right, contradicted when one was measured wrong,
+and counts in the ladder's `e2e` (X021 when never measured).
+
+Not yet: a call that answers differently in turn (`-> a; b`).

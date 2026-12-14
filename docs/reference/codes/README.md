@@ -31,6 +31,8 @@ example, and the fix. The letter says which step found it.
 - [P024](P024.md): a call of an input that is no function
 - [P025](P025.md): `all` outside a claim
 - [P026](P026.md): a tie written in the model
+- [P027](P027.md): an `evals` block that cannot be read
+- [P028](P028.md): a context a test names that its block does not give
 
 ## M (model): names, types and structure (`check`, before agree)
 

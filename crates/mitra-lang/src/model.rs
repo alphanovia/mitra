@@ -113,6 +113,9 @@ pub struct Part {
     /// Each `use` of it, or name a `use` lists, that changes nothing,
     /// said as A028 says it: set when the project is read.
     pub idle_uses: Vec<String>,
+    /// The functions its `evals` blocks wrote, one per test: each a
+    /// proposition, that it gives true on each of its rows.
+    pub tests: Vec<String>,
 }
 
 /// What a part reads of another, as Rust's `use`: the functions it
@@ -718,7 +721,7 @@ pub fn props(model: &Model) -> Vec<(Path, Prop)> {
             Item::Claim
                 if at.names.len() >= 2
                     && crate::generic::is_instance(&at.names[at.names.len() - 2]) => {}
-            Item::Claim => props.push((at.clone(), named)),
+            Item::Claim | Item::Test => props.push((at.clone(), named)),
             Item::Rule(rule) => {
                 let written = rule.premises.iter().enumerate();
                 let written = written.map(|(i, p)| (i.to_string(), p));
@@ -755,7 +758,7 @@ pub fn props(model: &Model) -> Vec<(Path, Prop)> {
         }
     }
     for tie in &model.ties {
-        if let Some(Item::Part | Item::Record | Item::Enum | Item::Function) =
+        if let Some(Item::Part | Item::Record | Item::Enum | Item::Function | Item::Test) =
             index.items.get(&tie.item)
         {
             props.push((tie.item.clone(), tie.prop()));
@@ -820,6 +823,9 @@ pub(crate) enum Item<'m> {
     Record,
     Enum,
     Function,
+    /// A test of an `evals` block: a function, and the proposition
+    /// that it gives true on each of its rows.
+    Test,
     Claim,
     Rule(&'m Rule),
     Require(&'m Require),
@@ -901,7 +907,11 @@ impl<'m> Index<'m> {
                     .functions
                     .entry(at.then(&f.name).to_string())
                     .or_insert(f);
-                index.add_said(&at.then(&f.name), Item::Function, &f.claims, &f.rules);
+                let item = match part.tests.contains(&f.name) {
+                    true => Item::Test,
+                    false => Item::Function,
+                };
+                index.add_said(&at.then(&f.name), item, &f.claims, &f.rules);
             }
             for i in &part.implements {
                 let (Some(c), Some(first)) = (
@@ -968,7 +978,7 @@ impl<'m> Index<'m> {
     /// require or an ensure. `None` for anything else.
     pub(crate) fn prop_at(&self, at: &Path) -> Option<Prop> {
         match self.items.get(at)? {
-            Item::Claim | Item::Rule(_) | Item::Require(_) | Item::Ensure(_) => {
+            Item::Claim | Item::Test | Item::Rule(_) | Item::Require(_) | Item::Ensure(_) => {
                 Some(Prop::Named(at.to_string()))
             }
             Item::Part | Item::Record | Item::Enum | Item::Function => None,

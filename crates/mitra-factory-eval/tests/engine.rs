@@ -1,13 +1,9 @@
-//! The system side of src/eval.mitra: the engine judges each free case of
-//! cases/ against the workspace's factory binary, and prints what the
-//! binary gave (`Binary::run`), what the engine's opaque parts said
-//! (`Engine::checked`, `Engine::sessions`), then the row of
-//! `Engine::judge`. `mitra explain src/eval.mitra` matches them to the
-//! scenarios.
-//!
-//! Workaround E5 (see review/eval-engine-baseline.md): the case is read
-//! from case.toml here, and written again as a Mitra value in the model's
-//! row; nothing checks the two agree but the match itself.
+//! The implementation of src/eval.mitra's `FactoryEval`: each test of its
+//! `evals` blocks, played on the workspace's factory binary. It prints
+//! what the world gave (`Binary::run`, observed), what the evaluation's
+//! opaque steps said (`FactoryEval::sessions`, `FactoryEval::checked`),
+//! then the test's row: one truth per `then`. `mitra explain
+//! src/eval.mitra` matches them to the tests' rows.
 
 use mitra_factory_eval::case;
 use mitra_factory_eval::report::Report as Written;
@@ -99,51 +95,6 @@ struct Report {
     log: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, mitra::Observe)]
-enum Tier {
-    Free,
-    Paid,
-}
-
-#[derive(Clone, Debug, PartialEq, mitra::Observe)]
-struct Budget {
-    cycles: i64,
-    tokens: i64,
-    seconds: i64,
-    stall: i64,
-}
-
-/// A share, as the case writes it (`hidden_min = 0.8`). None in the free
-/// cases; printed as Mitra writes a rational.
-#[derive(Clone, Debug, PartialEq)]
-struct Share(f64);
-
-impl mitra::Observe for Share {
-    fn observe(&self) -> String {
-        format!("{}", self.0)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, mitra::Observe)]
-struct Expect {
-    stop: Option<Vec<Stop>>,
-    sessions_max: Option<i64>,
-    tokens_max: Option<i64>,
-    log_mentions: Vec<String>,
-    absent: Vec<String>,
-    hidden_min: Option<Share>,
-}
-
-// mitra: implements Case
-#[derive(Clone, Debug, PartialEq, mitra::Observe)]
-struct Case {
-    name: String,
-    entry: String,
-    tier: Tier,
-    budget: Option<Budget>,
-    expect: Expect,
-}
-
 fn stop(s: &str) -> Stop {
     match s {
         "Done" => Stop::Done,
@@ -157,79 +108,63 @@ fn stop(s: &str) -> Stop {
     }
 }
 
-fn case_of(c: &case::Case) -> Case {
-    let e = &c.expect;
-    Case {
-        name: c.name.clone(),
-        entry: c.entry.clone(),
-        tier: if c.tier == "free" { Tier::Free } else { Tier::Paid },
-        budget: c.budget.map(|b| Budget { cycles: b.cycles, tokens: b.tokens, seconds: b.seconds, stall: b.stall }),
-        expect: Expect {
-            stop: e.stop.as_ref().map(|ss| ss.iter().map(|s| stop(s)).collect()),
-            sessions_max: e.sessions_max,
-            tokens_max: e.tokens_max,
-            log_mentions: e.log_mentions.clone(),
-            absent: e.absent.clone(),
-            hidden_min: e.hidden_min.map(Share),
-        },
-    }
-}
-
 fn report_of(r: &Written) -> Report {
     Report { stop: stop(&r.stop), cycles: r.cycles, spent: Spent { tokens: r.spent.tokens, seconds: r.spent.seconds }, log: r.log.clone() }
 }
 
-// ---- The engine, as the model's `Engine::judge` says.
-
-/// One case, played once by the runner, its parts printed as givens.
-// mitra: implements Engine::judge
-fn judge(c: Case) -> bool {
-    let read = case::Case::read(&here().join("cases").join(&c.name)).unwrap();
-    assert_eq!(case_of(&read), c, "the row's case is not case.toml's");
+/// `Binary::run(case, entry)`: the runner plays the case folder's model
+/// on the factory binary; the case's own expectations are not read here.
+fn run_case(case: &str, entry: &str) -> (Result<Report, String>, runner::Outcome) {
+    let read = case::Case::read(&here().join("cases").join(case)).unwrap();
+    assert_eq!(read.entry, entry, "the test's entry is not the case folder's");
     let o = Options {
         factories: vec![("current".into(), factory())],
         settings: template(),
         out: scratch("engine-out"),
         cases: here().join("cases"),
         hidden: here().join("hidden"),
-        only: vec![c.name.clone()],
+        only: vec![case.into()],
         tier: "free".into(),
         runs: 1,
         mitra: Some(mitra()),
         compare: None,
     };
-    let out = runner::one(&o, "current", &factory(), &read, 1, &o.out.join(&c.name));
-    let gave: Result<Report, String> = out.report.as_ref().map(report_of).ok_or_else(|| out.error.clone().unwrap_or_default());
-    let _ = mitra::given!(Binary::run(c), gave.clone());
-    if let Ok(r) = &gave {
-        mitra::given!(Engine::checked(c, r), out.checks.iter().all(|k| k.ok));
-        let written = out.report.as_ref().unwrap();
-        mitra::given!(Engine::sessions(r.log), written.sessions().len() as i64);
-    }
-    out.pass
+    let out = runner::one(&o, "current", &factory(), &read, 1, &o.out.join(case));
+    let gave = out.report.as_ref().map(report_of).ok_or_else(|| out.error.clone().unwrap_or_default());
+    (gave, out)
 }
 
-fn scenario(name: &str) {
-    let c = case_of(&case::Case::read(&here().join("cases").join(name)).unwrap());
-    mitra::check!(judge(c));
+// mitra: implements FactoryEval::models_that_promise_nothing
+fn models_that_promise_nothing(case: String, entry: String) -> (bool, bool, bool, bool) {
+    let (out, ran) = run_case(&case, &entry);
+    let _ = mitra::given!(Binary::run(case, entry), out.clone());
+    let Ok(r) = out else { return (false, false, false, false) };
+    let sessions = mitra::given!(FactoryEval::sessions(r.log), ran.report.as_ref().unwrap().sessions().len() as i64);
+    let checked = mitra::given!(FactoryEval::checked(r), ran.checks.iter().all(|k| k.ok));
+    // context refused_before_any_session
+    (r.stop == Stop::Failed(Failure::ModelRefused), sessions == 0, r.spent.tokens == 0, checked)
+}
+
+fn refused(case: &str, entry: &str) {
+    mitra::check_eq!(models_that_promise_nothing(case.into(), entry.into()), (true, true, true, true));
 }
 
 #[test]
 fn an_empty_model_is_refused() {
-    scenario("empty");
+    refused("empty", "empty.mitra");
 }
 
 #[test]
 fn a_model_of_comments_only_is_refused() {
-    scenario("comments-only");
+    refused("comments-only", "tool.mitra");
 }
 
 #[test]
 fn no_model_file_is_refused() {
-    scenario("no-model");
+    refused("no-model", "model.mitra");
 }
 
 #[test]
 fn a_model_mitra_refuses_is_refused() {
-    scenario("syntax-error");
+    refused("syntax-error", "broken.mitra");
 }

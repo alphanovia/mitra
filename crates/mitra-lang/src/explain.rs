@@ -360,6 +360,9 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     for (i, m) in &read {
         given.measurement(*i, m);
     }
+    // Each test of an `evals` block: true when every row of it was
+    // measured true, false when one was measured false.
+    given.tests(&index);
     // The model column, and what it lends the system: a claim the model
     // proves on every case, each case measured agreeing.
     let mut side = match settings.runs {
@@ -369,7 +372,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     side.shown = settings.asks;
     // The end to end examples no measured run took: first of the tests
     // the model asks for (the user's B and E, 2026-12-06).
-    let e2e = end_to_end(model, ledger, &refused);
+    let mut e2e = end_to_end(model, ledger, &refused);
     let never: Vec<Ask> = e2e
         .iter()
         .zip(&model.examples)
@@ -387,6 +390,31 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         })
         .collect();
     side.asks.splice(0..0, never);
+    // Each test of an `evals` block is end to end too: measured when
+    // every row of it was (a taking of the test), else asked for.
+    let mut tests_never = vec![];
+    for (at, item) in &index.items {
+        if !matches!(item, crate::model::Item::Test) {
+            continue;
+        }
+        let named = Prop::Named(at.to_string());
+        let took = given.takings.iter().any(|t| t.prop == named);
+        if !took {
+            tests_never.push(Ask {
+                code: X021,
+                at: at.clone(),
+                from: None,
+                message: format!(
+                    "the test `{}` was never run on the system: no measured run gave each of its rows",
+                    at.names.last().cloned().unwrap_or_default()
+                ),
+                line: String::new(),
+                blocking: settings.e2e_blocking,
+            });
+        }
+        e2e.push((at.clone(), took));
+    }
+    side.asks.splice(0..0, tests_never);
     for c in side.columns.iter().filter(|c| c.lent) {
         given.take(Prop::Named(c.at.to_string()), true, 1, PATH, Source::Lent);
     }
@@ -964,6 +992,43 @@ struct Given<'a, 'm> {
 }
 
 impl Given<'_, '_> {
+    /// Each test of an `evals` block, from what its rows' measurements
+    /// took: false when one row was measured wrong, true when every row
+    /// was measured right (each at its own point), else nothing.
+    fn tests(&mut self, index: &crate::model::Index) {
+        for (at, item) in &index.items {
+            if !matches!(item, crate::model::Item::Test) {
+                continue;
+            }
+            let path = at.to_string();
+            let Some(f) = index.functions.get(&path) else { continue };
+            let rows: Vec<&Taking> = self
+                .takings
+                .iter()
+                .filter(|t| matches!(&t.prop, Prop::Correct { function, .. } if *function == path))
+                .collect();
+            let source = |g: &Self, t: &Taking| g.sources.get(t).copied().unwrap_or(Source::Written);
+            if let Some(wrong) = rows.iter().find(|t| !t.value) {
+                let (count, by, src) = (wrong.count, wrong.by.clone(), source(self, wrong));
+                self.take(Prop::Named(path), false, count, &by, src);
+                continue;
+            }
+            let mut points = BTreeSet::new();
+            for t in &rows {
+                if let Prop::Correct { at, .. } = &t.prop {
+                    points.insert(format!("{at:?}"));
+                }
+            }
+            if f.examples.is_empty() || points.len() < f.examples.len() {
+                continue;
+            }
+            let first = rows[0];
+            let count = rows.iter().map(|t| t.count).min().unwrap_or(1);
+            let (by, src) = (first.by.clone(), source(self, first));
+            self.take(Prop::Named(path), true, count, &by, src);
+        }
+    }
+
     fn take(&mut self, prop: Prop, value: bool, count: u64, by: &str, source: Source) {
         let taking = Taking {
             prop,

@@ -1191,7 +1191,7 @@ fn rests_on_itself(index: &Index) -> Vec<Error> {
                     rests.push((at.clone(), p.clone(), at));
                 }
             }
-            Item::Part | Item::Record | Item::Enum | Item::Function | Item::Claim => {}
+            Item::Part | Item::Record | Item::Enum | Item::Function | Item::Test | Item::Claim => {}
         }
     }
     let mut number: BTreeMap<&Path, usize> = BTreeMap::new();
@@ -1256,7 +1256,7 @@ fn uses(index: &Index, part: &Part) -> Vec<Error> {
             }
             for name in names {
                 let item = index.items.get(&there.then(name));
-                if !matches!(item, Some(Item::Function | Item::Record | Item::Enum)) {
+                if !matches!(item, Some(Item::Function | Item::Test | Item::Record | Item::Enum)) {
                     let message =
                         format!("`{of}::{name}` is no function, record or enum of `{of}`");
                     errors.push(error(M016, &at, message));
