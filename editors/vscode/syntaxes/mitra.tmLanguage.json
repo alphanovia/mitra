@@ -65,7 +65,7 @@
       ]
     },
     "named": {
-      "match": "\\b(claim|require|ensure|rule)\\s+([A-Za-z_]\\w*)",
+      "match": "\\b(claim|require|ensure|rule|fact|evals|context|test)\\s+([A-Za-z_]\\w*)",
       "captures": {
         "1": { "name": "keyword.other.clause.mitra" },
         "2": { "name": "entity.name.function.claim.mitra" }
@@ -83,6 +83,7 @@
       "patterns": [
         { "name": "keyword.other.store.mitra", "match": "^\\s*(measure|review|tie)\\b" },
         { "name": "keyword.other.store.mitra", "match": "\\b(holds|fails|failed)(?=\\s+by\\b)|\\b(seeing)(?=\\s*\")|\\b(count)(?=\\s+\\d)" },
+        { "comment": "Steps of an `evals` block: words read in place.", "name": "keyword.other.bdd.mitra", "match": "^\\s*(background|context|test)\\b(?=\\s*[A-Za-z_{])|^\\s*(given|then)\\b|^\\s*(when)(?=\\s+let\\b)" },
         { "name": "keyword.other.bdd.mitra", "match": "\\b(given)(?=\\s+[A-Za-z_][A-Za-z0-9_:]*\\s*\\()|\\b(when)(?=\\s*[A-Za-z_(])|(?<=\\))\\s*\\b(then)\\b" },
         { "comment": "Route forms (dry run): words read in place before a call, not keywords.", "name": "keyword.other.route.mitra", "match": "\\b(never|once|always|exactly|at\\s+least|at\\s+most)(?=\\s+[A-Za-z0-9_.]*[A-Za-z0-9_:]*\\s*[(A-Za-z0-9])|\\b(only\\s+after)\\b|\\b(calls)(?=\\s*\\()" }
       ]
@@ -94,7 +95,7 @@
     },
     "keyword-clause": {
       "name": "keyword.other.clause.mitra",
-      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(require|ensure|claim|rule|examples|steps|where|at|from|by)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
+      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(require|ensure|claim|rule|examples|fact|evals|steps|where|at|from|by)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
     },
     "keyword-control": {
       "name": "keyword.control.mitra",

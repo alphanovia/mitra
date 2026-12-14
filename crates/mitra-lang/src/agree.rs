@@ -3199,8 +3199,9 @@ fn static_gaps(model: &Model) -> Vec<Finding> {
                     });
                 }
             }
-            // A020: a failure turned into an ordinary value.
-            if carries_failure(&f.gives.1) {
+            // A020: a failure turned into an ordinary value. Not in a test
+            // of an `evals` block: telling a failure is what its `then` is for.
+            if carries_failure(&f.gives.1) || part.tests.contains(&f.name) {
                 continue;
             }
             let mut dropped: Vec<(String, String)> = Vec::new();

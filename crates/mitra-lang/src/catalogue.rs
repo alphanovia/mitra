@@ -242,6 +242,8 @@ pub const P023: Code = parse(23);
 pub const P024: Code = parse(24);
 pub const P025: Code = parse(25);
 pub const P026: Code = parse(26);
+pub const P027: Code = parse(27);
+pub const P028: Code = parse(28);
 
 const fn reader(number: u16) -> Code {
     Code {
@@ -490,6 +492,8 @@ pub const CATALOGUE: &[Entry] = &[
     entry(P024, "a call of an input that is no function"),
     entry(P025, "`all` outside a claim"),
     entry(P026, "a tie written in the model"),
+    entry(P027, "an `evals` block that cannot be read"),
+    entry(P028, "a context a test names that its block does not give"),
     entry(R001, "a `mitra:` comment the reader cannot read"),
     entry(R002, "a tie comment on no item, or to nothing of the model"),
     entry(R003, "a `measures` comment on no test"),

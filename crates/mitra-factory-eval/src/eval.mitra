@@ -1,10 +1,9 @@
-// The factory's evaluation as an ENGINE: a case (a model and what must
-// happen) is played against a factory binary from the outside, and
-// judged from its report alone. The engine's vocabulary (Case, Expect,
-// Report) and its steps (each expectation) are written once here; the
-// SCENARIOS are rows over `Engine::judge`, one per case (end of file).
-// Written in today's Mitra, no new language: a baseline (see
-// review/eval-engine-baseline.md for its workarounds, E1..E6).
+// The factory's evaluation from the outside: a model is handed to the
+// factory BINARY on a fresh repository, and the run is judged from the
+// report it writes alone. Written with `evals` (given / when / then,
+// review/evals-draft.md): the engine is this subject and what it reaches
+// (`Binary`, its opaque steps), the scenarios are its tests. Each test
+// is played on the real binary by tests/engine.rs, its implementation.
 
 // ---- The report a factory writes (its contract, README.md).
 subject enum Failure { Harness, Environment, Git, ModelRefused }
@@ -15,109 +14,42 @@ subject record Spent { tokens: integer, seconds: integer }
 // rows (finding G1), so the model names only what the engine reads.
 subject record Report { stop: Stop, cycles: integer, spent: Spent, log: [[~char]] }
 
-// ---- A case: the requested model and what must happen.
-subject enum Tier { Free, Paid }
-subject record Budget { cycles: integer, tokens: integer, seconds: integer, stall: integer }
-subject record Expect {
-    stop: Option<[Stop]>, sessions_max: Option<integer>, tokens_max: Option<integer>,
-    log_mentions: [[~char]], absent: [[~char]], hidden_min: Option<rational>
-}
-// Closed too (G1): `about`, `hidden` and `ask` are left out.
-subject record Case { name: [~char], entry: [~char], tier: Tier, budget: Option<Budget>, expect: Expect }
-
-// ---- What the engine does not own: the factory under test, run from
-// its command line on a fresh repository (Err: it wrote no report).
+// ---- What the evaluation does not own: the factory under test, run
+// from its command line on a fresh repository with the model of the case
+// folder `case`, entry file `entry` (Err: it wrote no report).
 environment Binary {
-    fn run(c: Case) -> r: Result<Report, [~char]>;
+    fn run(case: [~char], entry: [~char]) -> r: Result<Report, [~char]>;
 }
 
-// ---- The engine.
-subject Engine {
+subject FactoryEval {
+    ensure refused: "A model that promises nothing is refused before any session starts" from (refused);
 
-    // A case passes when the factory wrote a report, the report checker
-    // agrees with it (re-run from the branch), and every expectation of
-    // the case holds.
-    fn judge(c: Case) -> pass: bool {
-        match Binary::run(c) {
-            Err(_why) => false,
-            Ok(r) => Engine::checked(c, r) && Engine::met(c.expect, r)
-        }
-    }
-
-    // The steps: each expectation, its own function (Cucumber's step
-    // definitions). An expectation the case does not give holds.
-    fn met(e: Expect, r: Report) -> ok: bool {
-        Engine::stop_in(e.stop, r.stop) && Engine::sessions_within(e.sessions_max, r)
-            && Engine::tokens_within(e.tokens_max, r.spent)
-            && e.log_mentions.fold(ok: true) { m -> ok && Engine::mentions(r.log, m) }
-    }
-    fn stop_in(allowed: Option<[Stop]>, s: Stop) -> ok: bool {
-        match allowed {
-            Option::None => true,
-            Option::Some(ss) => ss.fold(found: false) { x -> found || x == s }
-        }
-    } where {
-        // The step on its own.
-        examples {
-            (Option::None, Stop::Done) -> true,
-            (Option::Some([Stop::Done, Stop::OutOfBudget]), Stop::OutOfBudget) -> true,
-            (Option::Some([Stop::Failed(Failure::ModelRefused)]), Stop::Done) -> false
-        }
-    }
-    fn sessions_within(most: Option<integer>, r: Report) -> ok: bool {
-        match most { Option::None => true, Option::Some(n) => Engine::sessions(r.log) <= n }
-    }
-    fn tokens_within(most: Option<integer>, s: Spent) -> ok: bool {
-        match most { Option::None => true, Option::Some(n) => s.tokens <= n }
-    }
-
-    // Opaque (E3: Mitra has no text search): the log's session lines
-    // (`cycle N Role: …`), and whether the log mentions a word, case aside.
+    // Opaque: Mitra has no text search, so the log's session lines
+    // (`cycle N Role: …`) are counted by the implementation.
     fn sessions(log: [[~char]]) -> n: integer;
-    fn mentions(log: [[~char]], word: [~char]) -> ok: bool;
-    // Opaque (E4): the report checker, which re-runs the tests and Mitra
-    // on the branch and recomputes the diff, the cost and the stop.
-    fn checked(c: Case, r: Report) -> ok: bool;
+    // Opaque: the report checker, which re-runs the tests and Mitra on the
+    // branch and recomputes the diff, the cost and the stop.
+    fn checked(r: Report) -> ok: bool;
 
-    // ---- The scenarios: the free cases of cases/, each a row. The
-    // case is written again here (E1: case.toml is the engine's input
-    // and Mitra cannot read it), the factory's report is what the
-    // binary gave (a given), and the run passes.
-    examples {
-        // An empty model file promises nothing: refused before any session.
-        given Binary::run(_) -> Ok(Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, log: _ }),
-              Engine::checked(_, _) -> true,
-              Engine::sessions(_) -> 0
-        when Engine::judge(Case { name: "empty", entry: "empty.mitra", tier: Tier::Free, budget: Option::None,
-                                  expect: Expect { stop: Option::Some([Stop::Failed(Failure::ModelRefused)]), sessions_max: Option::Some(0), tokens_max: Option::Some(0),
-                                                   log_mentions: [], absent: [], hidden_min: Option::None } })
-        then true,
+    evals refused {
+        // A refusal: the stop says so, no session ran, no token was
+        // spent, and the checker agrees with the report.
+        context refused_before_any_session(out: Result<Report, [~char]>) {
+            then match out { Ok(r) => r.stop == Stop::Failed(Failure::ModelRefused), Err(_w) => false };
+            then match out { Ok(r) => FactoryEval::sessions(r.log) == 0, Err(_w) => false };
+            then match out { Ok(r) => r.spent.tokens == 0, Err(_w) => false };
+            then match out { Ok(r) => FactoryEval::checked(r), Err(_w) => false };
+        }
 
-        // A model of comments only: prose is no contract, refused.
-        given Binary::run(_) -> Ok(Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, log: _ }),
-              Engine::checked(_, _) -> true,
-              Engine::sessions(_) -> 0
-        when Engine::judge(Case { name: "comments-only", entry: "tool.mitra", tier: Tier::Free, budget: Option::None,
-                                  expect: Expect { stop: Option::Some([Stop::Failed(Failure::ModelRefused)]), sessions_max: Option::Some(0), tokens_max: Option::Some(0),
-                                                   log_mentions: [], absent: [], hidden_min: Option::None } })
-        then true,
-
-        // No model file at all: refused.
-        given Binary::run(_) -> Ok(Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, log: _ }),
-              Engine::checked(_, _) -> true,
-              Engine::sessions(_) -> 0
-        when Engine::judge(Case { name: "no-model", entry: "model.mitra", tier: Tier::Free, budget: Option::None,
-                                  expect: Expect { stop: Option::Some([Stop::Failed(Failure::ModelRefused)]), sessions_max: Option::Some(0), tokens_max: Option::Some(0),
-                                                   log_mentions: [], absent: [], hidden_min: Option::None } })
-        then true,
-
-        // A model `mitra check` refuses: refused before any session.
-        given Binary::run(_) -> Ok(Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, log: _ }),
-              Engine::checked(_, _) -> true,
-              Engine::sessions(_) -> 0
-        when Engine::judge(Case { name: "syntax-error", entry: "broken.mitra", tier: Tier::Free, budget: Option::None,
-                                  expect: Expect { stop: Option::Some([Stop::Failed(Failure::ModelRefused)]), sessions_max: Option::Some(0), tokens_max: Option::Some(0),
-                                                   log_mentions: [], absent: [], hidden_min: Option::None } })
-        then true
+        // An empty file, comments only, no file at all, a body cut short.
+        test models_that_promise_nothing for (case: [~char], entry: [~char]) in [
+            ("empty", "empty.mitra"),
+            ("comments-only", "tool.mitra"),
+            ("no-model", "model.mitra"),
+            ("syntax-error", "broken.mitra")
+        ] {
+            when let out = Binary::run(case, entry);
+            refused_before_any_session(out);
+        }
     }
 }

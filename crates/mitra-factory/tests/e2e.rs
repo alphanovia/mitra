@@ -1,10 +1,10 @@
-//! The system side of src/e2e.mitra (`EndToEndEvaluation`): each test runs
+//! The implementation of src/e2e.mitra's `evals runs`: each test runs
 //! the real `Factory::run` on a scripted world and prints, in Mitra's
 //! value syntax, every given the model's row names, then the row of the
 //! evaluation function. `mitra explain` matches these measured runs to
 //! the rows (X021 otherwise).
 //!
-//! Workaround W5 (see e2e.mitra): nothing here is generated from the
+//! Workaround W5 (review/e2e-subject-baseline.md): nothing here is generated from the
 //! model. The world's answers are written again in Rust, every value is
 //! printed by hand, and the factory's own helpers that the model leaves
 //! opaque (`stopped`, `noted`, `line`, `message`, the empty values, the
@@ -281,21 +281,53 @@ fn request_text(n: &Names, q: &Request) -> String {
     format!("Request {{ model: {}, ask: {}, at: {}, output: {} }}", n.of(&q.model), n.of(&q.ask), n.of(&q.at), n.of(&q.output))
 }
 
-// ---- The evaluation's functions, as the model writes them.
+// ---- The tests of `evals runs`, as the model writes them: one truth
+// per `then`, in order.
 
-// mitra: implements EndToEndEvaluation::fails_as
-fn fails_as(f: &Factory, q: &Request, cause: Failure) -> bool {
-    match f.run(q) {
-        Err(r) => r.stop == Stop::Failed(cause) && r.cycles == 0,
-        Ok(_) => false,
+fn failed_before_cycles(r: &Result<Delivery, Report>, cause: Failure) -> (bool, bool) {
+    match r {
+        Err(x) => (x.stop == Stop::Failed(cause), x.cycles == 0),
+        Ok(_) => (false, false),
     }
 }
 
-// mitra: implements EndToEndEvaluation::delivers
-fn delivers(f: &Factory, q: &Request, s: Stop, cycles: i64) -> bool {
+fn delivered(r: &Result<Delivery, Report>, s: Stop, cycles: i64) -> (bool, bool) {
+    match r {
+        Ok(d) => (d.report.stop == s, d.report.cycles == cycles),
+        Err(_) => (false, false),
+    }
+}
+
+// mitra: implements EndToEndEvaluation::model_refused
+fn model_refused(f: &Factory, q: &Request) -> (bool, bool) {
+    failed_before_cycles(&f.run(q), Failure::ModelRefused)
+}
+
+// mitra: implements EndToEndEvaluation::machine_not_ready
+fn machine_not_ready(f: &Factory, q: &Request) -> (bool, bool) {
+    failed_before_cycles(&f.run(q), Failure::Environment)
+}
+
+// mitra: implements EndToEndEvaluation::git_cannot_start
+fn git_cannot_start(f: &Factory, q: &Request) -> (bool, bool) {
+    failed_before_cycles(&f.run(q), Failure::Git)
+}
+
+// mitra: implements EndToEndEvaluation::harness_fails_twice
+fn harness_fails_twice(f: &Factory, q: &Request) -> (bool, bool) {
+    delivered(&f.run(q), Stop::Failed(Failure::Harness), 1)
+}
+
+// mitra: implements EndToEndEvaluation::done_in_one
+fn done_in_one(f: &Factory, q: &Request) -> (bool, bool) {
+    delivered(&f.run(q), Stop::Done, 1)
+}
+
+// mitra: implements EndToEndEvaluation::branch_refused
+fn branch_refused(f: &Factory, q: &Request) -> (bool, bool) {
     match f.run(q) {
-        Ok(d) => d.report.stop == s && d.report.cycles == cycles,
-        Err(_) => false,
+        Err(x) => (x.stop == Stop::Failed(Failure::Git), x.cycles == 1),
+        Ok(_) => (false, false),
     }
 }
 
@@ -340,8 +372,9 @@ fn print_start(w: &World, q: &Request) -> Run {
     w0
 }
 
-fn row(f: &str, args: &[String], got: bool) {
-    println!("mitra: row {f} ({}) -> {got}", args.join(", "));
+/// The row of a test: what it took, and one truth per `then`.
+fn row(test: &str, n: &Names, q: &Request, got: (bool, bool)) {
+    println!("mitra: row EndToEndEvaluation::{test} ({FACTORY}, {}) -> ({}, {})", request_text(n, q), got.0, got.1);
 }
 
 /// The row of `Factory::run` itself, for the factory's own end-to-end
@@ -356,18 +389,18 @@ fn run_row(w: &World, f: &Factory, q: &Request, helpers: impl Fn()) {
     println!("mitra: row Factory::run ({FACTORY}, {}) -> {got}", request_text(n, q));
 }
 
-// ---- The rows of EndToEndEvaluation, one test each.
+// ---- The tests of `evals runs`, one Rust test each.
 
-fn failing_early(set: impl Fn(&mut World), cause: Failure) {
+fn failing_early(set: impl Fn(&mut World), cause: Failure, test: &str, run: fn(&Factory, &Request) -> (bool, bool)) {
     let mut w = world();
     set(&mut w);
     let w = Rc::new(w);
     let (f, q) = (factory(&w), request());
     run_row(&w, &f, &q, || print_stopped(&w, &q, cause));
-    let got = fails_as(&f, &q, cause);
+    let got = run(&f, &q);
     print_stopped(&w, &q, cause);
-    row("EndToEndEvaluation::fails_as", &[FACTORY.into(), request_text(&w.names, &q), failure(&cause)], got);
-    assert!(got);
+    row(test, &w.names, &q, got);
+    assert_eq!(got, (true, true));
 }
 
 // mitra: supports Factory::robust
@@ -379,13 +412,15 @@ fn a_refused_model_builds_nothing() {
             w.check = Some(Err(Log::of("why")));
         },
         Failure::ModelRefused,
+        "model_refused",
+        model_refused,
     );
 }
 
 // mitra: supports Factory::equipped
 #[test]
 fn a_machine_not_ready_builds_nothing() {
-    failing_early(|w| w.probe = Some(Err(Log::of("why"))), Failure::Environment);
+    failing_early(|w| w.probe = Some(Err(Log::of("why"))), Failure::Environment, "machine_not_ready", machine_not_ready);
 }
 
 // mitra: supports Factory::robust
@@ -398,6 +433,8 @@ fn git_that_cannot_start_builds_nothing() {
             w.start = Some(Err(Log::of("why")));
         },
         Failure::Git,
+        "git_cannot_start",
+        git_cannot_start,
     );
 }
 
@@ -450,10 +487,10 @@ fn a_harness_failing_twice_fails_the_run() {
         given("Factory::noted", &[n.of(&w1.log), n.of(&asleep)], n.of(&l2));
     };
     run_row(&w, &f, &q, helpers);
-    let got = delivers(&f, &q, Stop::Failed(Failure::Harness), 1);
+    let got = harness_fails_twice(&f, &q);
     helpers();
-    row("EndToEndEvaluation::delivers", &[FACTORY.into(), request_text(n, &q), "Failed(Harness)".into(), "1".into()], got);
-    assert!(got);
+    row("harness_fails_twice", n, &q, got);
+    assert_eq!(got, (true, true));
 }
 
 /// Intuition says done on a clean build: the givens of DONE_SESSION.
@@ -512,10 +549,10 @@ fn done_on_a_clean_build_in_one_cycle() {
     run_row(&w, &f, &q, || {
         print_done(&w, &q, &x);
     });
-    let got = delivers(&f, &q, Stop::Done, 1);
+    let got = done_in_one(&f, &q);
     print_done(&w, &q, &x);
-    row("EndToEndEvaluation::delivers", &[FACTORY.into(), request_text(&w.names, &q), "Done".into(), "1".into()], got);
-    assert!(got);
+    row("done_in_one", &w.names, &q, got);
+    assert_eq!(got, (true, true));
 }
 
 // mitra: supports Factory::robust
@@ -523,12 +560,12 @@ fn done_on_a_clean_build_in_one_cycle() {
 fn a_branch_git_refuses_fails_the_run_after_its_cycle() {
     let (w, x) = done_session(Err(Log::of("why")));
     let (f, q) = (factory(&w), request());
-    let got = fails_as(&f, &q, Failure::Git);
+    let got = branch_refused(&f, &q);
     let l2 = print_done(&w, &q, &x);
     let n = &w.names;
     let l3 = noted(l2.clone(), Log::of("why"));
     n.name(&l3, "log3");
     given("Factory::noted", &[n.of(&l2), n.of(&Log::of("why"))], n.of(&l3));
-    row("EndToEndEvaluation::fails_as", &[FACTORY.into(), request_text(n, &q), "Git".into()], got);
-    assert!(!got, "a cycle ran: the run is no early failure");
+    row("branch_refused", n, &q, got);
+    assert_eq!(got, (true, true));
 }
