@@ -1,0 +1,4 @@
+# The factory's evaluation, modelled: the engine (how a case is played
+# against a factory binary and judged) and the scenarios over it.
+[explain]
+e2e = "blocking"

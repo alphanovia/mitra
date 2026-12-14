@@ -130,6 +130,7 @@ pub fn foreign_reviews(store: &str) -> Vec<String> {
 
 /// Every check of a report against the branch, the tip checked out in
 /// `tip` (made here).
+// mitra: implements Engine::checked
 pub fn check(r: &Report, at: &Run, tip: &Path) -> Vec<Check> {
     let mut out = vec![];
     // The stop against the numbers, whatever the branch.
