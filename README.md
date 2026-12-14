@@ -39,6 +39,200 @@ Mitra is made for working in increments with a coding agent.
 
 ## A taste
 
+Every form the language reads today, in one model whose names only say
+what each thing is ([examples/language/taste.mitra](examples/language/taste.mitra)):
+
+```mitra
+// A taste of every form Mitra reads today. Not a real system: each
+// name says what kind of thing it is.
+
+// Data parts: a record, an enum, a tree.
+subject record APoint { x: integer, y: integer }
+subject enum AChoice { Nothing, One(integer), Two(integer, integer) }
+subject enum ATree { Leaf, Node(ATree, integer, ATree) }
+// A record with fields the model does not state.
+subject record AnOpaqueThing { .. }
+
+// A contract: what several functions promise alike, as a Rust trait.
+contract AlwaysPositive {
+    fn f(x: integer) -> y: integer;
+    claim above(x: integer): AlwaysPositive::f(x) >= 1;
+}
+
+// The world around the system: relied on, never changed. Its
+// functions are opaque: no body, only what is claimed of them.
+environment NamedEnvironment {
+    fn opaque_function(n: integer) -> m: integer where {
+        claim positive: m >= 1;
+    }
+    fn opaque_effect(text: [~char]) -> done: ();
+    ensure reliable: "the environment answers every call";
+}
+
+// A part of the system you build.
+subject NamedPartOfTheSystem {
+    // What it needs: another part's ensure, or a hypothesis in words.
+    require answers: NamedEnvironment::reliable;
+    require hypothesis: "inputs are small whole numbers";
+
+    // A part is a type when it holds one nameless record.
+    record { count: integer, name: [~char] } where {
+        claim not_negative: self.count >= 0;
+    }
+
+    use NamedEnvironment::opaque_function;
+
+    // A full body: let, if, arithmetic. Claims and example rows.
+    fn full_body(a: integer, b: integer) -> c: integer {
+        let low = if a < b { a } else { b };
+        let high = if a < b { b } else { a };
+        high - low
+    } where {
+        claim distance: c >= 0;
+        examples { (6, 2) -> 4, (2, 6) -> 4, (3, 3) -> 0 }
+    }
+
+    // A partial body: `_` is some value, not said which.
+    fn partial_body(known: bool) -> c: AChoice {
+        if known { AChoice::One(_) } else { AChoice::Nothing }
+    } where {
+        claim unknown_is_nothing: known || c == AChoice::Nothing;
+        examples { (true) -> AChoice::One(7), (false) -> AChoice::Nothing }
+    }
+
+    // A condition left unstated: `if _`.
+    fn may_fail(text: [~char]) -> r: Result<[~char], integer> {
+        if _ { Result::Ok(text) } else { Result::Err(_) }
+    } where {
+        claim kept: match r { Ok(t) => t == text, Err(_e) => true };
+    }
+
+    // A method (`self`) and a static function.
+    fn bumped(self) -> p: NamedPartOfTheSystem {
+        NamedPartOfTheSystem { count: self.count + 1, ..self }
+    } where {
+        claim grows: p.count == self.count + 1;
+    }
+    fn fresh(name: [~char]) -> p: NamedPartOfTheSystem {
+        NamedPartOfTheSystem { count: 0, name: "part " ++ name }
+    }
+
+    // Calls to the environment, and rows that say what it gave.
+    fn calls_the_world(n: integer) -> m: integer { opaque_function(n) + 1 } where {
+        claim above_one: m >= 2;
+        examples {
+            given NamedEnvironment::opaque_function(3) -> 5 when (3) then 6,
+            given NamedEnvironment::opaque_function(_) -> 1 when (9) then 2
+        }
+    }
+
+    // What a run does to the world, and claims about its calls.
+    fn acts(text: [~char]) -> n: integer {
+        NamedEnvironment::opaque_effect(text);
+        text.len()
+    } where {
+        claim once: exactly 1 NamedEnvironment::opaque_effect(_);
+        claim same_text: calls(NamedEnvironment::opaque_effect).all { c -> c.takes.text == text };
+        examples { when ("hi") then 2, NamedEnvironment::opaque_effect("hi") }
+    }
+
+    // match, Option, tuples with labels.
+    fn matched(c: AChoice) -> o: Option<integer> {
+        match c {
+            Nothing => None,
+            One(a) => Some(a),
+            Two(a, b) => { let t = (first: a, second: b); Some(t.first + t.second) }
+        }
+    } where {
+        examples { (AChoice::Two(2, 3)) -> Some(5), (AChoice::Nothing) -> None }
+    }
+
+    fn both(a: integer, b: integer) -> c: AChoice { AChoice::Two(a, b) }
+
+    // Records, sequences, loops: fold over a sequence, until.
+    fn loops(ps: [APoint]) -> s: integer {
+        let sum = ps.fold(total: 0) { p -> total + p.x * p.y };
+        until((k: sum, steps: 0), k <= 1) { (k / 2, steps + 1) }.steps
+    } where {
+        examples { ([APoint { x: 2, y: 4 }]) -> 3, ([]) -> 0 }
+    }
+
+    // A loop invariant, and a tree read by induction.
+    fn counted(xs: [integer]) -> c: integer { xs.fold(c: 0) { x -> c + 1 } } where {
+        claim all_counted: c == n by invariant n;
+    }
+    fn size(t: ATree) -> n: integer {
+        match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) }
+    } where {
+        claim never_negative: 0 <= n by induction t;
+        examples { (ATree::Node(ATree::Leaf, 5, ATree::Leaf)) -> 1 }
+    }
+
+    // Ranges, type parameters, functions as values.
+    fn digit(n: 0..=49) -> d: 0..=9 { n % 10 } where {
+        claim at_most: d <= n;
+        examples { (42) -> 2 }
+    }
+    fn generic<T>(xs: [T], fallback: T) -> o: T {
+        if xs.len() == 0 { fallback } else { xs[0] }
+    } where {
+        examples { ([7, 8], 0) -> 7, ([], true) -> true }
+    }
+    fn fee(n: integer) -> c: integer { if n > 1 { n } else { 1 } }
+    impl AlwaysPositive for fee;
+    fn takes_a_function<F: AlwaysPositive>(f: F, n: integer) -> c: integer { f(n) + 1 } where {
+        claim paid: c >= 2;
+        examples { (NamedPartOfTheSystem::fee, 3) -> 4 }
+    }
+
+    // A rule over many points, and a proof by its step.
+    fn half(n: 0..=9) -> h: 0..=9 { n / 2 } where {
+        claim floor: h * 2 <= n && n < h * 2 + 2;
+        rule everywhere: half::floor |- all x in (n: 0..10): correct(half, x);
+        rule up: correct(half, (4)) |- correct(half, (5));
+        rule five: half::up, correct(half, (4)) |- correct(half, (5)) by ponens;
+    }
+
+    // Values known only by their name in a row: `#a`.
+    fn same_thing(a: AnOpaqueThing, b: AnOpaqueThing) -> s: bool { a == b } where {
+        examples { (#a, #a) -> true, (#a, #b) -> false }
+    }
+
+    // Steps from a start: claims of every state the steps reach.
+    fn start() -> s: integer { 0 }
+    fn step(s: integer, up: bool) -> t: integer {
+        if up && s < 2 { s + 1 } else { s }
+    } where {
+        steps from start;
+        claim capped: t <= 2;
+    }
+
+    // Rationals are exact; `within` compares with a tolerance.
+    fn close(a: rational) -> b: bool { within(a * 3.0, 1.0, 0.1) } where {
+        examples { (1/3) -> true, (0.5) -> false }
+    }
+
+    // A claim of the part, for every value.
+    claim same: all n: integer { full_body(n, n) == 0 };
+
+    // What it promises, and what the promise rests on.
+    ensure promise: "the distance between two numbers is never negative"
+        from (full_body::distance, same, hypothesis);
+}
+
+// A row of the whole model, end to end.
+examples {
+    given NamedEnvironment::opaque_function(4) -> 2 when NamedPartOfTheSystem::calls_the_world(4) then 3
+}
+```
+
+`mitra check` finds it coherent: 64 of its 66 comparisons hold, and the
+two claims about the calls a run makes (`once`, `same_text`) are left
+unknown, for `mitra mc` to read on every path. The
+[language reference](docs/reference/README.md) explains each form.
+
+### A real one
+
 A division that gives 0 when dividing by 0. The model
 ([examples/div/model.mitra](examples/div/model.mitra)):
 
