@@ -540,6 +540,7 @@ fn uses_calls_and_contracts() {
             types: vec![Type::Int, Type::Real],
             functions: vec!["later".to_string(), "rise".to_string()],
             assoc: vec![],
+            written: vec![],
         }
     );
     let int = |n: i64| Value::Int(n.into());

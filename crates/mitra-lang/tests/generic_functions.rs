@@ -138,8 +138,10 @@ const LANGUAGE: &str = "contract Language {
 }
 subject Small {
     record { widest: integer }
-    fn arity(self, op: integer) -> n: integer { if op < self.widest { op } else { self.widest } }
-    impl Language { type Op = integer; }
+    impl Language {
+        type Op = integer;
+        fn arity(self, op: integer) -> n: integer { if op < self.widest { op } else { self.widest } }
+    }
 }
 subject Plain { record { w: integer } }
 ";
@@ -185,7 +187,7 @@ fn a_bound_by_a_contract_takes_only_a_part_that_fulfils_it() {
 
 #[test]
 fn an_impl_names_each_associated_type() {
-    let model = parse(&LANGUAGE.replace("impl Language { type Op = integer; }", "impl Language;")).unwrap();
+    let model = parse(&LANGUAGE.replace("        type Op = integer;\n", "")).unwrap();
     let errors: Vec<String> = check(&model).iter().map(|e| e.to_string()).collect();
     assert!(errors.iter().any(|e| e.contains("M020") && e.contains("names no `type Op = …;`")), "{errors:?}");
     let model = parse(&LANGUAGE.replace("type Op = integer;", "type Op = bool;")).unwrap();
@@ -219,8 +221,9 @@ fn a_bounds_methods_keep_the_contracts_claims_at_stand_ins() {
     }
     subject Crate {
         record { light: bool }
-        fn weight(self) -> w: integer { if self.light { 1 } else { 3 } }
-        impl Weighed;
+        impl Weighed {
+            fn weight(self) -> w: integer { if self.light { 1 } else { 3 } }
+        }
     }
     subject Loads {
         fn heavier<X: Weighed>(x: X) -> w: integer { x.weight() + 1 } where {

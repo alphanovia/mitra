@@ -180,6 +180,55 @@ pub struct Contract {
 /// Each contract given the types and functions of the contracts it
 /// extends, at any depth, after its own: what a bound by it reads.
 pub fn settle_supers(model: &mut Model) {
+    settle_contract_supers(model);
+    // An impl of a contract that extends another takes the associated
+    // types the part's impl of that other names: `impl Weight { … }`
+    // after `impl Measure { type Unit = integer; … }` need not say
+    // `Unit` again.
+    let contracts = model.contracts.clone();
+    for part in &mut model.parts {
+        let named = part.implements.clone();
+        for i in &mut part.implements {
+            let Some(c) = contracts.iter().find(|c| c.name == i.contract) else { continue };
+            for t in &c.types {
+                if i.assoc.iter().any(|(n, _)| n == t) {
+                    continue;
+                }
+                let from_super = named.iter().find_map(|j| {
+                    let sup = c.supers.contains(&j.contract) && j.types == i.types;
+                    let own = contracts.iter().find(|x| x.name == j.contract);
+                    let declares = own.is_some_and(|x| x.types.contains(t));
+                    match sup && declares {
+                        true => j.assoc.iter().find(|(n, _)| n == t).cloned(),
+                        false => None,
+                    }
+                });
+                if let Some(a) = from_super {
+                    i.assoc.push(a);
+                }
+            }
+        }
+    }
+}
+
+/// The associated types an impl took from an impl of a contract its
+/// contract extends, in the same part: not written in its block.
+pub fn inherited_assoc(model: &Model, part: &Part, i: &Implements) -> Vec<String> {
+    let Some(c) = model.contracts.iter().find(|c| c.name == i.contract) else { return vec![] };
+    i.assoc
+        .iter()
+        .filter(|(n, t)| {
+            part.implements.iter().any(|j| {
+                c.supers.contains(&j.contract)
+                    && j.types == i.types
+                    && j.assoc.iter().any(|(m, u)| m == n && u == t)
+            })
+        })
+        .map(|(n, _)| n.clone())
+        .collect()
+}
+
+fn settle_contract_supers(model: &mut Model) {
     for _ in 0..model.contracts.len() {
         let all = model.contracts.clone();
         for c in &mut model.contracts {
@@ -272,6 +321,9 @@ pub struct Implements {
     /// What it names each associated type of the contract, `type Op =
     /// integer;`, in the contract's order.
     pub assoc: Vec<(String, Type)>,
+    /// The functions written in its block, `impl C { fn f(…) … }`: the
+    /// part's own, at the part's path. Empty for `impl C for f;`.
+    pub written: Vec<String>,
 }
 
 /// A row of the model as a whole: at these inputs, the model gives these

@@ -93,10 +93,13 @@ contract Reading: Standard {
 }
 subject Small {
     record { }
-    fn width(self, op: integer) -> w: integer { op + 1 }
-    fn cost(self, op: integer) -> c: integer { op }
-    impl Standard { type Op = integer; }
-    impl Reading { type Op = integer; }
+    impl Standard {
+        type Op = integer;
+        fn width(self, op: integer) -> w: integer { op + 1 }
+    }
+    impl Reading {
+        fn cost(self, op: integer) -> c: integer { op }
+    }
 }
 subject Core {
     fn width_of<S: Standard>(s: S, o: S::Op) -> w: integer { s.width(o) }
@@ -112,7 +115,7 @@ fn a_reading_is_a_standard_and_its_law_relates_the_two() {
 
 #[test]
 fn an_impl_says_the_contracts_it_extends() {
-    let found = errors(&READING.replace("    impl Standard { type Op = integer; }\n", ""));
+    let found = errors(&READING.replace("    impl Standard {\n        type Op = integer;\n        fn width(self, op: integer) -> w: integer { op + 1 }\n    }\n", "    fn width(self, op: integer) -> w: integer { op + 1 }\n").replace("    impl Reading {\n", "    impl Reading {\n        type Op = integer;\n"));
     assert!(
         found.iter().any(|e| e.contains("M037") && e.contains("`Reading` extends `Standard`")),
         "{found:?}"
@@ -156,10 +159,13 @@ contract Reading: Standard {
 subject Small {
     use Option from \"std\";
     record { }
-    fn gives(self, op: integer) -> t: Option<integer> { Some(op + 1) }
-    fn cost(self, op: integer) -> c: integer { op }
-    impl Standard { type Op = integer; }
-    impl Reading { type Op = integer; }
+    impl Standard {
+        type Op = integer;
+        fn gives(self, op: integer) -> t: Option<integer> { Some(op + 1) }
+    }
+    impl Reading {
+        fn cost(self, op: integer) -> c: integer { op }
+    }
 }";
     assert!(errors(text).is_empty(), "{:?}", errors(text));
 }
@@ -174,8 +180,10 @@ fn an_all_names_a_type_of_a_parameter_and_tells_a_call() {
 }
 subject Small {
     record { }
-    fn cost(self, op: integer) -> c: integer { op }
-    impl Reading { type Op = integer; }
+    impl Reading {
+        type Op = integer;
+        fn cost(self, op: integer) -> c: integer { op }
+    }
 }
 subject Core {
     use Small;

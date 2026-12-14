@@ -411,17 +411,56 @@ impl Writer<'_> {
             };
             blocks.push(enum_(e, &ties));
         }
+        // An impl block, `impl C { type …; fn … }`, is printed where its
+        // first method stands among the part's functions, so the
+        // functions read back in the same order.
+        let mut printed_impls: BTreeSet<usize> = BTreeSet::new();
+        let impl_block = |k: usize, seen: &mut BTreeSet<String>, placed: &mut [bool]| -> String {
+            let i = &part.implements[k];
+            let head = implements(i, part, model);
+            if i.written.is_empty() && i.assoc.is_empty() {
+                return head;
+            }
+            let inherited = crate::model::inherited_assoc(model, part, i);
+            let mut body = String::new();
+            for (n, t) in i.assoc.iter().filter(|(n, _)| !inherited.contains(n)) {
+                body.push_str(&format!("        type {n} = {};\n", type_(t)));
+            }
+            for w in &i.written {
+                let Some(f) = part.functions.iter().find(|f| &f.name == w) else { continue };
+                let ties = match seen.insert(f.name.clone()) {
+                    true => tied(&here.then(&f.name), placed),
+                    false => String::new(),
+                };
+                for line in self.function(f, &ties).lines() {
+                    body.push_str(&match line.is_empty() {
+                        true => "\n".to_string(),
+                        false => format!("    {line}\n"),
+                    });
+                }
+            }
+            match body.is_empty() {
+                true => head,
+                false => format!("{} {{\n{body}    }}\n", head.trim_end().trim_end_matches(';')),
+            }
+        };
         for f in &part.functions {
+            let block = part.implements.iter().position(|i| i.written.contains(&f.name));
+            if let Some(k) = block {
+                if printed_impls.insert(k) {
+                    blocks.push(impl_block(k, &mut seen, placed));
+                }
+                continue;
+            }
             let ties = match seen.insert(f.name.clone()) {
                 true => tied(&here.then(&f.name), placed),
                 false => String::new(),
             };
             blocks.push(self.function(f, &ties));
         }
-        let impls: String = part
-            .implements
-            .iter()
-            .map(|i| implements(i, part, model))
+        let impls: String = (0..part.implements.len())
+            .filter(|k| !printed_impls.contains(k))
+            .map(|k| impl_block(k, &mut seen, placed))
             .collect();
         if !impls.is_empty() {
             blocks.push(impls);

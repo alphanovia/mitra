@@ -11,8 +11,10 @@ contract Language {
 // arguments as it says, up to its widest.
 subject Small {
     record { widest: integer }
-    fn arity(self, op: integer) -> n: integer { if op < self.widest { op } else { self.widest } }
-    impl Language { type Op = integer; }
+    impl Language {
+        type Op = integer;
+        fn arity(self, op: integer) -> n: integer { if op < self.widest { op } else { self.widest } }
+    }
 }
 
 subject Calls {
@@ -39,8 +41,9 @@ contract Weighed {
 
 subject Crate {
     record { light: bool }
-    fn weight(self) -> w: integer { if self.light { 1 } else { 3 } }
-    impl Weighed;
+    impl Weighed {
+        fn weight(self) -> w: integer { if self.light { 1 } else { 3 } }
+    }
 }
 
 subject Loads {

@@ -44,8 +44,10 @@ subject Assistant {
     // call policy) comes later. A subject: Mitra's side, like the harness.
     subject Tool {
         record { name: [~char], description: [~char] }
-        fn call(self, input: [~char]) -> out: [~char];
-        impl Callable;              // this part fulfils the contract with its self functions
+        // This part fulfils the contract: its methods, in the block.
+        impl Callable {
+            fn call(self, input: [~char]) -> out: [~char];
+        }
         ensure sandboxed: "a tool call changes nothing outside its sandbox";
     }
 

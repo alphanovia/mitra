@@ -196,16 +196,22 @@ subject judgement {
 // rules, each by its name.
 subject Judgement {
     record { .. }
-    impl Standard { type Type = judgement::Type; type Op = judgement::Op; }
-    impl Reading { type Op = judgement::Op; type Type = judgement::Type; type Value = judgement::Value; type Failure = judgement::Never; }
-    fn binds(self, op: judgement::Op, i: integer, before: [judgement::Type]) -> ts: [judgement::Type]
-       ;
-    fn gives(self, op: judgement::Op, takes: [judgement::Type]) -> t: Option<judgement::Type>
-       ;
-    fn has_type(self, v: judgement::Value, t: judgement::Type) -> b: bool
-       ;
-    fn apply(self, op: judgement::Op, args: [Result<judgement::Value, Fault<judgement::Never>>]) -> r: Result<judgement::Value, Fault<judgement::Never>>
-       ;
-    fn bind(self, op: judgement::Op, args: [Result<judgement::Value, Fault<judgement::Never>>], runs: [Result<judgement::Value, Fault<judgement::Never>>]) -> r: Result<judgement::Value, Fault<judgement::Never>>
-       ;
+    impl Standard {
+        type Type = judgement::Type;
+        type Op = judgement::Op;
+        fn binds(self, op: judgement::Op, i: integer, before: [judgement::Type]) -> ts: [judgement::Type]
+           ;
+        fn gives(self, op: judgement::Op, takes: [judgement::Type]) -> t: Option<judgement::Type>
+           ;
+    }
+    impl Reading {
+        type Value = judgement::Value;
+        type Failure = judgement::Never;
+        fn has_type(self, v: judgement::Value, t: judgement::Type) -> b: bool
+           ;
+        fn apply(self, op: judgement::Op, args: [Result<judgement::Value, Fault<judgement::Never>>]) -> r: Result<judgement::Value, Fault<judgement::Never>>
+           ;
+        fn bind(self, op: judgement::Op, args: [Result<judgement::Value, Fault<judgement::Never>>], runs: [Result<judgement::Value, Fault<judgement::Never>>]) -> r: Result<judgement::Value, Fault<judgement::Never>>
+           ;
+    }
 }

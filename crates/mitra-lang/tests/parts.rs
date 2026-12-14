@@ -1,5 +1,5 @@
 //! Parts as types (your design, 2026-11-24 09:18-10:08, "go" 10:21): a
-//! part's own record, methods taking `self`, `impl C;` in a part, a part
+//! part's own record, methods taking `self`, `impl C { … }` in a part, a part
 //! reopened, parts nested in a part, and the data shorthand.
 
 use mitra_lang::agree::{agree, Agreement, Settings};
@@ -188,18 +188,27 @@ subject C {
 
 #[test]
 fn a_part_fulfils_a_contract_with_its_methods() {
+    // The methods that fulfil a contract are written in its block, as
+    // Rust's `impl Named for Tool { … }` (the user, 2026-12-14).
     let text = "contract Named {
     fn name(self) -> n: [~char];
 }
 subject Tool {
     record { label: [~char] }
-    fn name(self) -> n: [~char] { self.label }
-    impl Named;
+    impl Named {
+        fn name(self) -> n: [~char] { self.label }
+    }
 }";
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&model), vec![]);
+    // The method is the part's, at the part's path.
+    let tool = model.parts.iter().find(|p| p.name == "Tool").unwrap();
+    assert!(tool.functions.iter().any(|f| f.name == "name"));
     let printed = print(&model);
-    assert!(printed.contains("    impl Named;\n"), "{printed}");
+    assert!(
+        printed.contains("    impl Named {\n        fn name(self) -> n: [~char]"),
+        "{printed}"
+    );
     assert!(
         printed.contains("contract Named {\n    fn name(self)"),
         "{printed}"
@@ -211,6 +220,63 @@ subject Tool {
         "fn name(self) -> n: bool { true }",
     ));
     assert!(out.iter().any(|e| e.starts_with("error[M020]")), "{out:?}");
+    // The method outside the block: M040, which shows the block.
+    let outside = "contract Named {
+    fn name(self) -> n: [~char];
+}
+subject Tool {
+    record { label: [~char] }
+    fn name(self) -> n: [~char] { self.label }
+    impl Named;
+}";
+    let out = errors(outside);
+    assert!(
+        out.iter().any(|e| e.starts_with("error[M040]") && e.contains("`impl Named { fn name(…) … }`")),
+        "{out:?}"
+    );
+    // A function in the block that the contract does not have: M040.
+    let out = errors(&text.replace(
+        "        fn name(self) -> n: [~char] { self.label }\n",
+        "        fn name(self) -> n: [~char] { self.label }\n        fn size(self) -> n: integer { 1 }\n",
+    ));
+    assert!(
+        out.iter().any(|e| e.starts_with("error[M040]") && e.contains("has no function `size`")),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn an_impl_of_an_extending_contract_takes_the_types_named_before() {
+    let text = "contract Measure {
+    type Unit;
+    fn measure(self, u: Self::Unit) -> n: integer;
+}
+contract Weight: Measure {
+    fn weight(self, u: Self::Unit) -> w: integer;
+}
+subject Scale {
+    record { }
+    impl Measure {
+        type Unit = integer;
+        fn measure(self, u: integer) -> n: integer { u }
+    }
+    impl Weight {
+        fn weight(self, u: integer) -> w: integer { u }
+    }
+}";
+    let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(check(&model), vec![]);
+    let printed = print(&model);
+    assert!(printed.contains("    impl Weight {\n        fn weight"), "{printed}");
+    assert!(!printed.contains("    impl Weight {\n        type"), "{printed}");
+    // The method of the contract it extends belongs in that block.
+    let out = errors(&text
+        .replace("        fn measure(self, u: integer) -> n: integer { u }\n", "")
+        .replace("    impl Weight {\n", "    impl Weight {\n        fn measure(self, u: integer) -> n: integer { u }\n"));
+    assert!(
+        out.iter().any(|e| e.starts_with("error[M040]") && e.contains("that contract's block")),
+        "{out:?}"
+    );
 }
 
 #[test]

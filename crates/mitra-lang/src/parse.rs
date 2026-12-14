@@ -1886,8 +1886,12 @@ impl<'c> Parser<'c> {
         })
     }
 
-    /// `impl Monotone<Real> for speed;`, `impl Pair<Real> for (f, g);`.
-    fn implements(&mut self) -> Result<Implements> {
+    /// `impl Monotone<Real> for speed;`, `impl Pair<Real> for (f, g);`,
+    /// and in a part `impl Measure { type Unit = integer; fn measure(…) … }`:
+    /// the methods that fulfil the contract, written in its block. They
+    /// are the part's functions, at the part's path; the block names
+    /// them, for `check` (M040) and the printer.
+    fn implements(&mut self, here: &Path) -> Result<(Implements, Vec<Function>)> {
         self.expect_word("impl")?;
         let contract = self.name()?;
         let mut types = vec![];
@@ -1895,14 +1899,21 @@ impl<'c> Parser<'c> {
             types = self.list(">", |p| p.type_())?;
         }
         // `impl Callable;` in a part: the part fulfils it, its functions
-        // of the contract's names; the part is `Self`. `impl Standard {
-        // type Op = integer; }` names its associated types.
+        // of the contract's names; the part is `Self`.
         let mut assoc = vec![];
+        let mut written = vec![];
         let body = self.is("{");
         if body {
             self.bump();
             while !self.eat("}") {
-                self.expect_word("type")?;
+                if self.is_word("fn") {
+                    written.push(self.function(here)?);
+                    continue;
+                }
+                if !self.is_word("type") {
+                    return self.expected("`type`, `fn` or `}` in an `impl` block");
+                }
+                self.bump();
                 let n = self.name()?;
                 self.expect("=")?;
                 let t = self.type_()?;
@@ -1919,12 +1930,9 @@ impl<'c> Parser<'c> {
                 .and_then(|c| c.contract_functions.get(&contract))
                 .cloned()
                 .unwrap_or_default();
-            return Ok(Implements {
-                contract,
-                types,
-                functions,
-                assoc,
-            });
+            let names = written.iter().map(|f| f.name.clone()).collect();
+            let i = Implements { contract, types, functions, assoc, written: names };
+            return Ok((i, written));
         }
         self.expect_word("for")?;
         let functions = match self.eat("(") {
@@ -1932,12 +1940,7 @@ impl<'c> Parser<'c> {
             false => vec![self.name()?],
         };
         self.expect(";")?;
-        Ok(Implements {
-            contract,
-            types,
-            functions,
-            assoc,
-        })
+        Ok((Implements { contract, types, functions, assoc, written: vec![] }, vec![]))
     }
 
     /// `at "a/b"` after a name was a tie: the model writes none (P026).
@@ -2073,7 +2076,11 @@ impl<'c> Parser<'c> {
                 }
                 Tok::Word(w) if w == "fn" => part.functions.push(self.function(here)?),
                 Tok::Word(w) if w == "use" => part.uses.push(self.use_()?),
-                Tok::Word(w) if w == "impl" => part.implements.push(self.implements()?),
+                Tok::Word(w) if w == "impl" => {
+                    let (i, functions) = self.implements(here)?;
+                    part.implements.push(i);
+                    part.functions.extend(functions);
+                }
                 Tok::Word(w) if w == "subject" || w == "environment" => {
                     let inner = self.deeper(|p| p.part_())?;
                     if let Some((first, _)) = inner.first() {

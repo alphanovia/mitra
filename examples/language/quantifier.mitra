@@ -17,10 +17,14 @@ contract Reading: Standard {
 
 subject Small {
     record { }
-    fn width(self, op: integer) -> w: integer { op + 1 }
-    fn cost(self, op: integer) -> c: integer { op }
-    impl Standard { type Op = integer; }
-    impl Reading { type Op = integer; }
+    impl Standard {
+        type Op = integer;
+        fn width(self, op: integer) -> w: integer { op + 1 }
+    }
+    // `Reading` extends `Standard`: `Op` is the one named there.
+    impl Reading {
+        fn cost(self, op: integer) -> c: integer { op }
+    }
 }
 
 subject Names {

@@ -229,12 +229,16 @@ subject NamedOuterPart {
         record { scale: integer } where {
             claim positive: self.scale >= 1;
         }
-        // The contract applied: these methods fulfil `AMeasure` and
-        // `AWeight`, with `Unit` an integer. Check reads `lighter` of them.
-        fn measure(self, u: integer) -> n: integer { u + self.scale }
-        fn weight(self, u: integer) -> w: integer { u + self.scale - 1 }
-        impl AMeasure { type Unit = integer; }
-        impl AWeight { type Unit = integer; }
+        // The contract applied: one block per contract, holding the
+        // methods that fulfil it. `AWeight` extends `AMeasure`, so it
+        // takes `Unit` from there. Check reads `lighter` of them.
+        impl AMeasure {
+            type Unit = integer;
+            fn measure(self, u: integer) -> n: integer { u + self.scale }
+        }
+        impl AWeight {
+            fn weight(self, u: integer) -> w: integer { u + self.scale - 1 }
+        }
         ensure whole: "it measures in whole units";
     }
 }

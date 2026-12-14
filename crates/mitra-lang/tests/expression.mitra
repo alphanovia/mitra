@@ -20,37 +20,35 @@ subject Counting {
 
     record { }
 
-    // `let` binds one name, of the type of its first argument, in its
-    // second; a `let` of a pair two, of the types of its first two, in
-    // its third. No other argument binds a name.
-    fn binds(self, op: Op, i: integer, before: [Ty]) -> ts: [Ty] {
-        match op {
-            Let => if i == 1 && before.len() == 1 { [before[0]] } else { [] },
-            Pair => if i == 2 && before.len() == 2 { [before[0], before[1]] } else { [] },
-            Zero => [],
-            Succ => [],
-            Pred => [],
-            IfZero => []
+    impl Standard {
+        type Type = Ty;
+        type Op = Op;
+        // `let` binds one name, of the type of its first argument, in its
+        // second; a `let` of a pair two, of the types of its first two, in
+        // its third. No other argument binds a name.
+        fn binds(self, op: Op, i: integer, before: [Ty]) -> ts: [Ty] {
+            match op {
+                Let => if i == 1 && before.len() == 1 { [before[0]] } else { [] },
+                Pair => if i == 2 && before.len() == 2 { [before[0], before[1]] } else { [] },
+                Zero => [],
+                Succ => [],
+                Pred => [],
+                IfZero => []
+            }
+        }
+        // Each operation on numbers gives a number; a `let` gives what its
+        // body gives.
+        fn gives(self, op: Op, takes: [Ty]) -> t: Option<Ty> {
+            match op {
+                Zero => if takes.len() == 0 { Option::Some(Ty::Nat) } else { Option::None },
+                Succ => if takes.len() == 1 { Option::Some(Ty::Nat) } else { Option::None },
+                Pred => if takes.len() == 1 { Option::Some(Ty::Nat) } else { Option::None },
+                IfZero => if takes.len() == 3 { Option::Some(Ty::Nat) } else { Option::None },
+                Let => if takes.len() == 2 { Option::Some(takes[1]) } else { Option::None },
+                Pair => if takes.len() == 3 { Option::Some(takes[2]) } else { Option::None }
+            }
         }
     }
-
-    // Each operation on numbers gives a number; a `let` gives what its
-    // body gives.
-    fn gives(self, op: Op, takes: [Ty]) -> t: Option<Ty> {
-        match op {
-            Zero => if takes.len() == 0 { Option::Some(Ty::Nat) } else { Option::None },
-            Succ => if takes.len() == 1 { Option::Some(Ty::Nat) } else { Option::None },
-            Pred => if takes.len() == 1 { Option::Some(Ty::Nat) } else { Option::None },
-            IfZero => if takes.len() == 3 { Option::Some(Ty::Nat) } else { Option::None },
-            Let => if takes.len() == 2 { Option::Some(takes[1]) } else { Option::None },
-            Pair => if takes.len() == 3 { Option::Some(takes[2]) } else { Option::None }
-        }
-    }
-
-    impl Standard { type Type = Ty; type Op = Op; }
-
-    // Every number is of its one type.
-    fn has_type(self, _v: integer, _t: Ty) -> b: bool { true }
 
     // The first fault among `args`, left to right, if any.
     fn first_fault(args: [Result<integer, Fault<[~char]>>]) -> f: Option<Fault<[~char]>> {
@@ -62,57 +60,60 @@ subject Counting {
         }
     }
 
-    // `if_zero` reads its first argument, then only the branch it takes;
-    // every other operation needs all its arguments, the first fault
-    // among them its own.
-    fn apply(self, op: Op, args: [Result<integer, Fault<[~char]>>]) -> r: Result<integer, Fault<[~char]>> {
-        match op {
-            IfZero => if args.len() != 3 {
-                match first_fault(args) { Some(g) => Result::Err(g), None => Result::Err(Fault::Stuck) }
-            } else {
-                match args[0] { Ok(n) => if n == 0 { args[1] } else { args[2] }, Err(g) => Result::Err(g) }
-            },
-            Zero => match first_fault(args) {
-                Some(g) => Result::Err(g),
-                None => if args.len() == 0 { Result::Ok(0) } else { Result::Err(Fault::Stuck) }
-            },
-            Succ => match first_fault(args) {
-                Some(g) => Result::Err(g),
-                None => if args.len() != 1 {
-                    Result::Err(Fault::Stuck)
+    impl Reading {
+        type Value = integer;
+        type Failure = [~char];
+        // Every number is of its one type.
+        fn has_type(self, _v: integer, _t: Ty) -> b: bool { true }
+        // `if_zero` reads its first argument, then only the branch it takes;
+        // every other operation needs all its arguments, the first fault
+        // among them its own.
+        fn apply(self, op: Op, args: [Result<integer, Fault<[~char]>>]) -> r: Result<integer, Fault<[~char]>> {
+            match op {
+                IfZero => if args.len() != 3 {
+                    match first_fault(args) { Some(g) => Result::Err(g), None => Result::Err(Fault::Stuck) }
                 } else {
-                    match args[0] { Ok(n) => Result::Ok(n + 1), Err(g) => Result::Err(g) }
-                }
-            },
-            Pred => match first_fault(args) {
-                Some(g) => Result::Err(g),
-                None => if args.len() != 1 {
-                    Result::Err(Fault::Stuck)
-                } else {
-                    match args[0] {
-                        Ok(n) => if n == 0 { Result::Err(Fault::Op("pred of zero")) } else { Result::Ok(n - 1) },
-                        Err(g) => Result::Err(g)
+                    match args[0] { Ok(n) => if n == 0 { args[1] } else { args[2] }, Err(g) => Result::Err(g) }
+                },
+                Zero => match first_fault(args) {
+                    Some(g) => Result::Err(g),
+                    None => if args.len() == 0 { Result::Ok(0) } else { Result::Err(Fault::Stuck) }
+                },
+                Succ => match first_fault(args) {
+                    Some(g) => Result::Err(g),
+                    None => if args.len() != 1 {
+                        Result::Err(Fault::Stuck)
+                    } else {
+                        match args[0] { Ok(n) => Result::Ok(n + 1), Err(g) => Result::Err(g) }
                     }
-                }
-            },
-            Let => match first_fault(args) { Some(g) => Result::Err(g), None => Result::Err(Fault::Stuck) },
-            Pair => match first_fault(args) { Some(g) => Result::Err(g), None => Result::Err(Fault::Stuck) }
+                },
+                Pred => match first_fault(args) {
+                    Some(g) => Result::Err(g),
+                    None => if args.len() != 1 {
+                        Result::Err(Fault::Stuck)
+                    } else {
+                        match args[0] {
+                            Ok(n) => if n == 0 { Result::Err(Fault::Op("pred of zero")) } else { Result::Ok(n - 1) },
+                            Err(g) => Result::Err(g)
+                        }
+                    }
+                },
+                Let => match first_fault(args) { Some(g) => Result::Err(g), None => Result::Err(Fault::Stuck) },
+                Pair => match first_fault(args) { Some(g) => Result::Err(g), None => Result::Err(Fault::Stuck) }
+            }
+        }
+        // A `let` gives what its body gave, run once with its name standing
+        // for the first argument; a `let` of a pair what its third gave.
+        fn bind(self, op: Op, args: [Result<integer, Fault<[~char]>>], runs: [Result<integer, Fault<[~char]>>]) -> r: Result<integer, Fault<[~char]>> {
+            match op {
+                Let => if args.len() == 2 && runs.len() == 2 { runs[1] } else { Result::Err(Fault::Stuck) },
+                Pair => if args.len() == 3 && runs.len() == 3 { runs[2] } else { Result::Err(Fault::Stuck) },
+                Zero => Result::Err(Fault::Stuck),
+                Succ => Result::Err(Fault::Stuck),
+                Pred => Result::Err(Fault::Stuck),
+                IfZero => Result::Err(Fault::Stuck)
+            }
         }
     }
-
-    // A `let` gives what its body gave, run once with its name standing
-    // for the first argument; a `let` of a pair what its third gave.
-    fn bind(self, op: Op, args: [Result<integer, Fault<[~char]>>], runs: [Result<integer, Fault<[~char]>>]) -> r: Result<integer, Fault<[~char]>> {
-        match op {
-            Let => if args.len() == 2 && runs.len() == 2 { runs[1] } else { Result::Err(Fault::Stuck) },
-            Pair => if args.len() == 3 && runs.len() == 3 { runs[2] } else { Result::Err(Fault::Stuck) },
-            Zero => Result::Err(Fault::Stuck),
-            Succ => Result::Err(Fault::Stuck),
-            Pred => Result::Err(Fault::Stuck),
-            IfZero => Result::Err(Fault::Stuck)
-        }
-    }
-
-    impl Reading { type Op = Op; type Type = Ty; type Value = integer; type Failure = [~char]; }
 }
 

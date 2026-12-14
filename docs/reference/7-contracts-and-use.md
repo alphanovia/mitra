@@ -27,14 +27,31 @@ claims, A005 is said once, at the contract (`Monotone::rises`), listing
 where each breaks it: the claim is the first thing to look at. `T:
 Number` means `T` is `integer` or `rational`.
 
-A part whose methods fulfil a contract says so with `impl Name;`
-inside it: see [examples/language/nesting.mitra](../../examples/language/nesting.mitra).
+A part whose methods fulfil a contract writes them in a block, `impl
+Name { … }`, inside it, one block per contract. It is Rust's `impl Name
+for Part { … }`, with no `for`: the part the block sits in is the type.
+From [examples/language/bounds.mitra](../../examples/language/bounds.mitra):
+
+```mitra
+subject Crate {
+    record { light: bool }
+    impl Weighed {
+        fn weight(self) -> w: integer { if self.light { 1 } else { 3 } }
+    }
+}
+```
+
+A method in the block is still the part's, at the part's path:
+`Crate::weight`, called `c.weight()`, tied and blamed as any. A method
+that fulfils no contract is written in the part, outside any block. A
+method of the contract written outside its block, or a function in the
+block that the contract does not have, is [M040](codes/M040.md).
 
 ## Associated types and bounds
 
 A contract may leave a type to each part that fulfils it, as Rust's
 associated types: `type Op;` in the contract, `Self::Op` in its
-functions, and `impl Language { type Op = integer; }` in the part. From
+functions, and `type Op = integer;` in the part's block. From
 [examples/language/bounds.mitra](../../examples/language/bounds.mitra):
 
 ```mitra
@@ -47,8 +64,10 @@ contract Language {
 ```mitra
 subject Small {
     record { widest: integer }
-    fn arity(self, op: integer) -> n: integer { if op < self.widest { op } else { self.widest } }
-    impl Language { type Op = integer; }
+    impl Language {
+        type Op = integer;
+        fn arity(self, op: integer) -> n: integer { if op < self.widest { op } else { self.widest } }
+    }
 }
 ```
 
@@ -64,8 +83,10 @@ contract Pick {
 }
 subject One {
     record { v: integer }
-    fn first(self) -> r: Result<integer, integer> { Result::Ok(self.v) }
-    impl Pick { type Op = integer; }
+    impl Pick {
+        type Op = integer;
+        fn first(self) -> r: Result<integer, integer> { Result::Ok(self.v) }
+    }
 }
 ```
 
@@ -137,6 +158,22 @@ contract Reading: Standard {
     fn cost(self, op: Self::Op) -> c: integer;
     claim within(r: Self, o: Self::Op): Reading::cost(r, o) <= Standard::width(r, o);
 }
+```
+
+A part fulfils each in its own block. The block of `Reading` names no
+`type Op`: it is the one the part's `impl Standard` names.
+
+```mitra
+    impl Standard {
+        type Op = integer;
+        fn width(self, op: integer) -> w: integer { op + 1 }
+    }
+```
+
+```mitra
+    impl Reading {
+        fn cost(self, op: integer) -> c: integer { op }
+    }
 ```
 
 ```mitra

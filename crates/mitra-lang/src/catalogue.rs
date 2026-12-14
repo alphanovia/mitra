@@ -115,6 +115,7 @@ pub const M036: Code = model(36);
 pub const M037: Code = model(37);
 pub const M038: Code = model(38);
 pub const M039: Code = model(39);
+pub const M040: Code = model(40);
 
 const fn agree(number: u16) -> Code {
     Code {
@@ -363,6 +364,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(M037, "an impl of a contract without one of the contracts it extends"),
     entry(M038, "a named value `#a` of a type whose values are written, or of two types"),
     entry(M039, "a step whose shape or start does not fit"),
+    entry(M040, "a method that fulfils a contract, outside its `impl` block"),
     entry(A001, "a body that breaks a claim"),
     entry(A002, "a body that disagrees with an example"),
     entry(A003, "an example that breaks a claim"),
