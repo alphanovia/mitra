@@ -46,17 +46,32 @@ what each thing is ([examples/language/taste.mitra](examples/language/taste.mitr
 // A taste of every form Mitra reads today. Not a real system: each
 // name says what kind of thing it is.
 
-// Data parts: a record, an enum, a tree.
+// Data parts, written short: a record, an enum, a tree.
 subject record APoint { x: integer, y: integer }
 subject enum AChoice { Nothing, One(integer), Two(integer, integer) }
 subject enum ATree { Leaf, Node(ATree, integer, ATree) }
-// A record with fields the model does not state.
+// A partial record: some fields stated, the rest only in the code.
+subject record APartialRecord { stated: integer, .. }
+// A record with no field stated.
 subject record AnOpaqueThing { .. }
+// An opaque record: its fields are not known at all.
+environment record AnOpaqueRecord;
 
 // A contract: what several functions promise alike, as a Rust trait.
 contract AlwaysPositive {
     fn f(x: integer) -> y: integer;
     claim above(x: integer): AlwaysPositive::f(x) >= 1;
+}
+
+// A contract with methods and a type left to each part that fulfils
+// it, and one that extends it.
+contract AMeasure {
+    type Unit;
+    fn measure(self, u: Self::Unit) -> n: integer;
+}
+contract AWeight: AMeasure {
+    fn weight(self, u: Self::Unit) -> w: integer;
+    claim lighter(x: Self, u: Self::Unit): AWeight::weight(x, u) <= AMeasure::measure(x, u);
 }
 
 // The world around the system: relied on, never changed. Its
@@ -193,9 +208,38 @@ subject NamedPartOfTheSystem {
         rule five: half::up, correct(half, (4)) |- correct(half, (5)) by ponens;
     }
 
+    // A partial record is written only in part: `..` keeps the rest.
+    fn reset(r: APartialRecord) -> q: APartialRecord { APartialRecord { stated: 0, ..r } } where {
+        claim zero: q.stated == 0;
+        examples { (APartialRecord { stated: 5, .. }) -> APartialRecord { stated: 0, .. } }
+    }
+
     // Values known only by their name in a row: `#a`.
     fn same_thing(a: AnOpaqueThing, b: AnOpaqueThing) -> s: bool { a == b } where {
         examples { (#a, #a) -> true, (#a, #b) -> false }
+    }
+    fn same_record(a: AnOpaqueRecord, b: AnOpaqueRecord) -> s: bool { a == b } where {
+        examples { (#a, #a) -> true, (#a, #b) -> false }
+    }
+
+    // Machine integers, and a type parameter written at the call.
+    fn narrowed(n: integer) -> r: Result<u8, OutOfRange> { u8::try_from(n) } where {
+        examples { (300) -> Result::Err(OutOfRange { value: 300, lowest: 0, highest: 255 }) }
+    }
+    fn empty<T>() -> xs: [T] { [] }
+    fn turbofish(n: integer) -> m: integer { generic(empty::<integer>(), n) } where {
+        examples { (2) -> 2 }
+    }
+
+    // Text, `!`, a fold carrying several values.
+    fn text(t: [~char]) -> b: bool { !t.starts_with("no") } where {
+        examples { ("yes") -> true, ("no way") -> false }
+    }
+    fn mean(xs: [integer]) -> m: integer {
+        let c = xs.fold((sum: 0, n: 0)) { x -> (sum + x, n + 1) };
+        if c.n == 0 { 0 } else { c.sum / c.n }
+    } where {
+        examples { ([2, 4]) -> 3, ([]) -> 0 }
     }
 
     // Steps from a start: claims of every state the steps reach.
@@ -220,13 +264,38 @@ subject NamedPartOfTheSystem {
         from (full_body::distance, same, hypothesis);
 }
 
+// A part made of parts: an outer part holds only parts, requires,
+// ensures and end-to-end rows. A part that fulfils a contract says so.
+subject NamedOuterPart {
+    ensure measured: "every inner part is measured in whole units"
+        from (InnerPart::whole);
+
+    subject InnerPart {
+        record { scale: integer } where {
+            claim positive: self.scale >= 1;
+        }
+        fn measure(self, u: integer) -> n: integer { u + self.scale }
+        fn weight(self, u: integer) -> w: integer { u + self.scale - 1 }
+        impl AMeasure { type Unit = integer; }
+        impl AWeight { type Unit = integer; }
+        ensure whole: "it measures in whole units";
+    }
+}
+
+// A part reopened, here or in another file, to add to it.
+subject NamedOuterPart::InnerPart {
+    fn bigger(self) -> b: InnerPart { InnerPart { scale: self.scale + 1 } } where {
+        examples { (InnerPart { scale: 1 }) -> InnerPart { scale: 2 } }
+    }
+}
+
 // A row of the whole model, end to end.
 examples {
     given NamedEnvironment::opaque_function(4) -> 2 when NamedPartOfTheSystem::calls_the_world(4) then 3
 }
 ```
 
-`mitra check` finds it coherent: 64 of its 66 comparisons hold, and the
+`mitra check` finds it coherent: 86 of its 88 comparisons hold, and the
 two claims about the calls a run makes (`once`, `same_text`) are left
 unknown, for `mitra mc` to read on every path. The
 [language reference](docs/reference/README.md) explains each form.
