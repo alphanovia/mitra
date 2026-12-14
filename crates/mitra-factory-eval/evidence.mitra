@@ -1,0 +1,3 @@
+// The evaluation's store. The engine's other parts are tied in code
+// (`// mitra: implements`); the binary it plays is another crate's.
+tie Binary::run at "../mitra-factory/src/main.rs/go";
