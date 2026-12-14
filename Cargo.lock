@@ -204,6 +204,7 @@ dependencies = [
 name = "mitra-factory-eval"
 version = "0.0.0"
 dependencies = [
+ "mitra-rust-test",
  "serde",
  "serde_json",
  "toml",
