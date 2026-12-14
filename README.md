@@ -274,6 +274,8 @@ subject NamedOuterPart {
         record { scale: integer } where {
             claim positive: self.scale >= 1;
         }
+        // The contract applied: these methods fulfil `AMeasure` and
+        // `AWeight`, with `Unit` an integer. Check reads `lighter` of them.
         fn measure(self, u: integer) -> n: integer { u + self.scale }
         fn weight(self, u: integer) -> w: integer { u + self.scale - 1 }
         impl AMeasure { type Unit = integer; }
@@ -289,13 +291,33 @@ subject NamedOuterPart::InnerPart {
     }
 }
 
+// A contract used as a bound: `M: AMeasure` takes any part that says
+// `impl AMeasure`, and the body calls only the contract's methods.
+subject NamedContractUser {
+    fn total<M: AMeasure>(m: M, us: [M::Unit]) -> n: integer {
+        us.fold(n: 0) { u -> n + m.measure(u) }
+    }
+    fn heavier<W: AWeight>(w: W, u: W::Unit) -> d: integer {
+        w.measure(u) - w.weight(u)
+    } where {
+        // Holds by the contract's claim `lighter`, whatever the part.
+        claim not_lighter: d >= 0;
+    }
+    // Called on the part that fulfils the contract.
+    fn on_inner(us: [integer]) -> n: integer {
+        total(NamedOuterPart::InnerPart { scale: 2 }, us)
+    } where {
+        examples { ([1, 3]) -> 8, ([]) -> 0 }
+    }
+}
+
 // A row of the whole model, end to end.
 examples {
     given NamedEnvironment::opaque_function(4) -> 2 when NamedPartOfTheSystem::calls_the_world(4) then 3
 }
 ```
 
-`mitra check` finds it coherent: 86 of its 88 comparisons hold, and the
+`mitra check` finds it coherent: 90 of its 92 comparisons hold, and the
 two claims about the calls a run makes (`once`, `same_text`) are left
 unknown, for `mitra mc` to read on every path. The
 [language reference](docs/reference/README.md) explains each form.
