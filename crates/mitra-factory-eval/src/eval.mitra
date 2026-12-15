@@ -9,10 +9,9 @@
 subject enum Failure { Harness, Environment, Git, ModelRefused }
 subject enum Stop { Done, OutOfBudget, Stalled, Failed(Failure) }
 subject record Spent { tokens: integer, seconds: integer }
-// Closed, though the report has more (branch, tests, tally, lost,
-// change): an open record with a list or an Option field is refused in
-// rows (finding G1), so the model names only what the engine reads.
-subject record Report { stop: Stop, cycles: integer, spent: Spent, log: [[~char]] }
+// Open: the report has more (branch, tests, tally, lost, change) than
+// these scenarios read.
+subject record Report { stop: Stop, cycles: integer, spent: Spent, log: [[~char]], .. }
 
 // ---- What the evaluation does not own: the factory under test, run
 // from its command line on a fresh repository with the model of the case

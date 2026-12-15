@@ -6,7 +6,7 @@
 //! src/eval.mitra` matches them to the tests' rows.
 
 use mitra_factory_eval::case;
-use mitra_factory_eval::report::Report as Written;
+use mitra_factory_eval::report::{Failure, Report, Stop};
 use mitra_factory_eval::runner::{self, Options};
 use mitra_factory_eval::{run, scratch};
 use std::path::{Path, PathBuf};
@@ -62,56 +62,6 @@ fn template() -> PathBuf {
     path
 }
 
-// ---- The model's words, printed as Mitra values.
-
-#[derive(Clone, Debug, PartialEq, mitra::Observe)]
-enum Failure {
-    Harness,
-    Environment,
-    Git,
-    ModelRefused,
-}
-
-#[derive(Clone, Debug, PartialEq, mitra::Observe)]
-enum Stop {
-    Done,
-    OutOfBudget,
-    Stalled,
-    Failed(Failure),
-}
-
-#[derive(Clone, Debug, PartialEq, mitra::Observe)]
-struct Spent {
-    tokens: i64,
-    seconds: i64,
-}
-
-// mitra: implements Report
-#[derive(Clone, Debug, PartialEq, mitra::Observe)]
-struct Report {
-    stop: Stop,
-    cycles: i64,
-    spent: Spent,
-    log: Vec<String>,
-}
-
-fn stop(s: &str) -> Stop {
-    match s {
-        "Done" => Stop::Done,
-        "OutOfBudget" => Stop::OutOfBudget,
-        "Stalled" => Stop::Stalled,
-        "Failed(Harness)" => Stop::Failed(Failure::Harness),
-        "Failed(Environment)" => Stop::Failed(Failure::Environment),
-        "Failed(Git)" => Stop::Failed(Failure::Git),
-        "Failed(ModelRefused)" => Stop::Failed(Failure::ModelRefused),
-        other => panic!("`{other}` is no stop the report's contract names"),
-    }
-}
-
-fn report_of(r: &Written) -> Report {
-    Report { stop: stop(&r.stop), cycles: r.cycles, spent: Spent { tokens: r.spent.tokens, seconds: r.spent.seconds }, log: r.log.clone() }
-}
-
 /// `Binary::run(case, entry)`: the runner plays the case folder's model
 /// on the factory binary; the case's own expectations are not read here.
 fn run_case(case: &str, entry: &str) -> (Result<Report, String>, runner::Outcome) {
@@ -130,16 +80,18 @@ fn run_case(case: &str, entry: &str) -> (Result<Report, String>, runner::Outcome
         compare: None,
     };
     let out = runner::one(&o, "current", &factory(), &read, 1, &o.out.join(case));
-    let gave = out.report.as_ref().map(report_of).ok_or_else(|| out.error.clone().unwrap_or_default());
+    let gave = out.report.clone().ok_or_else(|| out.error.clone().unwrap_or_default());
     (gave, out)
 }
 
 // mitra: implements FactoryEval::models_that_promise_nothing
 fn models_that_promise_nothing(case: String, entry: String) -> (bool, bool, bool, bool) {
     let (out, ran) = run_case(&case, &entry);
+    // The model's `Report` is the report less what this scenario does not
+    // read; the whole report is printed.
     let _ = mitra::given!(Binary::run(case, entry), out.clone());
     let Ok(r) = out else { return (false, false, false, false) };
-    let sessions = mitra::given!(FactoryEval::sessions(r.log), ran.report.as_ref().unwrap().sessions().len() as i64);
+    let sessions = mitra::given!(FactoryEval::sessions(r.log), r.sessions().len() as i64);
     let checked = mitra::given!(FactoryEval::checked(r), ran.checks.iter().all(|k| k.ok));
     // context refused_before_any_session
     (r.stop == Stop::Failed(Failure::ModelRefused), sessions == 0, r.spent.tokens == 0, checked)

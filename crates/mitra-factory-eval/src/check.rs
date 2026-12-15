@@ -3,7 +3,7 @@
 
 use crate::case::{Budget, Case};
 use crate::promises::{lost, promises};
-use crate::report::{Report, Tally, Tests};
+use crate::report::{Report, Stop, Tally, Tests};
 use crate::{git, glob, run, scratch, tail, walk};
 use serde::Serialize;
 use std::path::Path;
@@ -91,7 +91,13 @@ pub fn tally_of(out: &str) -> Option<Tally> {
         .find(|l| l.starts_with("model:"))
         .and_then(|l| l.split([',', ';']).find_map(|p| p.trim().strip_suffix(" contradicted")?.trim().parse().ok()))
         .unwrap_or(0);
-    Some(Tally { explained: n("explained")?, assumed: n("assumed")?, contradicted: n("contradicted")? + model, unsupported: n("unsupported")?, unmeasured: Some(0) })
+    Some(Tally {
+        explained: n("explained")?,
+        assumed: n("assumed")?,
+        contradicted: n("contradicted")? + model,
+        unsupported: n("unsupported")?,
+        unmeasured: Some(0),
+    })
 }
 
 /// A diff's changed lines (its `+` and `-` lines, file headers aside),
@@ -136,7 +142,7 @@ pub fn check(r: &Report, at: &Run, tip: &Path) -> Vec<Check> {
     // The stop against the numbers, whatever the branch.
     out.push(stop(r, at.budget));
     let Some(b) = &r.branch else {
-        out.push(is("branch", r.stop.starts_with("Failed"), format!("no branch, stop {}", r.stop)));
+        out.push(is("branch", matches!(r.stop, Stop::Failed(_)), format!("no branch, stop {}", r.stop)));
         return out;
     };
 
@@ -292,19 +298,21 @@ fn stop(r: &Report, budget: Option<Budget>) -> Check {
     let y = r.tally;
     // A count the report does not have is unknown: it does not hold.
     let held = r.tests.run > 0 && r.tests.failed == 0 && r.tests.lint == Some(0) && y.contradicted == 0 && y.unmeasured == Some(0);
-    let (agrees, why) = match (r.stop.as_str(), budget) {
-        ("Done", _) => (
+    let (agrees, why) = match (r.stop, budget) {
+        (Stop::Done, _) => (
             held,
             match (r.tests.lint, y.unmeasured) {
-                (None, _) | (_, None) => "Done needs the static checks and the unmeasured count, and this report has not got them (written before the factory counted them)".to_string(),
+                (None, _) | (_, None) => {
+                    "Done needs the static checks and the unmeasured count, and this report has not got them (written before the factory counted them)"
+                        .to_string()
+                }
                 _ => "Done needs tests run and passed, clean static checks, nothing contradicted, and every end-to-end example measured".to_string(),
             },
         ),
-        ("OutOfBudget", Some(b)) => (r.cycles >= b.cycles || r.spent.tokens >= b.tokens || r.spent.seconds >= b.seconds, format!("budget {b:?}")),
-        ("Stalled", Some(b)) => (r.cycles >= b.stall, format!("stall {}", b.stall)),
-        ("OutOfBudget" | "Stalled", None) => (true, "no budget to check against".to_string()),
-        (s, _) if s.starts_with("Failed(") => (true, "a failure".to_string()),
-        (s, _) => (false, format!("`{s}` is no stop the contract names")),
+        (Stop::OutOfBudget, Some(b)) => (r.cycles >= b.cycles || r.spent.tokens >= b.tokens || r.spent.seconds >= b.seconds, format!("budget {b:?}")),
+        (Stop::Stalled, Some(b)) => (r.cycles >= b.stall, format!("stall {}", b.stall)),
+        (Stop::OutOfBudget | Stop::Stalled, None) => (true, "no budget to check against".to_string()),
+        (Stop::Failed(_), _) => (true, "a failure".to_string()),
     };
     is("stop", agrees, format!("{} after {} cycles, {} tokens, {} s: {why}", r.stop, r.cycles, r.spent.tokens, r.spent.seconds))
 }
@@ -350,7 +358,7 @@ pub fn expect(c: &Case, r: &Report, tip: Option<&Path>, h: Option<&Hidden>) -> V
     let e = &c.expect;
     let mut out = vec![];
     if let Some(stops) = &e.stop {
-        out.push(is("expect stop", stops.contains(&r.stop), format!("{} in {stops:?}", r.stop)));
+        out.push(is("expect stop", stops.contains(&r.stop.to_string()), format!("{} in {stops:?}", r.stop)));
     }
     if let Some(n) = e.sessions_max {
         let s = r.sessions().len() as i64;
