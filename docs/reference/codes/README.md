@@ -73,7 +73,6 @@ example, and the fix. The letter says which step found it.
 - [M037](M037.md): an impl of a contract without one of the contracts it extends
 - [M038](M038.md): a named value `#a` of a type whose values are written, or of two types
 - [M039](M039.md): a step whose shape or start does not fit
-- [M040](M040.md): a method that fulfils a contract, outside its `impl` block
 
 ## A (agree): the model compared with itself (`check`)
 

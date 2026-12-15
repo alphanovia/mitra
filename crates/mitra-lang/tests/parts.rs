@@ -220,27 +220,30 @@ subject Tool {
         "fn name(self) -> n: bool { true }",
     ));
     assert!(out.iter().any(|e| e.starts_with("error[M020]")), "{out:?}");
-    // The method outside the block: M040, which shows the block.
+    // A method of the contract outside the block does not fulfil it.
     let outside = "contract Named {
     fn name(self) -> n: [~char];
 }
 subject Tool {
     record { label: [~char] }
     fn name(self) -> n: [~char] { self.label }
-    impl Named;
+    impl Named {}
 }";
     let out = errors(outside);
     assert!(
-        out.iter().any(|e| e.starts_with("error[M040]") && e.contains("`impl Named { fn name(…) … }`")),
+        out.iter().any(|e| e.starts_with("error[M020]") && e.contains("`impl Named` writes no `fn name`")),
         "{out:?}"
     );
-    // A function in the block that the contract does not have: M040.
+    // In a part, an impl is a block.
+    let bare = parse(&outside.replace("impl Named {}", "impl Named;")).map(|_| String::new()).unwrap_or_else(|e| e.to_string());
+    assert!(bare.contains("expected `{` or `for`"), "{bare}");
+    // A function in the block that the contract does not have: M020.
     let out = errors(&text.replace(
         "        fn name(self) -> n: [~char] { self.label }\n",
         "        fn name(self) -> n: [~char] { self.label }\n        fn size(self) -> n: integer { 1 }\n",
     ));
     assert!(
-        out.iter().any(|e| e.starts_with("error[M040]") && e.contains("has no function `size`")),
+        out.iter().any(|e| e.starts_with("error[M020]") && e.contains("has no function `size`")),
         "{out:?}"
     );
 }
@@ -274,7 +277,7 @@ subject Scale {
         .replace("        fn measure(self, u: integer) -> n: integer { u }\n", "")
         .replace("    impl Weight {\n", "    impl Weight {\n        fn measure(self, u: integer) -> n: integer { u }\n"));
     assert!(
-        out.iter().any(|e| e.starts_with("error[M040]") && e.contains("that contract's block")),
+        out.iter().any(|e| e.starts_with("error[M020]") && e.contains("`impl Weight`, which has no function `measure` of its own")),
         "{out:?}"
     );
 }

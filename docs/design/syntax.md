@@ -270,14 +270,16 @@ use. *Elsewhere*: Swift and Haskell (no 1-tuple); Rust and Python have
 holds one nameless `record { … }`, which is the part's own type, named
 as the part. A function whose first parameter is a bare `self` is a
 method, called `t.call(x)`; the others are static, called
-`Tool::named(x)`. `impl Named;` inside a part says the part fulfils
-the contract `Named`, through its methods.
+`Tool::named(x)`. `impl Named { … }` inside a part says the part
+fulfils the contract `Named`, through the methods its block writes
+(your choice, 2026-12-14: Rust's `impl Named for Tool`, with no `for`).
 ```text
 subject Tool {
     record { name: [~char] }
-    fn call(self, input: [~char]) -> out: [~char] { self.name ++ input }
+    impl Named {
+        fn call(self, input: [~char]) -> out: [~char] { self.name ++ input }
+    }
     fn named(n: [~char]) -> t: Tool { Tool { name: n } }
-    impl Named;
 }
 ```
 A part is reopened elsewhere to add to it (`subject Tool { … }` again,

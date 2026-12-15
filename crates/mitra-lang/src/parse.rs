@@ -403,7 +403,7 @@ pub(crate) struct Context {
     simulation: Simulation,
     /// Each contract's functions, to type its claims' calls.
     contracts: BTreeMap<String, Simulation>,
-    /// The functions of each contract, in its order: `impl C;` in a part.
+    /// The functions of each contract, in its order: `impl C { … }` in a part.
     contract_functions: BTreeMap<String, Vec<String>>,
     /// Every part, by its whole path: `agree::Settings` inside `agree`.
     pub(crate) parts: BTreeSet<String>,
@@ -1701,7 +1701,7 @@ impl<'c> Parser<'c> {
             }
         }
         // A contract with methods takes the part that fulfils it first,
-        // `Self`: `impl Callable;` in a part gives it.
+        // `Self`: `impl Callable { … }` in a part gives it.
         let mut params = params;
         if functions
             .iter()
@@ -1890,7 +1890,7 @@ impl<'c> Parser<'c> {
     /// and in a part `impl Measure { type Unit = integer; fn measure(…) … }`:
     /// the methods that fulfil the contract, written in its block. They
     /// are the part's functions, at the part's path; the block names
-    /// them, for `check` (M040) and the printer.
+    /// them, for `check` (M020) and the printer.
     fn implements(&mut self, here: &Path) -> Result<(Implements, Vec<Function>)> {
         self.expect_word("impl")?;
         let contract = self.name()?;
@@ -1898,8 +1898,8 @@ impl<'c> Parser<'c> {
         if self.eat("<") {
             types = self.list(">", |p| p.type_())?;
         }
-        // `impl Callable;` in a part: the part fulfils it, its functions
-        // of the contract's names; the part is `Self`.
+        // `impl Callable { … }` in a part: the part fulfils it with the
+        // methods of the block; the part is `Self`.
         let mut assoc = vec![];
         let mut written = vec![];
         let body = self.is("{");
@@ -1920,6 +1920,9 @@ impl<'c> Parser<'c> {
                 self.expect(";")?;
                 assoc.push((n, t));
             }
+        }
+        if !body && self.part.is_some() && self.is(";") {
+            return self.expected("`{` or `for`");
         }
         if body || self.eat(";") {
             if let Some(part) = self.part.clone() {

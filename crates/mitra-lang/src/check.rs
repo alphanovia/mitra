@@ -6,7 +6,7 @@
 use crate::catalogue::{
     Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M011, M012, M013,
     M014, M015, M016, M017, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
-    M030, M031, M032, M033, M034, M035, M036, M037, M038, M039, M040,
+    M030, M031, M032, M033, M034, M035, M036, M037, M038, M039,
 };
 use crate::expression::Reading;
 use crate::expression::{check as typed, Expression};
@@ -202,7 +202,6 @@ pub fn check(model: &Model) -> Vec<Error> {
             if let Some(message) = misfit(&index, part, i) {
                 errors.push(error(M020, &impl_at(part, i), message));
             }
-            errors.extend(outside_block(model, part, i));
             // What it extends, fulfilled too, as Rust asks (M037).
             let supers = model.contracts.iter().find(|c| c.name == i.contract).map(|c| c.supers.clone()).unwrap_or_default();
             for s in supers {
@@ -1218,54 +1217,6 @@ fn rests_on_itself(index: &Index) -> Vec<Error> {
         .collect()
 }
 
-/// M040: in a part, the methods that fulfil a contract are written in
-/// its block, `impl C { fn f(…) … }`, as Rust's `impl C for T`: each of
-/// the contract's own functions there, and nothing else. What it takes
-/// from a contract it extends is in that contract's block.
-fn outside_block(model: &Model, part: &Part, i: &Implements) -> Vec<Error> {
-    let at = Path::to(&[&part.name]);
-    let Some(c) = model.contracts.iter().find(|c| c.name == i.contract) else { return vec![] };
-    let in_part = i.types.first().is_some_and(|t| matches!(t, Type::Record(r) if r.name == part.name));
-    let plain = c.params.first().is_none_or(|(n, _)| n != "Self");
-    if plain || !in_part {
-        return vec![];
-    }
-    let inherited: BTreeSet<&str> = c
-        .supers
-        .iter()
-        .filter_map(|s| model.contracts.iter().find(|x| &x.name == s))
-        .flat_map(|x| x.functions.iter().map(|f| f.name.as_str()))
-        .collect();
-    let mut errors = vec![];
-    for f in &c.functions {
-        let name = f.name.as_str();
-        if inherited.contains(name) || i.written.iter().any(|w| w == name) {
-            continue;
-        }
-        if part.functions.iter().any(|g| g.name == name) {
-            let inherited = crate::model::inherited_assoc(model, part, i);
-            let types: Vec<String> = i.assoc.iter().filter(|(n, _)| !inherited.contains(n)).map(|(n, t)| format!("type {n} = {}; ", crate::print::type_(t))).collect();
-            let message = format!(
-                "`{name}` fulfils `{}`, and is written outside its block: write it inside, `impl {} {{ {}fn {name}(…) … }}`",
-                c.name,
-                c.name,
-                types.concat()
-            );
-            errors.push(error(M040, &at.then(name), message));
-        }
-    }
-    for w in &i.written {
-        if !c.functions.iter().any(|f| &f.name == w) || inherited.contains(w.as_str()) {
-            let message = match inherited.contains(w.as_str()) {
-                true => format!("`{w}` is in `impl {}`, and fulfils a contract it extends: write it in that contract's block", c.name),
-                false => format!("`{w}` is in `impl {}`, which has no function `{w}`: write it in the part, outside the block", c.name),
-            };
-            errors.push(error(M040, &at.then(w), message));
-        }
-    }
-    errors
-}
-
 /// Where an impl is declared: in the first function it names, beside
 /// its claims, `stone::speed::Monotone`; in its part when it names none.
 fn impl_at(part: &Part, i: &Implements) -> Path {
@@ -1698,9 +1649,34 @@ pub(crate) fn misfit(index: &Index, part: &Part, i: &Implements) -> Option<Strin
         }
         given.insert(format!("Self::{n}"), t.clone());
     }
+    // In a part, the methods that fulfil a contract are those written in
+    // its block, `impl C { fn f(…) … }`, or in the block of a contract it
+    // extends; and the block writes nothing else.
+    let own = c.params.first().is_some_and(|(n, _)| n == "Self")
+        && i.types.first().is_some_and(|t| matches!(t, Type::Record(r) if r.name == part.name));
+    let supers: Vec<&Implements> = part
+        .implements
+        .iter()
+        .filter(|j| c.supers.contains(&j.contract) && j.types == i.types)
+        .collect();
+    if own {
+        for w in &i.written {
+            let of_super = supers.iter().any(|j| {
+                index.contracts.get(j.contract.as_str()).is_some_and(|s| s.functions.iter().any(|f| &f.name == w))
+            });
+            if of_super || !c.functions.iter().any(|f| &f.name == w) {
+                return Some(format!("`{w}` is in `impl {}`, which has no function `{w}` of its own", c.name));
+            }
+        }
+    }
     for (wanted, name) in c.functions.iter().zip(&i.functions) {
-        let Some(f) = part.functions.iter().find(|f| &f.name == name) else {
-            return Some(format!("`{name}` is no function of `{}`", part.name));
+        let written = i.written.contains(name) || supers.iter().any(|j| j.written.contains(name));
+        let found = part.functions.iter().find(|f| &f.name == name).filter(|_| !own || written);
+        let Some(f) = found else {
+            return Some(match own {
+                true => format!("`impl {}` writes no `fn {name}`, which the contract has", c.name),
+                false => format!("`{name}` is no function of `{}`", part.name),
+            });
         };
         let takes: Vec<Type> = wanted.takes.iter().map(|(_, t)| t.given(&given)).collect();
         let fits = f.takes.len() == takes.len()

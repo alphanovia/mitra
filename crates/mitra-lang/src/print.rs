@@ -418,7 +418,8 @@ impl Writer<'_> {
         let impl_block = |k: usize, seen: &mut BTreeSet<String>, placed: &mut [bool]| -> String {
             let i = &part.implements[k];
             let head = implements(i, part, model);
-            if i.written.is_empty() && i.assoc.is_empty() {
+            // `impl C for f;` names its functions; in a part, a block.
+            if head.contains(" for ") {
                 return head;
             }
             let inherited = crate::model::inherited_assoc(model, part, i);
@@ -439,9 +440,10 @@ impl Writer<'_> {
                     });
                 }
             }
+            let head = head.trim_end().trim_end_matches(';');
             match body.is_empty() {
-                true => head,
-                false => format!("{} {{\n{body}    }}\n", head.trim_end().trim_end_matches(';')),
+                true => format!("{head} {{}}\n"),
+                false => format!("{head} {{\n{body}    }}\n"),
             }
         };
         for f in &part.functions {
@@ -896,9 +898,10 @@ fn use_(u: &Use) -> String {
     }
 }
 
-/// `impl Monotone<Real> for speed;`, `impl Pair<Real> for (f, g);`.
+/// `impl Monotone<Real> for speed;`, `impl Pair<Real> for (f, g);`, or
+/// the head of a part's block, `impl Callable`.
 fn implements(i: &Implements, part: &Part, model: &Model) -> String {
-    // `impl Callable;`: the part is `Self`, its functions the contract's.
+    // `impl Callable { … }`: the part is `Self`, its functions the contract's.
     let own = model
         .contracts
         .iter()

@@ -801,8 +801,6 @@ fn each_error_is_found() {
     given.push("M038".to_string());
     // M039, a step that does not fit: in tests/model_column.rs.
     given.push("M039".to_string());
-    // M040, a method outside its impl block: in tests/parts.rs.
-    given.push("M040".to_string());
     let listed = CATALOGUE
         .iter()
         .filter(|e| e.code.suit == Suit::Model && !e.retired);

@@ -44,8 +44,8 @@ subject Crate {
 A method in the block is still the part's, at the part's path:
 `Crate::weight`, called `c.weight()`, tied and blamed as any. A method
 that fulfils no contract is written in the part, outside any block. A
-method of the contract written outside its block, or a function in the
-block that the contract does not have, is [M040](codes/M040.md).
+block that misses a method of its contract, or writes a function the
+contract does not have, does not fit it (M020).
 
 ## Associated types and bounds
 
