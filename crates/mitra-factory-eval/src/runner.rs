@@ -96,6 +96,34 @@ fn origin(repo: &Path) -> Result<String, String> {
     step(&["rev-parse", "HEAD"])
 }
 
+/// The factory binary `bin` run on the case's model, with the settings
+/// file, from revision `at` of the work repository: the report it wrote
+/// at `report`, or why there is none (with the end of what it said).
+// mitra: implements Binary::run
+pub fn play(bin: &Path, settings: &Path, c: &Case, at: String, report: &Path, dir: &Path) -> Result<Report, String> {
+    let mut args: Vec<String> = vec![
+        "--settings".into(),
+        settings.to_string_lossy().into_owned(),
+        "--model".into(),
+        c.model().to_string_lossy().into_owned(),
+        "--entry".into(),
+        c.entry.clone(),
+        "--at".into(),
+        at,
+        "--output".into(),
+        OUTPUT.into(),
+        "--report".into(),
+        report.to_string_lossy().into_owned(),
+    ];
+    if let Some(a) = &c.ask {
+        args.extend(["--ask".into(), a.clone()]);
+    }
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let ran = run(dir, &bin.to_string_lossy(), &refs);
+    let _ = std::fs::write(dir.join("factory.out"), format!("{}\n--- stderr\n{}", ran.out, ran.err));
+    Report::read(report).map_err(|e| format!("{e}; the factory said: {}", tail(&format!("{}{}", ran.out, ran.err), 10)))
+}
+
 /// One factory on one case, once, in `dir` (made here, empty).
 pub fn one(o: &Options, name: &str, bin: &Path, c: &Case, n: usize, dir: &Path) -> Outcome {
     let mut out = Outcome {
@@ -139,30 +167,10 @@ pub fn one(o: &Options, name: &str, bin: &Path, c: &Case, n: usize, dir: &Path) 
         out.error = Some(e.to_string());
         return out;
     }
-    let mut args: Vec<String> = vec![
-        "--settings".into(),
-        file.to_string_lossy().into_owned(),
-        "--model".into(),
-        c.model().to_string_lossy().into_owned(),
-        "--entry".into(),
-        c.entry.clone(),
-        "--at".into(),
-        at,
-        "--output".into(),
-        OUTPUT.into(),
-        "--report".into(),
-        report.to_string_lossy().into_owned(),
-    ];
-    if let Some(a) = &c.ask {
-        args.extend(["--ask".into(), a.clone()]);
-    }
-    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    let ran = run(dir, &bin.to_string_lossy(), &refs);
-    let _ = std::fs::write(dir.join("factory.out"), format!("{}\n--- stderr\n{}", ran.out, ran.err));
-    let r = match Report::read(&report) {
+    let r = match play(bin, &file, c, at, &report, dir) {
         Ok(r) => r,
         Err(e) => {
-            out.error = Some(format!("{e}; the factory said: {}", tail(&format!("{}{}", ran.out, ran.err), 10)));
+            out.error = Some(e);
             return out;
         }
     };

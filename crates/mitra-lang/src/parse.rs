@@ -3394,6 +3394,13 @@ impl<'c> Parser<'c> {
                     .collect::<Vec<_>>()
                     .join("::");
                 self.expect("{")?;
+                // Printed by the code, a record the model writes with `..`:
+                // a field the model does not state is part of its `..`, its
+                // value not read (it may be of a type the model never names).
+                let unstated = self
+                    .context
+                    .and_then(|c| c.declared.get(&name).cloned().flatten())
+                    .filter(|d| self.printed && d.last().is_some_and(|n| n == REST));
                 // Its fields, and `..` last when the others are not known:
                 // Rust's struct pattern.
                 let (mut fields, mut rest) = (vec![], false);
@@ -3405,7 +3412,11 @@ impl<'c> Parser<'c> {
                     }
                     let n = self.name()?;
                     self.expect(":")?;
-                    fields.push((n, self.value()?));
+                    if unstated.as_ref().is_some_and(|d| !d.contains(&n)) {
+                        self.skip_value();
+                    } else {
+                        fields.push((n, self.value()?));
+                    }
                     if !self.eat(",") {
                         self.expect("}")?;
                         break;
@@ -3431,6 +3442,22 @@ impl<'c> Parser<'c> {
                 Ok(Value::Record(record, values))
             }
             _ => self.expected("a value"),
+        }
+    }
+
+    /// Past a value, unread: up to the `,` or the closing bracket that
+    /// ends it, brackets inside kept together.
+    fn skip_value(&mut self) {
+        let mut depth = 0usize;
+        loop {
+            match self.peek() {
+                Tok::End => return,
+                Tok::Sym("," | "}" | ")" | "]") if depth == 0 => return,
+                Tok::Sym("(" | "[" | "{") => depth += 1,
+                Tok::Sym(")" | "]" | "}") => depth -= 1,
+                _ => {}
+            }
+            self.bump();
         }
     }
 

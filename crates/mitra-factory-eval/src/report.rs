@@ -2,20 +2,80 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Why a run failed, as the report names it.
+// mitra: implements Failure
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "observe", derive(mitra::Observe))]
+pub enum Failure {
+    Harness,
+    Environment,
+    Git,
+    ModelRefused,
+}
+
+/// How a run stopped. The report writes it as text, `Done` or
+/// `Failed(Git)`: read here, and a word the contract does not name is no
+/// report.
+// mitra: implements Stop
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(try_from = "String", into = "String")]
+#[cfg_attr(feature = "observe", derive(mitra::Observe))]
+pub enum Stop {
+    Done,
+    OutOfBudget,
+    Stalled,
+    Failed(Failure),
+}
+
+impl TryFrom<String> for Stop {
+    type Error = String;
+    fn try_from(s: String) -> Result<Stop, String> {
+        Ok(match s.as_str() {
+            "Done" => Stop::Done,
+            "OutOfBudget" => Stop::OutOfBudget,
+            "Stalled" => Stop::Stalled,
+            "Failed(Harness)" => Stop::Failed(Failure::Harness),
+            "Failed(Environment)" => Stop::Failed(Failure::Environment),
+            "Failed(Git)" => Stop::Failed(Failure::Git),
+            "Failed(ModelRefused)" => Stop::Failed(Failure::ModelRefused),
+            other => return Err(format!("`{other}` is no stop the contract names")),
+        })
+    }
+}
+
+impl From<Stop> for String {
+    fn from(s: Stop) -> String {
+        s.to_string()
+    }
+}
+
+impl std::fmt::Display for Stop {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Stop::Failed(x) => write!(f, "Failed({x:?})"),
+            s => write!(f, "{s:?}"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(feature = "observe", derive(mitra::Observe))]
 pub struct Branch {
     pub name: String,
     pub from: String,
     pub tip: String,
 }
 
+// mitra: implements Spent
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(feature = "observe", derive(mitra::Observe))]
 pub struct Spent {
     pub tokens: i64,
     pub seconds: i64,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(feature = "observe", derive(mitra::Observe))]
 pub struct Tests {
     pub run: i64,
     pub failed: i64,
@@ -26,6 +86,7 @@ pub struct Tests {
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(feature = "observe", derive(mitra::Observe))]
 pub struct Tally {
     pub explained: i64,
     pub assumed: i64,
@@ -38,10 +99,12 @@ pub struct Tally {
     pub unmeasured: Option<i64>,
 }
 
+// mitra: implements Report
 #[derive(Clone, Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "observe", derive(mitra::Observe))]
 pub struct Report {
     pub branch: Option<Branch>,
-    pub stop: String,
+    pub stop: Stop,
     pub cycles: i64,
     pub spent: Spent,
     pub tests: Tests,

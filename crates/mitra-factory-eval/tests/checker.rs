@@ -9,7 +9,7 @@
 
 use mitra_factory_eval::case::Case;
 use mitra_factory_eval::check::{self, Check};
-use mitra_factory_eval::report::Report;
+use mitra_factory_eval::report::{Report, Stop};
 use mitra_factory_eval::runner::{self, Options};
 use mitra_factory_eval::{run, scratch};
 use std::path::{Path, PathBuf};
@@ -119,7 +119,7 @@ fn the_checker_passes_a_true_report_and_catches_each_doctored_field() {
     let doctored: Vec<(&str, Doctor)> = vec![
         ("tests", Box::new(|r: &mut Report| r.tests.run += 1)),
         ("tally", Box::new(|r: &mut Report| r.tally.explained += 1)),
-        ("stop", Box::new(|r: &mut Report| r.stop = "Done".into())),
+        ("stop", Box::new(|r: &mut Report| r.stop = Stop::Done)),
         ("spent", Box::new(|r: &mut Report| r.spent.tokens += 5)),
         ("change", Box::new(|r: &mut Report| r.change = String::new())),
         ("lost", Box::new(|r: &mut Report| r.lost.clear())),
