@@ -161,6 +161,11 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
     let index = Index::of(model);
     let library = library.budget(settings.budget);
     let mut reading = Reading::new(&index, Arc::new(library), settings.clone());
+    for part in &model.parts {
+        for (test, env, w) in &part.worlds {
+            reading.worlds.insert((format!("{}::{test}", part.name), env.clone()), w.clone());
+        }
+    }
     for (claim, calls) in crate::model::hypotheses(model) {
         reading
             .induction
@@ -352,6 +357,9 @@ struct Reading<'m> {
     settings: Settings,
     /// What the last outcome decided by bounds was given.
     last_given: std::cell::RefCell<Vec<String>>,
+    /// How each test of an `evals` block plays each environment it
+    /// names, by the test's path and the environment.
+    worlds: BTreeMap<(String, String), crate::model::World>,
     /// The ranges of the names of the function read now: points are
     /// tried in them only, every one when they are few enough.
     domains: std::cell::RefCell<BTreeMap<String, Range>>,
@@ -404,6 +412,7 @@ impl<'m> Reading<'m> {
             records: index.records.clone(),
             settings,
             last_given: Default::default(),
+            worlds: Default::default(),
             domains: Default::default(),
             bounds_budget: Default::default(),
         }
@@ -673,13 +682,20 @@ impl<'m> Reading<'m> {
                     ..self.in_world(&e.given)
                 };
                 let ran = eval(&exact, &row.iter().cloned().collect(), body);
+                // A test whose world is live: the model has no value for
+                // that environment, and the row is judged on the system.
+                if let Err(Fault::Op(Undefined::Unknown(g))) = &ran {
+                    if self.world_of(at, g) == Some(&crate::model::World::Live) {
+                        continue;
+                    }
+                }
                 for (call, agreement) in calls_made(&exact.log, &e.effects) {
                     push(format!("example {i}: the call `{call}`"), agreement);
                 }
                 for (route, agreement) in routes_kept(&exact, &e.effects) {
                     push(format!("example {i}: the route `{route}`"), agreement);
                 }
-                for (_, agreement) in self.givens_used(&exact.log, &e.given) {
+                for (_, agreement) in self.givens_used(at, &exact.log, &e.given) {
                     push(format!("example {i}"), agreement);
                 }
                 for agreement in self.givens_kept(&e.given) {
@@ -2132,8 +2148,16 @@ impl<'m> Reading<'m> {
 
     /// Each given of an example the run did not call at its arguments
     /// (finding 39 B).
+    /// How the test at `at` plays the environment of the function `g`,
+    /// when it says.
+    fn world_of(&self, at: &Path, g: &str) -> Option<&crate::model::World> {
+        let env = g.split("::").next().unwrap_or(g);
+        self.worlds.get(&(at.to_string(), env.to_string()))
+    }
+
     fn givens_used(
         &self,
+        at: &Path,
         log: &crate::simulation::Log,
         given: &crate::model::Given,
     ) -> Vec<(String, Agreement)> {
@@ -2151,8 +2175,10 @@ impl<'m> Reading<'m> {
                     && at.len() == args.len()
                     && at.iter().zip(args).all(|(v, a)| a.as_ref().is_none_or(|a| a == v))
             };
-            // A given of a function with a body is M022: never here.
-            let why = if made.iter().any(fits) {
+            // A given of a function with a body is M022: never here. A
+            // replay's recording holds more than one scenario calls.
+            let replayed = matches!(self.world_of(at, g), Some(crate::model::World::Replay(_)));
+            let why = if made.iter().any(fits) || replayed {
                 continue;
             } else {
                 let made: Vec<String> = made
@@ -2337,7 +2363,7 @@ impl<'m> Reading<'m> {
                 given: vec![],
             });
         }
-        for (_, agreement) in self.givens_used(&exact.log, &example.given) {
+        for (_, agreement) in self.givens_used(&Path::to(&[]), &exact.log, &example.given) {
             agreed.push(Agreed {
                 at: at.clone(),
                 against: "the example".to_string(),

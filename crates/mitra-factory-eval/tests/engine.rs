@@ -97,8 +97,22 @@ fn models_that_promise_nothing(case: String, entry: String) -> (bool, bool, bool
     (r.stop == Stop::Failed(Failure::ModelRefused), sessions == 0, r.spent.tokens == 0, checked)
 }
 
+/// `evals recorded`: on the system, the binary is run again and must
+/// answer as recorded (the rows' givens): a replay measured live is a
+/// recording still true today.
+// mitra: implements FactoryEval::refusals_cost_nothing
+fn refusals_cost_nothing(case: String, entry: String) -> (bool, bool) {
+    let (out, _) = run_case(&case, &entry);
+    let _ = mitra::given!(Binary::run(case, entry), out.clone());
+    match out {
+        Ok(r) => (r.stop == Stop::Failed(Failure::ModelRefused), r.cycles == 0 && r.spent.tokens == 0),
+        Err(_) => (false, false),
+    }
+}
+
 fn refused(case: &str, entry: &str) {
     mitra::check_eq!(models_that_promise_nothing(case.into(), entry.into()), (true, true, true, true));
+    mitra::check_eq!(refusals_cost_nothing(case.into(), entry.into()), (true, true));
 }
 
 #[test]

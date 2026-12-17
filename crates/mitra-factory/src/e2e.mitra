@@ -13,6 +13,9 @@
 subject EndToEndEvaluation {
 
     evals runs {
+        // tests/e2e.rs plays the world with scripted stand-ins.
+        stub Git, Mitra, Build, Machine, Coder;
+
         background {
             let f: Factory = Factory { folder: Folder { .. }, agents: Agents { intuition: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, search: Agent { coder: Coder { .. }, prompt: Prompt { .. } }, compress: Agent { coder: Coder { .. }, prompt: Prompt { .. } } }, budget: Budget { cycles: 3, tokens: 1000, seconds: 600, stall: 2 }, .. };
             let q: Request = Request { model: #model, ask: #ask, at: #at, output: #out };

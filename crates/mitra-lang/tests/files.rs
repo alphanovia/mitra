@@ -23,7 +23,7 @@ fn project(model: &str, files: &[(&str, &str)]) -> Result<Model, Loaded> {
         .iter()
         .map(|(n, t)| (n.to_string(), t.to_string()))
         .collect();
-    load(model, &Project { files, model: None }, &Default::default())
+    load(model, &Project { files, data: vec![], model: None }, &Default::default())
 }
 
 fn errors(model: &Model) -> Vec<String> {
@@ -264,6 +264,7 @@ fn files_that_use_each_other_are_read_once() {
         a,
         &Project {
             files,
+            data: vec![],
             model: Some("a.mitra".to_string()),
         },
         &Default::default(),

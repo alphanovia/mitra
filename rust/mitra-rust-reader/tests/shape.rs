@@ -23,6 +23,7 @@ subject enum Mode { Off, Heat(integer), Pair(bool, [~char]) }
 fn model() -> Model {
     let project = Project {
         files: vec![],
+        data: vec![],
         model: None,
     };
     load(MODEL, &project, &Default::default()).unwrap_or_else(|e| panic!("{}", e.error))

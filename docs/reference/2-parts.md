@@ -278,6 +278,8 @@ subject Timer {
     fn later(d: integer) -> t: integer { Clock::now() + d }
 
     evals timing {
+        stub Clock;
+
         background {
             given Clock::now() -> 100;
         }
@@ -318,4 +320,25 @@ the tests of a block with `from (timing)`. It is explained when every
 row of it was measured right, contradicted when one was measured wrong,
 and counts in the ladder's `e2e` (X021 when never measured).
 
-Not yet: a call that answers differently in turn (`-> a; b`).
+### How the world is played: stub, replay, live
+
+An `evals` block says, for each environment it reaches, how its tests
+play it on the system, and so what a pass is worth:
+
+- `stub Clock;` a stand-in answers what the givens say: the logic is
+  right *if* the world answers so;
+- `replay Binary from "recorded/refusals.values";` answers recorded from
+  a run of the real world, one given per `;` in a data file of the
+  project. They are the givens of every row, before the background, and
+  the model plays them; one a scenario does not call is no finding;
+- `live Binary;` the real world answers, now. The model has no value for
+  it: a row that needs one is judged on the system alone, with no
+  finding.
+
+`mitra explain` says it beside the test's voice: `test:t on stubs`,
+`test:t on replays`, `test:t live` (the weakest the block names). Only an
+environment is played so (M040). A replay test played live by its
+implementation checks the recording is still what the world says.
+
+Not yet: a call that answers differently in turn (`-> a; b`), and a check
+that a recording was written by a live run.

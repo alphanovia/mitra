@@ -6,7 +6,7 @@
 use crate::catalogue::{
     Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M011, M012, M013,
     M014, M015, M016, M017, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
-    M030, M031, M032, M033, M034, M035, M036, M037, M038, M039,
+    M030, M031, M032, M033, M034, M035, M036, M037, M038, M039, M040,
 };
 use crate::expression::Reading;
 use crate::expression::{check as typed, Expression};
@@ -224,6 +224,21 @@ pub fn check(model: &Model) -> Vec<Error> {
             }
         }
         errors.extend(nesting(model, part, &at));
+        // How a test plays an environment: only an environment is played.
+        let mut said = BTreeSet::new();
+        for (test, env, w) in &part.worlds {
+            if !said.insert(env) {
+                continue;
+            }
+            let is_env = model.parts.iter().any(|p| p.name == *env && p.kind == crate::model::Kind::Environment);
+            if !is_env {
+                let message = format!(
+                    "`{} {env}` in the evals block of `{test}`: `{env}` is no environment of the model; only what the system does not own is stubbed, replayed or live",
+                    w.word()
+                );
+                errors.push(error(M040, &at.then(test), message));
+            }
+        }
         for ensure in &part.ensures {
             let here = at.then(&ensure.name);
             for list in &ensure.from {

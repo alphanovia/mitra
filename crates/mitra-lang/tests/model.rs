@@ -92,6 +92,7 @@ fn sun() -> Part {
         file: None,
         idle_uses: vec![],
         tests: vec![],
+        worlds: vec![],
         enums: vec![],
         name: "sun".to_string(),
         kind: Kind::Environment,
@@ -167,6 +168,7 @@ fn stone() -> Part {
         file: None,
         idle_uses: vec![],
         tests: vec![],
+        worlds: vec![],
         enums: vec![],
         name: "stone".to_string(),
         kind: Kind::Subject,
@@ -803,6 +805,8 @@ fn each_error_is_found() {
     given.push("M038".to_string());
     // M039, a step that does not fit: in tests/model_column.rs.
     given.push("M039".to_string());
+    // M040, an evals block playing no environment: in tests/evals.rs.
+    given.push("M040".to_string());
     let listed = CATALOGUE
         .iter()
         .filter(|e| e.code.suit == Suit::Model && !e.retired);
