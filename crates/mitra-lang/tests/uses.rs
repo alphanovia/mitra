@@ -22,7 +22,7 @@ fn project(model: &str, files: &[(&str, &str)]) -> Result<Model, Loaded> {
         .iter()
         .map(|(n, t)| (n.to_string(), t.to_string()))
         .collect();
-    load(model, &Project { files, model: None }, &Default::default())
+    load(model, &Project { files, data: vec![], model: None }, &Default::default())
 }
 
 /// Its errors, then its A028 findings.

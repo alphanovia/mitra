@@ -1,0 +1,6 @@
+// Binary::run as the real factory binary answered, recorded from tests/engine.rs
+// (cargo test --release -p mitra-factory-eval --test engine -- --nocapture).
+Binary::run("comments-only", "tool.mitra") -> Ok(Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, log: ["the model promises nothing (no ensure, require or claim): there is nothing to build"], .. });
+Binary::run("empty", "empty.mitra") -> Ok(Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, log: ["the model promises nothing (no ensure, require or claim): there is nothing to build"], .. });
+Binary::run("no-model", "model.mitra") -> Ok(Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, log: ["the model promises nothing (no ensure, require or claim): there is nothing to build"], .. });
+Binary::run("syntax-error", "broken.mitra") -> Ok(Report { stop: Stop::Failed(Failure::ModelRefused), cycles: 0, spent: Spent { tokens: 0, seconds: 0 }, log: ["error[P003]: expected an expression, found `}`\n --> broken.mitra:3:46\n  |\n3 |     fn twice(x: integer) -> y: integer { x + } where {\n  |                                              ^\n"], .. });

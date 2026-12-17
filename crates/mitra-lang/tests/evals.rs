@@ -72,3 +72,45 @@ fn a_context_the_block_does_not_give_is_refused() {
     let said = refused(&text);
     assert!(said.contains("P028") && said.contains("`rung` is no context"), "{said}");
 }
+
+#[test]
+fn how_a_world_is_played_is_kept_per_test() {
+    let model = parse(TIMER).unwrap();
+    let timer = model.parts.iter().find(|p| p.name == "Timer").unwrap();
+    assert!(timer.worlds.iter().all(|(_, env, w)| env == "Clock" && *w == mitra_lang::model::World::Stub));
+    assert_eq!(timer.worlds.len(), 3, "one per test");
+}
+
+#[test]
+fn a_live_world_needs_no_value_on_the_model() {
+    let text = TIMER.replace("stub Clock;", "live Clock;").replace("given Clock::now() -> 100;", "");
+    let found = findings(&text);
+    // `clock_moved` gives its own clock; the others need the live one.
+    assert!(!found.iter().any(|f| f.contains("A014")), "{found:?}");
+    let text = TIMER.replace("given Clock::now() -> 100;", "");
+    let found = findings(&text);
+    assert!(found.iter().any(|f| f.contains("A014")), "a stub needs its givens: {found:?}");
+}
+
+#[test]
+fn only_an_environment_is_played() {
+    let text = TIMER.replace("stub Clock;", "stub Timer;");
+    let model = parse(&text).unwrap();
+    let errors = check(&model);
+    assert!(errors.iter().any(|e| e.to_string().contains("M040")), "{errors:?}");
+}
+
+#[test]
+fn a_replay_reads_its_recording_from_the_project() {
+    use mitra_lang::parse::{load, Project};
+    let text = TIMER.replace("stub Clock;", "replay Clock from \"clock.values\";").replace("given Clock::now() -> 100;", "");
+    let data = vec![("rec/clock.values".to_string(), "// recorded\nClock::now() -> 100;\n".to_string())];
+    let model = load(&text, &Project { files: vec![], data, model: None }, &Default::default()).unwrap_or_else(|e| panic!("{}", e.error));
+    let found: Vec<String> = agree(&model, &Settings::default()).1.iter().map(|f| f.to_string()).collect();
+    assert_eq!(found, Vec::<String>::new());
+    let none = load(&text, &Project { files: vec![], data: vec![], model: None }, &Default::default());
+    assert!(none.is_err_and(|e| e.error.to_string().contains("no data file `clock.values`")));
+    let wrong = vec![("clock.values".to_string(), "Disk::read() -> 1;".to_string())];
+    let said = load(&text, &Project { files: vec![], data: wrong, model: None }, &Default::default());
+    assert!(said.is_err_and(|e| e.error.to_string().contains("which the replay does not name")));
+}

@@ -35,6 +35,7 @@ pub fn root(model: &Path) -> PathBuf {
 pub fn project(root: &Path, model: &Path) -> Project {
     let ignored = ignored(root);
     let mut files = vec![];
+    let mut data = vec![];
     let mut todo = vec![root.to_path_buf()];
     while let Some(dir) = todo.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -64,6 +65,10 @@ pub fn project(root: &Path, model: &Path) -> Project {
                 if let Ok(text) = std::fs::read_to_string(&path) {
                     files.push((rel, text));
                 }
+            } else if name.ends_with(".values") {
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    data.push((rel, text));
+                }
             }
         }
     }
@@ -72,7 +77,7 @@ pub fn project(root: &Path, model: &Path) -> Project {
         let rel = m.strip_prefix(root).ok()?;
         Some(rel.to_string_lossy().replace('\\', "/"))
     });
-    Project { files, model }
+    Project { files, data, model }
 }
 
 /// A line of `.gitignore`, as far as Mitra reads one: a name (`target`),

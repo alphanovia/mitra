@@ -1008,8 +1008,23 @@ impl Given<'_, '_> {
                 .filter(|t| matches!(&t.prop, Prop::Correct { function, .. } if *function == path))
                 .collect();
             let source = |g: &Self, t: &Taking| g.sources.get(t).copied().unwrap_or(Source::Written);
+            // What a pass is worth: the weakest world the test was played
+            // in, said beside its voice (`test:t on stubs`).
+            let worlds = self
+                .model
+                .parts
+                .iter()
+                .filter(|p| at.names.first() == Some(&p.name))
+                .flat_map(|p| p.worlds.iter().filter(|(t, _, _)| at.names.get(1) == Some(t)).map(|(_, _, w)| w))
+                .min();
+            let on = |by: String| match worlds {
+                Some(crate::model::World::Stub) => format!("{by} on stubs"),
+                Some(crate::model::World::Replay(_)) => format!("{by} on replays"),
+                Some(crate::model::World::Live) => format!("{by} live"),
+                None => by,
+            };
             if let Some(wrong) = rows.iter().find(|t| !t.value) {
-                let (count, by, src) = (wrong.count, wrong.by.clone(), source(self, wrong));
+                let (count, by, src) = (wrong.count, on(wrong.by.clone()), source(self, wrong));
                 self.take(Prop::Named(path), false, count, &by, src);
                 continue;
             }
@@ -1024,7 +1039,7 @@ impl Given<'_, '_> {
             }
             let first = rows[0];
             let count = rows.iter().map(|t| t.count).min().unwrap_or(1);
-            let (by, src) = (first.by.clone(), source(self, first));
+            let (by, src) = (on(first.by.clone()), source(self, first));
             self.take(Prop::Named(path), true, count, &by, src);
         }
     }

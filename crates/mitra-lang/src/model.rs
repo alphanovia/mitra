@@ -116,6 +116,36 @@ pub struct Part {
     /// The functions its `evals` blocks wrote, one per test: each a
     /// proposition, that it gives true on each of its rows.
     pub tests: Vec<String>,
+    /// How each test's world is played on the system, as its `evals`
+    /// block says: the test, the environment, and how.
+    pub worlds: Vec<(String, String, World)>,
+}
+
+/// How an environment a test reaches is played when the test runs on the
+/// system (`stub Git;`, `replay Binary from "runs.values";`, `live
+/// Binary;` in an `evals` block): what a pass is worth.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum World {
+    /// A stand-in answers what the test's givens say: the logic is right
+    /// if the world answers so.
+    Stub,
+    /// Answers recorded from a run of the real world, read from the file
+    /// named: the logic is right on a world that happened.
+    Replay(String),
+    /// The real world answers, now, and the test is judged on the system
+    /// alone: the model has no value for it.
+    Live,
+}
+
+impl World {
+    /// The word an `evals` block writes it with.
+    pub fn word(&self) -> &'static str {
+        match self {
+            World::Stub => "stub",
+            World::Replay(_) => "replay",
+            World::Live => "live",
+        }
+    }
 }
 
 /// What a part reads of another, as Rust's `use`: the functions it

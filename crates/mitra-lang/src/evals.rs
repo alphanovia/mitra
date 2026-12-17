@@ -52,6 +52,7 @@
 //!   line (Gherkin's outline). A parameter may be named in a given.
 
 use crate::catalogue::{P027, P028};
+use crate::model::World;
 use crate::parse::{error, ParseError, Pos, Tok};
 
 type Toks = Vec<(Tok, Pos)>;
@@ -91,6 +92,8 @@ struct Test {
 pub(crate) struct Rewritten {
     pub block: String,
     pub tests: Vec<String>,
+    /// How each environment the block names is played on the system.
+    pub worlds: Vec<(String, World)>,
     pub tokens: Toks,
     pub taken: usize,
 }
@@ -389,9 +392,45 @@ pub(crate) fn rewrite(t: &[(Tok, Pos)]) -> Result<Rewritten> {
     let mut background: Vec<Step> = vec![];
     let mut contexts: Vec<(String, Context)> = vec![];
     let mut tests: Vec<Test> = vec![];
+    let mut worlds: Vec<(String, World)> = vec![];
+    // A replay's recording: its givens, played before each test's own.
+    let mut recorded: Vec<Step> = vec![];
     while !r.is("}") {
         let at = r.at();
-        if r.is_word("background") {
+        let word = r.word_at(0).unwrap_or_default().to_string();
+        let declares = matches!(word.as_str(), "stub" | "live" | "replay") && matches!(r.t.get(r.i + 1).map(|t| &t.0), Some(Tok::Word(_)));
+        if declares {
+            r.i += 1;
+            let mut names = vec![r.name()?];
+            while r.is(",") {
+                r.i += 1;
+                names.push(r.name()?);
+            }
+            let world = match word.as_str() {
+                "stub" => World::Stub,
+                "live" => World::Live,
+                _ => {
+                    if !r.is_word("from") {
+                        return r.bad("a replay names its recording: `replay Binary from \"runs.values\";`");
+                    }
+                    r.i += 1;
+                    let Tok::Str(path) = r.peek().clone() else {
+                        return r.bad("expected the recording's path, a string");
+                    };
+                    r.i += 1;
+                    let (file, text) = crate::parse::data_file(&path).map_err(|why| error(P027, at, format!("in `evals`: {why}")))?;
+                    recorded.extend(recording(&file, &text, &names)?);
+                    World::Replay(file)
+                }
+            };
+            r.expect(";")?;
+            for n in names {
+                if worlds.iter().any(|(m, _)| *m == n) {
+                    return Err(error(P027, at, format!("in `evals`: `{n}` is said twice how it is played")));
+                }
+                worlds.push((n, world.clone()));
+            }
+        } else if r.is_word("background") {
             r.i += 1;
             if !background.is_empty() {
                 return r.bad("a block has one `background`");
@@ -457,12 +496,45 @@ pub(crate) fn rewrite(t: &[(Tok, Pos)]) -> Result<Rewritten> {
     }
     let mut out = vec![];
     for test in &tests {
-        let mut steps = background.clone();
+        let mut steps = recorded.clone();
+        steps.extend(background.iter().cloned());
         steps.extend(test.steps.iter().cloned());
         let steps = expand(&steps, &contexts, 0)?;
         out.extend(function(test, &steps)?);
     }
-    Ok(Rewritten { block, tests: tests.iter().map(|t| t.name.clone()).collect(), tokens: out, taken: r.i })
+    Ok(Rewritten { block, tests: tests.iter().map(|t| t.name.clone()).collect(), worlds, tokens: out, taken: r.i })
+}
+
+/// A recording's givens: `Binary::run("a", "b") -> Ok(…);`, one per `;`,
+/// each of a function of the environments the replay names.
+fn recording(file: &str, text: &str, names: &[String]) -> Result<Vec<Step>> {
+    let mut toks = crate::parse::lex(text)?;
+    if toks.last().is_none_or(|t| t.0 != Tok::End) {
+        let at = toks.last().map_or(Pos { line: 1, column: 1 }, |t| t.1);
+        toks.push((Tok::End, at));
+    }
+    let mut r = Reader { t: &toks, i: 0 };
+    let mut out = vec![];
+    while !matches!(r.peek(), Tok::End) {
+        let at = r.at();
+        let given = r.until(&[";"])?;
+        let env = match given.first() {
+            Some((Tok::Word(w), _)) => w.clone(),
+            _ => String::new(),
+        };
+        if !names.contains(&env) {
+            let message = format!("in `evals`: the recording `{file}` gives a call of `{env}`, which the replay does not name (line {})", at.line);
+            return Err(error(P027, at, message));
+        }
+        out.push(Step::Given(given));
+        if r.is(";") {
+            r.i += 1;
+        }
+    }
+    if out.is_empty() {
+        return Err(error(P027, Pos { line: 1, column: 1 }, format!("in `evals`: the recording `{file}` gives nothing")));
+    }
+    Ok(out)
 }
 
 /// The function a test is read as, with its rows.

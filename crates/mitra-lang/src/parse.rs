@@ -1995,6 +1995,7 @@ impl<'c> Parser<'c> {
             file: None,
             idle_uses: vec![],
             tests: vec![],
+            worlds: vec![],
         };
         // Its whole path: inside a part, from that part (finding 13).
         let outer = self.part.clone();
@@ -2085,6 +2086,11 @@ impl<'c> Parser<'c> {
                     let end = self.i + r.taken;
                     self.tokens.splice(self.i..end, r.tokens);
                     part.tests.extend(r.tests.iter().cloned());
+                    for t in &r.tests {
+                        for (env, w) in &r.worlds {
+                            part.worlds.push((t.clone(), env.clone(), w.clone()));
+                        }
+                    }
                     self.evals.push((here.clone(), r.block, r.tests));
                 }
                 Tok::Word(w) if w == "use" => part.uses.push(self.use_()?),
@@ -5962,6 +5968,9 @@ type Read = (String, Option<String>, Pos);
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Project {
     pub files: Vec<(String, String)>,
+    /// Its data files (`.values`), by path from the root: what a
+    /// `replay … from "…"` of an `evals` block reads.
+    pub data: Vec<(String, String)>,
     /// The model's own path, from the root, when it is in the project:
     /// `from` may name it too.
     pub model: Option<String>,
@@ -5990,7 +5999,31 @@ pub fn load(
     project: &Project,
     settings: &Settings,
 ) -> std::result::Result<Model, Loaded> {
-    files(source, Some(project), settings)
+    DATA.with(|d| *d.borrow_mut() = project.data.clone());
+    let model = files(source, Some(project), settings);
+    DATA.with(|d| d.borrow_mut().clear());
+    model
+}
+
+thread_local! {
+    /// The data files of the project being loaded (`Project::data`).
+    static DATA: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The data file of the project `path` names, by its path from the root
+/// or the end of it, whole names: its path and text. `None` when no file
+/// or several fit, or when no project is being loaded.
+pub(crate) fn data_file(path: &str) -> std::result::Result<(String, String), String> {
+    DATA.with(|d| {
+        let d = d.borrow();
+        let want = path.trim_start_matches("./");
+        let fit: Vec<_> = d.iter().filter(|(p, _)| p == want || p.ends_with(&format!("/{want}"))).collect();
+        match fit.as_slice() {
+            [one] => Ok((*one).clone()),
+            [] => Err(format!("no data file `{want}` in the project (a `.values` file under the root)")),
+            _ => Err(format!("`{want}` names several data files of the project: write more of its path")),
+        }
+    })
 }
 
 /// The names of a path from the root, without `.mitra`: `memory/store`

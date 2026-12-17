@@ -22,6 +22,7 @@ environment Binary {
 
 subject FactoryEval {
     ensure refused: "A model that promises nothing is refused before any session starts" from (refused);
+    ensure refused_as_recorded: "The refusals the binary was recorded giving stop before any cycle, at no cost" from (recorded);
 
     // Opaque: Mitra has no text search, so the log's session lines
     // (`cycle N Role: …`) are counted by the implementation.
@@ -31,6 +32,9 @@ subject FactoryEval {
     fn checked(r: Report) -> ok: bool;
 
     evals refused {
+        // The factory binary itself answers: judged on the system alone.
+        live Binary;
+
         // A refusal: the stop says so, no session ran, no token was
         // spent, and the checker agrees with the report.
         context refused_before_any_session(out: Result<Report, [~char]>) {
@@ -49,6 +53,23 @@ subject FactoryEval {
         ] {
             when let out = Binary::run(case, entry);
             refused_before_any_session(out);
+        }
+    }
+
+    // The same refusals, on what the real binary answered once
+    // (recorded/refusals.values): the model plays them too.
+    evals recorded {
+        replay Binary from "recorded/refusals.values";
+
+        test refusals_cost_nothing for (case: [~char], entry: [~char]) in [
+            ("empty", "empty.mitra"),
+            ("comments-only", "tool.mitra"),
+            ("no-model", "model.mitra"),
+            ("syntax-error", "broken.mitra")
+        ] {
+            when let out = Binary::run(case, entry);
+            then match out { Ok(r) => r.stop == Stop::Failed(Failure::ModelRefused), Err(_w) => false };
+            then match out { Ok(r) => r.cycles == 0 && r.spent.tokens == 0, Err(_w) => false };
         }
     }
 }

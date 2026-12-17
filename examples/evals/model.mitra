@@ -16,6 +16,10 @@ subject Timer {
     fn later(d: integer) -> t: integer { Clock::now() + d }
 
     evals timing {
+        // How the system's tests play the clock: a stand-in that answers
+        // what the givens say.
+        stub Clock;
+
         // Played before each test.
         background {
             given Clock::now() -> 100;
