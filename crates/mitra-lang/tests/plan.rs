@@ -3,7 +3,7 @@
 
 use mitra_lang::check::check;
 use mitra_lang::parse::parse;
-use mitra_lang::plan::{plan, print, Plan, Way};
+use mitra_lang::plan::{plan, print, Plan, Proof, Way};
 use std::collections::BTreeSet;
 
 const WC: &str = include_str!("../../../examples/wc/wc.mitra");
@@ -83,4 +83,43 @@ fn a_form_that_only_judges_is_refused_in_a_body_to_compile() {
     let refused: Vec<String> = p.refused.iter().map(|e| e.to_string()).collect();
     assert_eq!(refused.len(), 1);
     assert!(refused[0].starts_with("error[G001]: `P::k` is to be compiled, and its body holds `calls(E::g)`"), "{refused:?}");
+}
+
+fn proved(text: &str) -> Plan {
+    let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
+    assert!(check(&model).is_empty(), "{:?}", check(&model));
+    let mut p = plan(&model, &BTreeSet::new());
+    let (agreed, _) = mitra_lang::agree::agree(&model, &Default::default());
+    mitra_lang::plan::prove(&model, &mut p, &agreed);
+    p
+}
+
+#[test]
+fn a_claim_proven_assuming_what_it_calls() {
+    let text = "subject P {\n    fn g(x: integer) -> y: integer where { claim pos: y >= 0; }\n    fn f(x: integer) -> z: integer { g(x) + 1 } where { claim above: z >= 1; }\n}";
+    let p = proved(text);
+    let f = p.steps.iter().find(|s| s.path == "P::f").unwrap();
+    assert_eq!(f.claims, [("above".to_string(), Proof::Proven { assuming: vec!["P::g::pos".to_string()] })]);
+    let g = p.steps.iter().find(|s| s.path == "P::g").unwrap();
+    assert!(matches!(&g.claims[..], [(n, Proof::ToTest { .. })] if n == "pos"), "{:?}", g.claims);
+    assert!(print(&p).contains("prove: 2 claims, 1 proven (1 assuming the claims of what they call), 0 refuted, 1 to test on the code"), "{}", print(&p));
+}
+
+#[test]
+fn a_claim_the_kernel_cannot_decide_is_a_test() {
+    let p = proved(WC);
+    let lines = p.steps.iter().find(|s| s.path == "Wc::lines").unwrap();
+    assert!(matches!(&lines.claims[..], [(n, Proof::ToTest { .. })] if n == "counted"));
+    let semver = proved(include_str!("../../../examples/semver/semver.mitra"));
+    let bump = semver.steps.iter().find(|s| s.path == "Semver::Version::bump").unwrap();
+    let ways: Vec<(&str, bool)> = bump.claims.iter().map(|(n, p)| (n.as_str(), matches!(p, Proof::Proven { .. }))).collect();
+    assert_eq!(ways, [("drops_pre", true), ("grows", false), ("one_step", false)]);
+}
+
+#[test]
+fn a_body_that_breaks_its_claim_is_refused() {
+    let p = proved("subject P {\n    fn f(x: integer) -> y: integer { x - 1 } where { claim up: y >= x; }\n}");
+    let refused: Vec<String> = p.refused.iter().map(|e| e.to_string()).collect();
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(refused[0].starts_with("error[G003]: `P::f` is to be compiled, and its body breaks its claim `up`: false at x = "), "{refused:?}");
 }

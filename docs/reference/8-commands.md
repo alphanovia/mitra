@@ -207,9 +207,11 @@ the plan is built (`--plan`): it makes no code yet.
 ```text
 compile   Wc::main          the entry; world: Terminal
 compile   Wc::run           world: Stdio::read_all, Stdio::write, Stdio::write_error
-generate  Wc::lines         against 1 claims, 6 facts, 0 laws
+generate  Wc::lines         against 1 claims, 6 facts, 0 laws; claims: counted to test
 generate  Wc::shown         against 0 claims, 4 facts, 0 laws
 test      Wc::two_lines     a test of an evals block
+
+prove: 1 claims, 0 proven (0 assuming the claims of what they call), 0 refuted, 1 to test on the code
 
 plan: entry `Wc::main`; 2 compile, 2 generate, 0 link, 0 world, 3 test; 0 refused
 ```
@@ -225,6 +227,14 @@ plan: entry `Wc::main`; 2 compile, 2 generate, 0 link, 0 world, 3 test; 0 refuse
   code is the user's own.
 - **world**: a function of an environment.
 - **test**: a test of an `evals` block.
+
+**Prove.** Each claim of a body to compile is read by Mitra's own
+kernel, as `check` reads it: **proven** for every input, maybe *assuming*
+the claims of the opaque functions the body calls (they hold of what is
+generated or linked only as far as its tests show); **refuted**, and the
+body is refused (G003); or not decided, and the claim is a test to run on
+the compiled code. A claim of a function to generate is always a test of
+the code generated for it.
 
 The entry is `main` ([chapter 7](7-contracts-and-use.md#a-program-main-and-its-input-and-output));
 a model with none is a library. A body to compile that holds a form that

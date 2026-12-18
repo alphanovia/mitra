@@ -176,3 +176,4 @@ example, and the fix. The letter says which step found it.
 
 - [G001](G001.md): a body to compile that holds a form that only judges
 - [G002](G002.md): a function to generate that nothing says what it gives
+- [G003](G003.md): a body to compile that breaks its claim

@@ -21,8 +21,16 @@
 //! run, are ghost (the design's D): a body to compile that holds one is
 //! refused (G001). A function to generate with nothing to generate
 //! against is refused (G002): what it must give is then only in words.
+//!
+//! The prove stage (`prove`, the design's P2b) reads what Mitra's own
+//! kernel decided of each claim of a body to compile (`agree`): proven,
+//! for every input, maybe assuming the claims of the opaque functions it
+//! calls; refuted, and then the body is refused (G003); or undecided, and
+//! then the claim is a test to run on the compiled code. A claim of a
+//! function to generate is always a test of the code generated for it.
 
-use crate::catalogue::{Error, G001, G002};
+use crate::agree::{Agreed, Agreement};
+use crate::catalogue::{Error, G001, G002, G003};
 use crate::expression::Expression;
 use crate::holes::{hole_of, is_hole};
 use crate::model::{Kind, Model, Part, Path};
@@ -65,6 +73,22 @@ pub struct Step {
     /// For a function to generate: how many claims, facts and laws of
     /// its contract it is generated against.
     pub against: (usize, usize, usize),
+    /// Its claims, by name, and what the prove stage made of each
+    /// (empty until `prove`).
+    pub claims: Vec<(String, Proof)>,
+}
+
+/// What the prove stage made of a claim.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Proof {
+    /// True for every input; `assuming` the claims of the opaque
+    /// functions the body calls that the proof read, by path.
+    Proven { assuming: Vec<String> },
+    /// False at some input: the body breaks it.
+    Refuted { why: String },
+    /// Not decided by the kernel, or of a function to generate: a test
+    /// of the code, why.
+    ToTest { why: String },
 }
 
 /// The whole plan: the entry, each step in the model's order, and what
@@ -98,7 +122,7 @@ pub fn plan(model: &Model, tied: &BTreeSet<String>) -> Plan {
             if f.name == crate::check::MAIN && part.kind == Kind::Subject {
                 out.entry = Some(path.clone());
             }
-            let mut step = Step { path: path.clone(), way: Way::Compile, world: vec![], holes: vec![], against: (0, 0, 0) };
+            let mut step = Step { path: path.clone(), way: Way::Compile, world: vec![], holes: vec![], against: (0, 0, 0), claims: vec![] };
             if part.kind == Kind::Environment {
                 step.way = Way::World;
             } else if part.tests.contains(&f.name) {
@@ -151,6 +175,43 @@ pub fn plan(model: &Model, tied: &BTreeSet<String>) -> Plan {
         }
     }
     out
+}
+
+/// The prove stage: each claim of a body to compile, as `agreed` (Mitra's
+/// own kernel, `agree`) decided it; each claim of a function to generate,
+/// a test of its code. A refuted claim refuses its body (G003).
+pub fn prove(model: &Model, plan: &mut Plan, agreed: &[Agreed]) {
+    for step in &mut plan.steps {
+        let Some((part, name)) = step.path.rsplit_once("::") else { continue };
+        let Some(f) = model.parts.iter().find(|p| p.name == part).and_then(|p| p.functions.iter().find(|f| f.name == name)) else {
+            continue;
+        };
+        for c in &f.claims {
+            let proof = match step.way {
+                Way::Compile => {
+                    let against = format!("claim `{}`", c.name);
+                    let decided = agreed.iter().find(|a| a.at.to_string() == step.path && a.against == against);
+                    match decided.map(|a| (&a.agreement, &a.given)) {
+                        Some((Agreement::Holds, given)) => Proof::Proven { assuming: given.clone() },
+                        Some((Agreement::Fails { at, .. }, _)) => {
+                            let shown: Vec<String> = at.iter().map(|(n, v)| format!("{n} = {}", crate::print::value(v))).collect();
+                            Proof::Refuted { why: format!("false at {}", shown.join(", ")) }
+                        }
+                        Some((Agreement::Unknown { why }, _)) => Proof::ToTest { why: why.clone() },
+                        Some((other, _)) => Proof::ToTest { why: format!("{other:?}") },
+                        None => Proof::ToTest { why: "not read by the kernel".to_string() },
+                    }
+                }
+                Way::Generate => Proof::ToTest { why: "a claim of generated code".to_string() },
+                _ => continue,
+            };
+            if let Proof::Refuted { why } = &proof {
+                let message = format!("`{}` is to be compiled, and its body breaks its claim `{}`: {why}; fix the body or the claim", step.path, c.name);
+                plan.refused.push(Error { code: G003, at: at(&step.path).then(&c.name), message });
+            }
+            step.claims.push((c.name.clone(), proof));
+        }
+    }
 }
 
 /// What a function to generate is generated against: its claims, its
@@ -228,12 +289,36 @@ pub fn print(plan: &Plan) -> String {
         if plan.entry.as_deref() == Some(s.path.as_str()) {
             why.insert(0, "the entry".to_string());
         }
+        if !s.claims.is_empty() {
+            let shown: Vec<String> = s
+                .claims
+                .iter()
+                .map(|(n, p)| match p {
+                    Proof::Proven { assuming } if assuming.is_empty() => format!("{n} proven"),
+                    Proof::Proven { assuming } => format!("{n} proven assuming {}", assuming.join(", ")),
+                    Proof::Refuted { .. } => format!("{n} refuted"),
+                    Proof::ToTest { .. } => format!("{n} to test"),
+                })
+                .collect();
+            why.push(format!("claims: {}", shown.join(", ")));
+        }
         text.push_str(&format!("{:<8}  {:<width$}  {}\n", s.way.word(), s.path, why.join("; ")));
     }
     for e in &plan.refused {
         text.push_str(&format!("\n{e}\n"));
     }
     let count = |w: Way| plan.steps.iter().filter(|s| s.way == w).count();
+    let proofs: Vec<&Proof> = plan.steps.iter().flat_map(|s| s.claims.iter().map(|(_, p)| p)).collect();
+    if !proofs.is_empty() {
+        let proven = proofs.iter().filter(|p| matches!(p, Proof::Proven { .. })).count();
+        let assuming = proofs.iter().filter(|p| matches!(p, Proof::Proven { assuming } if !assuming.is_empty())).count();
+        let refuted = proofs.iter().filter(|p| matches!(p, Proof::Refuted { .. })).count();
+        let tests = proofs.iter().filter(|p| matches!(p, Proof::ToTest { .. })).count();
+        text.push_str(&format!(
+            "\nprove: {} claims, {proven} proven ({assuming} assuming the claims of what they call), {refuted} refuted, {tests} to test on the code\n",
+            proofs.len()
+        ));
+    }
     let entry = match &plan.entry {
         Some(e) => format!("entry `{e}`"),
         None => "no entry (`main`): a library".to_string(),

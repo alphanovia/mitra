@@ -284,6 +284,7 @@ const fn generate(number: u16) -> Code {
 
 pub const G001: Code = generate(1);
 pub const G002: Code = generate(2);
+pub const G003: Code = generate(3);
 
 const fn entry(code: Code, title: &'static str) -> Entry {
     Entry {
@@ -537,6 +538,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(R016, "a call the world answered twice, differently"),
     entry(G001, "a body to compile that holds a form that only judges"),
     entry(G002, "a function to generate that nothing says what it gives"),
+    entry(G003, "a body to compile that breaks its claim"),
 ];
 
 /// The entry of `code`, `None` when the catalogue has none.

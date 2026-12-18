@@ -17,8 +17,10 @@
 //!   explains the system? The diagnoses, the most doubtful first.
 //! - `mitra generate MODEL --plan [--code DIR]... [--store FILE]`: how
 //!   each function becomes code: compiled, generated, linked to the code
-//!   a tie names, the world, or a test (`plan.rs`). Only the plan is
-//!   built (review/generate-design.md, step P2).
+//!   a tie names, the world, or a test (`plan.rs`), and what Mitra's own
+//!   kernel proves of each claim of a body to compile: proven, refuted
+//!   (refused) or a test to run on the code. Only the plan is built
+//!   (review/generate-design.md, steps P2 and P2b).
 //!
 //! Paths in the code are read from the model's folder, as its ties
 //! write them: `src/lib.rs/div`, however the folders are spelled on
@@ -364,7 +366,10 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             }
         };
         let tied = view.model.iter().filter(|i| i.tied).map(|i| i.path.to_string()).collect();
-        let plan = mitra_lang::plan::plan(&model, &tied);
+        let mut plan = mitra_lang::plan::plan(&model, &tied);
+        // The prove stage: what Mitra's own kernel decides of each claim.
+        let (agreed, _) = agree::agree(&model, &settings.agree);
+        mitra_lang::plan::prove(&model, &mut plan, &agreed);
         out!("{}", mitra_lang::plan::print(&plan).trim_end());
         return Ok(match plan.refused.is_empty() {
             true => ExitCode::SUCCESS,

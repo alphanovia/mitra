@@ -7,13 +7,7 @@ use std::process::Command;
 
 fn plan(args: &[&str]) -> (i32, String) {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let out = Command::new(env!("CARGO_BIN_EXE_mitra"))
-        .current_dir(root)
-        .arg("generate")
-        .args(args)
-        .arg("--plan")
-        .output()
-        .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(root).arg("generate").args(args).arg("--plan").output().unwrap();
     let text = String::from_utf8(out.stdout).unwrap() + &String::from_utf8(out.stderr).unwrap();
     (out.status.code().unwrap_or(-1), text)
 }
@@ -28,10 +22,7 @@ fn planned(args: &[&str], entry: &str) {
 
 #[test]
 fn mitra_itself() {
-    planned(
-        &["crates/mitra-cli/src/main.mitra", "--code", "crates", "--code", "rust", "--store", "evidence.mitra"],
-        "cli::main",
-    );
+    planned(&["crates/mitra-cli/src/main.mitra", "--code", "crates", "--code", "rust", "--store", "evidence.mitra"], "cli::main");
 }
 
 #[test]
