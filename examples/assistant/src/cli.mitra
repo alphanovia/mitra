@@ -29,6 +29,14 @@ environment Network {
 subject Cli {
     record { token: Token, holder: Holder, count: integer, seen: integer, retries: integer }
 
+    // The CLI's program, one of the assistant's two (the server is the
+    // other): persona 1 runs it in a terminal on their computer.
+    fn main(args: [[~char]]) -> exit: Exit { chat(Terminal {}, args) }
+    // Reads the command line, and persona 1's lines when it names no
+    // message; sends each, and shows what comes back. The CLI's own code,
+    // tied.
+    fn chat<S: Stdio>(io: S, args: [[~char]]) -> exit: Exit;
+
     require persona: Persona1::uses_cli;
     require carried: Network::carries;
     require retry_safe: Gateway::retry_safe;

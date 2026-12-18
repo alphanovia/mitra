@@ -1,5 +1,6 @@
 //! The Rust emitter of `mitra generate` (review/generate-design.md, step
-//! P3): the plan's program written as one Rust file. Each body to compile
+//! P3): the plan's library written as one Rust file, and each `main` a
+//! program on it (written by the command). Each body to compile
 //! is written from the read model, the program's intermediate form
 //! (`Expression<Op>`); each function tied to code calls that code, the
 //! file holding it included as a module (`#[path]`); each function to
@@ -19,10 +20,14 @@ use crate::plan::{Plan, Way};
 use crate::simulation::{Machine, Op, Type};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The Rust program, and what refuses it.
+/// The Rust library, the entries of its programs, and what refuses it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Emitted {
+    /// The library: every part of the model (`src/lib.rs`).
     pub rust: String,
+    /// Each `main`, by its path in the model, and the Rust path of the
+    /// function in the library (`Wc::main`): a program each.
+    pub mains: Vec<(String, String)>,
     pub refused: Vec<Error>,
     /// The functions left to generate, a `todo!` each.
     pub todo: Vec<String>,
@@ -82,7 +87,11 @@ fn std_part(p: &Part) -> bool {
 
 /// The program of `plan`, from `model`; `ties` the code a tie names for
 /// each path (`src/hand.rs/lines`), read from `root`.
-pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, root: &str) -> Emitted {
+/// `crates` names, for a file of a library crate the program depends on
+/// (`src/harness/care.rs`), its module there (`assistant::harness::care`):
+/// code tied there is called through the crate, and other code is taken
+/// in where it is (`#[path]`).
+pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, crates: &BTreeMap<String, String>, root: &str) -> Emitted {
     // Names: last segment when unique.
     let mut all: Vec<String> = vec![];
     for p in &model.parts {
@@ -117,8 +126,14 @@ pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, root: &
         let segs: Vec<&str> = place.split('/').collect();
         let Some(k) = segs.iter().position(|s| s.ends_with(".rs")) else { continue };
         let file = segs[..=k].join("/");
-        let module = format!("tied_{}", file.trim_end_matches(".rs").replace(['/', '-', '.'], "_"));
-        modules.insert(file, module.clone());
+        let module = match crates.get(&file) {
+            Some(module) => module.clone(),
+            None => {
+                let module = format!("tied_{}", file.trim_end_matches(".rs").replace(['/', '-', '.'], "_"));
+                modules.insert(file, module.clone());
+                module
+            }
+        };
         links.insert(item.clone(), (module, segs[k + 1..].join("::")));
     }
     let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, refused: vec![], at: String::new() };
@@ -153,7 +168,11 @@ pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, root: &
         for r in &part.records {
             own |= r.name == part.name;
             // A record tied to code is that code's type.
-            let tied = Path::to(&[&part.name, crate::model::own(&r.name)]).to_string();
+            // The part's own record is the code its part is tied to.
+            let tied = match r.name == part.name {
+                true => part.name.clone(),
+                false => Path::to(&[&part.name, crate::model::own(&r.name)]).to_string(),
+            };
             if let Some(code) = cx.linked(&tied) {
                 body.push_str(&format!("pub use {code} as {};\n\n", cx.name(&r.name)));
                 continue;
@@ -245,15 +264,15 @@ pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, root: &
         out.push('\n');
     }
     out.push_str(&body);
-    if let Some(entry) = &plan.entry {
-        let (part, f) = entry.rsplit_once("::").unwrap_or(("", entry));
-        out.push_str(&format!(
-            "fn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    exit_code({}::{}(args))\n}}\n",
-            cx.name(part),
-            ident(f)
-        ));
-    }
-    Emitted { rust: out, refused: cx.refused, todo }
+    let mains = plan
+        .entries
+        .iter()
+        .map(|entry| {
+            let (part, f) = entry.rsplit_once("::").unwrap_or(("", entry));
+            (entry.clone(), format!("{}::{}", cx.name(part), ident(f)))
+        })
+        .collect();
+    Emitted { rust: out, mains, refused: cx.refused, todo }
 }
 
 const STD_CONTRACTS: [&str; 3] = ["Stdio", "Fs", "Clock"];

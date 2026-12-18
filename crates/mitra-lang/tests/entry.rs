@@ -58,10 +58,26 @@ fn main_is_no_environment_s() {
 }
 
 #[test]
-fn a_model_has_one_main() {
+fn each_part_may_have_its_main() {
     let text = "subject P {\n    fn main(args: [[~char]]) -> exit: Exit { Exit::Success }\n}\nsubject Q {\n    fn main(args: [[~char]]) -> exit: Exit { Exit::Success }\n}";
+    assert_eq!(errors(text), Vec::<String>::new());
+}
+
+#[test]
+fn two_mains_of_one_program_name_are_refused() {
+    let text = "subject HttpServer {\n    fn main(args: [[~char]]) -> exit: Exit { Exit::Success }\n}\nsubject Http {\n    subject Server {\n        fn main(args: [[~char]]) -> exit: Exit { Exit::Success }\n    }\n}";
     let found = errors(text);
-    assert_eq!(found.iter().filter(|e| e.contains("M042")).count(), 2, "{found:?}");
+    assert_eq!(found.iter().filter(|e| e.contains("M042") && e.contains("the program `http-server`")).count(), 2, "{found:?}");
+}
+
+#[test]
+fn a_program_is_named_after_its_part() {
+    use mitra_lang::check::binary;
+    assert_eq!(binary("Cli"), "cli");
+    assert_eq!(binary("Assistant::Cli"), "assistant-cli");
+    assert_eq!(binary("HttpServer"), "http-server");
+    assert_eq!(binary("HTTPServer"), "http-server");
+    assert_eq!(binary("cli"), "cli");
 }
 
 #[test]

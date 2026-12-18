@@ -77,7 +77,7 @@ example, and the fix. The letter says which step found it.
 - [M039](M039.md): a step whose shape or start does not fit
 - [M040](M040.md): an evals block plays a part that is no environment
 - [M041](M041.md): a `main` that is not a program's entry: its shape, its part or its body
-- [M042](M042.md): a model with more than one `main`
+- [M042](M042.md): two `main`s that would be programs of one name
 
 ## A (agree): the model compared with itself (`check`)
 
@@ -178,3 +178,4 @@ example, and the fix. The letter says which step found it.
 - [G002](G002.md): a function to generate that nothing says what it gives
 - [G003](G003.md): a body to compile that breaks its claim
 - [G004](G004.md): a form the Rust emitter does not write yet
+- [G005](G005.md): a function tied to a program's code, which no other program can call

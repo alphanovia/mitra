@@ -35,4 +35,11 @@ subject Server {
     }
     ensure told_busy: "past a connection limit, a call is told at once that the server is busy, and nothing is done for it"
         from (admits::within_cap, admits::within_peer);
+
+    // The server's program, one of the assistant's two (the CLI is the
+    // other): it runs on the real terminal, which says where it listens.
+    fn main(args: [[~char]]) -> exit: Exit { serve(Terminal {}, args) }
+    // Serves the API on the address the command line names (127.0.0.1:7878
+    // when none), until stopped. The server's own code, tied.
+    fn serve<S: Stdio>(io: S, args: [[~char]]) -> exit: Exit;
 }

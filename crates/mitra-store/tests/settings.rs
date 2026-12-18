@@ -113,7 +113,7 @@ fn what_mitra_does_not_take_is_p015_where_it_is() {
 "
     );
     let out = fails("[check]\npoints = 3\n");
-    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic` and `test`"), "{out}");
+    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic`, `test` and `generate`"), "{out}");
     assert!(out.contains("mitra.toml:1:2"), "{out}");
     let out = fails("points = 3\n");
     assert!(out.contains("no section `points`"), "{out}");
@@ -192,4 +192,15 @@ fn symbolic_order_and_values_are_words() {
     assert_eq!(s.search.symbolic.values, Values::Samples);
     let e = fails("[symbolic]\norder = \"random\"\n");
     assert!(e.contains("`symbolic.order` takes `\"depth\"` or `\"breadth\"`, not `\"random\"`"), "{e}");
+}
+
+#[test]
+fn generate_names_the_crate_and_its_library() {
+    use mitra_store::settings::Library;
+    let s = read("[generate]\nname = \"tools\"\nlibrary = \"staticlib\"\n").unwrap();
+    assert_eq!(s.generate.name.as_deref(), Some("tools"));
+    assert_eq!(s.generate.library, Library::Static);
+    assert_eq!(Settings::default().generate.library.crate_type(), "rlib");
+    assert!(fails("[generate]\nlibrary = \"dll\"\n").contains("`generate.library` takes `\"rlib\"`, `\"staticlib\"` or `\"cdylib\"`, not `\"dll\"`"));
+    assert!(fails("[generate]\nname = \"1 tool\"\n").contains("`generate.name` is a crate's name"));
 }

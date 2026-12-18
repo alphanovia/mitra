@@ -286,6 +286,7 @@ pub const G001: Code = generate(1);
 pub const G002: Code = generate(2);
 pub const G003: Code = generate(3);
 pub const G004: Code = generate(4);
+pub const G005: Code = generate(5);
 
 const fn entry(code: Code, title: &'static str) -> Entry {
     Entry {
@@ -385,7 +386,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(M039, "a step whose shape or start does not fit"),
     entry(M040, "an evals block plays a part that is no environment"),
     entry(M041, "a `main` that is not a program's entry: its shape, its part or its body"),
-    entry(M042, "a model with more than one `main`"),
+    entry(M042, "two `main`s that would be programs of one name"),
     entry(A001, "a body that breaks a claim"),
     entry(A002, "a body that disagrees with an example"),
     entry(A003, "an example that breaks a claim"),
@@ -541,6 +542,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(G002, "a function to generate that nothing says what it gives"),
     entry(G003, "a body to compile that breaks its claim"),
     entry(G004, "a form the Rust emitter does not write yet"),
+    entry(G005, "a function tied to a program's code, which no other program can call"),
 ];
 
 /// The entry of `code`, `None` when the catalogue has none.

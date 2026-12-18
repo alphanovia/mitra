@@ -91,11 +91,11 @@ pub enum Proof {
     ToTest { why: String },
 }
 
-/// The whole plan: the entry, each step in the model's order, and what
+/// The whole plan: the entries (a program each), each step in the model's order, and what
 /// refuses it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plan {
-    pub entry: Option<String>,
+    pub entries: Vec<String>,
     pub steps: Vec<Step>,
     pub refused: Vec<Error>,
 }
@@ -120,7 +120,7 @@ pub fn plan(model: &Model, tied: &BTreeSet<String>) -> Plan {
             }
             let path = format!("{}::{}", part.name, f.name);
             if f.name == crate::check::MAIN && part.kind == Kind::Subject {
-                out.entry = Some(path.clone());
+                out.entries.push(path.clone());
             }
             let mut step = Step { path: path.clone(), way: Way::Compile, world: vec![], holes: vec![], against: (0, 0, 0), claims: vec![] };
             if part.kind == Kind::Environment {
@@ -286,7 +286,7 @@ pub fn print(plan: &Plan) -> String {
             Way::World => why.push("an environment".to_string()),
             Way::Test => why.push("a test of an evals block".to_string()),
         }
-        if plan.entry.as_deref() == Some(s.path.as_str()) {
+        if plan.entries.contains(&s.path) {
             why.insert(0, "the entry".to_string());
         }
         if !s.claims.is_empty() {
@@ -319,9 +319,11 @@ pub fn print(plan: &Plan) -> String {
             proofs.len()
         ));
     }
-    let entry = match &plan.entry {
-        Some(e) => format!("entry `{e}`"),
-        None => "no entry (`main`): a library".to_string(),
+    let shown: Vec<String> = plan.entries.iter().map(|e| format!("`{e}`")).collect();
+    let entry = match shown.len() {
+        0 => "no entry (`main`): a library".to_string(),
+        1 => format!("entry {}", shown[0]),
+        _ => format!("entries {}", shown.join(", ")),
     };
     text.push_str(&format!(
         "\nplan: {entry}; {} compile, {} generate, {} link, {} world, {} test; {} refused\n",

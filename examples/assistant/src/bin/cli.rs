@@ -9,6 +9,7 @@ use assistant::vocabulary::*;
 use std::io::BufRead;
 use std::time::{Duration, Instant};
 
+// mitra: implements Cli::chat
 fn main() {
     let mut addr = "127.0.0.1:7878".to_string();
     let mut token = "cli".to_string();

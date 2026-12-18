@@ -66,6 +66,38 @@ pub struct Settings {
     pub search: mitra_lang::search::Settings,
     /// `[model]`: what the model's arithmetic does (dry run).
     pub arithmetic: mitra_lang::simulation::Arithmetic,
+    /// `[generate]`: the crate `mitra generate --out` writes.
+    pub generate: Generate,
+}
+
+/// The crate `mitra generate --out` writes: its name (the project's
+/// folder when none is given), and the kind of library its shared parts
+/// are, as Cargo's `crate-type` names it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Generate {
+    pub name: Option<String>,
+    pub library: Library,
+}
+
+/// A Rust library (`rlib`, the default), a static one for other
+/// languages to link (`staticlib`), or a dynamic one (`cdylib`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Library {
+    #[default]
+    Rust,
+    Static,
+    Dynamic,
+}
+
+impl Library {
+    /// Cargo's word for it.
+    pub fn crate_type(self) -> &'static str {
+        match self {
+            Library::Rust => "rlib",
+            Library::Static => "staticlib",
+            Library::Dynamic => "cdylib",
+        }
+    }
 }
 
 /// What `mitra explain` and `mitra blame` run at the root when no
@@ -99,6 +131,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("blame", &["diagnoses", "tries"]),
     ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach", "order", "values"]),
     ("test", &["command"]),
+    ("generate", &["name", "library"]),
 ];
 
 type Result<T> = std::result::Result<T, ParseError>;
@@ -244,6 +277,28 @@ pub fn read(text: &str) -> Result<Settings> {
                             ),
                         )
                     })?;
+                }
+                ("generate", "library") => {
+                    let ways = [("rlib", Library::Rust), ("staticlib", Library::Static), ("cdylib", Library::Dynamic)];
+                    s.generate.library = one_of(value, &at, &ways, &fail)?
+                }
+                ("generate", _) => {
+                    let name = match value.get_ref() {
+                        DeValue::String(w) => Some(w.to_string()),
+                        _ => None,
+                    };
+                    let fits = |n: &String| {
+                        n.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                    };
+                    s.generate.name = Some(name.filter(fits).ok_or_else(|| {
+                        fail(
+                            value.span(),
+                            format!(
+                                "`generate.name` is a crate's name, a text of letters, digits, `-` and `_` that starts with a letter: `\"wc\"`, not `{}`",
+                                shown(value)
+                            ),
+                        )
+                    })?);
                 }
                 ("blame", "diagnoses") => s.blame.diagnoses = count(0)?,
                 _ => s.blame.tries = count(0)?,

@@ -9,7 +9,7 @@ mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
 mitra trace MODEL [--fn PATH]
 mitra ties MODEL [--code DIR]... [--store FILE] [--all]
-mitra generate MODEL (--plan | --out DIR) [--code DIR]... [--store FILE]
+mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib]) [--code DIR]... [--store FILE]
 ```
 
 - `MODEL`: a `.mitra` file of the project. Paths in ties
@@ -241,20 +241,29 @@ a model with none is a library. A body to compile that holds a form that
 only judges a run (`calls(f)`, a route) is refused (G001). The exit code
 is 1 when anything is refused.
 
-**Write the program.** `--out DIR` writes a Rust crate, `DIR/Cargo.toml`
-and `DIR/src/main.rs`, on the `mitra-std` crate (std's contracts as
-traits, its environments on the real world). `cargo build` in `DIR`
-builds the binary.
+**Write the crate.** `--out DIR` writes a Rust crate as Cargo lays one
+out, on the `mitra-std` crate (std's contracts as traits, its
+environments on the real world): `src/lib.rs`, a library of every part,
+and a program for each `main`, `src/bin/NAME.rs`, that calls it. `cargo
+build` in `DIR` builds them. Like `cargo build`, every program is
+written unless `--bin NAME` names one; `--lib` writes the library alone.
 
 ```text
 $ mitra generate examples/wc/wc.mitra --code examples/wc/hand --out /tmp/wc
-generate: wrote /tmp/wc (2 compiled, 2 linked, 0 left to generate)
+generate: wrote /tmp/wc: the rlib library `wc` and the program `wc` (2 compiled, 2 linked, 0 left to generate)
 ```
 
+- The crate takes the name of the project's folder, or `[generate]
+  name` in `mitra.toml`. A program is named after its part's path
+  (`Cli` is `cli`); with one `main`, after the crate.
+- The library is a Rust one (`rlib`); `[generate] library =
+  "staticlib"` or `"cdylib"` makes it a static or dynamic one too.
 - A part is a struct, a contract a trait, a body a Rust function that
   gives the same result (integers are `BigInt`, checked).
-- A linked function or record calls the user's own code, which the
-  program takes in where it is (`#[path]`).
+- A linked function or record calls the user's own code: through its
+  crate when the code is in a crate's library (the crate written
+  depends on it), else taken in where it is (`#[path]`). Code of a
+  program (`src/main.rs`, `src/bin/`) cannot be called: G005.
 - A function to generate is a `todo!` for now, and said:
   `todo  Wc::lines: to be generated`.
 - A form the emitter does not write yet is refused (G004), and nothing
@@ -308,6 +317,9 @@ order = "depth"        # which path runs next: "depth" or "breadth"
 values = "near"        # a number at a split: "near" (the samples, and each number it is compared with, ±1) or "samples"
 [test]                 # what explain and blame run when no --report is given
 command = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]
+[generate]             # the crate `mitra generate --out` writes
+name = "wc"            # its name; the project's folder when not said
+library = "rlib"       # its library: "rlib", or also "staticlib" or "cdylib"
 ```
 
 A count is a whole number, a weight is written with its point (`2.0`),

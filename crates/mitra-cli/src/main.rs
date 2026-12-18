@@ -15,12 +15,14 @@
 //!   system so that model and system are checked to match.
 //! - `mitra blame MODEL [...]`: which evidence is wrong, given the model
 //!   explains the system? The diagnoses, the most doubtful first.
-//! - `mitra generate MODEL --plan [--code DIR]... [--store FILE]`: how
-//!   each function becomes code: compiled, generated, linked to the code
-//!   a tie names, the world, or a test (`plan.rs`), and what Mitra's own
-//!   kernel proves of each claim of a body to compile: proven, refuted
-//!   (refused) or a test to run on the code. Only the plan is built
-//!   (review/generate-design.md, steps P2 and P2b).
+//! - `mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib]) [--code DIR]... [--store FILE]`:
+//!   how each function becomes code: compiled, generated, linked to the
+//!   code a tie names, the world, or a test (`plan.rs`), and what Mitra's
+//!   own kernel proves of each claim of a body to compile: proven,
+//!   refuted (refused) or a test to run on the code (`--plan`); or the
+//!   crate written (`--out`, `emit.rs`): a library of the parts and a
+//!   program for each `main`, all of them unless `--bin` or `--lib`
+//!   names one (review/generate-design.md, steps P2, P2b and P3).
 //!
 //! Paths in the code are read from the model's folder, as its ties
 //! write them: `src/lib.rs/div`, however the folders are spelled on
@@ -43,6 +45,7 @@ use mitra_rust_reader::reader;
 use mitra_rust_reader::run::{cargo_test, rust_files};
 use mitra_store::project::{self, read};
 use mitra_store::settings;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -128,6 +131,9 @@ struct Given {
     keep_givens: bool,
     all: bool,
     plan: bool,
+    /// `generate --out`: the one program to write (`--bin`), or none
+    /// (`--lib`); every one when neither is given.
+    target: Option<Option<String>>,
     out: Option<PathBuf>,
 }
 
@@ -154,6 +160,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         all: false,
         plan: false,
         out: None,
+        target: None,
     };
     while let Some(flag) = it.next() {
         if flag == "--depth" && given.command == "mc" {
@@ -193,6 +200,16 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             let v = PathBuf::from(it.next().ok_or("`--out` needs a folder")?);
             if given.out.replace(v).is_some() {
                 return Err("`--out` is given twice".to_string());
+            }
+            continue;
+        }
+        if (flag == "--bin" || flag == "--lib") && given.command == "generate" {
+            let target = match flag.as_str() {
+                "--bin" => Some(it.next().ok_or("`--bin` needs the name of a program")?.clone()),
+                _ => None,
+            };
+            if given.target.replace(target).is_some() {
+                return Err("`--bin` and `--lib` name one target, given once".to_string());
             }
             continue;
         }
@@ -246,6 +263,9 @@ fn arguments(args: &[String]) -> Result<Given, String> {
     }
     if given.command == "generate" && given.plan == given.out.is_some() {
         return Err("`generate` takes `--plan` (print how each function becomes code) or `--out DIR` (write it), one of them".to_string());
+    }
+    if given.command == "generate" && given.target.is_some() && given.out.is_none() {
+        return Err("`--bin` and `--lib` choose what `--out` writes: give `--out DIR`".to_string());
     }
     if given.command == "generate" && (given.report.is_some() || given.no_test) {
         return Err("`generate --plan` reads the model, the code and the store: no test runs".to_string());
@@ -381,7 +401,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         let (agreed, _) = agree::agree(&model, &settings.agree);
         mitra_lang::plan::prove(&model, &mut plan, &agreed);
         if let Some(dir) = &given.out {
-            return emit_out(&model, &plan, &view, &root, dir);
+            return emit_out(&model, &plan, &view, &root, &settings.generate, given.target.as_ref(), dir);
         }
         out!("{}", mitra_lang::plan::print(&plan).trim_end());
         return Ok(match plan.refused.is_empty() {
@@ -1016,10 +1036,79 @@ fn blame_out(
 /// `mitra generate --out DIR`: the plan's program written as a Rust
 /// crate, `DIR/Cargo.toml` and `DIR/src/main.rs`, on `mitra-std`. Refused
 /// (exit 1, nothing written) when the plan or the emitter refuses.
-fn emit_out(model: &Model, plan: &mitra_lang::plan::Plan, view: &mitra_rust_reader::ties::TiesView, root: &Path, dir: &Path) -> Result<ExitCode, String> {
-    let ties = view.ties.iter().map(|t| (t.item.to_string(), t.at.path.join("/"))).collect();
-    let emitted = mitra_lang::emit::emit(model, plan, &ties, &root.display().to_string());
-    let refused: Vec<&Error> = plan.refused.iter().chain(&emitted.refused).collect();
+/// `generate --out DIR`: the crate, written. `src/lib.rs` holds every
+/// part; each `main` is a program on it, `src/bin/NAME.rs` (named after
+/// its part, or after the crate when it is the only one); `target`
+/// keeps one program (`--bin`), or none (`--lib`). Refused, nothing is
+/// written.
+fn emit_out(
+    model: &Model,
+    plan: &mitra_lang::plan::Plan,
+    view: &mitra_rust_reader::ties::TiesView,
+    root: &Path,
+    settings: &mitra_store::settings::Generate,
+    target: Option<&Option<String>>,
+    dir: &Path,
+) -> Result<ExitCode, String> {
+    let ties: BTreeMap<String, String> = view.ties.iter().map(|t| (t.item.to_string(), t.at.path.join("/"))).collect();
+    // Tied code in a library crate is that crate's: the program depends
+    // on it and calls it there.
+    let mut crates = BTreeMap::new();
+    let mut depends: BTreeMap<String, PathBuf> = BTreeMap::new();
+    let mut in_programs = vec![];
+    for (item, place) in &ties {
+        let segs: Vec<&str> = place.split('/').collect();
+        let Some(k) = segs.iter().position(|s| s.ends_with(".rs")) else { continue };
+        let file = segs[..=k].join("/");
+        match crate_of(&root.join(&file)) {
+            Code::Library { package, dir, module } => {
+                crates.insert(file, module);
+                depends.insert(package, dir);
+            }
+            Code::Program => in_programs.push(Error {
+                code: mitra_lang::catalogue::G005,
+                at: mitra_lang::model::Path::to(&item.split("::").collect::<Vec<_>>()),
+                message: format!(
+                    "`{item}` is tied to `{place}`, a program's own code, which the programs written cannot call: move it into the crate's library (`src/lib.rs` and its modules)"
+                ),
+            }),
+            Code::Loose => {}
+        }
+    }
+    let emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &root.display().to_string());
+    let folder = std::fs::canonicalize(root).ok().and_then(|r| r.file_name().map(|n| n.to_string_lossy().to_string()));
+    let name = settings.name.clone().or(folder).unwrap_or_else(|| "program".to_string());
+    let library = name.replace('-', "_");
+    // Each program: its name and the call of its `main`.
+    let mut programs: Vec<(String, String, String)> = emitted
+        .mains
+        .iter()
+        .map(|(entry, call)| {
+            let part = entry.rsplit_once("::").map(|(p, _)| p).unwrap_or("");
+            let program = match emitted.mains.len() {
+                1 => name.clone(),
+                _ => mitra_lang::check::binary(part),
+            };
+            (program, entry.clone(), call.clone())
+        })
+        .collect();
+    match target {
+        Some(Some(chosen)) => {
+            if !programs.iter().any(|(p, _, _)| p == chosen) {
+                let known: Vec<String> = programs.iter().map(|(p, e, _)| format!("`{p}` (`{e}`)")).collect();
+                let known = match known.is_empty() {
+                    true => "none: the model has no `main`, it is a library".to_string(),
+                    false => known.join(", "),
+                };
+                out!("error: no program `{chosen}`; the model's programs are {known}");
+                return Ok(ExitCode::from(1));
+            }
+            programs.retain(|(p, _, _)| p == chosen);
+        }
+        Some(None) => programs.clear(),
+        None => {}
+    }
+    let refused: Vec<&Error> = plan.refused.iter().chain(&in_programs).chain(&emitted.refused).collect();
     if !refused.is_empty() {
         for e in &refused {
             out!("{e}\n");
@@ -1027,26 +1116,112 @@ fn emit_out(model: &Model, plan: &mitra_lang::plan::Plan, view: &mitra_rust_read
         out!("generate: {} refused, nothing written", refused.len());
         return Ok(ExitCode::from(1));
     }
-    let name = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "program".to_string());
+    if depends.contains_key(&name) {
+        out!("error: the crate written would be `{name}`, as the crate its tied code is in: name it in mitra.toml, `[generate] name = \"{name}-generated\"`");
+        return Ok(ExitCode::from(1));
+    }
     let std_crate = concat!(env!("CARGO_MANIFEST_DIR"), "/../../rust/mitra-std");
     let std_crate = std::fs::canonicalize(std_crate).map(|p| p.display().to_string()).unwrap_or(std_crate.to_string());
-    let cargo = format!(
-        "# Written by `mitra generate`: change the model, not this file.\n[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\nmitra-std = {{ path = \"{std_crate}\" }}\n\n# A fault of the model (an overflow) is a panic, in release too.\n[profile.release]\noverflow-checks = true\n\n[workspace]\n"
+    // The library is a Rust one too when it is another kind: the
+    // programs are built on it.
+    let mut kinds = vec!["\"rlib\"".to_string()];
+    if settings.library != mitra_store::settings::Library::Rust {
+        kinds.push(format!("\"{}\"", settings.library.crate_type()));
+    }
+    let mut cargo = format!(
+        "# Written by `mitra generate`: change the model, not this file.\n[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\nautobins = false\n\n[lib]\nname = \"{library}\"\npath = \"src/lib.rs\"\ncrate-type = [{}]\n",
+        kinds.join(", ")
     );
-    let src = dir.join("src");
-    std::fs::create_dir_all(&src).map_err(|e| format!("cannot write {}: {e}", src.display()))?;
-    std::fs::write(dir.join("Cargo.toml"), cargo).map_err(|e| format!("cannot write {}: {e}", dir.display()))?;
-    std::fs::write(src.join("main.rs"), &emitted.rust).map_err(|e| format!("cannot write {}: {e}", src.display()))?;
+    for (program, entry, _) in &programs {
+        cargo.push_str(&format!("\n# `{entry}`\n[[bin]]\nname = \"{program}\"\npath = \"src/bin/{program}.rs\"\n"));
+    }
+    cargo.push_str(&format!(
+        "\n[dependencies]\nmitra-std = {{ path = \"{std_crate}\" }}\n{}\n# A fault of the model (an overflow) is a panic, in release too.\n[profile.release]\noverflow-checks = true\n\n[workspace]\n",
+        depends.iter().map(|(p, d)| format!("{p} = {{ path = \"{}\" }}\n", d.display())).collect::<String>()
+    ));
+    let write = |path: &Path, text: &str| -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("cannot write {}: {e}", parent.display()))?;
+        }
+        std::fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    };
+    write(&dir.join("Cargo.toml"), &cargo)?;
+    write(&dir.join("src/lib.rs"), &emitted.rust)?;
+    for (program, entry, call) in &programs {
+        let text = format!(
+            "// Written by `mitra generate` from the model: change the model, not this file.\n// The program whose entry is `{entry}`.\n\nfn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    mitra_std::exit_code({library}::{call}(args))\n}}\n"
+        );
+        write(&dir.join(format!("src/bin/{program}.rs")), &text)?;
+    }
     for f in &emitted.todo {
         out!("todo  {f}: to be generated; its code is a `todo!` until then");
     }
     let count = |w: mitra_lang::plan::Way| plan.steps.iter().filter(|s| s.way == w).count();
+    let shown: Vec<String> = programs.iter().map(|(p, _, _)| format!("`{p}`")).collect();
+    let programs = match shown.len() {
+        0 => "no program".to_string(),
+        1 => format!("the program {}", shown[0]),
+        _ => format!("the programs {}", shown.join(", ")),
+    };
     out!(
-        "generate: wrote {} ({} compiled, {} linked, {} left to generate)",
+        "generate: wrote {}: the {} library `{library}` and {programs} ({} compiled, {} linked, {} left to generate)",
         dir.display(),
+        settings.library.crate_type(),
         count(mitra_lang::plan::Way::Compile),
         count(mitra_lang::plan::Way::Link),
         emitted.todo.len()
     );
     Ok(ExitCode::SUCCESS)
+}
+
+/// What crate the code of `file` is: a module of a library (its
+/// package's name, its folder, and the module's Rust path,
+/// `assistant::harness::care`); a program's (`src/main.rs`, `src/bin/`);
+/// or loose, in no crate with a library, taken in where it is.
+enum Code {
+    Library { package: String, dir: PathBuf, module: String },
+    Program,
+    Loose,
+}
+
+fn crate_of(file: &Path) -> Code {
+    library_of(file).unwrap_or(Code::Loose)
+}
+
+fn library_of(file: &Path) -> Option<Code> {
+    let file = std::fs::canonicalize(file).ok()?;
+    let dir = file.ancestors().skip(1).find(|d| d.join("Cargo.toml").is_file())?.to_path_buf();
+    let src = dir.join("src");
+    let inner = file.strip_prefix(&src).ok()?;
+    if inner.starts_with("bin") || inner == Path::new("main.rs") {
+        return Some(Code::Program);
+    }
+    if !src.join("lib.rs").is_file() {
+        return None;
+    }
+    // `name = "…"` of the `[package]`, and of the `[lib]` when it names one.
+    let toml = std::fs::read_to_string(dir.join("Cargo.toml")).ok()?;
+    let (mut section, mut package, mut lib) = (String::new(), None, None);
+    for line in toml.lines().map(str::trim) {
+        if line.starts_with('[') {
+            section = line.to_string();
+        } else if let Some(v) = line.strip_prefix("name").map(str::trim).and_then(|v| v.strip_prefix('=')) {
+            let v = v.trim().trim_matches('"').to_string();
+            match section.as_str() {
+                "[package]" => package = Some(v),
+                "[lib]" => lib = Some(v),
+                _ => {}
+            }
+        }
+    }
+    let package = package?;
+    let mut module = vec![lib.unwrap_or_else(|| package.replace('-', "_"))];
+    let parts: Vec<String> = inner.with_extension("").iter().map(|s| s.to_string_lossy().to_string()).collect();
+    for (k, p) in parts.iter().enumerate() {
+        let last = k + 1 == parts.len();
+        if !(last && (p == "lib" || p == "mod")) {
+            module.push(p.clone());
+        }
+    }
+    Some(Code::Library { package, dir, module: module.join("::") })
 }

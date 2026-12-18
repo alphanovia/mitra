@@ -1,7 +1,8 @@
 //! `mitra generate --plan` on Mitra's own model and on the examples that
-//! are programs: each names its entry, `main`, and nothing is refused
+//! are programs: each names its entries, `main`, and nothing is refused
 //! (no function to compile holds a form that only judges, none to
-//! generate is left with nothing saying what it gives).
+//! generate is left with nothing saying what it gives); and `--out`,
+//! the crate written: a library, and a program for each `main`.
 
 use std::process::Command;
 
@@ -42,10 +43,84 @@ fn semver() {
 
 #[test]
 fn the_assistant_is_planned_with_nothing_refused() {
-    // Two programs (the server and its command line): no one entry yet.
+    // Two programs, the server and its command line, on one library.
     let (code, text) = plan(&["examples/assistant/src/system.mitra", "--code", "examples/assistant/src", "--store", "examples/assistant/evidence.mitra"]);
     assert_eq!(code, 0, "{text}");
-    assert!(text.trim_end().ends_with("; 0 refused"), "{text}");
+    let last = text.lines().last().unwrap_or("");
+    assert!(last.starts_with("plan: entries `Server::main`, `Cli::main`;"), "{last}");
+    assert!(last.ends_with("; 0 refused"), "{last}");
+}
+
+/// The assistant's two programs run code of its own crate's programs
+/// (`src/bin/`), which a program written cannot call: refused, said.
+#[test]
+fn code_tied_in_a_program_is_refused() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("assistant-generated");
+    let out = Command::new(env!("CARGO_BIN_EXE_mitra"))
+        .current_dir(root)
+        .args(["generate", "examples/assistant/src/system.mitra", "--code", "examples/assistant/src", "--store", "examples/assistant/evidence.mitra", "--out"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    for f in ["Server::serve", "Cli::chat", "Server::admits"] {
+        assert!(text.contains(&format!("error[G005]: `{f}` is tied to `src/bin/")), "{f}: {text}");
+    }
+    assert!(!dir.exists());
+}
+
+/// A model of two programs on one library, as Cargo builds them: every
+/// program unless `--bin` names one, none with `--lib`.
+#[test]
+fn each_main_is_a_program_on_one_library() {
+    let project = std::env::temp_dir().join(format!("mitra-programs-{}", std::process::id()));
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "[generate]\nname = \"tools\"\nlibrary = \"cdylib\"\n").unwrap();
+    std::fs::write(
+        project.join("m.mitra"),
+        "subject Shared {\n    fn code(n: integer) -> c: u8 { if n == 0 { 0 } else { 4 } }\n}\n\
+         subject Yes {\n    fn main(args: [[~char]]) -> exit: Exit { Exit::Success }\n}\n\
+         subject CountArgs {\n    fn main(args: [[~char]]) -> exit: Exit { if args.len() == 0 { Exit::Success } else { Exit::Failure(Shared::code(args.len())) } }\n}\n",
+    )
+    .unwrap();
+    let generate = |extra: &[&str], out: &str| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "m.mitra", "--out", out]).args(extra).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    let (code, text) = generate(&[], "all");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("the cdylib library `tools` and the programs `yes`, `count-args`"), "{text}");
+    let cargo = std::fs::read_to_string(project.join("all/Cargo.toml")).unwrap();
+    assert!(cargo.contains("crate-type = [\"rlib\", \"cdylib\"]"), "{cargo}");
+    assert!(cargo.contains("[[bin]]\nname = \"count-args\"\npath = \"src/bin/count-args.rs\""), "{cargo}");
+    let bin = std::fs::read_to_string(project.join("all/src/bin/count-args.rs")).unwrap();
+    assert!(bin.contains("mitra_std::exit_code(tools::CountArgs::main(args))"), "{bin}");
+    // Built, and run.
+    let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
+    let built = Command::new("cargo").current_dir(project.join("all")).env("CARGO_TARGET_DIR", &target).args(["build", "--quiet"]).output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let run = |p: &str, args: &[&str]| Command::new(target.join("debug").join(p)).args(args).status().unwrap().code();
+    assert_eq!(run("yes", &["a"]), Some(0));
+    assert_eq!(run("count-args", &[]), Some(0));
+    assert_eq!(run("count-args", &["a", "b"]), Some(4));
+    // One program, or none.
+    let (code, text) = generate(&["--bin", "yes"], "one");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("and the program `yes`"), "{text}");
+    let cargo = std::fs::read_to_string(project.join("one/Cargo.toml")).unwrap();
+    assert!(!cargo.contains("count-args"), "{cargo}");
+    let (code, text) = generate(&["--lib"], "none");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("library `tools` and no program"), "{text}");
+    assert!(!project.join("none/src/bin").exists());
+    let (code, text) = generate(&["--bin", "no"], "bad");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("no program `no`; the model's programs are `yes` (`Yes::main`), `count-args` (`CountArgs::main`)"), "{text}");
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "m.mitra", "--plan", "--lib"]).output().unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    std::fs::remove_dir_all(&project).ok();
 }
 
 #[test]
@@ -82,7 +157,7 @@ fn wc_is_written_built_and_runs() {
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
     let run = |input: &str| {
         use std::io::Write;
-        let mut child = Command::new(dir.join("target/release/wc-generated"))
+        let mut child = Command::new(dir.join("target/release/wc"))
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .spawn()

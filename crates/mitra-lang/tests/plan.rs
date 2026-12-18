@@ -22,7 +22,7 @@ fn ways(p: &Plan) -> Vec<(String, Way)> {
 #[test]
 fn wc_compiles_its_bodies_and_generates_its_opaque_functions() {
     let p = planned(WC, &[]);
-    assert_eq!(p.entry.as_deref(), Some("Wc::main"));
+    assert_eq!(p.entries, vec!["Wc::main".to_string()]);
     assert_eq!(
         print(&p),
         "compile   Wc::main          the entry; world: Terminal
@@ -63,7 +63,7 @@ fn the_world_and_contract_laws() {
     assert_eq!(ways(&p), [("E::g".to_string(), Way::World), ("P::v".to_string(), Way::Generate), ("P::h".to_string(), Way::Compile)]);
     assert_eq!(p.steps[1].against, (0, 0, 1));
     assert_eq!(p.steps[2].world, ["E::g"]);
-    assert_eq!(p.entry, None);
+    assert!(p.entries.is_empty());
 }
 
 #[test]

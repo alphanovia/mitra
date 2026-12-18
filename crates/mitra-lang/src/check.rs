@@ -312,7 +312,7 @@ pub const MAIN: &str = "main";
 /// and is a function of a subject. M042 when a model has two.
 fn entries(model: &Model) -> Vec<Error> {
     let mut errors = vec![];
-    let mut found: Vec<Path> = vec![];
+    let mut found: Vec<(Path, String)> = vec![];
     for part in &model.parts {
         for f in &part.functions {
             let generic = f.name.starts_with("main<");
@@ -320,8 +320,8 @@ fn entries(model: &Model) -> Vec<Error> {
                 continue;
             }
             let at = Path::to(&[&part.name, MAIN]);
-            if !found.contains(&at) {
-                found.push(at.clone());
+            if !found.iter().any(|(p, _)| *p == at) {
+                found.push((at.clone(), binary(&part.name)));
             }
             let mut wrong: Vec<String> = vec![];
             if part.kind == crate::model::Kind::Environment {
@@ -351,14 +351,42 @@ fn entries(model: &Model) -> Vec<Error> {
             }
         }
     }
-    if found.len() > 1 {
-        let names: Vec<String> = found.iter().map(|p| format!("`{p}`")).collect();
-        let message = format!("a program has one entry, and this model has {}: {}", found.len(), names.join(", "));
-        for at in &found {
-            errors.push(error(M042, at, message.clone()));
+    // Each `main` is a program, named after its part: two must not take
+    // one name (with one `main`, the program takes the project's name).
+    for (k, (_, name)) in found.iter().enumerate() {
+        let alike: Vec<&Path> = found.iter().filter(|(_, n)| n == name).map(|(p, _)| p).collect();
+        if alike.len() > 1 && found[..k].iter().all(|(_, n)| n != name) {
+            let names: Vec<String> = alike.iter().map(|p| format!("`{p}`")).collect();
+            let message = format!("{} would each be the program `{name}`: rename a part", names.join(" and "));
+            for p in alike {
+                errors.push(error(M042, p, message.clone()));
+            }
         }
     }
     errors
+}
+
+/// The name of the program whose entry is the `main` of `part`: its
+/// path in lowercase words joined by `-` (`Assistant::Cli` is
+/// `assistant-cli`).
+pub fn binary(part: &str) -> String {
+    let mut out = String::new();
+    for (k, seg) in part.split("::").filter(|s| !s.is_empty()).enumerate() {
+        if k > 0 {
+            out.push('-');
+        }
+        let cs: Vec<char> = seg.chars().collect();
+        for (i, c) in cs.iter().enumerate() {
+            let starts_word = c.is_uppercase()
+                && i > 0
+                && (cs[i - 1].is_lowercase() || cs[i - 1].is_ascii_digit() || cs.get(i + 1).is_some_and(|n| n.is_lowercase()) && cs[i - 1].is_uppercase());
+            if starts_word {
+                out.push('-');
+            }
+            out.extend(c.to_lowercase());
+        }
+    }
+    out.replace('_', "-")
 }
 
 fn error(code: Code, at: &Path, message: impl Into<String>) -> Error {

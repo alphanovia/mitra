@@ -322,5 +322,8 @@ its givens, and its tests call `main` as the system would
 A `match` on what may fail that gives an `Exit::Failure` keeps the
 failure (no A020): `Exit` is a program's failure as `Result` is a
 call's. A `main` of another shape, of an environment, or with no body
-is M041; two are M042. A law of `Fs` over two calls in turn, a read
+is M041. Each part may have its `main`: each is a program, named after
+its part (`Server` is `server`, `HttpServer` is `http-server`), on the
+library the model's other parts are ([`generate`](8-commands.md#generate)).
+Two that would take one name are M042. A law of `Fs` over two calls in turn, a read
 giving what was last written, is not yet written in the language.
