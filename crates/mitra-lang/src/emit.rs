@@ -1,0 +1,558 @@
+//! The Rust emitter of `mitra generate` (review/generate-design.md, step
+//! P3): the plan's program written as one Rust file. Each body to compile
+//! is written from the read model, the program's intermediate form
+//! (`Expression<Op>`); each function tied to code calls that code, the
+//! file holding it included as a module (`#[path]`); each function to
+//! generate is a `todo!` until the generating back end writes it (P5),
+//! listed loud. Std's contracts and environments, `integer` and
+//! `rational` are `mitra-std`'s.
+//!
+//! The code need not read as the model does (the user's rule: a body
+//! means the same result, not the same writing); it is written plainly,
+//! every value owned and cloned where it is read. A form the emitter does
+//! not write yet is refused (G004), never written wrong.
+
+use crate::catalogue::{Error, G004};
+use crate::expression::{Arg, Expression};
+use crate::model::{Function, Kind, Model, Part, Path};
+use crate::plan::{Plan, Way};
+use crate::simulation::{Machine, Op, Type};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The Rust program, and what refuses it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Emitted {
+    pub rust: String,
+    pub refused: Vec<Error>,
+    /// The functions left to generate, a `todo!` each.
+    pub todo: Vec<String>,
+}
+
+struct Cx<'a> {
+    model: &'a Model,
+    names: BTreeMap<String, String>,
+    /// Labelled tuples met, by their labels: each a struct.
+    labelled: BTreeSet<Vec<String>>,
+    /// The functions that take `self`, by path.
+    methods: BTreeSet<String>,
+    /// Each function tied to code: the module and the item path there.
+    links: BTreeMap<String, (String, String)>,
+    refused: Vec<Error>,
+    at: String,
+}
+
+impl Cx<'_> {
+    fn no(&mut self, what: &str) -> String {
+        let message = format!("`{}` holds {what}, which the Rust emitter does not write yet", self.at);
+        if !self.refused.iter().any(|e| e.message == message) {
+            self.refused.push(Error { code: G004, at: path_of(&self.at), message });
+        }
+        "unimplemented!()".to_string()
+    }
+
+    /// A model name as a Rust type name: its last segment when no other
+    /// type or part ends with it, else the whole path with `_`.
+    fn name(&self, n: &str) -> String {
+        self.names.get(n).cloned().unwrap_or_else(|| n.replace("::", "_"))
+    }
+
+    /// The Rust path of the code a tie names for the item at `path`: its
+    /// own tie, or that of a part around it tied whole.
+    fn linked(&self, path: &str) -> Option<String> {
+        if let Some((module, item)) = self.links.get(path) {
+            return Some(join_path(&[module, item]));
+        }
+        let (part, own) = path.rsplit_once("::")?;
+        let around = self.linked(part)?;
+        Some(join_path(&[&around, own]))
+    }
+}
+
+fn join_path(segs: &[&str]) -> String {
+    segs.iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join("::")
+}
+
+fn path_of(p: &str) -> Path {
+    Path::to(&p.split("::").collect::<Vec<_>>())
+}
+
+fn std_part(p: &Part) -> bool {
+    p.file.as_deref().is_some_and(|f| f.starts_with("std/"))
+}
+
+/// The program of `plan`, from `model`; `ties` the code a tie names for
+/// each path (`src/hand.rs/lines`), read from `root`.
+pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, root: &str) -> Emitted {
+    // Names: last segment when unique.
+    let mut all: Vec<String> = vec![];
+    for p in &model.parts {
+        all.push(p.name.clone());
+        all.extend(p.records.iter().map(|r| r.name.clone()));
+        all.extend(p.enums.iter().map(|e| e.name.clone()));
+    }
+    for c in &model.contracts {
+        all.push(c.name.clone());
+    }
+    all.sort();
+    all.dedup();
+    let last = |n: &str| n.rsplit("::").next().unwrap_or(n).to_string();
+    let mut names = BTreeMap::new();
+    for n in &all {
+        let l = last(n);
+        let alike = all.iter().filter(|m| last(m) == l).count();
+        names.insert(n.clone(), if alike == 1 { l } else { n.replace("::", "_") });
+    }
+    let mut methods = BTreeSet::new();
+    for p in &model.parts {
+        for f in &p.functions {
+            if f.takes.first().is_some_and(|(n, _)| n == "self") {
+                methods.insert(format!("{}::{}", p.name, strip_instance(&f.name)));
+            }
+        }
+    }
+    // Modules of the code ties name.
+    let mut modules: BTreeMap<String, String> = BTreeMap::new();
+    let mut links = BTreeMap::new();
+    for (item, place) in ties {
+        let segs: Vec<&str> = place.split('/').collect();
+        let Some(k) = segs.iter().position(|s| s.ends_with(".rs")) else { continue };
+        let file = segs[..=k].join("/");
+        let module = format!("tied_{}", file.trim_end_matches(".rs").replace(['/', '-', '.'], "_"));
+        modules.insert(file, module.clone());
+        links.insert(item.clone(), (module, segs[k + 1..].join("::")));
+    }
+    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, refused: vec![], at: String::new() };
+    let mut out = String::new();
+    let mut todo = vec![];
+    let mut body = String::new();
+
+    // Contracts of the model: traits.
+    for c in &model.contracts {
+        if STD_CONTRACTS.contains(&c.name.as_str()) {
+            continue;
+        }
+        cx.at = c.name.clone();
+        body.push_str(&format!("pub trait {} {{\n", cx.name(&c.name)));
+        for s in &c.functions {
+            let takes: Vec<String> =
+                s.takes.iter().map(|(n, t)| if n == "self" { "&self".to_string() } else { format!("{}: {}", ident(n), ty(&mut cx, t)) }).collect();
+            body.push_str(&format!("    fn {}({}) -> {};\n", ident(&s.name), takes.join(", "), ty(&mut cx, &s.gives.1)));
+        }
+        body.push_str("}\n\n");
+    }
+
+    let way: BTreeMap<&str, Way> = plan.steps.iter().map(|s| (s.path.as_str(), s.way)).collect();
+    for part in &model.parts {
+        if std_part(part) {
+            continue;
+        }
+        cx.at = part.name.clone();
+        let rust = cx.name(&part.name);
+        // Its data.
+        let mut own = false;
+        for r in &part.records {
+            own |= r.name == part.name;
+            // A record tied to code is that code's type.
+            let tied = Path::to(&[&part.name, crate::model::own(&r.name)]).to_string();
+            if let Some(code) = cx.linked(&tied) {
+                body.push_str(&format!("pub use {code} as {};\n\n", cx.name(&r.name)));
+                continue;
+            }
+            let Some(fields) = &r.fields else {
+                cx.at = r.name.clone();
+                cx.no("an opaque record");
+                continue;
+            };
+            let params = params(&r.params);
+            let fields: Vec<String> = fields
+                .iter()
+                .map(|(n, t)| match n == crate::model::REST {
+                    true => {
+                        cx.at = r.name.clone();
+                        cx.no("a record with `..`")
+                    }
+                    false => format!("    pub {}: {},\n", ident(n), ty(&mut cx, t)),
+                })
+                .collect();
+            body.push_str(&format!("#[derive(Clone, Debug, PartialEq)]\npub struct {}{params} {{\n{}}}\n\n", cx.name(&r.name), fields.concat()));
+        }
+        for e in &part.enums {
+            own |= e.name == part.name;
+            let params = params(&e.params);
+            let mut variants = String::new();
+            for (v, ts) in &e.variants {
+                if ts.iter().any(|t| holds(t, &e.name)) {
+                    cx.at = e.name.clone();
+                    cx.no("an enum that holds itself (a tree)");
+                }
+                let ts: Vec<String> = ts.iter().map(|t| ty(&mut cx, t)).collect();
+                match ts.is_empty() {
+                    true => variants.push_str(&format!("    {v},\n")),
+                    false => variants.push_str(&format!("    {v}({}),\n", ts.join(", "))),
+                }
+            }
+            body.push_str(&format!("#[derive(Clone, Debug, PartialEq)]\npub enum {}{params} {{\n{variants}}}\n\n", cx.name(&e.name)));
+        }
+        // Its functions: those a contract asks in that contract's impl.
+        let in_impl: BTreeMap<&str, &str> = part.implements.iter().flat_map(|i| i.functions.iter().map(move |f| (f.as_str(), i.contract.as_str()))).collect();
+        let mut inherent = String::new();
+        let mut impls: BTreeMap<&str, String> = BTreeMap::new();
+        for f in &part.functions {
+            let path = format!("{}::{}", part.name, f.name);
+            let Some(w) = way.get(path.as_str()).copied() else { continue };
+            if w == Way::Test {
+                continue;
+            }
+            let f = model.generics.written(&path).unwrap_or(f);
+            cx.at = path.clone();
+            let text = function(&mut cx, f, &path, w, in_impl.contains_key(f.name.as_str()), &mut todo);
+            match in_impl.get(f.name.as_str()) {
+                Some(c) => impls.entry(c).or_default().push_str(&text),
+                None => inherent.push_str(&text),
+            }
+        }
+        if !own && (!inherent.is_empty() || !impls.is_empty()) {
+            body.push_str(&format!("#[derive(Clone, Debug, Default, PartialEq)]\npub struct {rust} {{}}\n\n"));
+        }
+        if !inherent.is_empty() {
+            body.push_str(&format!("impl {rust} {{\n{inherent}}}\n\n"));
+        }
+        for (c, text) in impls {
+            body.push_str(&format!("impl {} for {rust} {{\n{text}}}\n\n", cx.name(c)));
+        }
+        let _ = part.kind == Kind::Environment;
+    }
+    for labels in cx.labelled.clone() {
+        let ps: Vec<String> = (0..labels.len()).map(|k| format!("T{k}")).collect();
+        let fields: Vec<String> = labels.iter().zip(&ps).map(|(l, p)| format!("    pub {}: {p},\n", ident(l))).collect();
+        body.push_str(&format!(
+            "/// A labelled tuple of the model.\n#[derive(Clone, Debug, PartialEq)]\npub struct {}<{}> {{\n{}}}\n\n",
+            labelled_name(&labels),
+            ps.join(", "),
+            fields.concat()
+        ));
+    }
+
+    out.push_str("// Written by `mitra generate` from the model: change the model, not this file.\n");
+    out.push_str(
+        "#![allow(non_snake_case, non_camel_case_types, unused_parens, unused_variables, unused_braces, unreachable_code, dead_code, clippy::all)]\n\n",
+    );
+    out.push_str("use mitra_std::*;\n\n");
+    for (file, module) in &modules {
+        out.push_str(&format!("#[path = \"{root}/{file}\"]\nmod {module};\n"));
+    }
+    if !modules.is_empty() {
+        out.push('\n');
+    }
+    out.push_str(&body);
+    if let Some(entry) = &plan.entry {
+        let (part, f) = entry.rsplit_once("::").unwrap_or(("", entry));
+        out.push_str(&format!(
+            "fn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    exit_code({}::{}(args))\n}}\n",
+            cx.name(part),
+            ident(f)
+        ));
+    }
+    Emitted { rust: out, refused: cx.refused, todo }
+}
+
+const STD_CONTRACTS: [&str; 3] = ["Stdio", "Fs", "Clock"];
+
+fn holds(t: &Type, name: &str) -> bool {
+    match t {
+        Type::Enum(e) => e.name == name || e.variants.iter().any(|(_, ts)| ts.iter().any(|t| holds(t, name))),
+        Type::Record(r) => r.fields.iter().any(|(_, t)| holds(t, name)),
+        _ => false,
+    }
+}
+
+fn params(ps: &[(String, crate::simulation::Bound)]) -> String {
+    match ps.is_empty() {
+        true => String::new(),
+        false => format!("<{}>", ps.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>().join(", ")),
+    }
+}
+
+fn strip_instance(name: &str) -> &str {
+    name.split('<').next().unwrap_or(name)
+}
+
+/// A name as a Rust identifier: `x#input` is `x_input`; a keyword is raw.
+fn ident(n: &str) -> String {
+    let n = n.replace(['#', '.'], "_");
+    match ["type", "match", "fn", "mod", "use", "ref", "move", "loop", "where", "impl", "trait", "struct", "enum", "in", "as", "box", "yield"]
+        .contains(&n.as_str())
+    {
+        true => format!("r#{n}"),
+        false => n,
+    }
+}
+
+fn labelled_name(labels: &[String]) -> String {
+    format!("L_{}", labels.join("_"))
+}
+
+fn machine(m: &Machine) -> String {
+    format!("{}{}", if m.signed { "i" } else { "u" }, m.bits)
+}
+
+fn ty(cx: &mut Cx, t: &Type) -> String {
+    match t {
+        Type::Truth => "bool".to_string(),
+        Type::Int => "BigInt".to_string(),
+        Type::Real => "BigRational".to_string(),
+        Type::Char => "char".to_string(),
+        Type::Byte => "u8".to_string(),
+        Type::Machine(m) => machine(m),
+        Type::Seq(t) => format!("Vec<{}>", ty(cx, t)),
+        Type::Encoded(t) => match **t {
+            Type::Char => "String".to_string(),
+            _ => format!("Vec<{}>", ty(cx, t)),
+        },
+        Type::Param { name, .. } => name.clone(),
+        Type::Record(r) if r.name.is_empty() => {
+            let labels: Vec<String> = r.fields.iter().map(|(n, _)| n.clone()).collect();
+            let ts: Vec<String> = r.fields.iter().map(|(_, t)| ty(cx, t)).collect();
+            if labels.iter().enumerate().all(|(k, l)| *l == k.to_string()) {
+                return match ts.len() {
+                    1 => format!("({},)", ts[0]),
+                    _ => format!("({})", ts.join(", ")),
+                };
+            }
+            cx.labelled.insert(labels.clone());
+            format!("{}<{}>", labelled_name(&labels), ts.join(", "))
+        }
+        Type::Record(r) => {
+            let args: Vec<String> = r.args.iter().map(|t| ty(cx, t)).collect();
+            with_args(cx.name(&r.name), &args)
+        }
+        Type::Enum(e) => {
+            let args: Vec<String> = e.args.iter().map(|t| ty(cx, t)).collect();
+            with_args(cx.name(&e.name), &args)
+        }
+        Type::Fn(..) => cx.no("a function as a value"),
+    }
+}
+
+fn with_args(name: String, args: &[String]) -> String {
+    match args.is_empty() {
+        true => name,
+        false => format!("{name}<{}>", args.join(", ")),
+    }
+}
+
+/// One function, in its part's `impl` (or a contract's, `in_impl`).
+fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, in_impl: bool, todo: &mut Vec<String>) -> String {
+    let name = ident(strip_instance(&f.name));
+    let mut generics: Vec<String> = f
+        .params
+        .iter()
+        .map(|(p, _)| {
+            let mut bounds = vec!["Clone".to_string(), "PartialEq".to_string(), "std::fmt::Debug".to_string()];
+            bounds.extend(f.contracts.iter().filter(|(q, _)| q == p).map(|(_, c)| cx.name(c)));
+            format!("{p}: {}", bounds.join(" + "))
+        })
+        .collect();
+    generics.dedup();
+    let generics = match generics.is_empty() {
+        true => String::new(),
+        false => format!("<{}>", generics.join(", ")),
+    };
+    let takes: Vec<String> = f.takes.iter().map(|(n, t)| if n == "self" { "&self".to_string() } else { format!("{}: {}", ident(n), ty(cx, t)) }).collect();
+    let gives = ty(cx, &f.gives.1);
+    let public = if in_impl { "" } else { "pub " };
+    let args: Vec<String> = f.takes.iter().map(|(n, _)| if n == "self" { "self.clone()".to_string() } else { ident(n) }).collect();
+    let code = match (way, &f.body) {
+        (Way::Compile, Some(b)) => ex(cx, b),
+        _ => match cx.linked(path) {
+            Some(code) => format!("{code}({})", args.join(", ")),
+            None => {
+                todo.push(path.to_string());
+                format!("todo!(\"mitra generate: `{path}` is to be generated; its code is not written yet\")")
+            }
+        },
+    };
+    format!("    {public}fn {name}{generics}({}) -> {gives} {{\n        {code}\n    }}\n", takes.join(", "))
+}
+
+fn arg(cx: &mut Cx, args: &[Arg<Op>], k: usize) -> String {
+    match args.get(k) {
+        Some(a) => ex(cx, &a.body),
+        None => cx.no("an operation missing an argument"),
+    }
+}
+
+/// An expression as Rust: every value owned.
+fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
+    let (op, args) = match e {
+        Expression::Name(n) if n == "self" => return "self.clone()".to_string(),
+        Expression::Name(n) => return format!("{}.clone()", ident(n)),
+        Expression::Apply(op, args) => (op, args),
+    };
+    let a = |cx: &mut Cx, k: usize| arg(cx, args, k);
+    match op {
+        Op::Truth(b) => b.to_string(),
+        Op::Int(n) => match i64::try_from(n) {
+            Ok(v) => format!("BigInt::from({v}i64)"),
+            Err(_) => format!("\"{n}\".parse::<BigInt>().unwrap()"),
+        },
+        Op::Real(r) => format!("BigRational::new(\"{}\".parse::<BigInt>().unwrap(), \"{}\".parse::<BigInt>().unwrap())", r.numer(), r.denom()),
+        Op::Not => format!("!({})", a(cx, 0)),
+        Op::And => format!("({} && {})", a(cx, 0), a(cx, 1)),
+        Op::Or => format!("({} || {})", a(cx, 0), a(cx, 1)),
+        Op::Add => format!("({} + {})", a(cx, 0), a(cx, 1)),
+        Op::Sub => format!("({} - {})", a(cx, 0), a(cx, 1)),
+        Op::Mul => format!("({} * {})", a(cx, 0), a(cx, 1)),
+        Op::Div => format!("({} / {})", a(cx, 0), a(cx, 1)),
+        Op::Rem => format!("({} % {})", a(cx, 0), a(cx, 1)),
+        Op::Less => format!("({} < {})", a(cx, 0), a(cx, 1)),
+        Op::AtMost => format!("({} <= {})", a(cx, 0), a(cx, 1)),
+        Op::Equal => format!("({} == {})", a(cx, 0), a(cx, 1)),
+        Op::If => format!("if {} {{ {} }} else {{ {} }}", a(cx, 0), a(cx, 1), a(cx, 2)),
+        Op::Make(r) if r.name.is_empty() => {
+            let labels: Vec<String> = r.fields.iter().map(|(n, _)| n.clone()).collect();
+            let items: Vec<String> = (0..args.len()).map(|k| a(cx, k)).collect();
+            if labels.iter().enumerate().all(|(k, l)| *l == k.to_string()) {
+                return match items.len() {
+                    0 => "()".to_string(),
+                    1 => format!("({},)", items[0]),
+                    _ => format!("({})", items.join(", ")),
+                };
+            }
+            cx.labelled.insert(labels.clone());
+            let fields: Vec<String> = labels.iter().zip(&items).map(|(l, v)| format!("{}: {v}", ident(l))).collect();
+            format!("{} {{ {} }}", labelled_name(&labels), fields.join(", "))
+        }
+        Op::Make(r) => {
+            if r.fields.iter().any(|(n, _)| n == crate::model::REST) {
+                return cx.no("a record made in part (`..`)");
+            }
+            let fields: Vec<String> = r.fields.iter().enumerate().map(|(k, (n, _))| format!("{}: {}", ident(n), a(cx, k))).collect();
+            format!("{} {{ {} }}", cx.name(&r.name), fields.join(", "))
+        }
+        Op::Field(n) => format!("({}).{}", a(cx, 0), ident(n)),
+        Op::Let => {
+            let value = a(cx, 0);
+            let Some(b) = args.get(1) else { return cx.no("a `let` with no body") };
+            let pattern = match b.binds.len() {
+                1 => ident(&b.binds[0]),
+                _ => format!("({})", b.binds.iter().map(|n| ident(n)).collect::<Vec<_>>().join(", ")),
+            };
+            format!("{{ let {pattern} = {value}; {} }}", ex(cx, &b.body))
+        }
+        Op::Call(path, _) => call(cx, path, args),
+        Op::Variant(en, k) => {
+            let (v, holds) = &en.variants[*k];
+            let items: Vec<String> = (0..args.len()).map(|j| a(cx, j)).collect();
+            let head = match en.name.as_str() {
+                "Option" | "Result" => v.clone(),
+                _ => format!("{}::{v}", cx.name(&en.name)),
+            };
+            match holds.is_empty() {
+                true => head,
+                false => format!("{head}({})", items.join(", ")),
+            }
+        }
+        Op::Match(en) => {
+            let scrutinee = a(cx, 0);
+            let mut arms = vec![];
+            for (k, (v, _)) in en.variants.iter().enumerate() {
+                let Some(arm) = args.get(k + 1) else { continue };
+                let head = match en.name.as_str() {
+                    "Option" | "Result" => v.clone(),
+                    _ => format!("{}::{v}", cx.name(&en.name)),
+                };
+                let pattern = match arm.binds.is_empty() {
+                    true => head,
+                    false => format!("{head}({})", arm.binds.iter().map(|n| ident(n)).collect::<Vec<_>>().join(", ")),
+                };
+                arms.push(format!("{pattern} => {{ {} }}", ex(cx, &arm.body)));
+            }
+            format!("match {scrutinee} {{ {} }}", arms.join(", "))
+        }
+        Op::Seq(t) => {
+            let items: Vec<String> = (0..args.len()).map(|k| a(cx, k)).collect();
+            match items.is_empty() {
+                true => format!("Vec::<{}>::new()", ty(cx, t)),
+                false => format!("vec![{}]", items.join(", ")),
+            }
+        }
+        Op::Len => format!("BigInt::from(({}).len())", a(cx, 0)),
+        Op::Index => format!("at(&{}, &{})", a(cx, 0), a(cx, 1)),
+        Op::Text(s) => format!("String::from({s:?})"),
+        Op::Join => format!("join({}, {})", a(cx, 0), a(cx, 1)),
+        Op::StartsWith => format!("({}).starts_with(&{})", a(cx, 0), a(cx, 1)),
+        Op::Fold => {
+            let xs = a(cx, 0);
+            let init = a(cx, 1);
+            let Some(b) = args.get(2) else { return cx.no("a fold with no body") };
+            let Some((x, carried)) = b.binds.split_first() else { return cx.no("a fold binding nothing") };
+            let pattern = carried_pattern(cx, args.get(1), carried);
+            format!("{{ let mut carried = {init}; for {} in items({xs}) {{ let {pattern} = carried; carried = {}; }} carried }}", ident(x), ex(cx, &b.body))
+        }
+        Op::Until => {
+            let init = a(cx, 0);
+            let (Some(d), Some(b)) = (args.get(1), args.get(2)) else { return cx.no("an `until` missing a part") };
+            let pattern = carried_pattern(cx, args.first(), &d.binds);
+            let next = carried_pattern(cx, args.first(), &b.binds);
+            format!(
+                "{{ let mut carried = {init}; loop {{ let {pattern} = carried.clone(); if {} {{ break carried; }} carried = {{ let {next} = carried; {} }}; }} }}",
+                ex(cx, &d.body),
+                ex(cx, &b.body)
+            )
+        }
+        Op::Fixed(m, n) => format!("({n}{})", machine(m)),
+        Op::Widen(None) => format!("BigInt::from({})", a(cx, 0)),
+        Op::Widen(Some(m)) => format!("{}::from({})", machine(m), a(cx, 0)),
+        Op::Narrow(m) => format!("{}::try_from({}).expect(\"a value past the range of {}\")", machine(m), a(cx, 0), machine(m)),
+        Op::Within => cx.no("`within`"),
+        Op::Decoded => cx.no("`.decoded()`"),
+        Op::All => cx.no("`(lo..hi).all(…)`"),
+        Op::Generic(..) | Op::FnRef(..) | Op::CallInput(..) => cx.no("a function as a value"),
+        Op::Hole(_) => cx.no("a `_` not settled"),
+        Op::Every(_) | Op::Calls(_) | Op::Route(_) | Op::Traced => cx.no("a form that only judges"),
+    }
+}
+
+/// How a fold or `until` names what it carries: one name, a tuple, or a
+/// labelled tuple's fields.
+fn carried_pattern(cx: &mut Cx, init: Option<&Arg<Op>>, names: &[String]) -> String {
+    if names.len() == 1 {
+        return ident(&names[0]);
+    }
+    let labels = match init.map(|a| &a.body) {
+        Some(Expression::Apply(Op::Make(r), _)) if r.name.is_empty() => r.fields.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(),
+        _ => vec![],
+    };
+    let names: Vec<String> = names.iter().map(|n| ident(n)).collect();
+    if !labels.is_empty() && !labels.iter().enumerate().all(|(k, l)| *l == k.to_string()) {
+        cx.labelled.insert(labels.clone());
+        let fields: Vec<String> = labels.iter().zip(&names).map(|(l, n)| format!("{}: {n}", ident(l))).collect();
+        return format!("{} {{ {} }}", labelled_name(&labels), fields.join(", "));
+    }
+    format!("({})", names.join(", "))
+}
+
+/// A call: a method on its first argument when the function takes
+/// `self` (or is a contract's method on a bounded value), else the
+/// part's function.
+fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
+    let items: Vec<String> = (0..args.len()).map(|k| arg(cx, args, k)).collect();
+    if let Some((_, _, m)) = crate::generic::method_of(path) {
+        return method(m, &items);
+    }
+    let path = strip_instance(path);
+    let Some((part, name)) = path.rsplit_once("::") else { return cx.no("a call of no part's function") };
+    if cx.methods.contains(path) {
+        return method(name, &items);
+    }
+    let _ = cx.model;
+    format!("{}::{}({})", cx.name(part), ident(name), items.join(", "))
+}
+
+fn method(m: &str, items: &[String]) -> String {
+    match items.split_first() {
+        Some((recv, rest)) => format!("({recv}).{}({})", ident(m), rest.join(", ")),
+        None => format!("{}()", ident(m)),
+    }
+}

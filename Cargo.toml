@@ -9,6 +9,7 @@ members = [
     "crates/mitra-factory-eval",
     "rust/mitra-rust-test",
     "rust/mitra-rust-derive",
+    "rust/mitra-std",
 ]
 # Each example is a project of its own.
 exclude = ["examples"]

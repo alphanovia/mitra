@@ -20,6 +20,7 @@ pub mod blame;
 pub mod catalogue;
 pub mod columns;
 pub mod check;
+pub mod emit;
 pub mod evidence;
 mod evals;
 pub mod explain;

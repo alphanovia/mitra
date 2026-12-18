@@ -312,6 +312,14 @@ pub struct Generics {
     tables: Tables,
 }
 
+impl Generics {
+    /// The generic function at `path` as written, its type parameters
+    /// and contract bounds kept: what `mitra generate` writes once.
+    pub fn written(&self, path: &str) -> Option<&Function> {
+        self.list.get(path).map(|g| &g.function)
+    }
+}
+
 /// The types of the generic `path` that a row `takes -> gives` is
 /// written at: none when `path` is no generic, or the row tells no
 /// type the stand-ins do not already have.

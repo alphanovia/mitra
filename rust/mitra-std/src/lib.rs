@@ -1,0 +1,193 @@
+//! What the code `mitra generate` writes stands on: Mitra's `integer`
+//! and `rational`, and std's input and output (std/io.mitra and
+//! std/process.mitra in Rust). A contract of std is a trait here; an
+//! environment of std, the operating system's, implements it.
+
+use std::io::{Read, Write};
+
+pub use num_bigint::BigInt;
+pub use num_rational::BigRational;
+
+/// How a program ends (std/process.mitra).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Exit {
+    Success,
+    Failure(u8),
+}
+
+/// `Exit` as the status the system reads.
+pub fn exit_code(e: Exit) -> std::process::ExitCode {
+    match e {
+        Exit::Success => std::process::ExitCode::SUCCESS,
+        Exit::Failure(c) => std::process::ExitCode::from(c),
+    }
+}
+
+/// Why an operation on the outside world failed (std/io.mitra).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum IoError {
+    NotFound,
+    Denied,
+    System(String),
+}
+
+impl From<std::io::Error> for IoError {
+    fn from(e: std::io::Error) -> IoError {
+        match e.kind() {
+            std::io::ErrorKind::NotFound => IoError::NotFound,
+            std::io::ErrorKind::PermissionDenied => IoError::Denied,
+            _ => IoError::System(e.to_string()),
+        }
+    }
+}
+
+/// The program's standard streams.
+pub trait Stdio {
+    fn read_all(&self) -> String;
+    fn write(&self, t: String) -> Result<(), IoError>;
+    fn write_error(&self, t: String) -> Result<(), IoError>;
+}
+
+/// The file system.
+pub trait Fs {
+    fn read(&self, path: String) -> Result<String, IoError>;
+    fn write(&self, path: String, t: String) -> Result<(), IoError>;
+}
+
+/// The time now, in milliseconds since 1970-01-01 UTC.
+pub trait Clock {
+    fn now(&self) -> BigInt;
+}
+
+/// The operating system's streams.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Terminal {}
+
+impl Stdio for Terminal {
+    // mitra: implements Terminal::read_all
+    fn read_all(&self) -> String {
+        let mut t = String::new();
+        // Input that is not text reads as what was read before it.
+        let _ = std::io::stdin().read_to_string(&mut t);
+        t
+    }
+    // mitra: implements Terminal::write
+    fn write(&self, t: String) -> Result<(), IoError> {
+        let mut out = std::io::stdout();
+        out.write_all(t.as_bytes())?;
+        Ok(out.flush()?)
+    }
+    // mitra: implements Terminal::write_error
+    fn write_error(&self, t: String) -> Result<(), IoError> {
+        Ok(std::io::stderr().write_all(t.as_bytes())?)
+    }
+}
+
+/// The operating system's file system.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Disk {}
+
+impl Fs for Disk {
+    // mitra: implements Disk::read
+    fn read(&self, path: String) -> Result<String, IoError> {
+        Ok(std::fs::read_to_string(path)?)
+    }
+    // mitra: implements Disk::write
+    fn write(&self, path: String, t: String) -> Result<(), IoError> {
+        Ok(std::fs::write(path, t)?)
+    }
+}
+
+/// The operating system's clock.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SystemClock {}
+
+impl Clock for SystemClock {
+    // mitra: implements SystemClock::now
+    fn now(&self) -> BigInt {
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        BigInt::from(since)
+    }
+}
+
+/// A whole number as a place in a sequence: a fault (a panic) when it is
+/// none, as Rust's `xs[i]` panics past the end.
+pub fn place(i: &BigInt) -> usize {
+    usize::try_from(i).unwrap_or(usize::MAX)
+}
+
+/// `xs[i]`: of text, its byte at place `i`; of a sequence, its value.
+/// A fault (a panic) past the end, as Rust's.
+pub trait At {
+    type Item;
+    fn at_place(&self, i: usize) -> Self::Item;
+}
+
+impl At for String {
+    type Item = u8;
+    fn at_place(&self, i: usize) -> u8 {
+        self.as_bytes()[i]
+    }
+}
+
+impl<T: Clone> At for Vec<T> {
+    type Item = T;
+    fn at_place(&self, i: usize) -> T {
+        self[i].clone()
+    }
+}
+
+pub fn at<S: At>(xs: &S, i: &BigInt) -> S::Item {
+    xs.at_place(place(i))
+}
+
+/// `a ++ b`: the values of `a`, then those of `b`; of text, its bytes.
+pub trait Joined {
+    fn joined(self, other: Self) -> Self;
+}
+
+impl Joined for String {
+    fn joined(mut self, other: String) -> String {
+        self.push_str(&other);
+        self
+    }
+}
+
+impl<T> Joined for Vec<T> {
+    fn joined(mut self, other: Vec<T>) -> Vec<T> {
+        self.extend(other);
+        self
+    }
+}
+
+pub fn join<S: Joined>(a: S, b: S) -> S {
+    a.joined(b)
+}
+
+/// What a fold goes through: a sequence's values; text's bytes, as
+/// `xs[i]` reads them.
+pub trait Items {
+    type Item;
+    type Iter: Iterator<Item = Self::Item>;
+    fn items(self) -> Self::Iter;
+}
+
+impl Items for String {
+    type Item = u8;
+    type Iter = std::vec::IntoIter<u8>;
+    fn items(self) -> Self::Iter {
+        self.into_bytes().into_iter()
+    }
+}
+
+impl<T> Items for Vec<T> {
+    type Item = T;
+    type Iter = std::vec::IntoIter<T>;
+    fn items(self) -> Self::Iter {
+        self.into_iter()
+    }
+}
+
+pub fn items<S: Items>(s: S) -> S::Iter {
+    s.items()
+}

@@ -297,7 +297,7 @@ they are the system's.
         match io.write(shown(n)) {
             Ok(_u) => Exit::Success,
             Err(_e) => {
-                let _said = io.write_error("wc: cannot write the count");
+                let _said = io.write_error("wc: cannot write the count\n");
                 Exit::Failure(1)
             }
         }

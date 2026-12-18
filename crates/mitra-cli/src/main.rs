@@ -66,7 +66,7 @@ const USAGE: &str = "usage:
   mitra search MODEL [--keep-givens]
   mitra trace MODEL [--fn PATH]
   mitra ties MODEL [--code DIR]... [--store FILE] [--all]
-  mitra generate MODEL --plan [--code DIR]... [--store FILE]
+  mitra generate MODEL (--plan | --out DIR) [--code DIR]... [--store FILE]
 
   MODEL      the model, a .mitra file of the project
   --code     a folder of Rust files, read for ties and measuring tests
@@ -79,7 +79,8 @@ const USAGE: &str = "usage:
   --init     mc: the function that gives the first state
   --keep-givens  search: read the examples' `given`s, free only the rest
   --all      ties: count the code's private items too, not only `pub` ones
-  --plan     generate: print how each function becomes code, make none";
+  --plan     generate: print how each function becomes code, make none
+  --out      generate: write the program as a Rust crate in DIR";
 
 // mitra: implements cli::main
 fn main() -> ExitCode {
@@ -127,6 +128,7 @@ struct Given {
     keep_givens: bool,
     all: bool,
     plan: bool,
+    out: Option<PathBuf>,
 }
 
 fn arguments(args: &[String]) -> Result<Given, String> {
@@ -151,6 +153,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         keep_givens: false,
         all: false,
         plan: false,
+        out: None,
     };
     while let Some(flag) = it.next() {
         if flag == "--depth" && given.command == "mc" {
@@ -183,6 +186,13 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         if flag == "--all" && given.command == "ties" {
             if std::mem::replace(&mut given.all, true) {
                 return Err("`--all` is given twice".to_string());
+            }
+            continue;
+        }
+        if flag == "--out" && given.command == "generate" {
+            let v = PathBuf::from(it.next().ok_or("`--out` needs a folder")?);
+            if given.out.replace(v).is_some() {
+                return Err("`--out` is given twice".to_string());
             }
             continue;
         }
@@ -234,8 +244,8 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             "`--no-test` and `--report` together: a report is of tests that ran".to_string(),
         );
     }
-    if given.command == "generate" && !given.plan {
-        return Err("`generate` makes no code yet: `--plan` prints how each function would become code".to_string());
+    if given.command == "generate" && given.plan == given.out.is_some() {
+        return Err("`generate` takes `--plan` (print how each function becomes code) or `--out DIR` (write it), one of them".to_string());
     }
     if given.command == "generate" && (given.report.is_some() || given.no_test) {
         return Err("`generate --plan` reads the model, the code and the store: no test runs".to_string());
@@ -370,6 +380,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         // The prove stage: what Mitra's own kernel decides of each claim.
         let (agreed, _) = agree::agree(&model, &settings.agree);
         mitra_lang::plan::prove(&model, &mut plan, &agreed);
+        if let Some(dir) = &given.out {
+            return emit_out(&model, &plan, &view, &root, dir);
+        }
         out!("{}", mitra_lang::plan::print(&plan).trim_end());
         return Ok(match plan.refused.is_empty() {
             true => ExitCode::SUCCESS,
@@ -998,4 +1011,42 @@ fn blame_out(
         false => format!("the first {} diagnoses", ranked.len()),
     };
     out!("blame: {} conflicts, {which}", b.conflicts.len());
+}
+
+/// `mitra generate --out DIR`: the plan's program written as a Rust
+/// crate, `DIR/Cargo.toml` and `DIR/src/main.rs`, on `mitra-std`. Refused
+/// (exit 1, nothing written) when the plan or the emitter refuses.
+fn emit_out(model: &Model, plan: &mitra_lang::plan::Plan, view: &mitra_rust_reader::ties::TiesView, root: &Path, dir: &Path) -> Result<ExitCode, String> {
+    let ties = view.ties.iter().map(|t| (t.item.to_string(), t.at.path.join("/"))).collect();
+    let emitted = mitra_lang::emit::emit(model, plan, &ties, &root.display().to_string());
+    let refused: Vec<&Error> = plan.refused.iter().chain(&emitted.refused).collect();
+    if !refused.is_empty() {
+        for e in &refused {
+            out!("{e}\n");
+        }
+        out!("generate: {} refused, nothing written", refused.len());
+        return Ok(ExitCode::from(1));
+    }
+    let name = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "program".to_string());
+    let std_crate = concat!(env!("CARGO_MANIFEST_DIR"), "/../../rust/mitra-std");
+    let std_crate = std::fs::canonicalize(std_crate).map(|p| p.display().to_string()).unwrap_or(std_crate.to_string());
+    let cargo = format!(
+        "# Written by `mitra generate`: change the model, not this file.\n[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\nmitra-std = {{ path = \"{std_crate}\" }}\n\n# A fault of the model (an overflow) is a panic, in release too.\n[profile.release]\noverflow-checks = true\n\n[workspace]\n"
+    );
+    let src = dir.join("src");
+    std::fs::create_dir_all(&src).map_err(|e| format!("cannot write {}: {e}", src.display()))?;
+    std::fs::write(dir.join("Cargo.toml"), cargo).map_err(|e| format!("cannot write {}: {e}", dir.display()))?;
+    std::fs::write(src.join("main.rs"), &emitted.rust).map_err(|e| format!("cannot write {}: {e}", src.display()))?;
+    for f in &emitted.todo {
+        out!("todo  {f}: to be generated; its code is a `todo!` until then");
+    }
+    let count = |w: mitra_lang::plan::Way| plan.steps.iter().filter(|s| s.way == w).count();
+    out!(
+        "generate: wrote {} ({} compiled, {} linked, {} left to generate)",
+        dir.display(),
+        count(mitra_lang::plan::Way::Compile),
+        count(mitra_lang::plan::Way::Link),
+        emitted.todo.len()
+    );
+    Ok(ExitCode::SUCCESS)
 }

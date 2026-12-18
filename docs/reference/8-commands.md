@@ -9,7 +9,7 @@ mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
 mitra trace MODEL [--fn PATH]
 mitra ties MODEL [--code DIR]... [--store FILE] [--all]
-mitra generate MODEL --plan [--code DIR]... [--store FILE]
+mitra generate MODEL (--plan | --out DIR) [--code DIR]... [--store FILE]
 ```
 
 - `MODEL`: a `.mitra` file of the project. Paths in ties
@@ -201,8 +201,8 @@ finding[R015]: `calc::half` is tied to `src/lib.rs/halve`, and `src/lib.rs` has 
 
 ## generate
 
-How each function of the model becomes code, by its shape alone. Only
-the plan is built (`--plan`): it makes no code yet.
+How each function of the model becomes code, by its shape alone.
+`--plan` prints the plan; `--out DIR` writes the program (below).
 
 ```text
 compile   Wc::main          the entry; world: Terminal
@@ -240,6 +240,25 @@ The entry is `main` ([chapter 7](7-contracts-and-use.md#a-program-main-and-its-i
 a model with none is a library. A body to compile that holds a form that
 only judges a run (`calls(f)`, a route) is refused (G001). The exit code
 is 1 when anything is refused.
+
+**Write the program.** `--out DIR` writes a Rust crate, `DIR/Cargo.toml`
+and `DIR/src/main.rs`, on the `mitra-std` crate (std's contracts as
+traits, its environments on the real world). `cargo build` in `DIR`
+builds the binary.
+
+```text
+$ mitra generate examples/wc/wc.mitra --code examples/wc/hand --out /tmp/wc
+generate: wrote /tmp/wc (2 compiled, 2 linked, 0 left to generate)
+```
+
+- A part is a struct, a contract a trait, a body a Rust function that
+  gives the same result (integers are `BigInt`, checked).
+- A linked function or record calls the user's own code, which the
+  program takes in where it is (`#[path]`).
+- A function to generate is a `todo!` for now, and said:
+  `todo  Wc::lines: to be generated`.
+- A form the emitter does not write yet is refused (G004), and nothing
+  is written.
 
 ## mitra.toml
 
