@@ -15,6 +15,10 @@
 //!   system so that model and system are checked to match.
 //! - `mitra blame MODEL [...]`: which evidence is wrong, given the model
 //!   explains the system? The diagnoses, the most doubtful first.
+//! - `mitra generate MODEL --plan [--code DIR]... [--store FILE]`: how
+//!   each function becomes code: compiled, generated, linked to the code
+//!   a tie names, the world, or a test (`plan.rs`). Only the plan is
+//!   built (review/generate-design.md, step P2).
 //!
 //! Paths in the code are read from the model's folder, as its ties
 //! write them: `src/lib.rs/div`, however the folders are spelled on
@@ -60,6 +64,7 @@ const USAGE: &str = "usage:
   mitra search MODEL [--keep-givens]
   mitra trace MODEL [--fn PATH]
   mitra ties MODEL [--code DIR]... [--store FILE] [--all]
+  mitra generate MODEL --plan [--code DIR]... [--store FILE]
 
   MODEL      the model, a .mitra file of the project
   --code     a folder of Rust files, read for ties and measuring tests
@@ -71,7 +76,8 @@ const USAGE: &str = "usage:
   --steps    mc: a function `step(s, e) -> s`, run over free events
   --init     mc: the function that gives the first state
   --keep-givens  search: read the examples' `given`s, free only the rest
-  --all      ties: count the code's private items too, not only `pub` ones";
+  --all      ties: count the code's private items too, not only `pub` ones
+  --plan     generate: print how each function becomes code, make none";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -117,12 +123,13 @@ struct Given {
     depth: Option<usize>,
     keep_givens: bool,
     all: bool,
+    plan: bool,
 }
 
 fn arguments(args: &[String]) -> Result<Given, String> {
     let mut it = args.iter();
     let command = it.next().ok_or("no command")?.clone();
-    if !["check", "explain", "asks", "blame", "mc", "search", "trace", "ties"].contains(&command.as_str()) {
+    if !["check", "explain", "asks", "blame", "mc", "search", "trace", "ties", "generate"].contains(&command.as_str()) {
         return Err(format!("`{command}` is no command"));
     }
     let model = PathBuf::from(it.next().ok_or("no model")?);
@@ -140,6 +147,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         depth: None,
         keep_givens: false,
         all: false,
+        plan: false,
     };
     while let Some(flag) = it.next() {
         if flag == "--depth" && given.command == "mc" {
@@ -172,6 +180,12 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         if flag == "--all" && given.command == "ties" {
             if std::mem::replace(&mut given.all, true) {
                 return Err("`--all` is given twice".to_string());
+            }
+            continue;
+        }
+        if flag == "--plan" && given.command == "generate" {
+            if std::mem::replace(&mut given.plan, true) {
+                return Err("`--plan` is given twice".to_string());
             }
             continue;
         }
@@ -216,6 +230,12 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         return Err(
             "`--no-test` and `--report` together: a report is of tests that ran".to_string(),
         );
+    }
+    if given.command == "generate" && !given.plan {
+        return Err("`generate` makes no code yet: `--plan` prints how each function would become code".to_string());
+    }
+    if given.command == "generate" && (given.report.is_some() || given.no_test) {
+        return Err("`generate --plan` reads the model, the code and the store: no test runs".to_string());
     }
     if given.command == "ties" && (given.report.is_some() || given.no_test) {
         return Err("`ties` reads the model, the code and the store: no test runs".to_string());
@@ -328,6 +348,26 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         let full = whole(f);
         let relative = full.strip_prefix(&root).unwrap_or(&full);
         code.push((relative.display().to_string().replace('\\', "/"), read(f)?));
+    }
+    if given.command == "generate" {
+        let store_text = given.store.as_deref().map(read).transpose()?;
+        let store_name = given.store.as_ref().map(|p| p.display().to_string());
+        let store = store_name.as_deref().zip(store_text.as_deref());
+        let view = match mitra_rust_reader::ties::ties(&model, &code, store, false) {
+            Ok(view) => view,
+            Err(e) => {
+                let (name, text) = store.unwrap_or(("store", ""));
+                out!("{}", e.render(name, text).trim_end());
+                return Ok(ExitCode::from(1));
+            }
+        };
+        let tied = view.model.iter().filter(|i| i.tied).map(|i| i.path.to_string()).collect();
+        let plan = mitra_lang::plan::plan(&model, &tied);
+        out!("{}", mitra_lang::plan::print(&plan).trim_end());
+        return Ok(match plan.refused.is_empty() {
+            true => ExitCode::SUCCESS,
+            false => ExitCode::from(1),
+        });
     }
     if given.command == "ties" {
         let store_text = given.store.as_deref().map(read).transpose()?;

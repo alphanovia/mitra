@@ -29,6 +29,8 @@ pub enum Suit {
     /// `R`: what the reader is given from outside the model: Rust code,
     /// a `cargo test` report, a store (`src/reader.rs`).
     Reader,
+    /// `G`: what `mitra generate` refuses to make code of (`src/plan.rs`).
+    Generate,
 }
 
 impl Suit {
@@ -42,6 +44,7 @@ impl Suit {
             Suit::Blame => 'B',
             Suit::Parse => 'P',
             Suit::Reader => 'R',
+            Suit::Generate => 'G',
         }
     }
 }
@@ -271,6 +274,16 @@ pub const R013: Code = reader(13);
 pub const R014: Code = reader(14);
 pub const R015: Code = reader(15);
 pub const R016: Code = reader(16);
+
+const fn generate(number: u16) -> Code {
+    Code {
+        suit: Suit::Generate,
+        number,
+    }
+}
+
+pub const G001: Code = generate(1);
+pub const G002: Code = generate(2);
 
 const fn entry(code: Code, title: &'static str) -> Entry {
     Entry {
@@ -522,6 +535,8 @@ pub const CATALOGUE: &[Entry] = &[
     entry(R014, "a given no row follows"),
     entry(R015, "a tie to nothing"),
     entry(R016, "a call the world answered twice, differently"),
+    entry(G001, "a body to compile that holds a form that only judges"),
+    entry(G002, "a function to generate that nothing says what it gives"),
 ];
 
 /// The entry of `code`, `None` when the catalogue has none.

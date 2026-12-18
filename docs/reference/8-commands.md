@@ -9,6 +9,7 @@ mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
 mitra trace MODEL [--fn PATH]
 mitra ties MODEL [--code DIR]... [--store FILE] [--all]
+mitra generate MODEL --plan [--code DIR]... [--store FILE]
 ```
 
 - `MODEL`: a `.mitra` file of the project. Paths in ties
@@ -197,6 +198,38 @@ finding[R015]: `calc::half` is tied to `src/lib.rs/halve`, and `src/lib.rs` has 
   is tied by it.
 - **Ties to nothing** are R015 (the store's) and R002 (a comment's): they
   tie nothing, and count nothing.
+
+## generate
+
+How each function of the model becomes code, by its shape alone. Only
+the plan is built (`--plan`): it makes no code yet.
+
+```text
+compile   Wc::main          the entry; world: Terminal
+compile   Wc::run           world: Stdio::read_all, Stdio::write, Stdio::write_error
+generate  Wc::lines         against 1 claims, 6 facts, 0 laws
+generate  Wc::shown         against 0 claims, 4 facts, 0 laws
+test      Wc::two_lines     a test of an evals block
+
+plan: entry `Wc::main`; 2 compile, 2 generate, 0 link, 0 world, 3 test; 0 refused
+```
+
+- **compile**: a body; Mitra writes its code. Each `_` in it is a
+  function of its own, to generate. `world` lists what the body does to
+  the outside world: the environments it calls or picks, and the
+  contracts that bound what it is given.
+- **generate**: an opaque function no tie names, or a `_`; its code is
+  generated and judged against its claims, its facts and the laws of the
+  contracts it fulfils. With none of these it is refused (G002).
+- **link**: an opaque function a tie names (`--code`, `--store`): the
+  code is the user's own.
+- **world**: a function of an environment.
+- **test**: a test of an `evals` block.
+
+The entry is `main` ([chapter 7](7-contracts-and-use.md#a-program-main-and-its-input-and-output));
+a model with none is a library. A body to compile that holds a form that
+only judges a run (`calls(f)`, a route) is refused (G001). The exit code
+is 1 when anything is refused.
 
 ## mitra.toml
 

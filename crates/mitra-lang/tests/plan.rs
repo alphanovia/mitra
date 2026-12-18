@@ -1,0 +1,86 @@
+//! The plan of `mitra generate` (review/generate-design.md, step P2):
+//! how each function becomes code, by its shape alone.
+
+use mitra_lang::check::check;
+use mitra_lang::parse::parse;
+use mitra_lang::plan::{plan, print, Plan, Way};
+use std::collections::BTreeSet;
+
+const WC: &str = include_str!("../../../examples/wc/wc.mitra");
+
+fn planned(text: &str, tied: &[&str]) -> Plan {
+    let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
+    assert!(check(&model).is_empty(), "{:?}", check(&model));
+    let tied: BTreeSet<String> = tied.iter().map(|s| s.to_string()).collect();
+    plan(&model, &tied)
+}
+
+fn ways(p: &Plan) -> Vec<(String, Way)> {
+    p.steps.iter().map(|s| (s.path.clone(), s.way)).collect()
+}
+
+#[test]
+fn wc_compiles_its_bodies_and_generates_its_opaque_functions() {
+    let p = planned(WC, &[]);
+    assert_eq!(p.entry.as_deref(), Some("Wc::main"));
+    assert_eq!(
+        print(&p),
+        "compile   Wc::main          the entry; world: Terminal
+compile   Wc::run           world: Stdio::read_all, Stdio::write, Stdio::write_error
+generate  Wc::lines         against 1 claims, 6 facts, 0 laws
+generate  Wc::shown         against 0 claims, 4 facts, 0 laws
+test      Wc::two_lines     a test of an evals block
+test      Wc::nothing_in    a test of an evals block
+test      Wc::cannot_print  a test of an evals block
+
+plan: entry `Wc::main`; 2 compile, 2 generate, 0 link, 0 world, 3 test; 0 refused
+"
+    );
+}
+
+#[test]
+fn a_tied_function_is_linked() {
+    let p = planned(WC, &["Wc::lines"]);
+    let lines = p.steps.iter().find(|s| s.path == "Wc::lines").unwrap();
+    assert_eq!(lines.way, Way::Link);
+}
+
+#[test]
+fn a_hole_is_generated_against_its_function() {
+    let text =
+        "subject P {\n    fn f(x: integer) -> y: integer { if x > 0 { _ } else { 0 } } where {\n        claim c: y >= 0;\n        fact (0) -> 0;\n    }\n}";
+    let p = planned(text, &[]);
+    assert_eq!(ways(&p), [("P::f".to_string(), Way::Compile), ("P::f._1".to_string(), Way::Generate)]);
+    assert_eq!(p.steps[0].holes, ["P::f._1"]);
+    assert_eq!(p.steps[1].against, (1, 1, 0));
+    assert!(p.refused.is_empty());
+}
+
+#[test]
+fn the_world_and_contract_laws() {
+    let text = "contract Pos { fn v(self) -> n: integer; claim pos(x: Self): Pos::v(x) >= 0; }\nenvironment E { fn g() -> y: integer; }\nsubject P {\n    record { k: integer }\n    impl Pos { fn v(self) -> n: integer; }\n    fn h(x: integer) -> y: integer { E::g() + x }\n}";
+    let p = planned(text, &[]);
+    assert_eq!(ways(&p), [("E::g".to_string(), Way::World), ("P::v".to_string(), Way::Generate), ("P::h".to_string(), Way::Compile)]);
+    assert_eq!(p.steps[1].against, (0, 0, 1));
+    assert_eq!(p.steps[2].world, ["E::g"]);
+    assert_eq!(p.entry, None);
+}
+
+#[test]
+fn nothing_to_generate_against_is_refused() {
+    let p = planned("subject P {\n    fn f(x: integer) -> y: integer;\n}", &[]);
+    let refused: Vec<String> = p.refused.iter().map(|e| e.to_string()).collect();
+    assert_eq!(
+        refused,
+        ["error[G002]: `P::f` is to be generated, and nothing says what it gives: no claim, no fact, no law of a contract; give it one, or tie it to code\n --> P::f"]
+    );
+}
+
+#[test]
+fn a_form_that_only_judges_is_refused_in_a_body_to_compile() {
+    let text = "environment E { fn g(x: integer) -> y: integer; }\nsubject P {\n    fn k(x: integer) -> y: bool { calls(E::g).len() == 1 }\n}";
+    let p = planned(text, &[]);
+    let refused: Vec<String> = p.refused.iter().map(|e| e.to_string()).collect();
+    assert_eq!(refused.len(), 1);
+    assert!(refused[0].starts_with("error[G001]: `P::k` is to be compiled, and its body holds `calls(E::g)`"), "{refused:?}");
+}

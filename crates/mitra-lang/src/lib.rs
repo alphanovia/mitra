@@ -34,6 +34,7 @@ pub mod location;
 pub mod model;
 pub mod numbers;
 pub mod parse;
+pub mod plan;
 pub mod print;
 pub mod simulation;
 pub mod search;

@@ -172,3 +172,7 @@ example, and the fix. The letter says which step found it.
 - [B002](B002.md): more diagnoses than blame looked for
 - [B003](B003.md): a diagnosis a proof by cases may outlive
 
+## G (generate): what `mitra generate` refuses to make code of
+
+- [G001](G001.md): a body to compile that holds a form that only judges
+- [G002](G002.md): a function to generate that nothing says what it gives

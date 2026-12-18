@@ -1,0 +1,251 @@
+//! The plan of `mitra generate` (review/generate-design.md, step P2):
+//! how each function of a read model becomes code. The model, once read,
+//! is already the program's intermediate form: each function one
+//! `Expression<Op>` tree, with no type parameter left but at stand-ins,
+//! no function value, and each `_` a call of an opaque function of its
+//! own (`holes::settle_holes`). The plan reads that form and says, of
+//! each function, by its shape alone (the user's choice C1):
+//!
+//! - a body is **compiled**: Mitra writes its code;
+//! - an opaque function, or a `_` of a body, with no tie is **generated**,
+//!   against its claims, its facts and its contract's laws;
+//! - an opaque function tied to code is **linked**: the code is the
+//!   user's own;
+//! - a function of an environment is the **world**: what the program
+//!   runs against, never written by `generate`;
+//! - a test of an `evals` block is a **test** of the program.
+//!
+//! Each compiled body is listed with what it does to the world: the calls
+//! it makes of an environment, or of a contract that bounds what it is
+//! given (`io.write(…)` with `S: Stdio`). Forms that only judge, never
+//! run, are ghost (the design's D): a body to compile that holds one is
+//! refused (G001). A function to generate with nothing to generate
+//! against is refused (G002): what it must give is then only in words.
+
+use crate::catalogue::{Error, G001, G002};
+use crate::expression::Expression;
+use crate::holes::{hole_of, is_hole};
+use crate::model::{Kind, Model, Part, Path};
+use crate::simulation::Op;
+use std::collections::BTreeSet;
+
+/// How a function becomes code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Way {
+    Compile,
+    Generate,
+    Link,
+    World,
+    Test,
+}
+
+impl Way {
+    pub fn word(self) -> &'static str {
+        match self {
+            Way::Compile => "compile",
+            Way::Generate => "generate",
+            Way::Link => "link",
+            Way::World => "world",
+            Way::Test => "test",
+        }
+    }
+}
+
+/// One function's way, and what the plan read to choose it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    /// Its path, `Wc::run`.
+    pub path: String,
+    pub way: Way,
+    /// For a compiled body: the environments and contracts it calls,
+    /// `Terminal::write`, `Stdio::write`. Empty otherwise.
+    pub world: Vec<String>,
+    /// For a compiled body: its `_`, each generated apart.
+    pub holes: Vec<String>,
+    /// For a function to generate: how many claims, facts and laws of
+    /// its contract it is generated against.
+    pub against: (usize, usize, usize),
+}
+
+/// The whole plan: the entry, each step in the model's order, and what
+/// refuses it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Plan {
+    pub entry: Option<String>,
+    pub steps: Vec<Step>,
+    pub refused: Vec<Error>,
+}
+
+/// The plan of `model`: `tied` holds the paths of its functions a tie
+/// reaches (`mitra ties`). The model is well formed (`check`).
+pub fn plan(model: &Model, tied: &BTreeSet<String>) -> Plan {
+    let mut out = Plan::default();
+    for part in &model.parts {
+        // Std's subjects are Rust's own (`u8::try_from`); its
+        // environments are the world, listed where a body calls them.
+        if part.file.as_deref().is_some_and(|f| f.starts_with("std/")) {
+            continue;
+        }
+        for f in &part.functions {
+            // An instance of a generic function is written once, as the
+            // generic it was made of (the stand-in keeps the plain name).
+            // A contract's method at a stand-in (`Wc::S.Stdio.write`) is
+            // the bound, not a function: what fulfils it is chosen at a call.
+            if f.name.contains('<') || (f.name.contains('.') && !is_hole(&f.name)) {
+                continue;
+            }
+            let path = format!("{}::{}", part.name, f.name);
+            if f.name == crate::check::MAIN && part.kind == Kind::Subject {
+                out.entry = Some(path.clone());
+            }
+            let mut step = Step { path: path.clone(), way: Way::Compile, world: vec![], holes: vec![], against: (0, 0, 0) };
+            if part.kind == Kind::Environment {
+                step.way = Way::World;
+            } else if part.tests.contains(&f.name) {
+                step.way = Way::Test;
+            } else if let Some(body) = &f.body {
+                let mut calls = vec![];
+                let mut ghost = vec![];
+                walk(body, &mut |e| {
+                    if let Expression::Apply(op, _) = e {
+                        match op {
+                            Op::Call(g, _) => calls.push(g.clone()),
+                            // An environment made here is picked here:
+                            // `Terminal {}` in `main`.
+                            Op::Make(r) if is_environment(model, &r.name) => calls.push(r.name.clone()),
+                            Op::Calls(g) => ghost.push(format!("`calls({g})`")),
+                            Op::Route(_) | Op::Traced => ghost.push("a route (`once`, `never`, `at most`, `only after`)".to_string()),
+                            _ => {}
+                        }
+                    }
+                });
+                for g in &calls {
+                    if is_hole(g) {
+                        step.holes.push(g.clone());
+                    } else if let Some(w) = world_call(model, g).or_else(|| is_environment(model, g).then(|| g.clone())) {
+                        if !step.world.contains(&w) {
+                            step.world.push(w);
+                        }
+                    }
+                }
+                ghost.dedup();
+                for form in ghost {
+                    let message = format!(
+                        "`{path}` is to be compiled, and its body holds {form}, which judges a run and never runs: say it in a claim of `{path}`, and give the body what it computes"
+                    );
+                    out.refused.push(Error { code: G001, at: at(&path), message });
+                }
+            } else if tied.contains(&path) || hole_of(&path).is_some_and(|h| tied.contains(h)) {
+                step.way = Way::Link;
+            } else {
+                step.way = Way::Generate;
+                step.against = against(model, part, &f.name);
+                if step.against == (0, 0, 0) {
+                    let message = format!(
+                        "`{path}` is to be generated, and nothing says what it gives: no claim, no fact, no law of a contract; give it one, or tie it to code"
+                    );
+                    out.refused.push(Error { code: G002, at: at(&path), message });
+                }
+            }
+            out.steps.push(step);
+        }
+    }
+    out
+}
+
+/// What a function to generate is generated against: its claims, its
+/// facts, and the laws of the contracts it fulfils. A `_` is generated
+/// against those of the function it is a `_` of.
+fn against(model: &Model, part: &Part, name: &str) -> (usize, usize, usize) {
+    let own = match hole_of(&format!("{}::{name}", part.name)) {
+        Some(h) => h.rsplit_once("::").map_or(name.to_string(), |(_, f)| f.to_string()),
+        None => name.to_string(),
+    };
+    let Some(f) = part.functions.iter().find(|f| f.name == own) else { return (0, 0, 0) };
+    let laws = part
+        .implements
+        .iter()
+        .filter(|i| i.functions.contains(&own))
+        .filter_map(|i| model.contracts.iter().find(|c| c.name == i.contract))
+        .map(|c| c.claims.len())
+        .sum();
+    (f.claims.len(), f.examples.len(), laws)
+}
+
+/// `g` as a call of the world: a function of an environment, or a
+/// method of a contract that bounds a stand-in (`Wc::S.Stdio.write`, the
+/// contract's `Stdio::write`).
+fn world_call(model: &Model, g: &str) -> Option<String> {
+    let (part, f) = g.rsplit_once("::")?;
+    if let Some((_, contract)) = f.split_once('.') {
+        return Some(contract.replace('.', "::"));
+    }
+    let p = model.parts.iter().find(|p| p.name == part)?;
+    (p.kind == Kind::Environment).then(|| g.to_string())
+}
+
+fn is_environment(model: &Model, name: &str) -> bool {
+    model.parts.iter().any(|p| p.name == name && p.kind == Kind::Environment)
+}
+
+fn at(path: &str) -> Path {
+    Path::to(&path.split("::").collect::<Vec<_>>())
+}
+
+fn walk(e: &Expression<Op>, f: &mut impl FnMut(&Expression<Op>)) {
+    f(e);
+    if let Expression::Apply(_, args) = e {
+        for a in args {
+            walk(&a.body, f);
+        }
+    }
+}
+
+/// The plan as `mitra generate --plan` prints it: one line per step,
+/// then the refusals, then the count.
+pub fn print(plan: &Plan) -> String {
+    let mut text = String::new();
+    let width = plan.steps.iter().map(|s| s.path.len()).max().unwrap_or(0);
+    for s in &plan.steps {
+        let mut why = vec![];
+        match s.way {
+            Way::Compile => {
+                if !s.world.is_empty() {
+                    why.push(format!("world: {}", s.world.join(", ")));
+                }
+                if !s.holes.is_empty() {
+                    why.push(format!("its `_` generated: {}", s.holes.join(", ")));
+                }
+            }
+            Way::Generate => {
+                let (c, f, l) = s.against;
+                why.push(format!("against {c} claims, {f} facts, {l} laws"));
+            }
+            Way::Link => why.push("tied to code".to_string()),
+            Way::World => why.push("an environment".to_string()),
+            Way::Test => why.push("a test of an evals block".to_string()),
+        }
+        if plan.entry.as_deref() == Some(s.path.as_str()) {
+            why.insert(0, "the entry".to_string());
+        }
+        text.push_str(&format!("{:<8}  {:<width$}  {}\n", s.way.word(), s.path, why.join("; ")));
+    }
+    for e in &plan.refused {
+        text.push_str(&format!("\n{e}\n"));
+    }
+    let count = |w: Way| plan.steps.iter().filter(|s| s.way == w).count();
+    let entry = match &plan.entry {
+        Some(e) => format!("entry `{e}`"),
+        None => "no entry (`main`): a library".to_string(),
+    };
+    text.push_str(&format!(
+        "\nplan: {entry}; {} compile, {} generate, {} link, {} world, {} test; {} refused\n",
+        count(Way::Compile),
+        count(Way::Generate),
+        count(Way::Link),
+        count(Way::World),
+        count(Way::Test),
+        plan.refused.len()
+    ));
+    text
+}
