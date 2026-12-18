@@ -6,7 +6,7 @@
 use crate::catalogue::{
     Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M011, M012, M013,
     M014, M015, M016, M017, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
-    M030, M031, M032, M033, M034, M035, M036, M037, M038, M039, M040,
+    M030, M031, M032, M033, M034, M035, M036, M037, M038, M039, M040, M041, M042,
 };
 use crate::expression::Reading;
 use crate::expression::{check as typed, Expression};
@@ -276,6 +276,7 @@ pub fn check(model: &Model) -> Vec<Error> {
     for (i, example) in model.examples.iter().enumerate() {
         errors.extend(model_example(&index, i, example));
     }
+    errors.extend(entries(model));
     errors.extend(calls_itself(model));
     errors.extend(inductions(model));
     errors.extend(invariants(model));
@@ -299,6 +300,64 @@ pub fn check(model: &Model) -> Vec<Error> {
     }
     errors.sort();
     errors.dedup();
+    errors
+}
+
+/// The name of a program's entry.
+pub const MAIN: &str = "main";
+
+/// M041 for a `main` that is no program's entry: it takes the command
+/// line, `args: [[~char]]`, and nothing else, gives an `Exit`, has a body
+/// (it picks the environments the program runs in), no type parameter,
+/// and is a function of a subject. M042 when a model has two.
+fn entries(model: &Model) -> Vec<Error> {
+    let mut errors = vec![];
+    let mut found: Vec<Path> = vec![];
+    for part in &model.parts {
+        for f in &part.functions {
+            let generic = f.name.starts_with("main<");
+            if f.name != MAIN && !generic {
+                continue;
+            }
+            let at = Path::to(&[&part.name, MAIN]);
+            if !found.contains(&at) {
+                found.push(at.clone());
+            }
+            let mut wrong: Vec<String> = vec![];
+            if part.kind == crate::model::Kind::Environment {
+                wrong.push(format!("`{}` is an environment, and a program's entry is its own code: put `main` in a subject", part.name));
+            }
+            if generic || !f.contracts.is_empty() {
+                wrong.push("it has type parameters, and the system calls `main` with none".to_string());
+            }
+            let args = Type::Seq(Box::new(Type::Encoded(Box::new(Type::Char))));
+            let fits = f.takes.len() == 1 && f.takes[0].1 == args && f.takes[0].0 != "self";
+            if !fits && !generic {
+                let takes: Vec<String> = f.takes.iter().map(|(n, t)| format!("{n}: {}", crate::print::type_(t))).collect();
+                wrong.push(format!("it takes `({})`, and `main` takes the command line alone, `(args: [[~char]])`", takes.join(", ")));
+            }
+            let exit = matches!(&f.gives.1, Type::Enum(e) if e.name == "Exit");
+            if !exit && !generic {
+                wrong.push(format!(
+                    "it gives `{}`, and `main` gives an `Exit` (std): `Exit::Success` or `Exit::Failure(status)`",
+                    crate::print::type_(&f.gives.1)
+                ));
+            }
+            if f.body.is_none() && !generic {
+                wrong.push("it has no body, and `main` is where the program picks the environments it runs in: write that body".to_string());
+            }
+            for why in wrong {
+                errors.push(error(M041, &at, format!("`{at}` is not a program's entry: {why}")));
+            }
+        }
+    }
+    if found.len() > 1 {
+        let names: Vec<String> = found.iter().map(|p| format!("`{p}`")).collect();
+        let message = format!("a program has one entry, and this model has {}: {}", found.len(), names.join(", "));
+        for at in &found {
+            errors.push(error(M042, at, message.clone()));
+        }
+    }
     errors
 }
 
@@ -1013,7 +1072,9 @@ fn nesting(model: &Model, part: &Part, at: &Path) -> Vec<Error> {
         if !part.enums.is_empty() {
             held.push("an enum");
         }
-        if !part.functions.is_empty() {
+        // `main`, the program's entry, may sit in the part holding the
+        // others, as Rust's `fn main` sits at its crate's root (M041).
+        if part.functions.iter().any(|f| f.name != MAIN) {
             held.push("a function");
         }
         if !part.uses.is_empty() {

@@ -76,6 +76,8 @@ example, and the fix. The letter says which step found it.
 - [M038](M038.md): a named value `#a` of a type whose values are written, or of two types
 - [M039](M039.md): a step whose shape or start does not fit
 - [M040](M040.md): an evals block plays a part that is no environment
+- [M041](M041.md): a `main` that is not a program's entry: its shape, its part or its body
+- [M042](M042.md): a model with more than one `main`
 
 ## A (agree): the model compared with itself (`check`)
 

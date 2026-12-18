@@ -1,0 +1,60 @@
+// Mitra's standard model: input and output, as Rust's std::io, std::fs
+// and std::time. Each is a contract, the interface the model's parts are
+// written against (`fn run<S: Stdio>(io: S, …)`), and one environment
+// that fulfils it: the real one, the operating system's, that a program's
+// `main` picks. A test plays that environment as its evals block says:
+// stubbed by its givens, replayed from a recording, or live.
+
+// Why an operation on the outside world failed, as Rust's
+// `std::io::ErrorKind`: nothing at that path, not allowed, or another
+// reason, in the system's words.
+subject enum IoError { NotFound, Denied, Other([~char]) }
+
+// The program's standard streams: what it is given on its input, what it
+// writes to its output and to its error stream.
+contract Stdio {
+    fn read_all(self) -> t: [~char];
+    fn write(self, t: [~char]) -> r: Result<(), IoError>;
+    fn write_error(self, t: [~char]) -> r: Result<(), IoError>;
+}
+
+// The file system: the text of a file, and a file written whole. Its law,
+// that a read gives the text last written at that path while no other
+// program writes it, is over two calls in turn, which the language does
+// not state yet: it stays here, in words.
+contract Fs {
+    fn read(self, path: [~char]) -> r: Result<[~char], IoError>;
+    fn write(self, path: [~char], t: [~char]) -> r: Result<(), IoError>;
+}
+
+// The time now, in milliseconds since 1970-01-01 UTC.
+contract Clock {
+    fn now(self) -> t: integer;
+}
+
+// The operating system's streams.
+environment Terminal {
+    record { }
+    impl Stdio {
+        fn read_all(self) -> t: [~char];
+        fn write(self, t: [~char]) -> r: Result<(), IoError>;
+        fn write_error(self, t: [~char]) -> r: Result<(), IoError>;
+    }
+}
+
+// The operating system's file system.
+environment Disk {
+    record { }
+    impl Fs {
+        fn read(self, path: [~char]) -> r: Result<[~char], IoError>;
+        fn write(self, path: [~char], t: [~char]) -> r: Result<(), IoError>;
+    }
+}
+
+// The operating system's clock.
+environment SystemClock {
+    record { }
+    impl Clock {
+        fn now(self) -> t: integer;
+    }
+}

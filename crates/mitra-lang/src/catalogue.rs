@@ -116,6 +116,8 @@ pub const M037: Code = model(37);
 pub const M038: Code = model(38);
 pub const M039: Code = model(39);
 pub const M040: Code = model(40);
+pub const M041: Code = model(41);
+pub const M042: Code = model(42);
 
 const fn agree(number: u16) -> Code {
     Code {
@@ -367,6 +369,8 @@ pub const CATALOGUE: &[Entry] = &[
     entry(M038, "a named value `#a` of a type whose values are written, or of two types"),
     entry(M039, "a step whose shape or start does not fit"),
     entry(M040, "an evals block plays a part that is no environment"),
+    entry(M041, "a `main` that is not a program's entry: its shape, its part or its body"),
+    entry(M042, "a model with more than one `main`"),
     entry(A001, "a body that breaks a claim"),
     entry(A002, "a body that disagrees with an example"),
     entry(A003, "an example that breaks a claim"),

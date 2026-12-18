@@ -225,9 +225,10 @@ P010.
 ## The standard model
 
 `std` is Mitra's own small model, shipped in the binary, one more folder
-of the project. Today it holds two data parts, as in Rust's core library,
-and a part for each machine type, `u8` to `i64`, with its `try_from`: an
-integer narrowed to that type, as Rust's `u8::try_from(x)`:
+of the project. It holds two data parts, as in Rust's core library,
+a part for each machine type, `u8` to `i64`, with its `try_from`: an
+integer narrowed to that type, as Rust's `u8::try_from(x)`; and a
+program's input and output (next section):
 
 ```text
 subject enum Option<T> { None, Some(T) }
@@ -250,3 +251,76 @@ the one meant with `from "std"`.
         examples { (Some(3.0)) -> 3.0, (None) -> 0.0 }
     }
 ```
+
+## A program: `main`, and its input and output
+
+A model of a whole program names its **entry**, `main`, as Rust's
+`fn main`. It takes the command line and gives how the program ended,
+std's `Exit`, as Rust's `std::process::ExitCode`:
+
+```text
+subject enum Exit { Success, Failure(u8) }
+```
+
+`main` is a function of a subject, with a body; a model has one. It may
+sit in the part that holds the others, beside its parts, as Rust's
+`main` sits at its crate's root. Its body **picks the environments the
+program runs in**. From [examples/wc/wc.mitra](../../examples/wc/wc.mitra):
+
+```mitra
+    fn main(args: [[~char]]) -> exit: Exit { run(Terminal {}, args) }
+```
+
+What a program does to the outside world is std's, each a contract
+and the environment of the operating system that fulfils it:
+
+```text
+contract Stdio { fn read_all(self) -> t: [~char];
+                 fn write(self, t: [~char]) -> r: Result<(), IoError>;
+                 fn write_error(self, t: [~char]) -> r: Result<(), IoError>; }
+contract Fs    { fn read(self, path: [~char]) -> r: Result<[~char], IoError>;
+                 fn write(self, path: [~char], t: [~char]) -> r: Result<(), IoError>; }
+contract Clock { fn now(self) -> t: integer; }          // ms since 1970-01-01 UTC
+environment Terminal    { record { } impl Stdio { … } }
+environment Disk        { record { } impl Fs { … } }
+environment SystemClock { record { } impl Clock { … } }
+subject enum IoError { NotFound, Denied, Other([~char]) }
+```
+
+The rest of the program is written against the contract, a bound, not
+the environment: then a test plays the streams, and `main` alone says
+they are the system's.
+
+```mitra
+    fn run<S: Stdio>(io: S, _args: [[~char]]) -> exit: Exit {
+        let n = lines(io.read_all());
+        match io.write(shown(n)) {
+            Ok(_u) => Exit::Success,
+            Err(_e) => {
+                let _said = io.write_error("wc: cannot write the count");
+                Exit::Failure(1)
+            }
+        }
+    }
+```
+
+An evals block plays `Terminal` as any environment, here stubbed by
+its givens, and its tests call `main` as the system would
+([chapter 2](2-parts.md#evals-scenarios-in-given-when-then)):
+
+```mitra
+        test cannot_print {
+            given Terminal::read_all(_) -> "a";
+            given Terminal::write(_, "1\n") -> Err(IoError::Denied);
+            given Terminal::write_error(_, _) -> Ok(());
+            when let e = Wc::main([]);
+            then e == Exit::Failure(1);
+            then once Terminal::write_error(_, _);
+        }
+```
+
+A `match` on what may fail that gives an `Exit::Failure` keeps the
+failure (no A020): `Exit` is a program's failure as `Result` is a
+call's. A `main` of another shape, of an environment, or with no body
+is M041; two are M042. A law of `Fs` over two calls in turn, a read
+giving what was last written, is not yet written in the language.

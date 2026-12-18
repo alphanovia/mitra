@@ -807,6 +807,9 @@ fn each_error_is_found() {
     given.push("M039".to_string());
     // M040, an evals block playing no environment: in tests/evals.rs.
     given.push("M040".to_string());
+    // M041 and M042, a program's entry: in tests/entry.rs.
+    given.push("M041".to_string());
+    given.push("M042".to_string());
     let listed = CATALOGUE
         .iter()
         .filter(|e| e.code.suit == Suit::Model && !e.retired);

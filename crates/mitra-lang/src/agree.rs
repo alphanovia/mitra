@@ -3359,7 +3359,8 @@ fn calls_in(e: &Expression<Op>) -> BTreeSet<String> {
 /// deep.
 fn carries_failure(t: &Type) -> bool {
     match t {
-        Type::Enum(e) => e.name == "Result" || e.variants.iter().any(|(_, ts)| ts.iter().any(carries_failure)),
+        // `Exit` (std) is a program's failure as `Result` is a call's.
+        Type::Enum(e) => e.name == "Result" || e.name == "Exit" || e.variants.iter().any(|(_, ts)| ts.iter().any(carries_failure)),
         Type::Record(r) => r.fields.iter().any(|(_, t)| carries_failure(t)),
         Type::Seq(t) | Type::Encoded(t) => carries_failure(t),
         _ => false,

@@ -1,0 +1,75 @@
+// wc: a program that prints how many lines its input has, as `wc -l`
+// does. The smallest whole program: an entry, `main`, that picks the
+// operating system's streams (`Terminal`, std), and the program itself,
+// `run`, written against any streams (`S: Stdio`), so that a test plays
+// them. Counting the lines and showing a number are opaque: their facts
+// and claims say what any implementation must give.
+
+subject Wc {
+    ensure counts: "wc prints how many lines its input has" from (cli);
+    ensure fails_loudly: "when wc cannot print, it says so on its error stream and fails" from (cli);
+
+    // The program's entry: the command line in, how it ended out. Its
+    // streams are the operating system's.
+    fn main(args: [[~char]]) -> exit: Exit { run(Terminal {}, args) }
+
+    // The program on any streams: it reads its whole input, prints the
+    // count, and fails when it cannot.
+    fn run<S: Stdio>(io: S, _args: [[~char]]) -> exit: Exit {
+        let n = lines(io.read_all());
+        match io.write(shown(n)) {
+            Ok(_u) => Exit::Success,
+            Err(_e) => {
+                let _said = io.write_error("wc: cannot write the count");
+                Exit::Failure(1)
+            }
+        }
+    }
+
+    // How many lines a text has: one per newline, and one more for a last
+    // line with none.
+    fn lines(t: [~char]) -> n: integer where {
+        claim counted: n >= 0;
+        fact empty: ("") -> 0;
+        fact ("a") -> 1;
+        fact ("a\n") -> 1;
+        fact ("a\nb") -> 2;
+        fact ("a\nb\n") -> 2;
+        fact ("a\n\nb\n") -> 3;
+    }
+
+    // A count as a line of the output: its digits, then a newline.
+    fn shown(n: integer) -> t: [~char] where {
+        fact (0) -> "0\n";
+        fact (1) -> "1\n";
+        fact (2) -> "2\n";
+        fact (42) -> "42\n";
+    }
+
+    evals cli {
+        // The tests play the streams by what each says they give.
+        stub Terminal;
+
+        test two_lines {
+            given Terminal::read_all(_) -> "a\nb\n";
+            given Terminal::write(_, "2\n") -> Ok(());
+            when let e = Wc::main([]);
+            then e == Exit::Success;
+            then once Terminal::write(_, "2\n");
+        }
+        test nothing_in {
+            given Terminal::read_all(_) -> "";
+            given Terminal::write(_, "0\n") -> Ok(());
+            when let e = Wc::main(["-l"]);
+            then e == Exit::Success;
+        }
+        test cannot_print {
+            given Terminal::read_all(_) -> "a";
+            given Terminal::write(_, "1\n") -> Err(IoError::Denied);
+            given Terminal::write_error(_, _) -> Ok(());
+            when let e = Wc::main([]);
+            then e == Exit::Failure(1);
+            then once Terminal::write_error(_, _);
+        }
+    }
+}

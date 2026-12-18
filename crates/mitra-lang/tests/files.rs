@@ -225,12 +225,12 @@ fn only_a_file_that_declares_a_used_part_is_read() {
     assert_eq!(check(&m), vec![]);
     assert_eq!(m.parts.len(), 2);
     // An environment, and a data part, are found by their words too.
-    let model = "subject Calc { use Clock::now; use Tick; fn f(t: Tick) -> y: integer { now() } }";
+    let model = "subject Calc { use Watch::now; use Tick; fn f(t: Tick) -> y: integer { now() } }";
     let clock =
-        "environment Clock { fn now() -> t: integer; }\nenvironment record Tick { n: integer }";
+        "environment Watch { fn now() -> t: integer; }\nenvironment record Tick { n: integer }";
     let m = project(
         model,
-        &[("drafts/draft.mitra", draft), ("io/clock.mitra", clock)],
+        &[("drafts/draft.mitra", draft), ("io/watch.mitra", clock)],
     )
     .unwrap();
     assert_eq!(check(&m), vec![]);

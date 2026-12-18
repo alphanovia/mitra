@@ -5947,6 +5947,11 @@ pub const STD: &[(&str, &str)] = &[
         "std/convert.mitra",
         include_str!("../../../std/convert.mitra"),
     ),
+    ("std/io.mitra", include_str!("../../../std/io.mitra")),
+    (
+        "std/process.mitra",
+        include_str!("../../../std/process.mitra"),
+    ),
 ];
 
 /// What the parser may do: how deep a text may nest, in levels of

@@ -1,0 +1,4 @@
+// Mitra's standard model: how a program ends, as Rust's
+// `std::process::ExitCode`: it succeeded (status 0), or it failed with a
+// status from 1 to 255 that its caller reads.
+subject enum Exit { Success, Failure(u8) }
