@@ -91,10 +91,15 @@ subject simulation {
 
     ensure exact_right: "Exact gives the value an expression means, or a fault"
         from (exact_numbers, trees);
-    // Whether a value lies in bounds, and values in bounds: read of the
-    // code's `Bounds::holds`, opaque here as `Value` and `Bounds` are.
+    // Whether a value lies in bounds: the code's `lies_in`, opaque here
+    // as `Value` and `Bounds` are (tied in the store).
     fn lies(v: Result<Value, Fault<simulation::Undefined>>, b: Result<simulation::Bounds, Fault<simulation::Undefined>>) -> l: bool;
-    fn within(vs: [([~char], Result<Value, Fault<simulation::Undefined>>)], bs: [([~char], Result<simulation::Bounds, Fault<simulation::Undefined>>)]) -> w: bool;
+    // Values in bounds: name by name, in order, each value in its
+    // bounds. Only the model reads it, with no code of its own: what the
+    // proof of `sound` assumes of the values it starts from.
+    fn within(vs: [([~char], Result<Value, Fault<simulation::Undefined>>)], bs: [([~char], Result<simulation::Bounds, Fault<simulation::Undefined>>)]) -> w: bool where {
+        claim named_alike: !w || vs.len() == bs.len();
+    }
     // For every expression, values in the bounds given, Exact gives a
     // value in the bounds Ranges gives.
     claim sound: all x: Exact, b: Ranges, e: Expression<simulation::Op>, vs: [([~char], Result<Value, Fault<simulation::Undefined>>)], bs: [([~char], Result<simulation::Bounds, Fault<simulation::Undefined>>)] {

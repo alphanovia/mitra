@@ -38,6 +38,33 @@ subject cli {
     require tested: settings::sections;
     ensure answers: "check, explain and blame each answer their question; the exit code is 1 on a malformed model, evidence or mitra.toml, 2 on a wrong command line or a file it names that cannot be read, 101 on a fault of Mitra itself, else 0"
         from (checked, agreed, explained, blamed, numbered, parsed, set);
+    ensure exits: "the command line ends with one of the exit codes Mitra documents: 0, 1, 2, 3 or 101" from (run::codes, usage);
+
+    // The program's entry: the command line in, how it ended out. Its
+    // streams and files are the system's.
+    fn main(args: [[~char]]) -> exit: Exit { run(Terminal {}, Disk {}, args) }
+
+    // The command line on any streams and files: what each command
+    // prints, and how it ends (main.rs).
+    fn run<S: Stdio, F: Fs>(io: S, files: F, args: [[~char]]) -> exit: Exit where {
+        claim codes: match exit { Exit::Success => true, Exit::Failure(c) => c == 1 || c == 2 || c == 3 || c == 101 };
+        fact no_command: (Terminal {}, Disk {}, []) -> Exit::Failure(2);
+        fact unknown: (Terminal {}, Disk {}, ["frobnicate", "m.mitra"]) -> Exit::Failure(2);
+    }
+
+    evals usage {
+        stub Terminal;
+        stub Disk;
+        // A wrong command line ends with 2, before any file is read.
+        test no_command {
+            when let e = cli::main([]);
+            then e == Exit::Failure(2);
+        }
+        test unknown_command {
+            when let e = cli::main(["frobnicate", "m.mitra"]);
+            then e == Exit::Failure(2);
+        }
+    }
     require cases: search::never_all_from_samples;
     require counterexamples: search::mc;
     require needs: search::needed;

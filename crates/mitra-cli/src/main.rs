@@ -79,6 +79,7 @@ const USAGE: &str = "usage:
   --all      ties: count the code's private items too, not only `pub` ones
   --plan     generate: print how each function becomes code, make none";
 
+// mitra: implements cli::main
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // On a thread of 256 MiB: a model as deep as the budgets allow
@@ -251,6 +252,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
     Ok(given)
 }
 
+// mitra: implements cli::run
 fn run(args: &[String]) -> Result<ExitCode, String> {
     let given = arguments(args)?;
     let source = read(&given.model)?;

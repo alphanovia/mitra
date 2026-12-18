@@ -17,6 +17,7 @@ pub enum Failure {
 }
 
 impl Failure {
+    // mitra: implements Semver::Cli::message
     pub fn message(self) -> &'static str {
         match self {
             Failure::Usage => "usage: semver bump <major|minor|patch> <version>",
@@ -25,6 +26,7 @@ impl Failure {
         }
     }
 
+    // mitra: implements Semver::Cli::code
     pub fn code(self) -> u8 {
         match self {
             Failure::Usage => 2,
@@ -82,7 +84,7 @@ impl Version {
 
     /// The bumped version, or `None` when the number at the level is the
     /// largest the tool can hold.
-    // mitra: implements Version::bump
+    // mitra: implements Semver::Version::bump
     pub fn bump(&self, l: Level) -> Option<Version> {
         Some(match l {
             Level::Major => Version { major: self.major.checked_add(1)?, minor: 0, patch: 0, pre: None },
@@ -91,7 +93,7 @@ impl Version {
         })
     }
 
-    // mitra: implements Version::parse
+    // mitra: implements Semver::Version::parse
     pub fn parse(s: &str) -> Result<Version, Failure> {
         if s.contains('+') {
             return Err(Failure::BadVersion);
@@ -108,7 +110,7 @@ impl Version {
         Ok(Version { major: number(parts[0])?, minor: number(parts[1])?, patch: number(parts[2])?, pre })
     }
 
-    // mitra: implements Version::render
+    // mitra: implements Semver::Version::render
     pub fn render(&self) -> String {
         match &self.pre {
             None => format!("{}.{}.{}", self.major, self.minor, self.patch),
@@ -117,7 +119,7 @@ impl Version {
     }
 }
 
-// mitra: implements Cli::level
+// mitra: implements Semver::Cli::level
 pub fn level(t: &str) -> Result<Level, Failure> {
     match t {
         "major" => Ok(Level::Major),
@@ -129,7 +131,7 @@ pub fn level(t: &str) -> Result<Level, Failure> {
 
 /// What `semver` prints, or why it fails: the shape of the command, then
 /// the level, then the version.
-// mitra: implements Cli::run
+// mitra: implements Semver::Cli::run
 pub fn run<S: AsRef<str>>(args: &[S]) -> Result<String, Failure> {
     if args.len() != 3 || args[0].as_ref() != "bump" {
         return Err(Failure::Usage);

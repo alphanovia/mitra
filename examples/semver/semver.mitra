@@ -11,6 +11,10 @@ subject Semver {
     ensure bumps: "semver bump <major|minor|patch> <version> prints the bumped version, or fails with a Failure"
         from (Cli::answers, Version::bumps, Version::reads);
 
+    // The program: the command line in, how it ended out. Its streams
+    // are the system's.
+    fn main(args: [[~char]]) -> exit: Exit { Cli::shell(Terminal {}, args) }
+
     subject enum Level { Major, Minor, Patch }
     subject enum Failure { Usage, UnknownLevel, BadVersion }
 
@@ -122,6 +126,56 @@ subject Semver {
             }
         }
 
+        // The command on any streams: the bumped version printed, or the
+        // failure named on the error stream, its code the exit status.
+        // A print that fails is Rust's `println!` failing: a panic, 101.
+        fn shell<S: Stdio>(io: S, args: [[~char]]) -> exit: Exit {
+            match run(args) {
+                Ok(v) => match io.write(v ++ "\n") {
+                    Ok(_u) => Exit::Success,
+                    Err(_e) => Exit::Failure(101)
+                },
+                Err(f) => {
+                    let _said = io.write_error("semver: " ++ message(f) ++ "\n");
+                    Exit::Failure(code(f))
+                }
+            }
+        }
+
+        // What a failure says, and its exit status.
+        fn message(f: Failure) -> t: [~char] {
+            match f {
+                Usage => "usage: semver bump <major|minor|patch> <version>",
+                UnknownLevel => "unknown level: expected major, minor or patch",
+                BadVersion => "bad version: expected MAJOR.MINOR.PATCH[-PRE]"
+            }
+        }
+        fn code(f: Failure) -> c: u8 {
+            match f { Usage => 2, UnknownLevel => 3, BadVersion => 4 }
+        }
+
         ensure answers: "the command prints a version or names its failure" from (run::usage);
+        ensure ends: "semver prints the bumped version and succeeds, or names its failure on the error stream and ends with its code" from (shell_runs);
+
+        evals shell_runs {
+            stub Terminal;
+            test bumps {
+                given Terminal::write(_, "1.5.0\n") -> Ok(());
+                when let e = Semver::main(["bump", "minor", "1.4.2"]);
+                then e == Exit::Success;
+                then once Terminal::write(_, "1.5.0\n");
+            }
+            test usage {
+                given Terminal::write_error(_, _) -> Ok(());
+                when let e = Semver::main(["bump"]);
+                then e == Exit::Failure(2);
+                then once Terminal::write_error(_, "semver: usage: semver bump <major|minor|patch> <version>\n");
+            }
+            test bad_version {
+                given Terminal::write_error(_, _) -> Ok(());
+                when let e = Semver::main(["bump", "minor", "1.4"]);
+                then e == Exit::Failure(4);
+            }
+        }
     }
 }

@@ -284,7 +284,7 @@ contract Clock { fn now(self) -> t: integer; }          // ms since 1970-01-01 U
 environment Terminal    { record { } impl Stdio { … } }
 environment Disk        { record { } impl Fs { … } }
 environment SystemClock { record { } impl Clock { … } }
-subject enum IoError { NotFound, Denied, Other([~char]) }
+subject enum IoError { NotFound, Denied, System([~char]) }
 ```
 
 The rest of the program is written against the contract, a bound, not

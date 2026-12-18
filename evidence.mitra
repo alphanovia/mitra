@@ -178,6 +178,7 @@ review agree::ends from holds by "human:papadork";
 // a tie here is as a `// mitra: implements` comment above the item.
 
 // crates/mitra-lang/src/agree.mitra
+tie simulation::lies at "crates/mitra-lang/src/simulation.rs/lies_in";
 tie agree::Settings::Settings at "crates/mitra-lang/src/agree.rs/Settings";
 tie agree::agree_defaults at "crates/mitra-lang/src/agree.rs/Settings/default";
 

@@ -17,6 +17,7 @@ use mitra_factory::settings::File;
 use mitra_factory::vocabulary::*;
 use std::path::{Path, PathBuf};
 
+// mitra: implements Factory::main
 fn main() {
     match go() {
         Ok(true) => {}
@@ -83,6 +84,7 @@ fn model(dir: &Path, entry: &str) -> Result<Model, String> {
 }
 
 /// Whether a branch was made.
+// mitra: implements Factory::command
 fn go() -> Result<bool, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     known(&args)?;

@@ -140,6 +140,13 @@ fn model_items(model: &Model, ties: &[Tie]) -> Vec<ModelItem> {
             if mitra_lang::generic::is_instance(&f.name) {
                 continue;
             }
+            // A test of an evals block is evidence, as a `#[test]` is in
+            // the code; a contract's method at a stand-in (`S.Stdio.write`)
+            // is the bound, not an item.
+            let stand_in = f.name.contains('.') && !mitra_lang::holes::is_hole(&f.name);
+            if part.tests.contains(&f.name) || stand_in {
+                continue;
+            }
             let p = Path::to(&[&part.name, &f.name]);
             items.push(ModelItem {
                 tied: whole || named(&p),

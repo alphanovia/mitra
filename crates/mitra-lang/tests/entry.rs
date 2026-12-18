@@ -83,6 +83,6 @@ fn a_part_written_against_a_contract_takes_any_stream() {
 
 #[test]
 fn std_gives_the_three_streams_of_the_system() {
-    let text = "subject P {\n    fn t<C: Clock, F: Fs>(c: C, f: F) -> r: Result<[~char], IoError> { if c.now() < 0 { Err(IoError::Other(\"before 1970\")) } else { f.read(\"a\") } }\n    fn main(_args: [[~char]]) -> exit: Exit { match t(SystemClock {}, Disk {}) { Ok(_x) => Exit::Success, Err(_e) => Exit::Failure(1) } }\n}";
+    let text = "subject P {\n    fn t<C: Clock, F: Fs>(c: C, f: F) -> r: Result<[~char], IoError> { if c.now() < 0 { Err(IoError::System(\"before 1970\")) } else { f.read(\"a\") } }\n    fn main(_args: [[~char]]) -> exit: Exit { match t(SystemClock {}, Disk {}) { Ok(_x) => Exit::Success, Err(_e) => Exit::Failure(1) } }\n}";
     assert_eq!(errors(text), Vec::<String>::new());
 }

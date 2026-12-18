@@ -8,7 +8,7 @@
 // Why an operation on the outside world failed, as Rust's
 // `std::io::ErrorKind`: nothing at that path, not allowed, or another
 // reason, in the system's words.
-subject enum IoError { NotFound, Denied, Other([~char]) }
+subject enum IoError { NotFound, Denied, System([~char]) }
 
 // The program's standard streams: what it is given on its input, what it
 // writes to its output and to its error stream.

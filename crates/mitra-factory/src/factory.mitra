@@ -254,6 +254,21 @@ subject Factory {
     ensure faithful: "the report lists every promise of the requested model the output no longer states, and the diff between them"
         from (compares);
 
+    // The program, `mitra-factory` (main.rs): the command line in, how
+    // it ended out. Its streams and files are the system's.
+    fn main(args: [[~char]]) -> exit: Exit { command(Terminal {}, Disk {}, args) }
+
+    // The command line on any streams and files: a request read from it
+    // and from the files it names, a run, its report printed.
+    fn command<S: Stdio, F: Fs>(io: S, files: F, args: [[~char]]) -> exit: Exit where {
+        claim codes: match exit { Exit::Success => true, Exit::Failure(c) => c == 1 || c == 2 };
+        // A typo in an option never passes silently.
+        fact typo: (Terminal {}, Disk {}, ["--reprot", "r.json"]) -> Exit::Failure(2);
+    }
+
+    ensure exits: "mitra-factory ends with 0 when it made a branch, 1 when it made none (its report says why), and 2 when its command line or its settings are wrong"
+        from (command::codes);
+
     // Interface: how a run is asked for and read, kept so that any
     // factory built from this model can be evaluated the same way.
     ensure usage: "the factory runs as `mitra-factory --settings FILE --model DIR --entry FILE --at REV --output BRANCH [--ask TEXT | --ask-file FILE] [--report FILE]`, with settings as factory.example.toml shows (harness claude, opencode or command); --report writes the report as JSON: branch (name, from, tip, or null), stop (Done, OutOfBudget, Stalled or Failed(cause)), cycles, spent (tokens, seconds), tests (run, failed, lint), tally (explained, assumed, contradicted, unsupported, unmeasured), lost, change, and log, a line per session that starts `cycle N Role: T tokens, S s;`"

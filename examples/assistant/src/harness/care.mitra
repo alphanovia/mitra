@@ -18,7 +18,10 @@ subject Tuning {
 // What happened, and why: read from the notes of the conversation store.
 // CHOICE (earlier, kept): who may read it is the owner's call.
 subject Journal {
-    fn why(store: ConversationStore, id: MessageId) -> account: [~char];
+    fn why(store: ConversationStore, id: MessageId) -> account: [~char] where {
+        // Never silent: there is always something to tell.
+        claim told: account.len() > 0;
+    }
     require kept: ConversationStore::kept;
     require traced: Worker::traced;
     ensure explainable: "from the notes on a message, the assistant tells in plain words what it did and why";   // measured

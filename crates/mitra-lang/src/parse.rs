@@ -6370,7 +6370,9 @@ fn files(
                     }
                 }
                 _ => {
-                    let paths: Vec<String> = found.iter().map(|(p, _)| p.clone()).collect();
+                    let mut paths: Vec<String> = found.iter().map(|(p, _)| p.clone()).collect();
+                    // Std's files, shipped and on disk in Mitra's own repo: once.
+                    paths.dedup();
                     let first = paths[0].trim_end_matches(".mitra");
                     let message = format!(
                         "{wanted} is declared in {} folders: {}; name the one you mean: `use {part} from \"{first}\";`",
