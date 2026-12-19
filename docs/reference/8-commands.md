@@ -406,6 +406,8 @@ model, not them.
 and claims of each function linked to your own code run as tests of it
 (`mitra_links::` in `src/lib.rs`, claims at points of what the function
 takes): `linked  Wc::lines: your code keeps its 6 facts and 1 claims`.
+The tests call your code as it is written: a function that takes `&str`
+or `&[T]` is lent the value, as the library's own calls lend it.
 A test that fails is a disagreement between the code and the model: the
 run is refused (G007), exit 1.
 
