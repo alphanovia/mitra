@@ -179,15 +179,18 @@ fn wc_is_written_built_and_runs() {
 #[test]
 fn what_is_left_to_generate_is_said() {
     let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("wc-todo");
+    // From an empty folder: nothing an earlier run wrote is read.
+    let _ = std::fs::remove_dir_all(&dir);
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let out = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(root).args(["generate", "examples/wc/wc.mitra", "--out"]).arg(&dir).output().unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.status.code(), Some(0), "{text}");
     assert!(text.contains("todo  Wc::lines: to be generated"), "{text}");
     assert!(text.contains("(2 compiled, 0 linked, 2 left to generate)"), "{text}");
-    let main = std::fs::read_to_string(dir.join("src/main.rs")).unwrap();
-    assert!(main.contains("todo!(\"mitra generate: `Wc::lines` is to be generated"), "{main}");
-    assert!(main.contains("pub fn run<S: Clone + PartialEq + std::fmt::Debug + Stdio>(io: S, _args: Vec<String>) -> Exit"), "{main}");
+    let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap();
+    assert!(lib.contains("todo!(\"mitra generate: `Wc::lines` is to be generated"), "{lib}");
+    assert!(lib.contains("pub fn run<S: Clone + PartialEq + std::fmt::Debug + Stdio>(io: S, _args: Vec<String>) -> Exit"), "{lib}");
+    assert!(dir.join("src/bin/wc.rs").exists());
 }
 
 #[test]
