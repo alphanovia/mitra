@@ -71,7 +71,7 @@ struct Cx<'a> {
     /// Each function tied to code: the module and the item path there.
     links: BTreeMap<String, (String, String)>,
     /// Which inputs each linked function's code takes by reference.
-    borrows: &'a BTreeMap<String, Vec<bool>>,
+    borrows: &'a BTreeMap<String, Vec<String>>,
     refused: Vec<Error>,
     at: String,
     /// The functions linked to the user's code, their tests.
@@ -130,7 +130,7 @@ pub fn emit(
     plan: &Plan,
     ties: &BTreeMap<String, String>,
     crates: &BTreeMap<String, String>,
-    borrows: &BTreeMap<String, Vec<bool>>,
+    borrows: &BTreeMap<String, Vec<String>>,
     root: &str,
 ) -> Emitted {
     // Names: last segment when unique.
@@ -1049,11 +1049,20 @@ fn labelled_from(cx: &mut Cx, path: &str, called: String) -> String {
     }
 }
 
-/// `items`, the inputs of a call of the code tied at `path`: each its
-/// code takes by reference (`&str`, `&self`) lent.
+/// `items`, the inputs of a call of the code tied at `path`, as its
+/// signature takes each: lent (`&str`, `&self`), lent to change (`&mut
+/// T`: a copy, the model's values never change), or given.
 fn lent(cx: &Cx, path: &str, items: Vec<String>) -> Vec<String> {
     let lent = cx.borrows.get(path).cloned().unwrap_or_default();
-    items.into_iter().enumerate().map(|(k, i)| if lent.get(k) == Some(&true) { format!("&{i}") } else { i }).collect()
+    items
+        .into_iter()
+        .enumerate()
+        .map(|(k, i)| match lent.get(k).map(String::as_str) {
+            Some("&") => format!("&{i}"),
+            Some("&mut ") => format!("&mut ({i}).clone()"),
+            _ => i,
+        })
+        .collect()
 }
 
 fn method(m: &str, items: &[String]) -> String {

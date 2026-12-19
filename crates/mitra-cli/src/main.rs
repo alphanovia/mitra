@@ -71,7 +71,7 @@ const USAGE: &str = "usage:
   mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
   mitra search MODEL [--keep-givens]
   mitra trace MODEL [--fn PATH]
-  mitra ties MODEL [--code DIR]... [--store FILE] [--all]
+  mitra ties MODEL [--code DIR]... [--store FILE] [--all | --missing]
   mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --clean]) [--code DIR]... [--store FILE]
 
   MODEL      the model, a .mitra file of the project
@@ -85,6 +85,7 @@ const USAGE: &str = "usage:
   --init     mc: the function that gives the first state
   --keep-givens  search: read the examples' `given`s, free only the rest
   --all      ties: count the code's private items too, not only `pub` ones
+  --missing  ties: list the ties to write, each with its place and its line
   --plan     generate: print how each function becomes code, make none
   --out      generate: write the program as a Rust crate in DIR; each function
              to generate is a task, DIR/tasks/ID.md (exit 3 while any is left)
@@ -137,6 +138,8 @@ struct Given {
     depth: Option<usize>,
     keep_givens: bool,
     all: bool,
+    /// ties: list the ties to write.
+    missing: bool,
     plan: bool,
     /// `generate --out DIR --continue`: check what the agents wrote.
     resume: bool,
@@ -169,6 +172,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         depth: None,
         keep_givens: false,
         all: false,
+        missing: false,
         plan: false,
         resume: false,
         clean: false,
@@ -200,6 +204,12 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             };
             if slot.replace(v).is_some() {
                 return Err(format!("`{flag}` is given twice"));
+            }
+            continue;
+        }
+        if flag == "--missing" && given.command == "ties" {
+            if std::mem::replace(&mut given.missing, true) {
+                return Err("`--missing` is given twice".to_string());
             }
             continue;
         }
@@ -611,7 +621,12 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         let store_text = given.store.as_deref().map(read).transpose()?;
         let store_name = given.store.as_ref().map(|p| p.display().to_string());
         let store = store_name.as_deref().zip(store_text.as_deref());
-        return Ok(match mitra_rust_reader::ties::ties(&model, &code, store, given.all) {
+        return Ok(match mitra_rust_reader::ties::ties(&model, &code, store, given.all || given.missing) {
+            Ok(view) if given.missing => {
+                let (found, none) = mitra_rust_reader::ties::missing(&view);
+                out!("{}", mitra_rust_reader::ties::print_missing(&found, &none).trim_end());
+                ExitCode::SUCCESS
+            }
             Ok(view) => {
                 out!("{}", mitra_rust_reader::ties::print(&view, given.all).trim_end());
                 ExitCode::SUCCESS
@@ -1325,6 +1340,17 @@ fn emit_out(
             borrows.insert(item.clone(), lent);
         }
     }
+    // A linked function whose `fn` was not found where its tie says:
+    // what it takes is not read, and its inputs are given as they are.
+    // Said, not guessed silently.
+    for step in plan.steps.iter().filter(|s| matches!(s.way, mitra_lang::plan::Way::Link | mitra_lang::plan::Way::World)) {
+        if let (Some(place), false) = (places.get(&step.path), borrows.contains_key(&step.path)) {
+            out!(
+                "note: the code of `{}` is not found at `{place}`, so what it takes by reference is not read: its inputs are given owned. Tie the function where its `fn` is written",
+                step.path
+            );
+        }
+    }
     let emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &root.display().to_string());
     let folder = std::fs::canonicalize(root).ok().and_then(|r| r.file_name().map(|n| n.to_string_lossy().to_string()));
     let name = settings.name.clone().or(folder).unwrap_or_else(|| "program".to_string());
@@ -1439,7 +1465,7 @@ fn emit_out(
         // A body in Mitra accepted is compiled, but counted generated.
         count(mitra_lang::plan::Way::Compile) - outcomes.values().filter(|o| matches!(o, bodies::Outcome::Accepted { .. })).count(),
         count(mitra_lang::plan::Way::Link),
-        done.locked + done.pending + done.failed,
+        done.locked + done.pending + done.failed + done.held,
         done.locked,
         done.pending,
         done.failed
@@ -1453,9 +1479,21 @@ fn emit_out(
         );
         return Ok(ExitCode::from(1));
     }
+    // A function Mitra wrote wrong: held to it, the rest checked.
+    for (name, errors) in &done.faults {
+        out!(
+            "\nerror[{}]: Mitra wrote `{name}` of `src/lib.rs` wrong, a fault of Mitra's emitter: what reaches it is held ({} held), every other function is checked without it\n\n{}",
+            mitra_lang::catalogue::G006,
+            done.held,
+            errors.trim_end()
+        );
+    }
+    if !done.faults.is_empty() && done.pending + done.failed == 0 {
+        return Ok(ExitCode::from(1));
+    }
     // Every function written: the facts and claims of those linked to
     // the user's code run on it (the user's V3): a disagreement refuses.
-    if done.pending + done.failed == 0 && emitted.links.iter().any(|l| !l.facts.is_empty()) {
+    if done.pending + done.failed == 0 && done.faults.is_empty() && emitted.links.iter().any(|l| !l.facts.is_empty()) {
         let tested = tasks::cargo(dir, &["test", "--lib", "--color", "never", "--no-fail-fast", "mitra_links::"])?;
         let failed = tasks::failures(&tested.1, "mitra_links");
         if !tested.0 && failed.is_empty() {
@@ -1636,7 +1674,7 @@ fn library_of(file: &Path) -> Option<Code> {
 /// Which inputs of the function at `item` in Rust `text` (`["Speech",
 /// "bytes"]`: the `fn bytes` after `impl Speech`) are references (`&str`,
 /// `&[T]`, `&self`). None when the function is not found.
-fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<bool>> {
+fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<String>> {
     let (name, owner) = match item {
         [] => return None,
         [.., owner, name] => (*name, Some(*owner)),
@@ -1665,6 +1703,8 @@ fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<bool>> {
         match c {
             '(' | '<' | '[' => depth += 1,
             ')' if depth == 0 => break,
+            // The `>` of `->` (`impl Fn(u8) -> bool`) closes nothing.
+            '>' if inputs.last().is_some_and(|l| l.ends_with('-')) => {}
             ')' | '>' | ']' => depth -= 1,
             ',' if depth == 0 => {
                 inputs.push(String::new());
@@ -1681,9 +1721,21 @@ fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<bool>> {
             .iter()
             .map(|i| i.trim())
             .filter(|i| !i.is_empty())
-            .map(|i| match i.ends_with("self") {
-                true => i.starts_with('&'),
-                false => i.split_once(':').is_some_and(|(_, t)| t.trim_start().starts_with('&')),
+            .map(|i| {
+                let t = match i.ends_with("self") {
+                    true => i,
+                    false => i.split_once(':').map_or("", |(_, t)| t.trim_start()),
+                };
+                // `&'a mut T`, `&mut self`: lent to change; `&T`: lent.
+                let t = t.strip_prefix('&').map(|r| match r.strip_prefix('\'') {
+                    Some(life) => life.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_').trim_start(),
+                    None => r.trim_start(),
+                });
+                match t {
+                    Some(r) if r.starts_with("mut ") => "&mut ".to_string(),
+                    Some(_) => "&".to_string(),
+                    None => String::new(),
+                }
             })
             .collect(),
     )
@@ -1739,4 +1791,17 @@ fn relative_to(root: &Path, full: &Path) -> PathBuf {
         out.push(c.as_os_str());
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    /// What a function of the user's code takes, read from its
+    /// signature: given, lent, or lent to change; a `->` inside an input's
+    /// type closes nothing.
+    #[test]
+    fn what_a_signature_takes_is_read_not_guessed() {
+        let code = "impl Store {\n    pub fn put<'a>(&mut self, key: &'a str, f: impl Fn(u8) -> bool, out: &mut Vec<u8>, n: u64) -> bool { true }\n}\n";
+        let read = super::lent_inputs(code, &["Store", "put"]).unwrap();
+        assert_eq!(read, vec!["&mut ", "&", "", "&mut ", ""]);
+    }
 }

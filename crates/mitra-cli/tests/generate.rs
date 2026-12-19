@@ -309,6 +309,44 @@ fn an_agent_writes_the_tasks_and_continue_checks_them() {
     assert!(task.contains("fact (\"\\n\") -> 2 does not hold"), "{task}");
 }
 
+/// One function's fault holds back that function only (ouivibe's
+/// report, 2026-12-19): code that does not build is a task again, and
+/// the other function, right, is locked in the same run.
+#[test]
+fn a_fault_holds_back_only_its_function() {
+    let root = std::fs::canonicalize(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).unwrap();
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("wc-apart");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::copy(root.join("examples/wc/wc.mitra"), project.join("wc.mitra")).unwrap();
+    let generate = |extra: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "wc.mitra", "--out", "gen"]).args(extra).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    assert_eq!(generate(&[]).0, Some(3));
+    let body = |id: &str, code: &str| {
+        let file = project.join(format!(".mitra/generate/crate/src/generated/{id}.rs"));
+        let text = std::fs::read_to_string(&file).unwrap().replacen("pub fn ", "// why: the test answers in Rust\npub fn ", 1);
+        let start = text.find("    todo!(").unwrap();
+        let end = text.rfind('}').unwrap();
+        std::fs::write(&file, format!("{}{code}\n{}", &text[..start], &text[end..])).unwrap();
+    };
+    // `shown` borrows what it does not own: a borrow error, its own.
+    body("wc__lines", "    BigInt::from(t.matches('\\n').count() + usize::from(!t.is_empty() && !t.ends_with('\\n')))");
+    body("wc__shown", "    let s = format!(\"{n}\\n\"); let r: &String = &s; drop(s); r.clone()");
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 6 facts and 1 claims"), "{text}");
+    assert!(text.contains("task    Wc::shown: failed its check (1 errors, attempt 1)"), "{text}");
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/wc__shown.md")).unwrap();
+    assert!(task.contains("error[E0505]"), "{task}");
+    // The agent's file is left as it was written.
+    let kept = std::fs::read_to_string(project.join(".mitra/generate/crate/src/generated/wc__shown.rs")).unwrap();
+    assert!(kept.contains("drop(s)"), "{kept}");
+    assert!(std::fs::read_to_string(project.join("gen/generate.lock")).unwrap().contains("wc__lines Wc::lines "));
+}
+
 #[test]
 fn a_form_the_emitter_does_not_write_is_refused_and_nothing_is_written() {
     let dir = std::env::temp_dir().join(format!("mitra-emit-{}", std::process::id()));

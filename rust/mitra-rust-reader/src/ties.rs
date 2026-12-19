@@ -239,3 +239,120 @@ pub fn print(view: &TiesView, all: bool) -> String {
     }
     out
 }
+
+/// A tie to add: where, and the line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Missing {
+    /// The model's item: a part, tied whole, or one of its items.
+    pub item: String,
+    /// Each item of code it may be (one is to tie): file, line, `fn x`.
+    pub at: Vec<(String, usize, String)>,
+    /// How many untied items of the model the tie reaches.
+    pub reaches: usize,
+}
+
+/// `PartName` for `part_name`, and the other way: the names a part, a
+/// record or a function may have in Rust.
+fn spelled(name: &str) -> Vec<String> {
+    let snake: String = name
+        .chars()
+        .enumerate()
+        .flat_map(|(k, c)| match c.is_uppercase() && k > 0 {
+            true => vec!['_', c.to_ascii_lowercase()],
+            false => vec![c.to_ascii_lowercase()],
+        })
+        .collect();
+    let camel: String = name
+        .split('_')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
+        })
+        .collect();
+    let mut out = vec![name.to_string(), snake, camel];
+    out.dedup();
+    out
+}
+
+/// The ties the code lacks (`mitra ties --missing`): for each item of
+/// the model no tie reaches, the items of the code of its name, where
+/// `// mitra: implements PATH` is to be written. A part whose code is a
+/// type of its name is tied whole, which reaches all it holds. Names
+/// are matched only to show where to look: no tie is made by them.
+pub fn missing(view: &TiesView) -> (Vec<Missing>, Vec<String>) {
+    let untied: Vec<&ModelItem> = view.model.iter().filter(|i| !i.tied).collect();
+    let free: Vec<&CodeItem> = view.code.iter().filter(|(_, t)| !*t).map(|(i, _)| i).collect();
+    let place = |i: &CodeItem| {
+        let k = i.at.path.iter().position(|p| p.ends_with(".rs")).unwrap_or(0);
+        (i.at.path[..=k].join("/"), i.line, format!("{} {}", i.kind, i.at.path[k + 1..].join("::")))
+    };
+    let last = |i: &CodeItem| i.at.path.last().cloned().unwrap_or_default();
+    let mut parts: Vec<String> = vec![];
+    for i in &untied {
+        let part = i.path.names[..i.path.names.len() - 1].join("::");
+        if !parts.contains(&part) {
+            parts.push(part);
+        }
+    }
+    let (mut found, mut none) = (vec![], vec![]);
+    for part in parts {
+        let items: Vec<&&ModelItem> = untied.iter().filter(|i| i.path.names[..i.path.names.len() - 1].join("::") == part).collect();
+        let short = part.rsplit("::").next().unwrap_or(&part).to_string();
+        let names = spelled(&short);
+        let types: Vec<&&CodeItem> = free.iter().filter(|i| ["struct", "enum", "trait"].contains(&i.kind.as_str()) && names.contains(&last(i))).collect();
+        if !types.is_empty() {
+            found.push(Missing { item: part.clone(), at: types.iter().map(|i| place(i)).collect(), reaches: items.len() });
+            continue;
+        }
+        for i in items {
+            let name = i.path.names.last().cloned().unwrap_or_default();
+            let kinds: &[&str] = match i.kind {
+                "function" => &["fn"],
+                _ => &["struct", "enum", "type"],
+            };
+            let spellings = spelled(&name);
+            let mut at: Vec<&&CodeItem> = free.iter().filter(|c| kinds.contains(&c.kind.as_str()) && spellings.contains(&last(c))).collect();
+            // Several: those under a place of the part's name first.
+            let near: Vec<&&CodeItem> =
+                at.iter().copied().filter(|c| c.at.path.iter().any(|p| names.iter().any(|n| p == n || p.trim_end_matches(".rs") == n))).collect();
+            if !near.is_empty() {
+                at = near;
+            }
+            match at.is_empty() {
+                true => none.push(format!("{}: no {} `{name}` in the code read", i.path, kinds.join(" or "))),
+                false => found.push(Missing { item: i.path.to_string(), at: at.iter().map(|c| place(c)).collect(), reaches: 1 }),
+            }
+        }
+    }
+    (found, none)
+}
+
+/// `mitra ties --missing` as it prints.
+pub fn print_missing(found: &[Missing], none: &[String]) -> String {
+    let mut out = String::new();
+    let reached: usize = found.iter().map(|m| m.reaches).sum();
+    out.push_str(&format!("missing ties: {} to write, reaching {reached} untied items of the model\n", found.len()));
+    for m in found {
+        let what = match m.reaches {
+            1 => String::new(),
+            n => format!(" (the part whole: its {n} untied items)"),
+        };
+        match m.at.as_slice() {
+            [(file, line, item)] => out.push_str(&format!("  {file}:{line}  {item}{what}\n    // mitra: implements {}\n", m.item)),
+            many => {
+                out.push_str(&format!("  `{}`{what}, above one of:\n", m.item));
+                for (file, line, item) in many {
+                    out.push_str(&format!("    {file}:{line}  {item}\n"));
+                }
+                out.push_str(&format!("    // mitra: implements {}\n", m.item));
+            }
+        }
+    }
+    if !none.is_empty() {
+        out.push_str(&format!("\nno code of their name ({}): write it, or tie it by hand\n", none.len()));
+        for n in none {
+            out.push_str(&format!("  {n}\n"));
+        }
+    }
+    out
+}

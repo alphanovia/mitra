@@ -15,9 +15,10 @@
 //! locked in `DIR/generate.lock` by the hash of its model, both
 //! committed. What fails is a task again, its errors in it.
 //!
-//! Incremental, as Cargo and rustc are: a function whose model did not
-//! change keeps its code unchecked. One whose model changed has its code
-//! checked again first, and is a task only when that fails.
+//! Incremental, as Cargo and rustc are: one whose model changed has its
+//! code checked again first, and is a task only when that fails. A fault
+//! holds back only its function: the check builds a copy of the crate
+//! (`check/`) where a file that does not build is its stub.
 //!
 //! The state is on disk, nothing waits: an agent that stops halfway
 //! loses nothing, and tasks are written apart, so several agents can
@@ -26,8 +27,8 @@
 //! model or the crate refuses, 2 a wrong command line.
 
 use mitra_lang::emit::Task;
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 /// What a run made of the tasks.
 pub struct Done {
@@ -36,6 +37,11 @@ pub struct Done {
     pub failed: usize,
     /// The crate's own code does not build (G006): its errors.
     pub broken: Option<String>,
+    /// Functions of `src/lib.rs` Mitra wrote wrong (G006), each with its
+    /// errors: held back, every other function checked without them.
+    pub faults: Vec<(String, String)>,
+    /// Tasks whose check waits on such a function.
+    pub held: usize,
     /// One line per task, for the command's output.
     pub lines: Vec<String>,
 }
@@ -169,7 +175,7 @@ pub fn run(
     let mods = format!("// Written by `mitra generate`: the functions to generate, a file each.\n{mods}");
     write(&dir.join("src/generated/mod.rs"), &mods)?;
     // The bodies in Mitra accepted: kept in the crate written, locked.
-    let mut done = Done { locked: 0, pending: 0, failed: 0, broken: None, lines: vec![] };
+    let mut done = Done { locked: 0, pending: 0, failed: 0, broken: None, faults: vec![], held: 0, lines: vec![] };
     let mut status = vec![];
     for (id, outcome) in bodies {
         let crate::bodies::Outcome::Accepted { text } = outcome else { continue };
@@ -249,15 +255,22 @@ pub fn run(
         match &accepted {
             // A body in Mitra is the answer: the Rust is not read.
             _ if bodies.contains_key(&t.id) => {}
-            Some(a) if a.slice == h && a.code == hash(&text) => kept.state = "locked".to_string(),
+            Some(a) if a.slice == h && a.code == hash(&text) => {
+                kept.state = "locked".to_string();
+            }
             _ if text.contains(MARK) => kept.state = "pending".to_string(),
             _ => to_check.push(t),
         }
     }
-    // The check: the crate builds, each file keeps its signature, then
-    // each function's facts pass.
+    // The check, in a copy of the work crate (`work/check`) where the
+    // agents' files are left as they are: each function's code builds,
+    // keeps its signature, then its facts pass. A fault holds back only
+    // the function it is in (ouivibe's report, 2026-12-19): in the copy,
+    // its file is put back to its stub, and the rest is checked without
+    // it. A function locked before is checked again with the rest: one
+    // that no longer builds or keeps its facts is a task again.
+    let was_locked: BTreeSet<String> = tasks.iter().filter(|t| state.get(&t.id).is_some_and(|k| k.state == "locked") && !bodies.contains_key(&t.id)).map(|t| t.id.clone()).collect();
     let mut errors: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut broken = None;
     for t in &to_check {
         let text = std::fs::read_to_string(krate.join(format!("src/generated/{}.rs", t.id))).unwrap_or_default();
         let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -274,56 +287,117 @@ pub fn run(
                 .push("this task asks a body in Mitra first: say why it is in Rust on a line `// why: …` of the file".to_string());
         }
     }
-    let built = cargo(&krate, &["build", "--lib", "--color", "never"])?;
-    let builds = built.0;
-    if !builds {
-        let mut elsewhere = vec![];
-        for block in diagnostics(&built.1) {
-            match to_check.iter().find(|t| block.contains(&format!("src/generated/{}.rs:", t.id))) {
-                Some(t) => errors.entry(t.id.clone()).or_default().push(block),
-                None => elsewhere.push(block),
+    let mut live: BTreeSet<String> = to_check.iter().map(|t| t.id.clone()).chain(was_locked.iter().cloned()).filter(|id| !errors.contains_key(id)).collect();
+    let stubs: BTreeMap<String, String> = tasks.iter().map(|t| (t.id.clone(), stub(t, slices.get(&t.path)))).collect();
+    let mut copy = Copy::new(&krate, &work.join("check"), stubs)?;
+    let mut broken = None;
+    let mut tested = String::new();
+    loop {
+        let (ok, text) = copy.cargo(&live, &["build", "--lib", "--color", "never"])?;
+        if ok {
+            break;
+        }
+        let mut rest = vec![];
+        let mut found = false;
+        for block in diagnostics(&text) {
+            match live.iter().find(|id| block.contains(&format!("src/generated/{id}.rs:"))).cloned() {
+                Some(id) => {
+                    errors.entry(id.clone()).or_default().push(block);
+                    live.remove(&id);
+                    found = true;
+                }
+                None => rest.push(block),
             }
         }
-        // An error outside the files to check, when none of them has
-        // one, is the crate's own: Mitra's fault.
-        let mine = to_check.iter().any(|t| errors.contains_key(&t.id));
-        if !elsewhere.is_empty() && !mine {
-            broken = Some(elsewhere.join("\n\n"));
-        } else if !elsewhere.is_empty() {
-            for t in &to_check {
-                errors.entry(t.id.clone()).or_default().extend(elsewhere.iter().cloned());
+        if found {
+            continue;
+        }
+        if rest.is_empty() {
+            broken = Some(text);
+            break;
+        }
+        // Errors where no agent writes: the code of a function may still
+        // be their cause (a type it gives the library uses wrongly), found
+        // by halves. If the crate does not build with every file a stub,
+        // it is Mitra's own fault: held to the functions it is in.
+        if !live.is_empty() && copy.cargo(&BTreeSet::new(), &["build", "--lib", "--color", "never"])?.0 {
+            for (id, blocks) in copy.culprits(live.iter().cloned().collect())? {
+                errors.entry(id.clone()).or_default().extend(blocks);
+                live.remove(&id);
+            }
+            continue;
+        }
+        if !copy.gut(&rest) {
+            broken = Some(rest.join("\n\n"));
+            break;
+        }
+    }
+    if broken.is_none() && !live.is_empty() {
+        loop {
+            let (ok, text) = copy.cargo(&live, &["test", "--lib", "--color", "never", "--no-fail-fast", "mitra_facts::"])?;
+            if ok || text.contains("\nrunning ") {
+                if !ok && failures(&text, "mitra_facts").is_empty() {
+                    // The tests ran, and failed with no test said: Mitra's.
+                    broken = Some(text.clone());
+                }
+                tested = text;
+                break;
+            }
+            // The tests Mitra wrote do not build: held to those tests.
+            let blocks = diagnostics(&text);
+            if blocks.is_empty() || !copy.gut(&blocks) {
+                broken = Some(text);
+                break;
             }
         }
     }
-    let facts: Vec<&&Task> = to_check.iter().filter(|t| !errors.contains_key(&t.id) && !t.facts.is_empty()).collect();
-    if builds && !facts.is_empty() {
-        let tested = cargo(&krate, &["test", "--lib", "--color", "never", "--no-fail-fast", "mitra_facts::"])?;
-        let failed = failures(&tested.1, "mitra_facts");
-        // A test of no task's function failed, or the tests did not run:
-        // the crate's own fault.
-        let anyone = |name: &str| tasks.iter().any(|t| t.facts.iter().any(|(n, _, _)| n == name));
-        if !tested.0 && (failed.is_empty() || failed.iter().any(|(n, _)| !anyone(n))) {
-            broken = Some(tested.1.clone());
+    // Each test that failed: its function's, unless it failed on code
+    // held back (a stub's `todo!`: it waits), or on a function Mitra wrote
+    // wrong (G006: held until Mitra is fixed).
+    let mut waits: BTreeSet<String> = BTreeSet::new();
+    let mut held: BTreeSet<String> = BTreeSet::new();
+    for (name, why) in failures(&tested, "mitra_facts") {
+        let Some(t) = tasks.iter().find(|t| t.facts.iter().any(|(n, _, _)| *n == name)) else {
+            broken = Some(format!("the test `mitra_facts::{name}` is of no function to generate:\n{why}"));
+            continue;
+        };
+        if !live.contains(&t.id) {
+            continue;
         }
-        for (name, why) in failed {
-            let Some(t) = facts.iter().find(|t| t.facts.iter().any(|(n, _, _)| *n == name)) else { continue };
-            let shown = t.facts.iter().find(|(n, _, _)| *n == name).map(|(_, _, s)| s.clone()).unwrap_or_default();
-            let said = match shown.starts_with("claim ") {
-                true => format!("{shown} does not hold:\n{why}"),
-                false => format!("fact {shown} does not hold (left: what the code gives; right: what the model says):\n{why}"),
-            };
-            errors.entry(t.id.clone()).or_default().push(said);
+        if why.contains(GUTTED) {
+            held.insert(t.id.clone());
+            continue;
         }
+        if why.contains("mitra generate:") {
+            waits.insert(t.id.clone());
+            continue;
+        }
+        let shown = t.facts.iter().find(|(n, _, _)| *n == name).map(|(_, _, s)| s.clone()).unwrap_or_default();
+        let said = match shown.starts_with("claim ") {
+            true => format!("{shown} does not hold:\n{why}"),
+            false => format!("fact {shown} does not hold (left: what the code gives; right: what the model says):\n{why}"),
+        };
+        errors.entry(t.id.clone()).or_default().push(said);
     }
     let mut unchecked: Vec<String> = vec![];
-    for t in &to_check {
+    for t in tasks.iter().filter(|t| was_locked.contains(&t.id) || to_check.iter().any(|c| c.id == t.id)) {
         let kept = state.get_mut(&t.id).unwrap();
         let text = std::fs::read_to_string(krate.join(format!("src/generated/{}.rs", t.id))).unwrap_or_default();
+        let before = was_locked.contains(&t.id);
         if errors.contains_key(&t.id) {
             kept.state = "failed".to_string();
             kept.attempts += 1;
-        } else if broken.is_some() || !builds {
-            // Not checked: the crate did not build for another's code.
+            if before {
+                // Locked, and broken now: no longer accepted.
+                lock.remove(&t.id);
+                write(&dir.join(format!("src/generated/{}.rs", t.id)), &stub(t, slices.get(&t.path)))?;
+            }
+        } else if before {
+            kept.state = "locked".to_string();
+        } else if held.contains(&t.id) {
+            kept.state = "held".to_string();
+        } else if broken.is_some() || waits.contains(&t.id) {
+            // Not checked: it calls code held back, or the crate is Mitra's fault.
             kept.state = "pending".to_string();
             unchecked.push(t.id.clone());
         } else {
@@ -333,6 +407,7 @@ pub fn run(
             lock.insert(t.id.clone(), Accepted { path: t.path.clone(), slice: kept.slice, code: hash(&text), form: "rust".to_string() });
         }
     }
+    done.faults = copy.gutted.clone();
     // A body in Mitra that failed: its task again, with what failed.
     for (id, outcome) in bodies {
         let crate::bodies::Outcome::Failed { errors: said } = outcome else { continue };
@@ -359,6 +434,10 @@ pub fn run(
                     _ => format!("locked  {}: its code builds and keeps its {} facts and {claims} claims", t.path, t.facts.len() - claims),
                 });
             }
+            "held" => {
+                done.held += 1;
+                done.lines.push(format!("held    {}: its tests reach a function Mitra wrote wrong (G006, below): checked once Mitra is fixed", t.path));
+            }
             state => {
                 let failed = state == "failed";
                 match failed {
@@ -372,7 +451,7 @@ pub fn run(
                 write(&task_file, &task_text(t, &code_file, &mitra_file, slices.get(&t.path), &errs, kept.attempts, waits, was, again))?;
                 done.lines.push(match (failed, waits) {
                     (true, _) => format!("task    {}: failed its check ({} errors, attempt {}), {}", t.path, errs.len(), kept.attempts, task_file.display()),
-                    (false, true) => format!("task    {}: written, not checked yet (the crate did not build for other code), {}", t.path, task_file.display()),
+                    (false, true) => format!("task    {}: written, not checked yet (it calls code still to write, or the crate is Mitra's fault), {}", t.path, task_file.display()),
                     (false, false) => format!("task    {}: to write, {}", t.path, task_file.display()),
                 });
             }
@@ -393,7 +472,7 @@ pub fn run(
             errors.get(&t.id).map_or(0, |e| e.len())
         ));
     }
-    let overall = match (done.broken.is_some(), done.pending + done.failed) {
+    let overall = match (done.broken.is_some(), done.pending + done.failed + done.held + done.faults.len()) {
         (true, _) => "refused",
         (false, 0) => "done",
         _ => "pending",
@@ -412,6 +491,133 @@ pub fn run(
     write(&work.join("state"), &state_text)?;
     write(&dir.join("generate.lock"), &lock_text(&lock))?;
     Ok(done)
+}
+
+/// What a function of `src/lib.rs` Mitra wrote wrong panics with, in
+/// the check's copy: the tests that reach it are held, not failed.
+const GUTTED: &str = "mitra generate: G006";
+
+/// The copy of the work crate the check builds (`work/check`): every
+/// file of the work crate, but each function's file the agent's code
+/// only while it is checked (`live`), else its stub; and `src/lib.rs`
+/// with the bodies of functions Mitra wrote wrong put out.
+struct Copy {
+    from: PathBuf,
+    to: PathBuf,
+    stubs: BTreeMap<String, String>,
+    lib: String,
+    /// Each function of `src/lib.rs` put out, with its errors.
+    gutted: Vec<(String, String)>,
+}
+
+impl Copy {
+    fn new(from: &Path, to: &Path, stubs: BTreeMap<String, String>) -> Result<Copy, String> {
+        let lib = std::fs::read_to_string(from.join("src/lib.rs")).map_err(|e| format!("cannot read {}: {e}", from.join("src/lib.rs").display()))?;
+        Ok(Copy { from: from.to_path_buf(), to: to.to_path_buf(), stubs, lib, gutted: vec![] })
+    }
+
+    /// Cargo in the copy, `live` the functions whose code is in.
+    fn cargo(&self, live: &BTreeSet<String>, args: &[&str]) -> Result<(bool, String), String> {
+        self.sync(&self.from, &self.to)?;
+        for (id, stub) in &self.stubs {
+            let text = match live.contains(id) {
+                true => std::fs::read_to_string(self.from.join(format!("src/generated/{id}.rs"))).unwrap_or_else(|_| stub.clone()),
+                false => stub.clone(),
+            };
+            put(&self.to.join(format!("src/generated/{id}.rs")), &text)?;
+        }
+        put(&self.to.join("src/lib.rs"), &self.lib)?;
+        cargo(&self.to, args)
+    }
+
+    /// Every file of `from` into `to`, but the target, the functions'
+    /// files and `src/lib.rs`, which `cargo` writes.
+    fn sync(&self, from: &Path, to: &Path) -> Result<(), String> {
+        let entries = std::fs::read_dir(from).map_err(|e| format!("cannot read {}: {e}", from.display()))?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            let rel = path.strip_prefix(&self.from).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+            if rel == "target" || rel == "src/lib.rs" || rel == "Cargo.lock" {
+                continue;
+            }
+            if path.is_dir() {
+                self.sync(&path, &to.join(&name))?;
+            } else if !(rel.starts_with("src/generated/") && self.stubs.contains_key(name.trim_end_matches(".rs"))) {
+                let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+                put(&to.join(&name), &text)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The functions of `set` whose code, together, does not build (it
+    /// does not), found by halves, each with its errors. Code that fails
+    /// only with another's: each of them, with the errors of both.
+    fn culprits(&self, set: Vec<String>) -> Result<Vec<(String, Vec<String>)>, String> {
+        let (_, text) = self.cargo(&set.iter().cloned().collect(), &["build", "--lib", "--color", "never"])?;
+        if set.len() == 1 {
+            return Ok(vec![(set[0].clone(), diagnostics(&text))]);
+        }
+        let (left, right) = set.split_at(set.len() / 2);
+        let mut found = vec![];
+        for half in [left, right] {
+            if !self.cargo(&half.iter().cloned().collect(), &["build", "--lib", "--color", "never"])?.0 {
+                found.extend(self.culprits(half.to_vec())?);
+            }
+        }
+        if found.is_empty() {
+            return Ok(set.into_iter().map(|id| (id, diagnostics(&text))).collect());
+        }
+        Ok(found)
+    }
+
+    /// Each error in `src/lib.rs`: the body of the function it is in put
+    /// out, a panic in its place. False when an error is elsewhere, in a
+    /// signature, or in a function already put out.
+    fn gut(&mut self, blocks: &[String]) -> bool {
+        for block in blocks {
+            let Some(line) = block.split("--> src/lib.rs:").nth(1).and_then(|r| r.split(':').next()).and_then(|l| l.parse::<usize>().ok()) else { return false };
+            let lines: Vec<String> = self.lib.lines().map(String::from).collect();
+            let at = line - 1;
+            let mut found = None;
+            for i in (0..at.min(lines.len())).rev() {
+                let l = &lines[i];
+                let Some(k) = l.find("fn ") else { continue };
+                if !(k == 0 || l[..k].ends_with(' ')) || !l.trim_end().ends_with('{') {
+                    continue;
+                }
+                let indent = &l[..l.len() - l.trim_start().len()];
+                let close = format!("{indent}}}");
+                let Some(j) = (i + 1..lines.len()).find(|j| lines[*j] == close) else { continue };
+                if at < j {
+                    let name: String = l[k + 3..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                    found = Some((i, j, name, indent.to_string()));
+                    break;
+                }
+            }
+            let Some((i, j, name, indent)) = found else { return false };
+            if self.gutted.iter().any(|(n, _)| *n == name) {
+                // The same function again: a fault its body does not hold.
+                return false;
+            }
+            let mut out: Vec<String> = lines[..=i].to_vec();
+            out.push(format!("{indent}    todo!(\"{GUTTED}: Mitra wrote `{name}` wrong\")"));
+            out.extend(lines[j..].iter().cloned());
+            self.lib = out.join("\n") + "\n";
+            self.gutted.push((name, block.clone()));
+        }
+        true
+    }
+}
+
+/// `text` into `path`, unless it is there already (Cargo rebuilds what
+/// changed).
+fn put(path: &Path, text: &str) -> Result<(), String> {
+    if std::fs::read_to_string(path).is_ok_and(|t| t == text) {
+        return Ok(());
+    }
+    write(path, text)
 }
 
 /// `DIR/generate.lock`, committed beside the code: each function
@@ -558,7 +764,7 @@ fn task_text(
     }
     s.push('\n');
     if waits {
-        s.push_str("## Not checked yet\n\nIts code is written, but the crate did not build for code of other functions: it is checked on the next run.\n\n");
+        s.push_str("## Not checked yet\n\nIts code is written and builds, but its facts reach a function still to write (or held back by its own fault): it is checked on the next run.\n\n");
     }
     if !errors.is_empty() {
         s.push_str(&format!("## What failed (attempt {attempts})\n\nThe code written last did not pass. Fix it:\n\n"));
@@ -578,4 +784,26 @@ fn readme(again: &str) -> String {
          3. Repeat while it exits with 3. It exits with 0 when every function is accepted, with 1 when the model or the crate refuses.\n\n\
          Change the model, never `src/lib.rs` or the programs: Mitra writes them again each run. This folder, `.mitra/generate/`, is Mitra's work: it is never committed, and deleting it loses nothing accepted.\n"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An error in a function Mitra wrote: its body put out, a panic in
+    /// its place; an error in a signature is not held.
+    #[test]
+    fn a_fault_in_the_library_is_held_to_its_function() {
+        let lib = "impl Wc {\n    pub fn lines(t: String) -> BigInt {\n        wrong(t)\n    }\n    pub fn shown(n: BigInt) -> String {\n        n.to_string()\n    }\n}\n";
+        let mut copy = Copy { from: PathBuf::new(), to: PathBuf::new(), stubs: BTreeMap::new(), lib: lib.to_string(), gutted: vec![] };
+        assert!(copy.gut(&["error[E0425]: cannot find function `wrong`\n --> src/lib.rs:3:9".to_string()]));
+        assert_eq!(copy.gutted[0].0, "lines");
+        assert!(copy.lib.contains("    pub fn lines(t: String) -> BigInt {\n        todo!(\"mitra generate: G006: Mitra wrote `lines` wrong\")\n    }\n    pub fn shown"), "{}", copy.lib);
+        // The same function again: not held.
+        assert!(!copy.gut(&["error: x\n --> src/lib.rs:3:9".to_string()]));
+        // A signature: not held.
+        assert!(!copy.gut(&["error: y\n --> src/lib.rs:5:5".to_string()]));
+        // Elsewhere: not held.
+        assert!(!copy.gut(&["error: z\n --> src/bin/wc.rs:1:1".to_string()]));
+    }
 }

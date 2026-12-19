@@ -680,6 +680,33 @@ fn ties_counts_both_ways() {
     assert_eq!(code, 2, "{out}");
 }
 
+/// `mitra ties --missing`: the ties to write, each above the code of its
+/// name, with the line; a part whose code is a type of its name is tied
+/// whole; what has no code of its name is said.
+#[test]
+fn ties_missing_says_what_to_write_and_where() {
+    let dir = std::env::temp_dir().join(format!("mitra-cli-missing-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        dir.join("calc.mitra"),
+        "subject Calc {\n    fn half(a: integer) -> h: integer;\n    fn twice(a: integer) -> t: integer;\n}\n\nsubject Money {\n    record { cents: integer }\n    fn shown(self) -> s: [~char];\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/lib.rs"),
+        "pub fn half(a: i64) -> i64 { a / 2 }\n\npub struct Money {\n    pub cents: i64,\n}\n\nimpl Money {\n    pub fn shown(&self) -> String { format!(\"{}\", self.cents) }\n}\n",
+    )
+    .unwrap();
+    let (code, out) = mitra_in(&dir, &["ties", "calc.mitra", "--code", "src", "--missing"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("src/lib.rs:1  fn half\n    // mitra: implements Calc::half\n"), "{out}");
+    assert!(out.contains("src/lib.rs:3  struct Money (the part whole: its 2 untied items)\n    // mitra: implements Money\n"), "{out}");
+    assert!(out.contains("Calc::twice: no fn `twice` in the code read"), "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Code outside the root, `--code ../code`, is named from the root with
 /// `..`: a store tie reaches it, and a finding points at it, as written.
 #[test]

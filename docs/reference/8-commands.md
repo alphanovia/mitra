@@ -8,7 +8,7 @@ mitra blame MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
 mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
 mitra trace MODEL [--fn PATH]
-mitra ties MODEL [--code DIR]... [--store FILE] [--all]
+mitra ties MODEL [--code DIR]... [--store FILE] [--all | --missing]
 mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --clean]) [--code DIR]... [--store FILE]
 ```
 
@@ -203,6 +203,23 @@ finding[R015]: `calc::half` is tied to `src/lib.rs/halve`, and `src/lib.rs` has 
 - **Ties to nothing** are R015 (the store's) and R002 (a comment's): they
   tie nothing, and count nothing.
 
+`--missing` lists the ties to write: for each item of the model no tie
+reaches, the item of the code of its name, its line, and the comment to
+write above it. A part whose code is a type of its name is tied whole,
+one comment for all it holds. Names only show where to look: nothing is
+tied until the comment is written.
+
+```text
+missing ties: 2 to write, reaching 3 untied items of the model
+  src/lib.rs:1  fn half
+    // mitra: implements Calc::half
+  src/lib.rs:3  struct Money (the part whole: its 2 untied items)
+    // mitra: implements Money
+
+no code of their name (1): write it, or tie it by hand
+  Calc::twice: no fn `twice` in the code read
+```
+
 ## generate
 
 How each function of the model becomes code, by its shape alone.
@@ -368,7 +385,7 @@ holds:
   `right` what the model says), each claim with the point it is false at.
 - `tasks/status.json`, for a harness: `state` (`pending`, `done` or
   `refused`), `continue` (the command line), and each task's `function`,
-  `id`, `state` (`pending`, `failed` or `locked`), `asks` (the form
+  `id`, `state` (`pending`, `failed`, `held` or `locked`), `asks` (the form
   asked first, `mitra` or `rust`), `attempts`, `file` (the Rust),
   `mitra_file`, `task` (`null` once accepted) and how many `errors`.
 - `tasks/README.md`: the loop, for an agent that opens the folder.
@@ -390,9 +407,31 @@ committed: only checked code reaches it. What fails is a task again, its attempt
 function is accepted, its file in `DIR` holds the `todo!`, so `DIR`
 always builds.
 
-It is incremental, as Cargo and rustc are. A function accepted whose
-model did not change is not checked again. When the model of a function
-changes, its accepted code is checked again first: still right, it stays
+**A fault holds back only its function.** The check builds a copy of
+the work crate, `.mitra/generate/check/`, never the agents' files
+themselves. A file that does not build is that function's task again,
+and in the copy it is put back to its stub: the rest is built and tested
+without it, and what passes is locked in the same run. An error where no
+agent writes is first traced to the code that causes it (the copy is
+built with half the files, then half of those), then, if the crate does
+not build even with every file a stub, held to the function of
+`src/lib.rs` it is in (G006): that function's body is put out in the
+copy, the functions whose facts reach it are `held`, and every other
+function is checked. A fact that fails on a function still to write
+leaves its function to check on the next run, not failed.
+
+**The lock.** Each line of `DIR/generate.lock` is `id path slice code
+form`: `slice` is the hash of the function's text in the model (the
+comment lines right above it, its signature, its body or `where` block
+with its claims and facts) and of the Rust signature Mitra writes for
+it; `code` is the hash of the code accepted. A change to either reopens
+that function only. What the slice does not hold, the types it uses and
+the functions it calls, is checked anyway: every run builds the crate
+and runs every function's facts, and a function locked before that no
+longer builds or keeps its facts is a task again, its lock line gone.
+
+It is incremental, as Cargo and rustc are. When the model of a function
+changes, its accepted code is checked first: still right, it stays
 accepted; wrong, it is a task, the code in place and what failed in it.
 `src/lib.rs` and the programs are written again each run: change the
 model, not them.
@@ -400,7 +439,7 @@ model, not them.
 | exit | means |
 |------|-------|
 | 0 | every function is written and accepted (or none is to generate) |
-| 1 | refused: the model (G001-G005, a gate), the crate where no agent writes (G006), your linked code against the model (G007); `--continue` with no run before for this `DIR` |
+| 1 | refused: the model (G001-G005, a gate), the crate where no agent writes (G006, once no task is left to write), your linked code against the model (G007); `--continue` with no run before for this `DIR` |
 | 2 | a wrong command line |
 | 3 | tasks left: write them, then run the `continue` command |
 
@@ -408,8 +447,10 @@ model, not them.
 and claims of each function linked to your own code run as tests of it
 (`mitra_links::` in `src/lib.rs`, claims at points of what the function
 takes): `linked  Wc::lines: your code keeps its 6 facts and 1 claims`.
-The tests call your code as it is written: a function that takes `&str`
-or `&[T]` is lent the value, as the library's own calls lend it.
+The tests call your code as it is written: what a function takes is
+read from its signature where the tie points, `&str` or `&[T]` lent,
+`&mut T` lent a copy to change, the rest given. A function not found
+there is said (`note: the code of ... is not found`), its inputs given.
 A test that fails is a disagreement between the code and the model: the
 run is refused (G007), exit 1.
 
