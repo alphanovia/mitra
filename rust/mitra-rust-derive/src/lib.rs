@@ -2,7 +2,8 @@
 //! rows `mitra::check_eq!` prints. A struct with named fields is
 //! `Name { a: 1, b: true }`; a unit struct, `Name`; an enum's variant,
 //! `V`, `V(1, 2)` with its values, or `V { a: 1, b: 2 }` with its named
-//! fields. A tuple struct has no Mitra form: a compile error says so.
+//! fields; a tuple struct, `Id(5)`, as a record that holds its values in
+//! order.
 
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
@@ -33,11 +34,14 @@ fn observe(mut input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                 }
             }
             Fields::Unit => quote! { ::std::string::String::from(#shown) },
-            Fields::Unnamed(_) => {
-                return Err(syn::Error::new_spanned(
-                    &input.ident,
-                    "Observe: a tuple struct has no Mitra form; name its fields, as a Mitra record does",
-                ))
+            Fields::Unnamed(f) => {
+                let places: Vec<_> = (0..f.unnamed.len()).map(syn::Index::from).collect();
+                quote! {
+                    let holds: ::std::vec::Vec<::std::string::String> = ::std::vec![
+                        #(::mitra::Observe::observe(&self.#places)),*
+                    ];
+                    ::std::format!("{}({})", #shown, holds.join(", "))
+                }
             }
         },
         Data::Enum(e) => {

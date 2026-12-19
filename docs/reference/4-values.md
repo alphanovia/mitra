@@ -56,6 +56,16 @@ subject record Point { x: rational, y: rational }
 Built with `Point { x: 3.0, y: 4.0 }`, read with `p.x`, changed into a
 new value with `Point { x: 0.0, ..p }`.
 
+A record may hold its values in order instead, as Rust's tuple struct
+and as an enum's variant do:
+
+```mitra
+subject record Id(integer)
+```
+
+Built with `Id(5)`, read with `id.0`, `id.1`, written back `Id(5)`. A
+part's own record is written the same way, `record(integer, bool)`.
+
 A record that ends with `..` has fields the model does not state: the
 code holds more than the model says (a cache, a file handle).
 

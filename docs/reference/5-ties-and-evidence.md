@@ -80,9 +80,10 @@ pub struct Heater {
   `enum Fault<F>`, a parameter where the other has the one at its place
   (R012 when they have not as many).
 - A form the model has none of yet is R013, and the tie is not checked:
-  a tuple struct, `f32` or `f64`, a map or a set. A variant with named
-  fields, `Move { x: u32 }`, matches the model's `Move { x: integer }`
-  field by field, by name.
+  `f32` or `f64`, a map or a set. A variant with named fields, `Move {
+  x: u32 }`, matches the model's `Move { x: integer }` field by field,
+  by name; a tuple struct, `struct Id(u64)`, matches `record
+  Id(integer)` value by value.
 
 The reader reviews each tie it checks, by the voice
 `machine:mitra/reader`: holding when the shapes agree, failing when
@@ -220,8 +221,8 @@ are passed as in a call, so `sum(&xs)` reaches a `fn sum(xs: &[i64])`
 with `xs` a `Vec`, and `&s` a `&str`. Up to eight inputs, the receiver
 counted. Values are
 written as Mitra writes them by the `Observe` trait: derive it,
-`#[cfg_attr(test, derive(mitra::Observe))]`, for a struct with named
-fields or an enum. A row the reader cannot place is R001; through no
+`#[cfg_attr(test, derive(mitra::Observe))]`, for a struct or an
+enum. A row the reader cannot place is R001; through no
 tie, R007.
 
 ### What the environment gave a test

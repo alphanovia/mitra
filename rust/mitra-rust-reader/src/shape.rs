@@ -12,8 +12,10 @@
 //! - Type parameters match by order: `enum Expression<Op>` against the
 //!   model's `enum Expression<Op>`, a parameter where the other has one,
 //!   by its place (the user's topic 1, E, 2026-11-30).
-//! - A Rust form Mitra cannot write yet (a tuple struct, `f32`/`f64`, a
-//!   map or a set) is R013.
+//! - A tuple struct, `struct Id(u64)`, matches a record that holds its
+//!   values in order, `record Id(integer)`, value by value.
+//! - A Rust form Mitra cannot write yet (`f32`/`f64`, a map or a set)
+//!   is R013.
 //!
 //! Each tie checked is reviewed by the reader's voice, `machine:mitra/
 //! reader`: it holds when the shapes agree, and fails when they do not,
@@ -23,7 +25,7 @@ use mitra_lang::catalogue::{R011, R012, R013};
 use mitra_lang::evidence::Review;
 use mitra_lang::model::own;
 use mitra_lang::model::{Model, Path, Tie, REST};
-use mitra_lang::simulation::Type;
+use mitra_lang::simulation::{positional, Type};
 use mitra_lang::store::{finding, ReaderFinding};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -262,11 +264,14 @@ fn read_shape(source: &str, name: &str) -> Result<(usize, Vec<String>, Shape), M
     if after.starts_with(';') {
         return Ok((line, type_params, Shape::Struct(vec![])));
     }
-    if after.starts_with('(') {
-        return Err(Missing::Form(
-            line,
-            format!("struct `{name}` is a tuple struct: Mitra has no form for one yet; give its fields names"),
-        ));
+    // `struct Id(pub u64);`: its values in order, named `0`, `1`, ….
+    if let Some(holds) = after.strip_prefix('(').and_then(|a| inside(a, '(', ')')) {
+        let fields = split_top(&without_attributes(&holds))
+            .iter()
+            .enumerate()
+            .map(|(k, t)| (k.to_string(), without_visibility(t).trim().to_string()))
+            .collect();
+        return Ok((line, type_params, Shape::Struct(fields)));
     }
     let after = after.strip_prefix("where").map_or(after, |_| "");
     let Some(body) = after.strip_prefix('{').and_then(|b| inside(b, '{', '}')) else {
@@ -333,6 +338,15 @@ fn compare(
     said: &mut impl FnMut(mitra_lang::catalogue::Code, String),
 ) {
     match (declared, shape) {
+        (Declared::Record(fields, _), Shape::Struct(code))
+            if positional(fields.iter().map(|(n, _)| n.as_str())) != positional(code.iter().map(|(n, _)| n.as_str())) =>
+        {
+            let (model, code) = match positional(fields.iter().map(|(n, _)| n.as_str())) {
+                true => ("holds its values in order", "names its fields"),
+                false => ("names its fields", "holds its values in order (a tuple struct)"),
+            };
+            said(R012, format!("the model's `{item}` {model}, and struct `{rust}` {code}"))
+        }
         (Declared::Record(fields, _), Shape::Struct(code)) => {
             let open = fields.last().is_some_and(|(n, _)| n == REST);
             for (n, t) in fields.iter().filter(|(n, _)| n != REST) {

@@ -581,10 +581,14 @@ fn names(model: &Model) -> Vec<Error> {
             }
             declared.push(here.clone());
             declared.extend(said_at(&here, &r.claims, &r.rules));
-            errors.extend(listed(
-                &here,
-                r.fields.iter().flatten().map(|(n, t)| (n, t)),
-            ));
+            // A record that holds its values in order names them `0`, `1`, ….
+            let positional = r.fields.as_ref().is_some_and(|f| crate::simulation::positional(f.iter().map(|(n, _)| n.as_str())));
+            if !positional {
+                errors.extend(listed(
+                    &here,
+                    r.fields.iter().flatten().map(|(n, t)| (n, t)),
+                ));
+            }
         }
         for f in &part.functions {
             let here = at.then(&f.name);

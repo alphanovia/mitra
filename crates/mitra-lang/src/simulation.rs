@@ -276,6 +276,26 @@ impl Record {
             && !self.fields.is_empty()
             && self.fields.iter().all(|(n, _)| n.parse::<usize>().is_err())
     }
+
+    /// A declared record that holds its values in order, Rust's tuple
+    /// struct, `record Id(integer)`: its fields are `0`, `1`, … as a
+    /// tuple's, read `id.0`.
+    pub fn positional(&self) -> bool {
+        !self.name.is_empty() && positional(self.fields.iter().map(|(n, _)| n.as_str()))
+    }
+}
+
+/// Field names `0`, `1`, … in order, at least one: a record that holds
+/// its values in order.
+pub fn positional<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
+    let mut k = 0;
+    for n in names.by_ref() {
+        if n != k.to_string() {
+            return false;
+        }
+        k += 1;
+    }
+    k > 0
 }
 
 /// What a loop carries, as the names its block binds: each value of a

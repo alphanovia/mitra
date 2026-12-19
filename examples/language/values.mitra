@@ -83,3 +83,12 @@ subject Walk {
         examples { (Move { y: 2, x: 1 }) -> 3, (Stop) -> 0 }
     }
 }
+
+// A record may hold its values in order, as Rust's tuple struct.
+subject record Id(integer)
+
+subject Ids {
+    fn next(i: Id) -> j: Id { Id(i.0 + 1) } where {
+        examples { (Id(4)) -> Id(5) }
+    }
+}

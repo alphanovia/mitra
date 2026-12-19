@@ -228,6 +228,13 @@ pub fn emit(
                     false => format!("    pub {}: {},\n", ident(n), ty(&mut cx, t)),
                 })
                 .collect();
+            // A record that holds its values in order is a tuple struct;
+            // it is made `Id { 0: x }`, which Rust reads as `Id(x)`.
+            if crate::simulation::positional(r.fields.iter().flatten().map(|(n, _)| n.as_str())) {
+                let holds: Vec<String> = r.fields.iter().flatten().map(|(_, t)| format!("pub {}", ty(&mut cx, t))).collect();
+                body.push_str(&format!("#[derive(Clone, Debug, PartialEq)]\npub struct {}{params}({});\n\n", cx.name(&r.name), holds.join(", ")));
+                continue;
+            }
             body.push_str(&format!("#[derive(Clone, Debug, PartialEq)]\npub struct {}{params} {{\n{}}}\n\n", cx.name(&r.name), fields.concat()));
         }
         for e in &part.enums {

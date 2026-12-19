@@ -2262,8 +2262,9 @@ impl<'c> Parser<'c> {
         Ok(Ensure { name, prose, from })
     }
 
-    /// `record Photon;`, `record Drop { h: Real } where { … }` or
-    /// `record Photon where { … }`.
+    /// `record Photon;`, `record Drop { h: Real } where { … }`,
+    /// `record Id(integer)`, holding its values in order (Rust's tuple
+    /// struct), or `record Photon where { … }`.
     fn record(&mut self, part: &Path) -> Result<Record> {
         self.expect_word("record")?;
         let name = self.name()?;
@@ -2289,10 +2290,19 @@ impl<'c> Parser<'c> {
         if self.eat(";") {
             return Ok(record);
         }
-        if *self.peek() != Tok::Sym("{") && !self.is_word("where") {
-            return self.expected("`{`, `;` or `where`");
+        if *self.peek() != Tok::Sym("{") && *self.peek() != Tok::Sym("(") && !self.is_word("where") {
+            return self.expected("`{`, `(`, `;` or `where`");
         }
-        if self.eat("{") {
+        // `record Id(integer, bool)`: its values in order, read `id.0`.
+        if self.is("(") {
+            let at = self.pos();
+            self.bump();
+            let types = self.list(")", |p| p.type_())?;
+            if types.is_empty() {
+                return Err(error(P003, at, "`record R()` holds nothing: write `record R;`"));
+            }
+            record.fields = Some(types.into_iter().enumerate().map(|(k, t)| (k.to_string(), t)).collect());
+        } else if self.eat("{") {
             // `record { a: T, .. }`: it has fields the model does not
             // state, held in a last field `..` of no value written.
             let fields = self.list("}", |p| {
@@ -3466,6 +3476,15 @@ impl<'c> Parser<'c> {
                         return Ok(Value::Fn(path));
                     }
                 }
+                // `Id(5)`: a record that holds its values in order.
+                let whole = names.iter().filter(|n| *n != "crate").cloned().collect::<Vec<_>>().join("::");
+                if self.is("(") && self.positional_record(&whole) {
+                    self.bump();
+                    let values = self.list(")", |p| p.value())?;
+                    let fields = values.into_iter().enumerate().map(|(k, v)| (k.to_string(), v)).collect();
+                    let (record, values) = self.made(&whole, fields, |v| Some(type_of(v)), at)?;
+                    return Ok(Value::Record(record, values));
+                }
                 if !self.is("{") {
                     // A variant: `None`, `Some(1)`, `Option::Some(1)`.
                     let holds = match self.eat("(") {
@@ -3585,6 +3604,14 @@ impl<'c> Parser<'c> {
         let types: Vec<Option<Type>> = holds.iter().map(|v| Some(type_of(v))).collect();
         let e = self.told(&open, i, &types);
         Ok(Value::Variant(e, i, holds))
+    }
+
+    /// Whether `name` is a declared record that holds its values in
+    /// order, `record Id(integer)`.
+    fn positional_record(&self, name: &str) -> bool {
+        self.context
+            .and_then(|c| c.declared.get(name).cloned().flatten())
+            .is_some_and(|d| simulation::positional(d.iter().map(String::as_str)))
     }
 
     /// The variant `names` names, if it names what it holds: `Move` of
@@ -4403,6 +4430,14 @@ impl<'c> Parser<'c> {
                 };
                 if self.is("{") && !self.no_record && record {
                     return self.record_literal(whole.join("::"), env, at);
+                }
+                // `Id(5)`: a record that holds its values in order.
+                if self.is("(") && self.positional_record(&whole.join("::")) {
+                    self.bump();
+                    let items = self.list(")", |p| p.inner(&mut env.clone()))?;
+                    let fields = items.into_iter().enumerate().map(|(k, e)| (k.to_string(), e)).collect();
+                    let (record, args) = self.made(&whole.join("::"), fields, |e| self.type_or_any(env, e), at)?;
+                    return Ok(apply(Op::Make(record), args));
                 }
                 let function = self.context.is_some_and(|c| {
                     names.len() > 1

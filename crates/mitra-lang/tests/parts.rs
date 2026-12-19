@@ -334,7 +334,7 @@ fn a_part_holds_no_named_type() {
     // Every type is a part: a record or an enum is one, written short.
     let out = refused("subject P {\n    record R { a: integer }\n}");
     assert!(
-        out.contains("error[P003]: expected `{`, `;` or `where`, found `R`"),
+        out.contains("error[P003]: expected `{`, `(`, `;` or `where`, found `R`"),
         "{out}"
     );
     let out = refused("subject P {\n    enum E { A }\n}");

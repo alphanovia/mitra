@@ -151,7 +151,7 @@ fn a_form_mitra_cannot_write_is_r013_and_no_review() {
     );
     let (_, findings) = run(&code);
     assert!(
-        findings[0].contains("struct `Heater` is a tuple struct"),
+        findings[0].starts_with("finding[R012]: the model's `Heater` names its fields, and struct `Heater` holds its values in order (a tuple struct)"),
         "{findings:?}"
     );
     // A variant with named fields has a form now: against the model's
@@ -371,4 +371,29 @@ fn a_machine_integer_holds_the_codes_that_fit() {
     assert!(!fits("i32", "i64"));
     assert!(!fits("i64", "u64"));
     assert!(!fits("u64", "i64"));
+}
+
+/// A tuple struct, `struct Id(pub u64)`, matches a record that holds its
+/// values in order, `record Id(integer)`, value by value.
+#[test]
+fn a_tuple_struct_matches_a_record_in_order() {
+    let text = "subject record Id(integer, bool)\n";
+    let project = Project { files: vec![], data: vec![], model: None };
+    let model = load(text, &project, &Default::default()).unwrap_or_else(|e| panic!("{}", e.error));
+    let read = |code: &str| {
+        let reading = read_rust("src/lib.rs", code, &model);
+        let (reviews, findings) = shapes(&model, &reading.ties, &[("src/lib.rs".to_string(), code.to_string())]);
+        let reviews: Vec<(String, bool)> = reviews.iter().map(|r| (r.prop.to_string(), r.holds)).collect();
+        (reviews, findings.iter().map(|f| f.to_string()).collect::<Vec<_>>())
+    };
+    let (reviews, findings) = read("// mitra: implements Id\npub struct Id(pub u64, bool);\n");
+    assert_eq!(findings, Vec::<String>::new());
+    assert_eq!(reviews, [("Id".to_string(), true)]);
+    let (reviews, findings) = read("// mitra: implements Id\npub struct Id(pub u64, f64);\n");
+    assert!(findings[0].contains("field `1` of struct `Id` is `f64`"), "{findings:?}");
+    assert!(reviews.is_empty(), "{reviews:?}");
+    let (_, findings) = read("// mitra: implements Id\npub struct Id { n: u64, on: bool }\n");
+    assert!(findings[0].starts_with("finding[R012]: the model's `Id` holds its values in order, and struct `Id` names its fields"), "{findings:?}");
+    let (_, findings) = read("// mitra: implements Id\npub struct Id(pub u64);\n");
+    assert!(findings.iter().any(|f| f.starts_with("finding[R011]: field `1` of the model's `Id` is not in struct `Id`")), "{findings:?}");
 }

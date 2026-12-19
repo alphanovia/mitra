@@ -547,7 +547,10 @@ impl Writer<'_> {
             true => format!("    record{ties}"),
             false => format!("    record {}{}{ties}", r.name, params(&r.params)),
         };
-        if let Some(fields) = &r.fields {
+        let positional = r.fields.as_ref().is_some_and(|f| crate::simulation::positional(f.iter().map(|(n, _)| n.as_str())));
+        if let (true, Some(fields)) = (positional, &r.fields) {
+            s.push_str(&format!("({})", fields.iter().map(|(_, t)| type_(t)).collect::<Vec<_>>().join(", ")));
+        } else if let Some(fields) = &r.fields {
             let fields: Vec<String> = fields
                 .iter()
                 .map(|(n, t)| match n == crate::model::REST {
@@ -1179,6 +1182,7 @@ pub fn value(v: &Value) -> String {
             format!("({})", fields.join(", "))
         }
         Value::Record(r, vs) if r.name.is_empty() => values(vs),
+        Value::Record(r, vs) if r.positional() => format!("{}{}", r.name, values(vs)),
         Value::Record(r, vs) => {
             let fields: Vec<String> = r
                 .fields
@@ -1581,6 +1585,7 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
         (Op::Make(r), n, _) if n == r.fields.len() => {
             let items: Vec<String> = (0..n).map(|i| sim_in(cx, body(i))).collect();
             match (r.name.is_empty(), n) {
+                (false, _) if r.positional() => (format!("{}({})", r.name, items.join(", ")), POSTFIX),
                 (true, _) if r.labelled() => {
                     let fields: Vec<String> = r
                         .fields

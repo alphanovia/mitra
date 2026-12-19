@@ -27,6 +27,9 @@ struct Boxed<T> {
 #[derive(Debug, PartialEq, Observe)]
 struct Unit;
 
+#[derive(Debug, PartialEq, Observe)]
+struct Id(u64, bool);
+
 fn flip(p: Point) -> Point {
     Point { x: p.y, y: p.x }
 }
@@ -59,6 +62,7 @@ fn values_are_written_as_mitra_writes_them() {
         "Boxed { held: [Some(1), None] }"
     );
     assert_eq!(Unit.observe(), "Unit");
+    assert_eq!(Id(5, true).observe(), "Id(5, true)");
     let arc = Shape::Arc { from: Point { x: 1, y: 2 }, turn: -3 };
     assert_eq!(arc.observe(), "Arc { from: Point { x: 1, y: 2 }, turn: -3 }");
     assert_eq!("a\"b".observe(), r#""a\"b""#);
