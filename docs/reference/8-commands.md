@@ -342,11 +342,15 @@ holds:
 - `tasks/ID.md`, the task: the file to write and the command to run
   once written, the signature, the model's text of the function (its
   comment, its signature, its `where`) and where it is, its claims, the
-  facts its code is tested on (each a test, `mitra_facts::ID__N`), and
-  the facts not run yet with why (a fact with givens or calls in `then`,
-  `_` or `#a`, or of a generic function). After a failed check, what
-  failed: each Rust error in its file, each fact that does not hold
-  (`left` what the code gives, `right` what the model says).
+  facts and claims its Rust is tested on (each a test: a fact
+  `mitra_facts::ID__N`, a claim `mitra_facts::ID__claim_NAME` read at
+  points of what the function takes, its edges and a few within, at most
+  64), and those not run yet with why (a fact with givens or calls in
+  `then`, `_` or `#a`; a claim of a function taking `self`, shown `by` a
+  proof form, or holding a form the emitter does not write; anything of
+  a generic function). After a failed check, what failed: each Rust error
+  in its file, each fact that does not hold (`left` what the code gives,
+  `right` what the model says), each claim with the point it is false at.
 - `tasks/status.json`, for a harness: `state` (`pending`, `done` or
   `refused`), `continue` (the command line), and each task's `function`,
   `id`, `state` (`pending`, `failed` or `locked`), `asks` (the form
@@ -361,7 +365,7 @@ holds:
 `--continue` (and any run after the first) checks every file of the work
 crate that no longer holds its `todo!`: it must keep its signature and
 leave no `todo!` or `unimplemented!`; then `cargo build` builds the work
-crate and `cargo test` runs the facts of each written function. What
+crate and `cargo test` runs the facts and claims of each written function. What
 passes is **accepted**: copied to the crate written,
 `DIR/src/generated/ID.rs`, and locked in `DIR/generate.lock` with the hash
 of its model and of its code. A body in Mitra accepted is compiled into
@@ -389,8 +393,6 @@ model, not them.
 `DIR` (only a `DIR` that holds a `generate.lock`), and every function is
 a task again. Deleting the work folder alone keeps everything accepted.
 
-The claims of a function to generate are in its task but not yet run on
-its code (the tests of claims come next).
 
 ## mitra.toml
 

@@ -198,6 +198,8 @@ fn what_is_left_to_generate_is_a_task() {
     assert!(lib.contains("generated::wc__lines::lines(t)"), "{lib}");
     assert!(lib.contains("fn wc__lines__1() {\n        assert_eq!(Wc::lines(String::from(\"a\")), BigInt::from(1i64), \"{}\", \"fact (\\\"a\\\") -> 1\");"), "{lib}");
     assert!(lib.contains("pub fn run<S: Clone + PartialEq + std::fmt::Debug + Stdio>(io: S, _args: Vec<String>) -> Exit"), "{lib}");
+    // Its claim, a test at points of what it takes.
+    assert!(lib.contains("fn wc__lines__claim_counted() {\n        for (t,) in vec![(String::from(\"\"),), "), "{lib}");
     // The work: the agent's file, its task, the status, the model as read.
     let work = project.join(".mitra/generate");
     let code = std::fs::read_to_string(work.join("crate/src/generated/wc__lines.rs")).unwrap();
@@ -254,7 +256,7 @@ fn an_agent_writes_the_tasks_and_continue_checks_them() {
     body("wc__shown", "    format!(\"{n}\")");
     let (code, text) = generate(&["--continue"]);
     assert_eq!(code, Some(3), "{text}");
-    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 6 facts"), "{text}");
+    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 6 facts and 1 claims"), "{text}");
     assert!(text.contains("task    Wc::shown: failed its check (4 errors, attempt 1)"), "{text}");
     let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/wc__shown.md")).unwrap();
     assert!(task.contains("fact (42) -> \"42\\n\" does not hold"), "{task}");
@@ -294,7 +296,7 @@ fn an_agent_writes_the_tasks_and_continue_checks_them() {
     std::fs::write(project.join("wc.mitra"), model.replace("fact (\"a\\n\\nb\\n\") -> 3;", "fact (\"a\\n\\nb\\n\") -> 3;\n        fact (\"\\n\") -> 1;")).unwrap();
     let (code, text) = generate(&["--continue"]);
     assert_eq!(code, Some(0), "{text}");
-    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 7 facts"), "{text}");
+    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 7 facts and 1 claims"), "{text}");
     // It changes so that the code breaks it: a task, the code in place.
     let model = std::fs::read_to_string(project.join("wc.mitra")).unwrap();
     std::fs::write(project.join("wc.mitra"), model.replace("fact (\"\\n\") -> 1;", "fact (\"\\n\") -> 2;")).unwrap();
@@ -405,6 +407,12 @@ fn a_task_answered_in_mitra_is_checked_in_the_model() {
     assert_eq!(code, Some(3), "{text}");
     let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/twice__double.md")).unwrap();
     assert!(task.contains("say why it is in Rust on a line `// why: …`"), "{task}");
+    // Rust, said why, that breaks the claim at a point: the claim's test.
+    std::fs::write(&rust, r.replacen("pub fn ", "// why: the test answers in Rust\npub fn ", 1).replacen("    todo!(\"mitra generate: `Twice::double` is to be generated\")", "    if x == BigInt::from(3i64) { BigInt::from(7i64) } else { x.clone() + x }", 1)).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/twice__double.md")).unwrap();
+    assert!(task.contains("claim `even` does not hold:") && task.contains("claim `even` at x = 3"), "{task}");
     std::fs::write(&rust, r).unwrap();
     // A wrong body: what the model's checks say of it.
     std::fs::write(&body, stub.replace("    _\n", "    x + 1\n")).unwrap();

@@ -308,7 +308,11 @@ pub fn run(
         for (name, why) in failed {
             let Some(t) = facts.iter().find(|t| t.facts.iter().any(|(n, _, _)| *n == name)) else { continue };
             let shown = t.facts.iter().find(|(n, _, _)| *n == name).map(|(_, _, s)| s.clone()).unwrap_or_default();
-            errors.entry(t.id.clone()).or_default().push(format!("fact {shown} does not hold (left: what the code gives; right: what the model says):\n{why}"));
+            let said = match shown.starts_with("claim ") {
+                true => format!("{shown} does not hold:\n{why}"),
+                false => format!("fact {shown} does not hold (left: what the code gives; right: what the model says):\n{why}"),
+            };
+            errors.entry(t.id.clone()).or_default().push(said);
         }
     }
     let mut unchecked: Vec<String> = vec![];
@@ -349,7 +353,11 @@ pub fn run(
             "locked" => {
                 done.locked += 1;
                 let _ = std::fs::remove_file(&task_file);
-                done.lines.push(format!("locked  {}: its code builds and keeps its {} facts", t.path, t.facts.len()));
+                let claims = t.facts.iter().filter(|(_, _, shown)| shown.starts_with("claim ")).count();
+                done.lines.push(match claims {
+                    0 => format!("locked  {}: its code builds and keeps its {} facts", t.path, t.facts.len()),
+                    _ => format!("locked  {}: its code builds and keeps its {} facts and {claims} claims", t.path, t.facts.len() - claims),
+                });
             }
             state => {
                 let failed = state == "failed";

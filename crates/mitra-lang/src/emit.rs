@@ -567,7 +567,141 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
         let code = format!("assert_eq!({}::{name}({}), {expected}, \"{{}}\", {:?});", cx.name(part), items.join(", "), format!("fact {shown}"));
         facts.push((format!("{id}__{k}"), code, shown));
     }
+    // Its claims, each read at points of what it takes (the user's V4:
+    // points as agree's, no new dependency): one test a claim.
+    for c in &f.claims {
+        let why = if !f.params.is_empty() {
+            Some("its function is generic")
+        } else if f.takes.iter().any(|(n, _)| n == "self") {
+            Some("its function takes `self`")
+        } else if c.invariant.is_some() || c.induction.is_some() {
+            Some("it is shown `by` a proof form")
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            untested.push(format!("claim `{}`: {why}", c.name));
+            continue;
+        }
+        let inputs: Option<Vec<Vec<crate::simulation::Value>>> = f.takes.iter().map(|(_, t)| points(t, 2)).collect();
+        let Some(inputs) = inputs.filter(|i| i.iter().all(|p| !p.is_empty())) else {
+            untested.push(format!("claim `{}`: a type it takes has no points written yet", c.name));
+            continue;
+        };
+        // The claim as Rust; a form the emitter does not write is said,
+        // not refused (it refuses nothing of the code).
+        let before = cx.refused.len();
+        let holds = ex(cx, &c.holds);
+        let mut rows = vec![];
+        for row in product(&inputs, 64) {
+            let items: Option<Vec<String>> = row.iter().map(|v| value(cx, v)).collect();
+            if let Some(items) = items {
+                rows.push(match items.len() {
+                    1 => format!("({},)", items[0]),
+                    _ => format!("({})", items.join(", ")),
+                });
+            }
+        }
+        if cx.refused.len() > before || rows.is_empty() {
+            cx.refused.truncate(before);
+            untested.push(format!("claim `{}`: a form the Rust emitter does not write yet", c.name));
+            continue;
+        }
+        let names: Vec<String> = f.takes.iter().map(|(n, _)| ident(n)).collect();
+        let pattern = match names.len() {
+            1 => format!("({},)", names[0]),
+            _ => format!("({})", names.join(", ")),
+        };
+        let shown: Vec<String> = f.takes.iter().map(|(n, _)| format!("{n} = {{:?}}")).collect();
+        let code = format!(
+            "for {pattern} in vec![{}] {{\n            let {} = {}::{name}({});\n            assert!({holds}, \"claim `{}` at {}\", {});\n        }}",
+            rows.join(", "),
+            ident(&f.gives.0),
+            cx.name(part),
+            names.iter().map(|n| format!("{n}.clone()")).collect::<Vec<_>>().join(", "),
+            c.name,
+            shown.join(", "),
+            names.join(", ")
+        );
+        facts.push((format!("{id}__claim_{}", ident(&c.name)), code, format!("claim `{}`", c.name)));
+    }
     (facts, untested)
+}
+
+/// Points of a type to read a claim at, as agree tries them: the edges
+/// and a few within; `depth` bounds what holds others.
+fn points(t: &Type, depth: usize) -> Option<Vec<crate::simulation::Value>> {
+    use crate::simulation::Value as V;
+    use num_bigint::BigInt;
+    Some(match t {
+        Type::Truth => vec![V::Truth(false), V::Truth(true)],
+        Type::Int => [-7i64, -1, 0, 1, 2, 3, 10, 1000].iter().map(|n| V::Int(BigInt::from(*n))).collect(),
+        Type::Byte => [0u8, 1, 10, 255].iter().map(|b| V::Byte(*b)).collect(),
+        Type::Machine(m) => {
+            let (lo, hi): (i128, i128) = match m.signed {
+                true => (-(1i128 << (m.bits - 1)), (1i128 << (m.bits - 1)) - 1),
+                false => (0, (1i128 << m.bits) - 1),
+            };
+            let mut ns: Vec<i128> = vec![lo, lo + 1, -1, 0, 1, 2, 10, hi - 1, hi];
+            ns.retain(|n| *n >= lo && *n <= hi);
+            ns.dedup();
+            ns.into_iter().map(|n| V::Fixed(m.clone(), BigInt::from(n))).collect()
+        }
+        Type::Encoded(c) if **c == Type::Char => ["", "a", "ab", "a\n", "a\nb", "a b\n\n", "é"].iter().map(|s| V::Text(s.to_string())).collect(),
+        Type::Seq(inner) if depth > 0 => {
+            let items = points(inner, depth - 1)?;
+            let mut out = vec![V::Seq((**inner).clone(), vec![])];
+            for k in 0..items.len().min(3) {
+                out.push(V::Seq((**inner).clone(), vec![items[k].clone()]));
+            }
+            if items.len() >= 2 {
+                out.push(V::Seq((**inner).clone(), vec![items[0].clone(), items[items.len() - 1].clone()]));
+            }
+            out
+        }
+        Type::Record(r) if depth > 0 && !r.fields.iter().any(|(n, _)| n == crate::model::REST) => {
+            let fields: Option<Vec<Vec<V>>> = r.fields.iter().map(|(_, t)| points(t, depth - 1)).collect();
+            product(&fields?, 8).into_iter().map(|vs| V::Record(r.clone(), vs)).collect()
+        }
+        Type::Enum(e) if depth > 0 => {
+            let mut out = vec![];
+            for (k, (_, held)) in e.variants.iter().enumerate() {
+                let held: Option<Vec<Vec<V>>> = held.iter().map(|t| points(t, depth - 1)).collect();
+                out.extend(product(&held?, 3).into_iter().map(|vs| V::Variant(e.clone(), k, vs)));
+            }
+            out
+        }
+        _ => return None,
+    })
+}
+
+/// Rows of one point of each list, the first `most`, spread: each list
+/// turns through its points.
+fn product<T: Clone>(lists: &[Vec<T>], most: usize) -> Vec<Vec<T>> {
+    if lists.is_empty() {
+        return vec![vec![]];
+    }
+    if lists.iter().any(|l| l.is_empty()) {
+        return vec![];
+    }
+    let mut out: Vec<Vec<T>> = vec![];
+    let total: usize = lists.iter().map(|l| l.len()).fold(1usize, |a, n| a.saturating_mul(n));
+    let mut k = 0usize;
+    while out.len() < most.min(total) {
+        let mut row = vec![];
+        let mut rest = k;
+        for l in lists {
+            row.push(l[rest % l.len()].clone());
+            rest /= l.len();
+        }
+        out.push(row);
+        // A step that is coprime-ish with the sizes spreads the rows.
+        k = k.wrapping_add(if total > most { total / most.max(1) + 1 } else { 1 });
+        if k >= total && total > most {
+            k %= total;
+        }
+    }
+    out
 }
 
 /// A value of a fact as Rust; `None` for what no Rust value writes (`_`,

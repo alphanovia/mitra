@@ -1451,7 +1451,7 @@ fn slices(model: &Model, project: &mitra_lang::parse::Project, source: &str, sho
         let (Some(_col), Some(line)) = (place.next(), place.next().and_then(|l| l.parse::<usize>().ok())) else { continue };
         let claims = step.claims.iter().map(|(name, proof)| match proof {
                 mitra_lang::plan::Proof::Proven { .. } => format!("`{name}`: proven of the model"),
-                _ => format!("`{name}`: to keep for every input (not run on the code yet: the tests of claims come next)"),
+                _ => format!("`{name}`: to keep for every input"),
             }).collect();
         let text = fn_text(text, line);
         let f = p.functions.iter().find(|f| step.path.ends_with(&format!("::{}", f.name)));
