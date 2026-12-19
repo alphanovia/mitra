@@ -30,7 +30,7 @@
 //! function to generate is always a test of the code generated for it.
 
 use crate::agree::{Agreed, Agreement};
-use crate::catalogue::{Code, Error, Finding, A001, A002, A003, A004, A005, A006, A013, A017, A018, A023, A024, A025, G001, G002, G003};
+use crate::catalogue::{Code, Error, Finding, A001, A002, A003, A004, A005, A006, A013, A017, A018, A023, A024, A025, A030, G001, G002, G003};
 use crate::expression::Expression;
 use crate::holes::{hole_of, is_hole};
 use crate::model::{Kind, Model, Part, Path};
@@ -100,9 +100,10 @@ pub enum Proof {
 /// keeps (A004), a contract's law (A005), an example the model does not
 /// give (A006), a loop that never ends (A013), an example a callee's
 /// claims refuse (A017), a given breaking its function's claim (A018), a
-/// route broken (A023), a symbolic run breaking a claim (A024). What is
-/// only undecided is no block: it is tested on the code.
-pub const BLOCKING: [Code; 11] = [A001, A002, A003, A004, A005, A006, A013, A017, A018, A023, A024];
+/// route broken (A023), a symbolic run breaking a claim (A024), a body
+/// with no value at some inputs, an overflow no claim reads (A030). What
+/// is only undecided is no block: it is tested on the code.
+pub const BLOCKING: [Code; 12] = [A001, A002, A003, A004, A005, A006, A013, A017, A018, A023, A024, A030];
 
 /// The whole plan: the entries (a program each), each step in the model's order, and what
 /// refuses it.

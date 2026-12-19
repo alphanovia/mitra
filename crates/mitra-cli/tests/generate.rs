@@ -34,7 +34,13 @@ fn opaque_lines(root: &std::path::Path, project: &std::path::Path) {
 
 #[test]
 fn mitra_itself() {
-    planned(&["crates/mitra-cli/src/main.mitra", "--code", "crates", "--code", "rust", "--store", "evidence.mitra"], "cli::main");
+    // Two bodies of Mitra's own model have no value at some inputs (A030,
+    // 03b3612): they block its writing until guarded or claimed.
+    let (code, text) = plan(&["crates/mitra-cli/src/main.mitra", "--code", "crates", "--code", "rust", "--store", "evidence.mitra"]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("finding[A030]: the body has no value at g = [], names = [\"\"], xs = []"), "{text}");
+    assert!(text.contains(" --> expression::renames"), "{text}");
+    assert!(text.lines().last().unwrap_or("").ends_with("; 0 refused, 2 blocked"), "{text}");
 }
 
 #[test]

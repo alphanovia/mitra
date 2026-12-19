@@ -269,7 +269,8 @@ writing, and nothing is written: a body breaking a claim or a fact
 (A004), a law broken (A005), a fact the model does not give (A006), a
 loop that never ends (A013), a fact a callee's claims refuse (A017), a
 given breaking its function's claim (A018), a route broken (A023), a
-path of `mc` breaking a claim (A024). A claim `mc` reads on every path
+path of `mc` breaking a claim (A024), a body with no value at some
+inputs, an overflow no claim reads (A030). A claim `mc` reads on every path
 is **checked**. What is only undecided blocks nothing, and is tested on
 the code. So is a promise a callee must give and no claim states (A025,
 or an `mc` path that breaks a claim only through a result of a function
