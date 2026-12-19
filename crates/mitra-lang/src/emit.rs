@@ -687,8 +687,6 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
     for c in &f.claims {
         let why = if !f.params.is_empty() {
             Some("its function is generic")
-        } else if f.takes.iter().any(|(n, _)| n == "self") {
-            Some("its function takes `self`")
         } else if c.invariant.is_some() || c.induction.is_some() {
             Some("it is shown `by` a proof form")
         } else {
@@ -706,7 +704,8 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
         // The claim as Rust; a form the emitter does not write is said,
         // not refused (it refuses nothing of the code).
         let before = cx.refused.len();
-        let holds = ex(cx, &c.holds);
+        // A test is no method: the part's value is `this` there.
+        let holds = renamed_self(&ex(cx, &c.holds));
         let mut rows = vec![];
         for row in product(&inputs, 64) {
             let items: Option<Vec<String>> = row.iter().map(|v| value(cx, v)).collect();
@@ -722,7 +721,7 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
             untested.push(format!("claim `{}`: a form the Rust emitter does not write yet", c.name));
             continue;
         }
-        let names: Vec<String> = f.takes.iter().map(|(n, _)| ident(n)).collect();
+        let names: Vec<String> = f.takes.iter().map(|(n, _)| if n == "self" { "this".to_string() } else { ident(n) }).collect();
         let pattern = match names.len() {
             1 => format!("({},)", names[0]),
             _ => format!("({})", names.join(", ")),
@@ -740,6 +739,36 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
         facts.push((format!("{id}__claim_{}", ident(&c.name)), code, format!("claim `{}`", c.name)));
     }
     (facts, untested)
+}
+
+/// Rust written for a method, `self` in it read as `this`: the name of
+/// the part's value in a test (outside text literals).
+fn renamed_self(rust: &str) -> String {
+    let cs: Vec<char> = rust.chars().collect();
+    let word = |at: usize| cs.get(at).is_some_and(|c| c.is_alphanumeric() || *c == '_');
+    let mut out = String::new();
+    let (mut k, mut quoted) = (0, false);
+    while k < cs.len() {
+        let c = cs[k];
+        if quoted {
+            out.push(c);
+            if c == '\\' && k + 1 < cs.len() {
+                out.push(cs[k + 1]);
+                k += 2;
+                continue;
+            }
+            quoted = c != '"';
+        } else if cs[k..].starts_with(&['s', 'e', 'l', 'f']) && !word(k + 4) && (k == 0 || !(word(k - 1) || cs[k - 1] == '#')) {
+            out.push_str("this");
+            k += 4;
+            continue;
+        } else {
+            quoted = c == '"';
+            out.push(c);
+        }
+        k += 1;
+    }
+    out
 }
 
 /// The test that the user's code tied to a function with a body gives

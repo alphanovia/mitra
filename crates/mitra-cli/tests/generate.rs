@@ -817,3 +817,39 @@ fn an_open_record_is_a_type_to_write() {
     let run = Command::new("cargo").current_dir(project.join("gen")).env("CARGO_TARGET_DIR", &target).args(["run", "--quiet"]).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&run.stdout), "morning\n", "{}", String::from_utf8_lossy(&run.stderr));
 }
+
+/// A claim of a function taking `self` is a test of the code written,
+/// at points of the part's record (`this` in the test): code that keeps
+/// it is locked, code that breaks it fails its check.
+#[test]
+fn a_claim_of_a_method_is_a_test() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("method-claim");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        project.join("app.mitra"),
+        "// A counter whose claim reads its own value.\nsubject Tally {\n    record { n: i64, cap: i64 }\n    // One more, never past the cap.\n    \
+         fn bumped(self) -> m: i64 where {\n        claim kept: m <= self.cap || self.n > self.cap;\n    }\n    \
+         fn main(args: [[~char]]) -> e: Exit {\n        let t = Tally { n: 1, cap: 3 };\n        if t.bumped() == 2 { Exit::Success } else { Exit::Failure(1) }\n    }\n}\n",
+    )
+    .unwrap();
+    let generate = |extra: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "app.mitra", "--out", "gen"]).args(extra).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap() + &String::from_utf8(o.stderr).unwrap())
+    };
+    assert_eq!(generate(&[]).0, Some(3));
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    assert!(lib.contains("let m = Tally::bumped(&this.clone());"), "{lib}");
+    assert!(lib.contains("(m.clone() <= this.cap.clone())"), "{lib}");
+    let file = project.join(".mitra/generate/crate/src/generated/tally__bumped.rs");
+    let put = |body: &str| std::fs::write(&file, format!("// why: the test answers in Rust\n#[allow(unused_imports)]\nuse crate::*;\n\npub fn bumped(this: &Tally) -> i64 {{\n    {body}\n}}\n")).unwrap();
+    put("this.n.saturating_add(5)");
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("task    Tally::bumped: failed its check"), "{text}");
+    put("if this.n < this.cap { this.n + 1 } else { this.n }");
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("locked  Tally::bumped: its code builds and keeps its 0 facts and 1 claims"), "{text}");
+}
