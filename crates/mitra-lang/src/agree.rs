@@ -17,7 +17,7 @@
 //! It reads a model `check` accepts: on another, it compares nothing.
 
 use crate::catalogue::{
-    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028, A029,
+    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028, A029, A030,
 };
 use crate::evidence::port;
 use crate::expression::{eval, Arg, Expression, Fault};
@@ -209,6 +209,54 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
             }
         }
     }
+    // A030: a body with no value at some inputs (an overflow, a division
+    // by zero, an index past the end) that no claim of it, nor example,
+    // showed (gap 30, 2026-12-19: `now - c` on i64 was found only under
+    // a claim). Read as the claim that it gives a value, apart from the
+    // comparisons.
+    let mut undefined = Vec::new();
+    for part in &model.parts {
+        if part.file.as_deref().is_some_and(|f| f.starts_with("std/")) {
+            continue;
+        }
+        for f in &part.functions {
+            if f.body.is_none() || f.steps.is_some() || !f.params.is_empty() || crate::generic::is_instance(&f.name) {
+                continue;
+            }
+            let at = Path::to(&[&part.name, &f.name]);
+            let said = agreed.iter().any(|a| {
+                a.at.names.starts_with(&at.names) && matches!(a.agreement, Agreement::Fails { gives: None, .. })
+            });
+            if said {
+                continue;
+            }
+            let out = Expression::Name(f.gives.0.clone());
+            let mut alone = f.clone();
+            alone.examples.clear();
+            alone.claims = vec![crate::model::Claim {
+                name: "defined".to_string(),
+                holds: Expression::Apply(Op::Equal, vec![plain(out.clone()), plain(out)]),
+                induction: None,
+                invariant: None,
+            }];
+            let mut read = Vec::new();
+            reading.function(&at, &alone, &mut read);
+            for a in read {
+                if let Agreement::Fails { at: point, gives: None, fault } = &a.agreement {
+                    let why = fault.as_ref().map(|w| format!(": {w}")).unwrap_or_default();
+                    undefined.push(Finding {
+                        code: A030,
+                        at: at.clone(),
+                        message: format!(
+                            "the body has no value at {}{why}, and no claim nor example says so: guard the inputs, or claim what it gives so the case is read",
+                            point_of(point)
+                        ),
+                    });
+                    break;
+                }
+            }
+        }
+    }
     // Each value written in a row, against the claims of each record
     // in it (finding 10b): a row is where the world's values enter.
     for part in &model.parts {
@@ -286,6 +334,7 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
         findings.extend(unread);
     }
     findings.extend(static_gaps(model));
+    findings.extend(undefined);
     findings.extend(reading.casts_unshown(model));
     findings.extend(laws_broken_everywhere(&agreed));
     findings.extend(

@@ -56,7 +56,9 @@ record, `self.items.len() as i16` is shown to fit. A
 
 A result past the range does what `[model] overflow` in `mitra.toml`
 says: no value (`"fail"`, Rust's debug build), taken around (`"wrap"`,
-Rust's release build), or the nearest end (`"clamp"`). `/` on whole
+Rust's release build), or the nearest end (`"clamp"`). A body with no
+value at some inputs that no claim nor example reads is said by check
+(A030), with the inputs and why. `/` on whole
 numbers rounds toward zero, as in Rust, or down (`[model] division =
 "floor"`, as in Python), and `%` follows: `-7 / 2` is `-3` and `-7 % 2`
 is `-1`; floored, `-4` and `1`. Machine floats (`f64`) come later.
@@ -399,7 +401,8 @@ Rust has no invariants; Dafny writes them with `invariant` on the loop.
 
 Text is `[~char]`: a sequence of letters, kept as bytes, like Rust's
 `str`. `s.len()` counts bytes. `a ++ b` joins two texts (`+` is only
-for numbers), and `a.starts_with(b)` reads a prefix.
+for numbers), `a.starts_with(b)` and `a.ends_with(b)` read a prefix and
+a suffix, and `a.contains(b)` whether `b` is in `a`, all byte by byte.
 
 A `char` is one grapheme, as Swift's `Character`, not a code point as
 Rust's `char`: `'é'` written as e and an accent mark is one char, and

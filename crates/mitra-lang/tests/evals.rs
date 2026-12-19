@@ -125,7 +125,7 @@ fn two_thens_under_a_machine_integer_check() {
 }
 subject Timer {
     fn later(d: i64) -> t: i64 { Clock::now() + d }
-    fn pair(x: i64) -> r: (bool, bool) { let t = x + 1; (t == 5, !(t < 0) && t <= 2 * 3) }
+    fn pair(x: i64) -> r: (bool, bool) { let t = x / 2; (t == 5, !(t < 0) && t <= 2 * 3) }
     evals timing {
         stub Clock;
         test five {

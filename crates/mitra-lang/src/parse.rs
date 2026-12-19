@@ -4300,14 +4300,18 @@ impl<'c> Parser<'c> {
                 );
                 continue;
             }
-            if matches!(self.peek(), Tok::Word(w) if w == "starts_with")
-                && *self.peek_at(1) == Tok::Sym("(")
-            {
+            let affix = match self.peek() {
+                Tok::Word(w) if w == "starts_with" => Some(Op::StartsWith),
+                Tok::Word(w) if w == "ends_with" => Some(Op::EndsWith),
+                Tok::Word(w) if w == "contains" => Some(Op::Contains),
+                _ => None,
+            };
+            if let Some(op) = affix.filter(|_| *self.peek_at(1) == Tok::Sym("(")) {
                 self.bump();
                 self.bump();
                 let b = self.inner(env)?;
                 self.expect(")")?;
-                e = apply(Op::StartsWith, vec![e, b]);
+                e = apply(op, vec![e, b]);
                 continue;
             }
             // `t.call(x)`: a method, the function of `t`'s part that
@@ -5233,7 +5237,9 @@ impl<'c> Parser<'c> {
             | Op::Div
             | Op::Rem
             | Op::Within
-            | Op::StartsWith => {
+            | Op::StartsWith
+            | Op::EndsWith
+            | Op::Contains => {
                 let args = alike(self, args, env);
                 // A whole number beside a machine integer is one of its type.
                 let machine = args.iter().find_map(|a| match typed(self, env, &a.body) {

@@ -2505,6 +2505,8 @@ impl Mistyped<'_> {
             Op::StartsWith => {
                 "`a.starts_with(b)` takes two sequences of one type, or two texts".to_string()
             }
+            Op::EndsWith => "`a.ends_with(b)` takes two sequences of one type, or two texts".to_string(),
+            Op::Contains => "`a.contains(b)` takes two texts".to_string(),
             Op::Decoded => "`.decoded()` reads a text `[~char]`, giving its letters as a `[char]`, or a sequence".to_string(),
             Op::Fold => match takes.get(1) {
                 Some(start) => format!(

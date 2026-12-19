@@ -413,7 +413,7 @@ fn wrapping_keeps_a_span_that_goes_around_once() {
 #[test]
 fn division_rounds_toward_zero_or_down_as_the_model_says() {
     let row = |q: &str, r: &str| {
-        format!("subject N {{\n    fn div(a: integer, b: integer) -> q: (integer, integer) {{ (a / b, a % b) }} where {{\n        examples {{ (-7, 2) -> ({q}, {r}) }}\n    }}\n}}")
+        format!("subject N {{\n    fn div(a: integer, b: integer) -> q: (integer, integer) {{ if b == 0 {{ (0, 0) }} else {{ (a / b, a % b) }} }} where {{\n        examples {{ (-7, 2) -> ({q}, {r}) }}\n    }}\n}}")
     };
     assert_eq!(findings(&row("-3", "-1")), Vec::<String>::new());
     assert_eq!(findings_with(&row("-4", "1"), floor()), Vec::<String>::new());

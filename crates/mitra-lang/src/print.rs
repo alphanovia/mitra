@@ -1667,10 +1667,15 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
             POSTFIX,
         ),
         // `s.starts_with(b)`, `s.decoded()`.
-        (Op::StartsWith, 2, _) => (
+        (Op::StartsWith | Op::EndsWith | Op::Contains, 2, _) => (
             format!(
-                "{}.starts_with({})",
+                "{}.{}({})",
                 wrap(sim_at(cx, body(0)), POSTFIX),
+                match op {
+                    Op::EndsWith => "ends_with",
+                    Op::Contains => "contains",
+                    _ => "starts_with",
+                },
                 sim_in(cx, body(1))
             ),
             POSTFIX,

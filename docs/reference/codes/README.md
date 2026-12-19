@@ -111,6 +111,7 @@ example, and the fix. The letter says which step found it.
 - [A027](A027.md): a `given` its function's partial body cannot give
 - [A028](A028.md): a `use` that changes nothing
 - [A029](A029.md): an `as` bounds do not show fits
+- [A030](A030.md): a body with no value at some inputs, no claim reading it
 
 ## R (reader): `mitra:` comments in code and the test report
 

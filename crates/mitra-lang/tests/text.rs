@@ -317,3 +317,26 @@ mod bounds {
         lies(&e, Value::Text("b".into()), Span::Text(Box::new(one), None));
     }
 }
+
+/// `a.ends_with(b)` and `a.contains(b)`, byte by byte as `starts_with`
+/// (gap 36, 2026-12-19).
+#[test]
+fn a_text_ends_with_and_contains() {
+    let text = r#"subject Page {
+    fn names(page: [~char], op: [~char]) -> b: bool { page.contains(op) } where {
+        examples { ("<li>land</li>", "land") -> true, ("<li>land</li>", "revert") -> false, ("x", "") -> true }
+    }
+    fn closed(page: [~char]) -> b: bool { page.ends_with("</html>") } where {
+        examples { ("<html></html>") -> true, ("<html>") -> false }
+    }
+    fn last(xs: [integer]) -> b: bool { xs.ends_with([2, 3]) } where {
+        examples { ([1, 2, 3]) -> true, ([3]) -> false }
+    }
+}"#;
+    let out = agreed(text);
+    assert!(out.iter().all(|o| o.contains(": holds")), "{out:?}");
+    let printed = mitra_lang::print::print(&mitra_lang::parse::parse(text).unwrap());
+    assert!(printed.contains("page.contains(op)") && printed.contains("page.ends_with(\"</html>\")"), "{printed}");
+    let errs = errors("subject s { fn f(xs: [integer]) -> b: bool { xs.contains([1]) } }");
+    assert!(errs.iter().any(|e| e.contains("`a.contains(b)` takes two texts")), "{errs:?}");
+}

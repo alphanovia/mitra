@@ -951,6 +951,9 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
         Op::Char(c) => char_literal(cx, c),
         Op::Join => format!("join({}, {})", a(cx, 0), a(cx, 1)),
         Op::StartsWith => format!("({}).starts_with(&{})", a(cx, 0), a(cx, 1)),
+        Op::EndsWith => format!("({}).ends_with(&{})", a(cx, 0), a(cx, 1)),
+        // `String::contains` takes a pattern: a `&str`.
+        Op::Contains => format!("({}).contains({}.as_str())", a(cx, 0), a(cx, 1)),
         Op::Fold => {
             let xs = a(cx, 0);
             let init = a(cx, 1);

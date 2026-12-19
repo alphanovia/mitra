@@ -158,6 +158,7 @@ pub const A026: Code = agree(26);
 pub const A027: Code = agree(27);
 pub const A028: Code = agree(28);
 pub const A029: Code = agree(29);
+pub const A030: Code = agree(30);
 
 const fn evidence(number: u16) -> Code {
     Code {
@@ -431,6 +432,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(A027, "a `given` its function's partial body cannot give"),
     entry(A028, "a `use` that changes nothing"),
     entry(A029, "an `as` bounds do not show fits"),
+    entry(A030, "a body with no value at some inputs, no claim reading it"),
     entry(V001, "a measurement that names no input or output"),
     entry(V002, "a measurement through no tie"),
     entry(

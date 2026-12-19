@@ -1144,8 +1144,14 @@ pub enum Op {
     /// `a.starts_with(b)`: the first values of `a` are those of `b`; of
     /// text, its first bytes.
     StartsWith,
+    /// `a.ends_with(b)`: the last values of `a` are those of `b`; of
+    /// text, its last bytes (gap 36, 2026-12-19).
+    EndsWith,
+    /// `a.contains(b)`: the text `b` is in the text `a`, byte by byte;
+    /// `""` is in every text (gap 36).
+    Contains,
     /// `xs.decoded()`: the sequence an encoded one decodes to; a plain
-    /// one is its own. Text waits for the grapheme decoder.
+    /// one is its own. Text decodes to its graphemes.
     Decoded,
     /// `xs.fold((sum: 0, n: 0)) { x -> (sum + x, n + 1) }`: the values
     /// carried, from the second argument, through each value of the
@@ -1827,7 +1833,8 @@ impl Standard for Simulation {
             (Op::Text(_), []) => Type::Encoded(Box::new(Type::Char)),
             (Op::Char(_), []) => Type::Char,
             (Op::Join, [a @ (Type::Seq(_) | Type::Encoded(_)), b]) if a == b => a.clone(),
-            (Op::StartsWith, [Type::Seq(_) | Type::Encoded(_), _]) if takes[0] == takes[1] => Truth,
+            (Op::StartsWith | Op::EndsWith, [Type::Seq(_) | Type::Encoded(_), _]) if takes[0] == takes[1] => Truth,
+            (Op::Contains, [Type::Encoded(_), _]) if takes[0] == takes[1] => Truth,
             (Op::Decoded, [a @ Type::Seq(_)]) => a.clone(),
             (Op::Decoded, [Type::Encoded(c)]) if **c == Type::Char => Type::Seq(Box::new(Type::Char)),
             (Op::Fold, [Type::Seq(_), start, next]) if next_fits(start, next) => start.clone(),
@@ -2615,7 +2622,7 @@ impl Exact {
             // Made of its values as they are: nothing of them is read.
             Op::Make(_) | Op::Variant(..) | Op::Seq(_) | Op::Let => Ok(args),
             // Compared whole: known all through first.
-            Op::Equal | Op::StartsWith => args.iter().map(|v| self.run.deep(v)).collect::<Result<Vec<Value>, _>>(),
+            Op::Equal | Op::StartsWith | Op::EndsWith | Op::Contains => args.iter().map(|v| self.run.deep(v)).collect::<Result<Vec<Value>, _>>(),
             _ => args.iter().map(|v| self.run.resolve(v)).collect::<Result<Vec<Value>, _>>(),
         };
         // A split: what wanted the value goes with it, for the values
@@ -2704,12 +2711,18 @@ impl Exact {
                 Value::Seq(t.clone(), [a.clone(), b.clone()].concat())
             }
             (Op::StartsWith, [Value::Text(a), Value::Text(b)]) => Truth(a.starts_with(b.as_str())),
-            (Op::StartsWith, [Value::Seq(t, a), Value::Seq(u, b)]) if t == u => {
+            (Op::EndsWith, [Value::Text(a), Value::Text(b)]) => Truth(a.ends_with(b.as_str())),
+            (Op::Contains, [Value::Text(a), Value::Text(b)]) => Truth(a.contains(b.as_str())),
+            (Op::StartsWith | Op::EndsWith, [Value::Seq(t, a), Value::Seq(u, b)]) if t == u => {
                 if b.len() > a.len() {
                     Truth(false)
                 } else {
                     let mut all = true;
-                    for (x, y) in a.iter().zip(b) {
+                    let from = match op {
+                        Op::EndsWith => a.len() - b.len(),
+                        _ => 0,
+                    };
+                    for (x, y) in a[from..].iter().zip(b) {
                         match same(x, y) {
                             Ok(true) => {}
                             Ok(false) => {
@@ -2983,7 +2996,9 @@ impl Exact {
 /// Why a reading has no value, in words.
 pub fn fault_said(e: &Fault<Undefined>) -> String {
     match e {
-        Fault::Op(Undefined::Overflow(why) | Undefined::Ambiguous(why)) => why.clone(),
+        Fault::Op(
+            Undefined::Overflow(why) | Undefined::Ambiguous(why) | Undefined::Index(why) | Undefined::Outside(why),
+        ) => why.clone(),
         Fault::Op(Undefined::DivisionByZero) => "a division by zero".to_string(),
         Fault::Op(Undefined::Unknown(g)) => format!("no value for {g}"),
         Fault::Op(Undefined::Budget(why)) => why.clone(),
@@ -4601,6 +4616,24 @@ impl Ranges {
             (Op::StartsWith, [Span::Text(al, a), Span::Text(bl, b)]) => match (a, b) {
                 (Some(a), Some(b)) => said_span(a.starts_with(b.as_str())),
                 (_, Some(b)) if b.is_empty() => said_span(true),
+                _ => Span::Truth {
+                    yes: compare_lengths_may_fit(al, bl),
+                    no: true,
+                },
+            },
+            (Op::EndsWith | Op::Contains, [Span::Text(al, a), Span::Text(bl, b)]) => match (a, b) {
+                (Some(a), Some(b)) => said_span(match op {
+                    Op::EndsWith => a.ends_with(b.as_str()),
+                    _ => a.contains(b.as_str()),
+                }),
+                (_, Some(b)) if b.is_empty() => said_span(true),
+                _ => Span::Truth {
+                    yes: compare_lengths_may_fit(al, bl),
+                    no: true,
+                },
+            },
+            (Op::EndsWith, [Span::Seq(t, al, _, _), Span::Seq(u, bl, _, _)]) if t == u => match one_length(bl) {
+                Some(0) => said_span(true),
                 _ => Span::Truth {
                     yes: compare_lengths_may_fit(al, bl),
                     no: true,
