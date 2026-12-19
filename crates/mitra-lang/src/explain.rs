@@ -511,7 +511,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
             code: X006,
             at: Path::to(&["explain"]),
             message: format!(
-                "rule `{}`: its premises came to rest on more than {} sets of takings together (`Settings::rests`), and it was left out from then on: what follows from it may not be said",
+                "rule `{}`: its premises came to rest on more than {} sets of takings together, and it was left out from then on: what follows from it may not be said; raise `rests` in `[explain]` of mitra.toml, or rest it on fewer premises (an ensure from fewer requires)",
                 print::print_prop(t),
                 settings.rests
             ),
@@ -522,7 +522,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
             code: X006,
             at: Path::to(&["explain"]),
             message: format!(
-                "judging stopped after {} rounds (`Settings::rounds`): what follows further is not said",
+                "judging stopped after {} rounds: what follows further is not said; raise `rounds` in `[explain]` of mitra.toml",
                 settings.rounds
             ),
         });
