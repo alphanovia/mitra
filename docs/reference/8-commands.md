@@ -323,6 +323,10 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
 - A function linked through its part's tie whose code has no function
   of its name is to generate, and said.
 - A function to generate is a task (below).
+- A record whose fields the model leaves open (`record;`) is a type to
+  write, a task too: the agent writes the struct (with `Clone`, `Debug`,
+  `PartialEq`), the library takes it in (`pub use generated::ID::Name`).
+  An environment's functions tied to no code are tasks as any other.
 - A form the emitter does not write yet is refused (G004), and nothing
   is written.
 

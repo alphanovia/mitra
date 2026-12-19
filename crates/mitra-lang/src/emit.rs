@@ -59,6 +59,9 @@ pub struct Task {
     pub facts: Vec<(String, String, String)>,
     /// Its facts not written as tests, each with why.
     pub untested: Vec<String>,
+    /// A type to write, not a function: a record whose fields the model
+    /// leaves open. Its signature is `pub struct Name`.
+    pub record: bool,
 }
 
 struct Cx<'a> {
@@ -247,9 +250,20 @@ pub fn emit(
                 body.push_str(&format!("pub use {code} as {};\n\n", cx.name(&r.name)));
                 continue;
             }
+            // A record whose fields the model leaves open (an
+            // environment's connection, a client) is a task: whoever
+            // writes the code writes its type (the user's target,
+            // 2026-12-19: generate writes all the program uses).
             let Some(fields) = &r.fields else {
                 cx.at = r.name.clone();
-                cx.no("an opaque record");
+                if !r.params.is_empty() {
+                    cx.no("a generic opaque record");
+                    continue;
+                }
+                let rust = cx.name(&r.name);
+                let id = task_id(&r.name);
+                body.push_str(&format!("pub use generated::{id}::{rust};\n\n"));
+                todo.push(Task { path: r.name.clone(), id, record: true, signature: format!("pub struct {rust}"), ..Task::default() });
                 continue;
             };
             let params = params(&r.params);
@@ -378,7 +392,7 @@ pub fn emit(
     }
     out.push_str(&body);
     if !todo.is_empty() {
-        out.push_str("// The functions to generate: each its own file, `src/generated/ID.rs`.\nmod generated;\n");
+        out.push_str("// The functions and types to generate: each its own file, `src/generated/ID.rs`.\nmod generated;\n");
         let facts: Vec<&(String, String, String)> = todo.iter().flat_map(|t| &t.facts).collect();
         if !facts.is_empty() {
             out.push_str("\n// The facts of the functions to generate, as tests.\n#[cfg(test)]\nmod mitra_facts {\n    use super::*;\n");
@@ -602,7 +616,7 @@ fn task(cx: &mut Cx, f: &Function, path: &str, name: &str, generics: &str, gives
     let signature = format!("pub fn {name}{generics}({}) -> {gives}", takes.join(", "));
     let args: Vec<String> = f.takes.iter().map(|(n, _)| if n == "self" { "self".to_string() } else { ident(n) }).collect();
     let (facts, untested) = fact_tests(cx, f, part, name, &id);
-    todo.push(Task { path: path.to_string(), id: id.clone(), why, signature, facts, untested });
+    todo.push(Task { path: path.to_string(), id: id.clone(), why, signature, facts, untested, record: false });
     format!("generated::{id}::{name}({})", args.join(", "))
 }
 

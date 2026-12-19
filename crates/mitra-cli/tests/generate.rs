@@ -774,3 +774,46 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
     assert!(built.status.success(), "{}\n{lib}", String::from_utf8_lossy(&built.stderr));
     assert_eq!(Command::new(target.join("debug/net-app")).status().unwrap().code(), Some(0));
 }
+
+/// A record whose fields the model leaves open (`record;`) is a task
+/// for its type (the user's target, 2026-12-19: generate writes all the
+/// program uses, environments too): the agent writes the struct, the
+/// functions of the environment beside it, and the program runs.
+#[test]
+fn an_open_record_is_a_type_to_write() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("open-record");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        project.join("app.mitra"),
+        "// A greeter that asks the world the hour.\n\
+         environment Hours {\n    record;\n    fn open() -> c: Hours;\n    // The hour now, 0 to 23.\n    fn hour(self) -> h: i64;\n}\n\n\
+         subject Greet {\n    fn word(h: i64) -> w: [~char] { if h < 12 { \"morning\\n\" } else { \"evening\\n\" } }\n    \
+         fn main(args: [[~char]]) -> e: Exit {\n        let c = Hours::open();\n        let io = Terminal {};\n        \
+         match io.write(word(c.hour())) { Ok(_u) => Exit::Success, Err(_x) => Exit::Failure(1) }\n    }\n}\n",
+    )
+    .unwrap();
+    let generate = |extra: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "app.mitra", "--out", "gen"]).args(extra).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap() + &String::from_utf8(o.stderr).unwrap())
+    };
+    let (code, text) = generate(&[]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("task    Hours: to write"), "{text}");
+    let work = project.join(".mitra/generate");
+    let task = std::fs::read_to_string(work.join("tasks/hours.md")).unwrap();
+    assert!(task.contains("# Write the type `Hours`"), "{task}");
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    assert!(lib.contains("pub use generated::hours::Hours;"), "{lib}");
+    let put = |id: &str, code: &str| std::fs::write(work.join(format!("crate/src/generated/{id}.rs")), format!("#[allow(unused_imports)]\nuse crate::*;\n\n{code}\n")).unwrap();
+    put("hours", "#[derive(Clone, Debug, PartialEq)]\npub struct Hours {\n    pub hour: i64,\n}");
+    put("hours__open", "pub fn open() -> Hours {\n    Hours { hour: 9 }\n}");
+    put("hours__hour", "pub fn hour(this: &Hours) -> i64 {\n    this.hour\n}");
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("locked  Hours: its type builds with the library"), "{text}");
+    let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
+    let run = Command::new("cargo").current_dir(project.join("gen")).env("CARGO_TARGET_DIR", &target).args(["run", "--quiet"]).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "morning\n", "{}", String::from_utf8_lossy(&run.stderr));
+}

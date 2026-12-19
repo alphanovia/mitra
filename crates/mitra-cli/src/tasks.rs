@@ -132,6 +132,22 @@ fn shown(dir: &Path) -> String {
 }
 
 fn stub(t: &Task, slice: Option<&Slice>) -> String {
+    if t.record {
+        return format!(
+            "// `{path}` of the model, a record whose fields the model leaves open: write\n\
+             // its type. What it must be is in .mitra/generate/tasks/{id}.md. Keep its name:\n\
+             // the library uses it so. Everything of the crate is in scope (src/lib.rs).\n\
+             #[allow(unused_imports)]\n\
+             use crate::*;\n\
+             #[allow(unused_imports)]\n\
+             use mitra_std::*;\n\n\
+             #[derive(Clone, Debug, PartialEq)]\n\
+             {sig} {{\n    // {MARK} `{path}` is to be generated\")\n}}\n",
+            path = t.path,
+            id = t.id,
+            sig = t.signature,
+        );
+    }
     let asked = match slice {
         Some(s) if s.mitra_first => {
             format!("// This task asks a body in Mitra first ({}): to answer in Rust\n// instead, say why on a line `// why: …` here.\n", s.reason)
@@ -491,6 +507,7 @@ pub fn run(
                 let _ = std::fs::remove_file(&task_file);
                 let claims = t.facts.iter().filter(|(_, _, shown)| shown.starts_with("claim ")).count();
                 done.lines.push(match claims {
+                    _ if t.record => format!("locked  {}: its type builds with the library", t.path),
                     0 => format!("locked  {}: its code builds and keeps its {} facts", t.path, t.facts.len()),
                     _ => format!("locked  {}: its code builds and keeps its {} facts and {claims} claims", t.path, t.facts.len() - claims),
                 });
@@ -934,6 +951,9 @@ fn task_text(
     again: &str,
     crates: &Crates,
 ) -> String {
+    if t.record {
+        return record_text(t, code_file, errors, attempts, stale, again, crates);
+    }
     let mut s = format!("# Write `{}`\n\n", t.path);
     let in_mitra = format!(
         "a body in Mitra, in `{}`: write it in place of `_`, keep the signature (the model's facts and claims are kept as they are). Mitra checks it in the model, then compiles it",
@@ -987,6 +1007,29 @@ fn task_text(
     if waits {
         s.push_str("## Not checked yet\n\nIts code is written and builds, but its facts reach a function still to write (or held back by its own fault): it is checked on the next run.\n\n");
     }
+    if !errors.is_empty() {
+        s.push_str(&format!("## What failed (attempt {attempts})\n\nThe code written last did not pass. Fix it:\n\n"));
+        for e in errors {
+            s.push_str(&format!("```\n{}\n```\n\n", e.trim_end()));
+        }
+    }
+    s
+}
+
+/// The task of a type: a record whose fields the model leaves open.
+fn record_text(t: &Task, code_file: &Path, errors: &[String], attempts: u32, stale: bool, again: &str, crates: &Crates) -> String {
+    let mut s = format!("# Write the type `{}`\n\n", t.path);
+    s.push_str(&format!(
+        "The model leaves the fields of `{}` open (`record;`): what it holds is the code's choice, a connection or a client for an environment. Write it as Rust, in `{}`: keep its name, and give it `Clone`, `Debug` and `PartialEq` (the library's values need them: derive them, or write them by hand for a field that has none). Use the crate's types (`src/lib.rs`, written by Mitra: read it, do not change it).\n\nThe functions of the model that make it or read it are tasks too: what they must do says what it must hold.\n\nChange no other file. When it is written, run:\n\n    {again}\n\n",
+        t.path,
+        code_file.display()
+    ));
+    if stale {
+        s.push_str("The model of this type changed since its last task: this task is the new one. Code already written is checked against it.\n\n");
+    }
+    s.push_str(&format!("## The type\n\n```rust\n{} {{ … }}\n```\n\n", t.signature));
+    s.push_str(&crates_text(crates));
+    s.push_str("## How it is checked\n\nThe crate must build with it: nothing else of the model reads its fields.\n\n");
     if !errors.is_empty() {
         s.push_str(&format!("## What failed (attempt {attempts})\n\nThe code written last did not pass. Fix it:\n\n"));
         for e in errors {
