@@ -45,6 +45,10 @@
 //! exclude = ["experiments", "/old/*.mitra"]
 //! [text]                  # the Unicode version `s.decoded()` reads letters by
 //! unicode = "18.0.0"      # only the decoder's own is taken
+//! [dependencies]          # what code `mitra generate` writes may use
+//! axum = "0.7"            # allowed, within this version
+//! tokio = { version = "1", use = "mandatory" }   # must be used
+//! openssl = { use = "refused" }                  # never, at any depth
 //! ```
 //!
 //! Nothing given is left unread: a section, a key or a value Mitra does
@@ -74,6 +78,36 @@ pub struct Settings {
     pub generate: Generate,
     /// `[project]`: what of the root's files is not read.
     pub project: Project,
+    /// `[dependencies]`: the crates generated code may use. One not
+    /// listed is refused.
+    pub dependencies: Vec<Dependency>,
+}
+
+/// A crate of `[dependencies]` (the user's, 2026-12-19): allowed (the
+/// default), mandatory (the code written must use it), or refused (not
+/// in the build, at any depth). Allowed and mandatory name a version.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dependency {
+    pub name: String,
+    pub version: Option<String>,
+    pub usage: Usage,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Usage {
+    Allowed,
+    Mandatory,
+    Refused,
+}
+
+impl Usage {
+    pub fn word(self) -> &'static str {
+        match self {
+            Usage::Allowed => "allowed",
+            Usage::Mandatory => "mandatory",
+            Usage::Refused => "refused",
+        }
+    }
 }
 
 /// The `.mitra` files under the root that are not read, each as a line
@@ -148,6 +182,8 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("generate", &["name", "library"]),
     ("project", &["exclude"]),
     ("text", &["unicode"]),
+    // Its keys are the crates' names.
+    ("dependencies", &[]),
 ];
 
 type Result<T> = std::result::Result<T, ParseError>;
@@ -185,6 +221,12 @@ pub fn read(text: &str) -> Result<Settings> {
                 format!("`{section_name}` is a section: `[{section_name}]`"),
             ));
         };
+        if *section_name == "dependencies" {
+            for (key, value) in entries {
+                s.dependencies.push(dependency(key, value, &fail)?);
+            }
+            continue;
+        }
         for (key, value) in entries {
             let key_name = key.get_ref().as_ref();
             if !keys.contains(&key_name) {
@@ -370,6 +412,59 @@ pub fn read(text: &str) -> Result<Settings> {
     s.explain.points = s.agree.points;
     s.parse.depth = depth.unwrap_or(2 * s.agree.budget.depth);
     Ok(s)
+}
+
+/// One crate of `[dependencies]`: `name = "0.7"`, or `name = { version
+/// = "0.7", use = "mandatory" }`.
+fn dependency(
+    key: &Spanned<std::borrow::Cow<'_, str>>,
+    value: &Spanned<DeValue>,
+    fail: &dyn Fn(Range<usize>, String) -> ParseError,
+) -> Result<Dependency> {
+    let name = key.get_ref().to_string();
+    let mut d = Dependency { name: name.clone(), version: None, usage: Usage::Allowed };
+    match value.get_ref() {
+        DeValue::String(v) => d.version = Some(v.to_string()),
+        DeValue::Table(t) => {
+            for (k, v) in t {
+                match (k.get_ref().as_ref(), v.get_ref()) {
+                    ("version", DeValue::String(w)) => d.version = Some(w.to_string()),
+                    ("use", DeValue::String(w)) => {
+                        d.usage = match w.as_ref() {
+                            "allowed" => Usage::Allowed,
+                            "mandatory" => Usage::Mandatory,
+                            "refused" => Usage::Refused,
+                            _ => {
+                                return Err(fail(
+                                    v.span(),
+                                    format!("`use` of `{name}` is \"allowed\" (the default), \"mandatory\" or \"refused\", not `{}`", shown(v)),
+                                ))
+                            }
+                        }
+                    }
+                    (k2 @ ("version" | "use"), _) => {
+                        return Err(fail(v.span(), format!("`{k2}` of `{name}` is a text, not `{}`", shown(v))))
+                    }
+                    (other, _) => {
+                        return Err(fail(
+                            k.span(),
+                            format!("no key `{other}` for a dependency: it has `version` and `use` (features and the rest are the crate's Cargo.toml, a task of `mitra generate`)"),
+                        ))
+                    }
+                }
+            }
+        }
+        _ => {
+            return Err(fail(
+                value.span(),
+                format!("`{name}` is a version, `{name} = \"1\"`, or a table, `{name} = {{ version = \"1\", use = \"mandatory\" }}`, not `{}`", shown(value)),
+            ))
+        }
+    }
+    if d.version.is_none() && d.usage != Usage::Refused {
+        return Err(fail(key.span(), format!("`{name}` is {}, and names no version: `{name} = {{ version = \"1\", use = \"{}\" }}`", d.usage.word(), d.usage.word())));
+    }
+    Ok(d)
 }
 
 /// `a`, `b` and `c`.

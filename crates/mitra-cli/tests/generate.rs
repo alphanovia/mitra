@@ -362,6 +362,72 @@ fn a_fault_holds_back_only_its_function() {
     assert!(std::fs::read_to_string(project.join("gen/generate.lock")).unwrap().contains("wc__lines Wc::lines "));
 }
 
+/// mitra.toml's `[dependencies]` (the user's, 2026-12-19): a crate not
+/// listed is refused, a refused one is refused at any depth, a mandatory
+/// one must be used. `Cargo.toml` is the agent's to adapt, a task held
+/// to them; while it breaks them, the code is built on Mitra's own.
+#[test]
+fn the_crates_mitra_toml_lists_hold_the_code_written() {
+    let root = std::fs::canonicalize(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).unwrap();
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("wc-crates");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(
+        project.join("mitra.toml"),
+        "[dependencies]\nnum = \"0.4\"\nnum-traits = { version = \"0.2\", use = \"mandatory\" }\nnum-complex = { use = \"refused\" }\n",
+    )
+    .unwrap();
+    opaque_lines(&root, &project);
+    let generate = |extra: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "wc.mitra", "--out", "gen"]).args(extra).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    assert_eq!(generate(&[]).0, Some(3));
+    let work = project.join(".mitra/generate");
+    let task = std::fs::read_to_string(work.join("tasks/wc__lines.md")).unwrap();
+    assert!(task.contains("allowed: `num` 0.4"), "{task}");
+    assert!(task.contains("mandatory, already in `Cargo.toml`, to use where they fit in place of another way: `num-traits` 0.2"), "{task}");
+    assert!(task.contains("refused, at any depth: `num-complex`"), "{task}");
+    let cargo = work.join("crate/Cargo.toml");
+    assert!(std::fs::read_to_string(&cargo).unwrap().contains("num-traits = \"0.2\""));
+    let body = |id: &str, code: &str| {
+        let file = work.join(format!("crate/src/generated/{id}.rs"));
+        let text = std::fs::read_to_string(&file).unwrap();
+        let text = match text.lines().any(|l| l.starts_with("// why:")) {
+            true => text,
+            false => text.replacen("pub fn ", "// why: the test answers in Rust\npub fn ", 1),
+        };
+        let start = text.find("    todo!(").or_else(|| text.find("    // body")).unwrap();
+        let end = text.rfind('}').unwrap();
+        std::fs::write(&file, format!("{}    // body\n{code}\n{}", &text[..start], &text[end..])).unwrap();
+    };
+    body("wc__lines", "    BigInt::from(t.matches('\\n').count() + usize::from(!t.is_empty() && !t.ends_with('\\n')))");
+    body("wc__shown", "    format!(\"{n}\\n\")");
+    // A crate not listed: refused, the code built and locked without it.
+    let base = std::fs::read_to_string(&cargo).unwrap();
+    std::fs::write(&cargo, base.replace("[dependencies]\n", "[dependencies]\nitoa = \"1\"\n")).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("locked  Wc::lines") && text.contains("locked  Wc::shown"), "{text}");
+    assert!(text.contains("task    Cargo.toml: `itoa` (in `[dependencies]`) is not in mitra.toml's `[dependencies]`"), "{text}");
+    // An allowed crate that brings a refused one.
+    std::fs::write(&cargo, base.replace("[dependencies]\n", "[dependencies]\nnum = \"0.4\"\n")).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("task    Cargo.toml: `num-complex` is refused by mitra.toml, and the build has it through another crate"), "{text}");
+    // Nothing refused, but the mandatory crate used nowhere.
+    std::fs::write(&cargo, &base).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("task    Cargo.toml: `num-traits` is mandatory in mitra.toml, and no function's code uses it yet"), "{text}");
+    // Used: done, `Cargo.toml` accepted into the crate written and locked.
+    body("wc__shown", "    let _zero: BigInt = num_traits::Zero::zero();\n    format!(\"{n}\\n\")");
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(std::fs::read_to_string(project.join("gen/Cargo.toml")).unwrap().contains("num-traits = \"0.2\""));
+    assert!(std::fs::read_to_string(project.join("gen/generate.lock")).unwrap().contains("Cargo.toml Cargo.toml "));
+}
+
 #[test]
 fn a_form_the_emitter_does_not_write_is_refused_and_nothing_is_written() {
     let dir = std::env::temp_dir().join(format!("mitra-emit-{}", std::process::id()));

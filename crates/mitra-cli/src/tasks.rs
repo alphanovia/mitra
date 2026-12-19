@@ -27,6 +27,7 @@
 //! model or the crate refuses, 2 a wrong command line.
 
 use mitra_lang::emit::Task;
+use mitra_store::settings::{Dependency, Usage};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -42,6 +43,8 @@ pub struct Done {
     pub faults: Vec<(String, String)>,
     /// Tasks whose check waits on such a function.
     pub held: usize,
+    /// What `Cargo.toml` breaks of mitra.toml's `[dependencies]`: a task.
+    pub cargo: Vec<String>,
     /// One line per task, for the command's output.
     pub lines: Vec<String>,
 }
@@ -162,6 +165,13 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 /// function accepted, checked, or a task. `tasks` are the functions left
 /// in Rust; `bodies` what came of the bodies written in Mitra (checked
 /// in the model before); `again` the command line that continues.
+/// The crates the code written may use (`[dependencies]` of
+/// mitra.toml), and the `Cargo.toml` Mitra writes, the agent's base.
+pub struct Crates<'a> {
+    pub manifest: &'a [Dependency],
+    pub base: &'a str,
+}
+
 pub fn run(
     dir: &Path,
     work: &Path,
@@ -169,13 +179,14 @@ pub fn run(
     slices: &BTreeMap<String, Slice>,
     bodies: &BTreeMap<String, crate::bodies::Outcome>,
     again: &str,
+    crates: &Crates,
 ) -> Result<Done, String> {
     let mut lock = read_lock(dir);
     let mods: String = tasks.iter().map(|t| format!("pub mod {};\n", t.id)).collect();
     let mods = format!("// Written by `mitra generate`: the functions to generate, a file each.\n{mods}");
     write(&dir.join("src/generated/mod.rs"), &mods)?;
     // The bodies in Mitra accepted: kept in the crate written, locked.
-    let mut done = Done { locked: 0, pending: 0, failed: 0, broken: None, faults: vec![], held: 0, lines: vec![] };
+    let mut done = Done { locked: 0, pending: 0, failed: 0, broken: None, faults: vec![], held: 0, cargo: vec![], lines: vec![] };
     let mut status = vec![];
     for (id, outcome) in bodies {
         let crate::bodies::Outcome::Accepted { text } = outcome else { continue };
@@ -197,6 +208,8 @@ pub fn run(
             json(&work.join(format!("bodies/{id}.mitra")).display().to_string())
         ));
     }
+    let krate = work.join("crate");
+    let cargo_text = cargo_files(dir, work, &krate, crates, &lock, !tasks.is_empty() || !bodies.is_empty())?;
     if tasks.is_empty() {
         write(&dir.join("generate.lock"), &lock_text(&lock))?;
         if !bodies.is_empty() {
@@ -207,7 +220,6 @@ pub fn run(
         }
         return Ok(done);
     }
-    let krate = work.join("crate");
     write(&krate.join("src/generated/mod.rs"), &mods)?;
     write(&work.parent().unwrap_or(work).join(".gitignore"), "# Mitra's work folder (`mitra generate`): never committed.\n*\n")?;
     let (out, mut state) = read_state(work);
@@ -289,7 +301,26 @@ pub fn run(
     }
     let mut live: BTreeSet<String> = to_check.iter().map(|t| t.id.clone()).chain(was_locked.iter().cloned()).filter(|id| !errors.contains_key(id)).collect();
     let stubs: BTreeMap<String, String> = tasks.iter().map(|t| (t.id.clone(), stub(t, slices.get(&t.path)))).collect();
-    let mut copy = Copy::new(&krate, &work.join("check"), stubs)?;
+    // `Cargo.toml`, as the agent left it, held to mitra.toml: a crate not
+    // listed or refused, another version, or a refused crate anywhere in
+    // what Cargo resolves. Broken, the check builds on Mitra's own.
+    let mut cargo_errors = held_to(crates, &cargo_text);
+    let mut copy = Copy::new(&krate, &work.join("check"), stubs, &cargo_text)?;
+    if !cargo_errors.is_empty() {
+        copy.cargo_toml = crates.base.to_string();
+    } else if crates.manifest.iter().any(|d| d.usage == Usage::Refused) {
+        let (ok, text) = copy.cargo(&BTreeSet::new(), &["metadata", "--format-version", "1", "--color", "never"])?;
+        let packages = std::fs::read_to_string(work.join("check/Cargo.lock")).map(|t| mitra_store::cargo::locked(&t)).unwrap_or_default();
+        if !ok {
+            cargo_errors.push(format!("Cargo cannot resolve it:\n{}", text.lines().filter(|l| !l.starts_with('{')).collect::<Vec<_>>().join("\n")));
+        }
+        for d in crates.manifest.iter().filter(|d| d.usage == Usage::Refused && packages.contains(&d.name)) {
+            cargo_errors.push(format!("`{}` is refused by mitra.toml, and the build has it through another crate (see `cargo tree -i {}`)", d.name, d.name));
+        }
+        if !cargo_errors.is_empty() {
+            copy.cargo_toml = crates.base.to_string();
+        }
+    }
     let mut broken = None;
     let mut tested = String::new();
     loop {
@@ -408,6 +439,36 @@ pub fn run(
         }
     }
     done.faults = copy.gutted.clone();
+    // `Cargo.toml` accepted with the code it built: in `DIR`, locked.
+    if cargo_errors.is_empty() && broken.is_none() {
+        write(&dir.join("Cargo.toml"), &cargo_text)?;
+        lock.insert("Cargo.toml".to_string(), Accepted { path: "Cargo.toml".to_string(), slice: hash(crates.base), code: hash(&cargo_text), form: "toml".to_string() });
+    }
+    // A mandatory crate the code written uses nowhere: once no function
+    // is left to write, the `Cargo.toml` task says so.
+    let written: Vec<String> = tasks
+        .iter()
+        .filter_map(|t| std::fs::read_to_string(krate.join(format!("src/generated/{}.rs", t.id))).ok())
+        .filter(|text| !text.contains(MARK))
+        .collect();
+    let mut unused = vec![];
+    for d in crates.manifest.iter().filter(|d| d.usage == Usage::Mandatory) {
+        let ident = d.name.replace('-', "_");
+        let uses = |t: &String| t.contains(&format!("{ident}::")) || t.contains(&format!("use {ident}")) || t.contains(&format!("extern crate {ident}"));
+        if !written.iter().any(uses) {
+            unused.push(format!("`{}` is mandatory in mitra.toml, and no function's code uses it yet: use it where it fits, in place of another way", d.name));
+        }
+    }
+    let left = tasks.iter().any(|t| state.get(&t.id).is_some_and(|k| k.state == "pending" || k.state == "failed"));
+    let notes = match left {
+        true => unused,
+        false => {
+            cargo_errors.extend(unused);
+            vec![]
+        }
+    };
+    done.cargo = cargo_errors.clone();
+    write(&work.join("tasks/Cargo.toml.md"), &cargo_task(crates, &krate.join("Cargo.toml"), &cargo_errors, &notes, again))?;
     // A body in Mitra that failed: its task again, with what failed.
     for (id, outcome) in bodies {
         let crate::bodies::Outcome::Failed { errors: said } = outcome else { continue };
@@ -448,7 +509,7 @@ pub fn run(
                 let waits = unchecked.contains(&t.id);
                 let was = stale.contains(&t.id);
                 let mitra_file = work.join(format!("bodies/{}.mitra", t.id));
-                write(&task_file, &task_text(t, &code_file, &mitra_file, slices.get(&t.path), &errs, kept.attempts, waits, was, again))?;
+                write(&task_file, &task_text(t, &code_file, &mitra_file, slices.get(&t.path), &errs, kept.attempts, waits, was, again, crates))?;
                 done.lines.push(match (failed, waits) {
                     (true, _) => format!("task    {}: failed its check ({} errors, attempt {}), {}", t.path, errs.len(), kept.attempts, task_file.display()),
                     (false, true) => format!("task    {}: written, not checked yet (it calls code still to write, or the crate is Mitra's fault), {}", t.path, task_file.display()),
@@ -472,7 +533,14 @@ pub fn run(
             errors.get(&t.id).map_or(0, |e| e.len())
         ));
     }
-    let overall = match (done.broken.is_some(), done.pending + done.failed + done.held + done.faults.len()) {
+    status.push(format!(
+        "    {{\"function\": null, \"id\": \"Cargo.toml\", \"state\": {}, \"asks\": \"toml\", \"attempts\": 0, \"file\": {}, \"mitra_file\": null, \"task\": {}, \"errors\": {}}}",
+        json(if done.cargo.is_empty() { "locked" } else { "failed" }),
+        json(&krate.join("Cargo.toml").display().to_string()),
+        json(&work.join("tasks/Cargo.toml.md").display().to_string()),
+        done.cargo.len()
+    ));
+    let overall = match (done.broken.is_some(), done.pending + done.failed + done.held + done.faults.len() + done.cargo.len()) {
         (true, _) => "refused",
         (false, 0) => "done",
         _ => "pending",
@@ -502,6 +570,8 @@ const GUTTED: &str = "mitra generate: G006";
 /// only while it is checked (`live`), else its stub; and `src/lib.rs`
 /// with the bodies of functions Mitra wrote wrong put out.
 struct Copy {
+    /// The `Cargo.toml` built with: the agent's, or Mitra's own.
+    cargo_toml: String,
     from: PathBuf,
     to: PathBuf,
     stubs: BTreeMap<String, String>,
@@ -511,9 +581,9 @@ struct Copy {
 }
 
 impl Copy {
-    fn new(from: &Path, to: &Path, stubs: BTreeMap<String, String>) -> Result<Copy, String> {
+    fn new(from: &Path, to: &Path, stubs: BTreeMap<String, String>, cargo_toml: &str) -> Result<Copy, String> {
         let lib = std::fs::read_to_string(from.join("src/lib.rs")).map_err(|e| format!("cannot read {}: {e}", from.join("src/lib.rs").display()))?;
-        Ok(Copy { from: from.to_path_buf(), to: to.to_path_buf(), stubs, lib, gutted: vec![] })
+        Ok(Copy { cargo_toml: cargo_toml.to_string(), from: from.to_path_buf(), to: to.to_path_buf(), stubs, lib, gutted: vec![] })
     }
 
     /// Cargo in the copy, `live` the functions whose code is in.
@@ -527,6 +597,7 @@ impl Copy {
             put(&self.to.join(format!("src/generated/{id}.rs")), &text)?;
         }
         put(&self.to.join("src/lib.rs"), &self.lib)?;
+        put(&self.to.join("Cargo.toml"), &self.cargo_toml)?;
         cargo(&self.to, args)
     }
 
@@ -538,7 +609,7 @@ impl Copy {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_string();
             let rel = path.strip_prefix(&self.from).unwrap_or(&path).to_string_lossy().replace('\\', "/");
-            if rel == "target" || rel == "src/lib.rs" || rel == "Cargo.lock" {
+            if rel == "target" || rel == "src/lib.rs" || rel == "Cargo.lock" || rel == "Cargo.toml" {
                 continue;
             }
             if path.is_dir() {
@@ -609,6 +680,154 @@ impl Copy {
         }
         true
     }
+}
+
+/// The `Cargo.toml` files: the work crate's, the agent's to adapt, kept
+/// across runs (Mitra's base changed, the agent's lines are carried onto
+/// the new one); `DIR`'s, the one last accepted while the base holds,
+/// else Mitra's. The work crate's text, given back.
+fn cargo_files(dir: &Path, work: &Path, krate: &Path, crates: &Crates, lock: &BTreeMap<String, Accepted>, working: bool) -> Result<String, String> {
+    let at_dir = std::fs::read_to_string(dir.join("Cargo.toml")).ok();
+    let accepted = lock.get("Cargo.toml").is_some_and(|a| a.slice == hash(crates.base) && at_dir.as_deref().is_some_and(|t| hash(t) == a.code));
+    if !accepted {
+        write(&dir.join("Cargo.toml"), crates.base)?;
+    }
+    if !working {
+        return Ok(crates.base.to_string());
+    }
+    let file = krate.join("Cargo.toml");
+    let kept = work.join("cargo.base");
+    let text = match (std::fs::read_to_string(&file), std::fs::read_to_string(&kept)) {
+        (Ok(current), Ok(old)) if current != old => merge(&old, &current, crates.base),
+        // First run, or the work folder of an earlier Mitra: from `DIR`'s
+        // accepted one when there is one.
+        (Ok(_), Err(_)) | (Err(_), _) if accepted => at_dir.unwrap_or_else(|| crates.base.to_string()),
+        _ => crates.base.to_string(),
+    };
+    write(&file, &text)?;
+    write(&kept, crates.base)?;
+    Ok(text)
+}
+
+/// TOML's tables, each with its lines (the first, before any header, "").
+fn tables(text: &str) -> Vec<(String, Vec<String>)> {
+    let mut out: Vec<(String, Vec<String>)> = vec![(String::new(), vec![])];
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            out.push((t.to_string(), vec![]));
+        } else if !t.is_empty() {
+            if let Some(last) = out.last_mut() {
+                last.1.push(line.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// The agent's changes to `old` (lines added and taken out, table by
+/// table) made again on `new`, Mitra's base of this run.
+fn merge(old: &str, current: &str, new: &str) -> String {
+    let (old, current, mut out) = (tables(old), tables(current), tables(new));
+    let in_table = |ts: &[(String, Vec<String>)], h: &str, l: &String| ts.iter().any(|(t, ls)| t == h && ls.contains(l));
+    for (h, lines) in &old {
+        for l in lines.iter().filter(|l| !in_table(&current, h, l)) {
+            if let Some((_, ls)) = out.iter_mut().find(|(t, _)| t == h) {
+                ls.retain(|x| x != l);
+            }
+        }
+    }
+    for (h, lines) in &current {
+        for l in lines.iter().filter(|l| !in_table(&old, h, l)) {
+            match out.iter_mut().find(|(t, _)| t == h) {
+                Some((_, ls)) if !ls.contains(l) => ls.push(l.clone()),
+                Some(_) => {}
+                None => out.push((h.clone(), vec![l.clone()])),
+            }
+        }
+    }
+    let mut text = String::new();
+    for (h, lines) in out {
+        if !h.is_empty() {
+            text.push_str(&format!("\n{h}\n"));
+        }
+        for l in lines {
+            text.push_str(&l);
+            text.push('\n');
+        }
+    }
+    text.trim_start().to_string()
+}
+
+/// What of mitra.toml's `[dependencies]` the `Cargo.toml` written breaks:
+/// each crate it adds must be listed, not refused, from the registry, at
+/// the version listed. Mitra's own (mitra-std, your crates) are kept.
+fn held_to(crates: &Crates, text: &str) -> Vec<String> {
+    let deps = match mitra_store::cargo::dependencies(text) {
+        Ok(d) => d,
+        Err(e) => return vec![format!("it is {e}")],
+    };
+    let own = mitra_store::cargo::dependencies(crates.base).unwrap_or_default();
+    let mut errors = vec![];
+    for d in deps {
+        if own.iter().any(|o| o.key == d.key && o.table == d.table) {
+            continue;
+        }
+        let Some(m) = crates.manifest.iter().find(|m| m.name == d.name) else {
+            errors.push(format!("`{}` (in `[{}]`) is not in mitra.toml's `[dependencies]`, and a crate not listed is refused: ask for it there", d.name, d.table));
+            continue;
+        };
+        match (m.usage, d.local, &d.version, &m.version) {
+            (Usage::Refused, ..) => errors.push(format!("`{}` is refused by mitra.toml: do without it", d.name)),
+            (_, true, ..) => errors.push(format!("`{}` comes from a path or git: mitra.toml allows it from the registry, `version = \"{}\"`", d.name, m.version.clone().unwrap_or_default())),
+            (_, _, Some(v), Some(want)) if v != want => {
+                errors.push(format!("`{}` asks version `{v}`, and mitra.toml allows `{want}`: write `\"{want}\"`", d.name))
+            }
+            (_, _, None, Some(want)) => errors.push(format!("`{}` names no version: write `\"{want}\"`, as mitra.toml does", d.name)),
+            _ => {}
+        }
+    }
+    errors
+}
+
+/// The crates mitra.toml lets the code use, as a task shows them.
+fn crates_text(crates: &Crates) -> String {
+    let of = |u: Usage| -> Vec<String> {
+        crates.manifest.iter().filter(|d| d.usage == u).map(|d| format!("`{}`{}", d.name, d.version.as_ref().map_or(String::new(), |v| format!(" {v}")))).collect()
+    };
+    let (allowed, mandatory, refused) = (of(Usage::Allowed), of(Usage::Mandatory), of(Usage::Refused));
+    let mut s = String::from("## Crates\n\nFrom mitra.toml's `[dependencies]`: Rust's standard library and mitra-std always; ");
+    s.push_str(&match allowed.is_empty() {
+        true => "no other crate is allowed".to_string(),
+        false => format!("allowed: {} (add one to `Cargo.toml` at that version to use it)", allowed.join(", ")),
+    });
+    if !mandatory.is_empty() {
+        s.push_str(&format!("; mandatory, already in `Cargo.toml`, to use where they fit in place of another way: {}", mandatory.join(", ")));
+    }
+    if !refused.is_empty() {
+        s.push_str(&format!("; refused, at any depth: {}", refused.join(", ")));
+    }
+    s.push_str(". A crate not listed is refused.\n\n");
+    s
+}
+
+/// The task of `Cargo.toml`.
+fn cargo_task(crates: &Crates, file: &Path, errors: &[String], notes: &[String], again: &str) -> String {
+    let mut s = format!(
+        "# Adapt `Cargo.toml`\n\n`{}` is Mitra's, and yours to adapt for what the model does not say: a crate the code uses, its features, build settings. Keep what Mitra wrote (the library, the programs, mitra-std, your crates); when the model changes, Mitra writes its part again and carries your lines over. Then run:\n\n    {again}\n\n",
+        file.display()
+    );
+    s.push_str(&crates_text(crates));
+    for n in notes {
+        s.push_str(&format!("- {n}\n"));
+    }
+    if !errors.is_empty() {
+        s.push_str("## What failed\n\nWhile it does not hold, the code is built with Mitra's own `Cargo.toml`. Fix it:\n\n");
+        for e in errors {
+            s.push_str(&format!("- {e}\n"));
+        }
+    }
+    s
 }
 
 /// `text` into `path`, unless it is there already (Cargo rebuilds what
@@ -713,6 +932,7 @@ fn task_text(
     waits: bool,
     stale: bool,
     again: &str,
+    crates: &Crates,
 ) -> String {
     let mut s = format!("# Write `{}`\n\n", t.path);
     let in_mitra = format!(
@@ -752,6 +972,7 @@ fn task_text(
             s.push('\n');
         }
     }
+    s.push_str(&crates_text(crates));
     s.push_str("## How it is checked\n\nA body in Mitra: every check `mitra generate` runs on the model (its facts, its claims, proved where Mitra can; what calls it), then the Rust it compiles to must build.\n\nRust: the crate must build, and each of these facts is run as a test of the code:\n\n");
     for (name, _, shown) in &t.facts {
         s.push_str(&format!("- `{shown}` (`mitra_facts::{name}`)\n"));
@@ -795,7 +1016,7 @@ mod tests {
     #[test]
     fn a_fault_in_the_library_is_held_to_its_function() {
         let lib = "impl Wc {\n    pub fn lines(t: String) -> BigInt {\n        wrong(t)\n    }\n    pub fn shown(n: BigInt) -> String {\n        n.to_string()\n    }\n}\n";
-        let mut copy = Copy { from: PathBuf::new(), to: PathBuf::new(), stubs: BTreeMap::new(), lib: lib.to_string(), gutted: vec![] };
+        let mut copy = Copy { cargo_toml: String::new(), from: PathBuf::new(), to: PathBuf::new(), stubs: BTreeMap::new(), lib: lib.to_string(), gutted: vec![] };
         assert!(copy.gut(&["error[E0425]: cannot find function `wrong`\n --> src/lib.rs:3:9".to_string()]));
         assert_eq!(copy.gutted[0].0, "lines");
         assert!(copy.lib.contains("    pub fn lines(t: String) -> BigInt {\n        todo!(\"mitra generate: G006: Mitra wrote `lines` wrong\")\n    }\n    pub fn shown"), "{}", copy.lib);
@@ -805,5 +1026,21 @@ mod tests {
         assert!(!copy.gut(&["error: y\n --> src/lib.rs:5:5".to_string()]));
         // Elsewhere: not held.
         assert!(!copy.gut(&["error: z\n --> src/bin/wc.rs:1:1".to_string()]));
+    }
+}
+
+#[cfg(test)]
+mod merged {
+    /// The agent's lines carried onto Mitra's new base: added ones kept in
+    /// their table, taken out ones left out, Mitra's new ones in.
+    #[test]
+    fn the_agents_cargo_lines_are_carried_onto_a_new_base() {
+        let old = "[package]\nname = \"wc\"\n\n[dependencies]\nmitra-std = { path = \"/s\" }\nitoa = \"1\"\n";
+        let current = "[package]\nname = \"wc\"\n\n[dependencies]\nmitra-std = { path = \"/s\" }\nnum = { version = \"0.4\", features = [\"std\"] }\n\n[profile.dev]\nopt-level = 1\n";
+        let new = "[package]\nname = \"wc\"\n\n[[bin]]\nname = \"wc\"\n\n[dependencies]\nmitra-std = { path = \"/s\" }\nitoa = \"1\"\n";
+        assert_eq!(
+            super::merge(old, current, new),
+            "[package]\nname = \"wc\"\n\n[[bin]]\nname = \"wc\"\n\n[dependencies]\nmitra-std = { path = \"/s\" }\nnum = { version = \"0.4\", features = [\"std\"] }\n\n[profile.dev]\nopt-level = 1\n"
+        );
     }
 }

@@ -609,7 +609,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 (Some(m), Some(p)) => (m, p),
                 _ => (&model, &plan),
             };
-            return emit_out(m, p, &view, &root, &settings.generate, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "));
+            return emit_out(m, p, &view, &root, &settings.generate, &settings.dependencies, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "));
         }
         out!("{}", mitra_lang::plan::print(&plan).trim_end());
         return Ok(match plan.refused.is_empty() && plan.blocked.is_empty() {
@@ -1277,6 +1277,7 @@ fn emit_out(
     view: &mitra_rust_reader::ties::TiesView,
     root: &Path,
     settings: &mitra_store::settings::Generate,
+    manifest: &[mitra_store::settings::Dependency],
     target: Option<&Option<String>>,
     dir: &Path,
     slices: &BTreeMap<String, tasks::Slice>,
@@ -1415,6 +1416,12 @@ fn emit_out(
     cargo.push_str(&format!(
         "\n[dependencies]\nmitra-std = {{ path = \"{std_crate}\" }}\n{}\n# A fault of the model (an overflow) is a panic, in release too.\n[profile.release]\noverflow-checks = true\n\n[workspace]\n",
         depends.iter().map(|(p, d)| format!("{p} = {{ path = \"{}\" }}\n", d.display())).collect::<String>()
+            // The crates mitra.toml makes mandatory: always in the build.
+            + &manifest
+                .iter()
+                .filter(|d| d.usage == mitra_store::settings::Usage::Mandatory)
+                .map(|d| format!("{} = \"{}\"\n", d.name, d.version.clone().unwrap_or_default()))
+                .collect::<String>()
     ));
     let write = |path: &Path, text: &str| -> Result<(), String> {
         if let Some(parent) = path.parent() {
@@ -1430,8 +1437,9 @@ fn emit_out(
     if !emitted.tasks.is_empty() || !outcomes.is_empty() {
         crates.push(work.join("crate"));
     }
+    // `Cargo.toml` is a task too (the user's, 2026-12-19): the agent may
+    // adapt it within mitra.toml's `[dependencies]`; `tasks` writes it.
     for at in &crates {
-        write(&at.join("Cargo.toml"), &cargo)?;
         write(&at.join("src/lib.rs"), &emitted.rust)?;
         for (program, entry, call) in &programs {
             // `Exit` tied to the user's own type: its variants read here.
@@ -1447,7 +1455,7 @@ fn emit_out(
             write(&at.join(format!("src/bin/{program}.rs")), &text)?;
         }
     }
-    let done = tasks::run(dir, &work, &emitted.tasks, slices, outcomes, again)?;
+    let done = tasks::run(dir, &work, &emitted.tasks, slices, outcomes, again, &tasks::Crates { manifest, base: &cargo })?;
     for line in &done.lines {
         out!("{line}");
     }
@@ -1488,12 +1496,12 @@ fn emit_out(
             errors.trim_end()
         );
     }
-    if !done.faults.is_empty() && done.pending + done.failed == 0 {
+    if !done.faults.is_empty() && done.pending + done.failed == 0 && done.cargo.is_empty() {
         return Ok(ExitCode::from(1));
     }
     // Every function written: the facts and claims of those linked to
     // the user's code run on it (the user's V3): a disagreement refuses.
-    if done.pending + done.failed == 0 && done.faults.is_empty() && emitted.links.iter().any(|l| !l.facts.is_empty()) {
+    if done.pending + done.failed == 0 && done.faults.is_empty() && done.cargo.is_empty() && emitted.links.iter().any(|l| !l.facts.is_empty()) {
         let tested = tasks::cargo(dir, &["test", "--lib", "--color", "never", "--no-fail-fast", "mitra_links::"])?;
         let failed = tasks::failures(&tested.1, "mitra_links");
         if !tested.0 && failed.is_empty() {
@@ -1522,10 +1530,13 @@ fn emit_out(
             return Ok(ExitCode::from(1));
         }
     }
-    if done.pending + done.failed > 0 {
+    for e in &done.cargo {
+        out!("task    Cargo.toml: {e}");
+    }
+    if done.pending + done.failed > 0 || !done.cargo.is_empty() {
         out!(
             "generate: {} left: write the code each of {} asks, then run `{again}`",
-            match done.pending + done.failed {
+            match done.pending + done.failed + usize::from(!done.cargo.is_empty()) {
                 1 => "1 task".to_string(),
                 n => format!("{n} tasks"),
             },

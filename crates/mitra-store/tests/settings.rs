@@ -113,7 +113,7 @@ fn what_mitra_does_not_take_is_p015_where_it_is() {
 "
     );
     let out = fails("[check]\npoints = 3\n");
-    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic`, `test`, `generate`, `project` and `text`"), "{out}");
+    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic`, `test`, `generate`, `project`, `text` and `dependencies`"), "{out}");
     assert!(out.contains("mitra.toml:1:2"), "{out}");
     let out = fails("points = 3\n");
     assert!(out.contains("no section `points`"), "{out}");
@@ -219,4 +219,16 @@ fn project_excludes_lines_as_gitignore_writes_them() {
     assert!(Settings::default().project.exclude.is_empty());
     assert!(fails("[project]\nexclude = \"experiments\"\n").contains("`project.exclude` is a list of texts"));
     assert!(fails("[project]\nexclude = [1]\n").contains("`project.exclude` is a list of texts"));
+}
+
+#[test]
+fn dependencies_list_the_crates_the_code_may_use() {
+    use mitra_store::settings::Usage;
+    let s = read("[dependencies]\naxum = \"0.7\"\ntokio = { version = \"1\", use = \"mandatory\" }\nopenssl = { use = \"refused\" }\n").unwrap();
+    let got: Vec<(&str, Option<&str>, Usage)> = s.dependencies.iter().map(|d| (d.name.as_str(), d.version.as_deref(), d.usage)).collect();
+    assert_eq!(got, [("axum", Some("0.7"), Usage::Allowed), ("openssl", None, Usage::Refused), ("tokio", Some("1"), Usage::Mandatory)]);
+    assert!(fails("[dependencies]\naxum = { use = \"maybe\" }\n").contains("`use` of `axum` is \"allowed\" (the default), \"mandatory\" or \"refused\""));
+    assert!(fails("[dependencies]\ntokio = { use = \"mandatory\" }\n").contains("`tokio` is mandatory, and names no version"));
+    assert!(fails("[dependencies]\naxum = { version = \"0.7\", features = [\"ws\"] }\n").contains("no key `features` for a dependency"));
+    assert!(fails("[dependencies]\naxum = 7\n").contains("`axum` is a version"));
 }

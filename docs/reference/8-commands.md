@@ -384,7 +384,7 @@ holds:
   `right` what the model says), each claim with the point it is false at.
 - `tasks/status.json`, for a harness: `state` (`pending`, `done` or
   `refused`), `continue` (the command line), and each task's `function`,
-  `id`, `state` (`pending`, `failed`, `held` or `locked`), `asks` (the form
+  `id` (`Cargo.toml` for its task), `state` (`pending`, `failed`, `held` or `locked`), `asks` (the form
   asked first, `mitra` or `rust`), `attempts`, `file` (the Rust),
   `mitra_file`, `task` (`null` once accepted) and how many `errors`.
 - `tasks/README.md`: the loop, for an agent that opens the folder.
@@ -453,6 +453,21 @@ there is said (`note: the code of ... is not found`), its inputs given.
 A test that fails is a disagreement between the code and the model: the
 run is refused (G007), exit 1.
 
+**The crates the code may use.** `[dependencies]` of mitra.toml lists
+them (below): allowed, mandatory or refused; one not listed is refused.
+Every task lists them. `Cargo.toml` of the work crate is a task too,
+`tasks/Cargo.toml.md`: Mitra writes it (the library, the programs,
+mitra-std, your crates, the mandatory crates), and the agent adapts it
+for what the model does not say (a crate the code uses, its features,
+build settings). When the model changes, Mitra writes its part again
+and carries the agent's lines over. `--continue` holds it to the list:
+a crate added must be listed, not refused, from the registry, at the
+version listed; a refused crate anywhere Cargo resolves (`Cargo.lock`)
+is refused too. While it breaks the list, the code is built on Mitra's
+own `Cargo.toml`, and the task says what failed. Once no function is
+left to write, a mandatory crate no function's code uses is that task's
+failure. Accepted, it is `DIR/Cargo.toml`, locked as `Cargo.toml`.
+
 `--clean` starts again from nothing: it deletes the work folder and
 `DIR` (only a `DIR` that holds a `generate.lock`), and every function is
 a task again. Deleting the work folder alone keeps everything accepted.
@@ -513,7 +528,13 @@ library = "rlib"       # its library: "rlib", or also "staticlib" or "cdylib"
 exclude = []           # lines as .gitignore writes them: ["experiments", "/old/*.mitra"]
 [text]                 # the Unicode version `s.decoded()` reads letters by
 unicode = "18.0.0"     # the grapheme decoder's own; another is refused
+[dependencies]         # the crates the code `generate` writes may use; none when not said
+axum = "0.7"           # allowed (the default), at this version
+tokio = { version = "1", use = "mandatory" }   # in the build, and the code written must use it
+openssl = { use = "refused" }                  # never in the build, at any depth
 ```
+
+A crate `[dependencies]` does not list is refused.
 
 A count is a whole number, a weight is written with its point (`2.0`),
 a choice is one of its words, in quotes.

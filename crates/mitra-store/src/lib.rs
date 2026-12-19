@@ -3,6 +3,7 @@
 //! `mitra-lang` reads no file: this crate hands it texts.
 
 pub mod project;
+pub mod cargo;
 pub mod settings;
 
 /// The store's file: its text, read with `mitra_lang::store`.
