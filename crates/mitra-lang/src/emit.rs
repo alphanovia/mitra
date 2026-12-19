@@ -769,6 +769,7 @@ fn value(cx: &mut Cx, v: &crate::simulation::Value) -> Option<String> {
         },
         V::Real(r) => format!("BigRational::new(\"{}\".parse::<BigInt>().unwrap(), \"{}\".parse::<BigInt>().unwrap())", r.numer(), r.denom()),
         V::Text(s) => format!("String::from({s:?})"),
+        V::Char(c) => char_literal(cx, c),
         V::Byte(b) => format!("{b}u8"),
         V::Fixed(m, n) => format!("({n} as {})", machine(m)),
         V::Seq(t, items) => {
@@ -826,6 +827,17 @@ fn arg(cx: &mut Cx, args: &[Arg<Op>], k: usize) -> String {
     match args.get(k) {
         Some(a) => ex(cx, &a.body),
         None => cx.no("an operation missing an argument"),
+    }
+}
+
+/// A char as Rust's `char`, which holds one code point: a grapheme of
+/// several, `'é'` as e and an accent mark, is not generated rather than
+/// cut (Mitra's char is one grapheme, the user's 2026-11-24).
+fn char_literal(cx: &mut Cx, c: &str) -> String {
+    let mut points = c.chars();
+    match (points.next(), points.next()) {
+        (Some(one), None) => format!("{one:?}"),
+        _ => cx.no("a char of several code points: Rust's `char` holds one"),
     }
 }
 
@@ -938,6 +950,7 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
         Op::Len => format!("BigInt::from(({}).len())", a(cx, 0)),
         Op::Index => format!("at(&{}, &{})", a(cx, 0), a(cx, 1)),
         Op::Text(s) => format!("String::from({s:?})"),
+        Op::Char(c) => char_literal(cx, c),
         Op::Join => format!("join({}, {})", a(cx, 0), a(cx, 1)),
         Op::StartsWith => format!("({}).starts_with(&{})", a(cx, 0), a(cx, 1)),
         Op::Fold => {
@@ -962,6 +975,9 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
         Op::Fixed(m, n) => format!("({n}{})", machine(m)),
         Op::Widen(None) => format!("BigInt::from({})", a(cx, 0)),
         Op::Widen(Some(m)) => format!("{}::from({})", machine(m), a(cx, 0)),
+        // `x as T`: checked, never Rust's wrapping `as`.
+        Op::As(None) => format!("BigInt::from({})", a(cx, 0)),
+        Op::As(Some(m)) => format!("{}::try_from({}).expect(\"a value past the range of {}\")", machine(m), a(cx, 0), machine(m)),
         Op::Narrow(m) => format!("{}::try_from({}).expect(\"a value past the range of {}\")", machine(m), a(cx, 0), machine(m)),
         Op::Within => cx.no("`within`"),
         Op::Decoded => cx.no("`.decoded()`"),

@@ -33,6 +33,7 @@ example, and the fix. The letter says which step found it.
 - [P026](P026.md): a tie written in the model
 - [P027](P027.md): an `evals` block that cannot be read
 - [P028](P028.md): a context a test names that its block does not give
+- [P029](P029.md): a char literal that is not one grapheme
 
 ## M (model): names, types and structure (`check`, before agree)
 
@@ -109,6 +110,7 @@ example, and the fix. The letter says which step found it.
 - [A026](A026.md): two givens with `_` match one call and give two values
 - [A027](A027.md): a `given` its function's partial body cannot give
 - [A028](A028.md): a `use` that changes nothing
+- [A029](A029.md): an `as` bounds do not show fits
 
 ## R (reader): `mitra:` comments in code and the test report
 

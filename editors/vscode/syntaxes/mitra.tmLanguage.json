@@ -6,6 +6,7 @@
   "patterns": [
     { "include": "#comment" },
     { "include": "#string" },
+    { "include": "#char" },
     { "include": "#declaration" },
     { "include": "#named" },
     { "include": "#proof-form" },
@@ -35,7 +36,20 @@
       "begin": "\"",
       "end": "\"",
       "patterns": [
-        { "name": "constant.character.escape.mitra", "match": "\\\\[nt\"\\\\]" },
+        { "include": "#escape" }
+      ]
+    },
+    "char": {
+      "name": "string.quoted.single.mitra",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        { "include": "#escape" }
+      ]
+    },
+    "escape": {
+      "patterns": [
+        { "name": "constant.character.escape.mitra", "match": "\\\\(?:[nrt0'\"\\\\]|u\\{[0-9A-Fa-f_]{1,6}\\})" },
         { "name": "invalid.illegal.escape.mitra", "match": "\\\\." }
       ]
     },
@@ -99,7 +113,7 @@
     },
     "keyword-control": {
       "name": "keyword.control.mitra",
-      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(in|for)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
+      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(in|for|as)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
     },
     "keyword-reserved": {
       "comment": "parse::RESERVED: never names, coloured everywhere (a raw name `r#match` is a name).",

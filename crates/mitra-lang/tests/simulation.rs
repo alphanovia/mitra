@@ -694,7 +694,7 @@ impl Gen {
                 true => Some(self.rng.below(256) as u8),
                 false => None,
             }),
-            Type::Char => Span::Char,
+            Type::Char => Span::Char(None),
         }
     }
     /// A value in `span`: γ, sampled.
@@ -798,6 +798,11 @@ impl Gen {
             }
             (Span::Byte(Some(b)), _) => Value::Byte(*b),
             (Span::Byte(None), _) => Value::Byte(self.rng.below(256) as u8),
+            (Span::Char(Some(c)), _) => Value::Char(c.clone()),
+            (Span::Char(None), _) => {
+                let all = ["a", "\n", "é", "e\u{301}"];
+                Value::Char(all[self.rng.below(all.len())].to_string())
+            }
             _ => unreachable!("a span of another type"),
         }
     }

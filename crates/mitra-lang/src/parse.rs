@@ -12,9 +12,10 @@
 //! catalogue (suit `P`) and where it is: line and column, as rustc
 //! writes them. Only the first is given.
 
+use unicode_segmentation::UnicodeSegmentation;
 use crate::catalogue::{
     Code, P001, P002, P003, P004, P005, P006, P007, P008, P009, P010, P011, P012, P013, P014, P016,
-    P017, P018, P019, P020, P021, P022, P023, P024, P025, P026,
+    P017, P018, P019, P020, P021, P022, P023, P024, P025, P026, P029,
 };
 use crate::expression::{check as typed, Arg, Expression};
 use crate::judgement::{self, Prop, Set};
@@ -168,6 +169,7 @@ pub const KEYWORDS: &[&str] = &[
     "enum",
     "match",
     "type",
+    "as",
 ];
 
 /// The words that are never names, since an expression may begin with
@@ -193,6 +195,9 @@ pub(crate) enum Tok {
     Int(BigInt),
     Real(Rational),
     Str(String),
+    /// `'a'`: one grapheme, as Swift's `Character` (the user's char,
+    /// 2026-11-24): `'é'` written as e and an accent mark is one.
+    Char(String),
     Sym(&'static str),
     End,
 }
@@ -210,9 +215,42 @@ fn describe(t: &Tok) -> String {
         Tok::Int(n) => format!("`{n}`"),
         Tok::Real(_) => "a number".to_string(),
         Tok::Str(_) => "a string".to_string(),
+        Tok::Char(c) => format!("`{}`", crate::print::char_literal(c)),
         Tok::Sym(s) => format!("`{s}`"),
         Tok::End => "the end of the text".to_string(),
     }
+}
+
+/// The escape after a `\\` in a string or a char, as Rust writes it:
+/// `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, `\\'`, `\\"` and `\\u{1F600}`; the letter
+/// and how many characters it took.
+fn escape(after: &[char], at: Pos) -> Result<(char, usize)> {
+    let nothing = "a `\\` that escapes nothing: `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, `\\'`, `\\\"` or `\\u{…}`";
+    let letter = match after.first() {
+        Some('n') => '\n',
+        Some('r') => '\r',
+        Some('t') => '\t',
+        Some('0') => '\0',
+        Some('\\') => '\\',
+        Some('\'') => '\'',
+        Some('"') => '"',
+        Some('u') => {
+            let close = after.iter().position(|c| *c == '}');
+            let digits: String = match (after.get(1), close) {
+                (Some('{'), Some(k)) => after[2..k].iter().filter(|c| **c != '_').collect(),
+                _ => return Err(error(P001, at, "a `\\u` without its value: write `\\u{…}`, as `\\u{e9}`")),
+            };
+            let code = u32::from_str_radix(&digits, 16).ok().filter(|_| (1..=6).contains(&digits.len()));
+            let Some(letter) = code.and_then(char::from_u32) else {
+                let message = format!("`\\u{{{digits}}}` is no Unicode scalar value: one to six hexadecimal digits, at most 10FFFF, none from D800 to DFFF");
+                return Err(error(P001, at, message));
+            };
+            let n = close.unwrap_or_default() + 1;
+            return Ok((letter, n));
+        }
+        _ => return Err(error(P001, at, nothing)),
+    };
+    Ok((letter, 1))
 }
 
 pub(crate) fn lex(source: &str) -> Result<Vec<(Tok, Pos)>> {
@@ -331,31 +369,23 @@ pub(crate) fn lex(source: &str) -> Result<Vec<(Tok, Pos)>> {
             }
             continue;
         }
-        if c == '"' {
+        // `"abc"` and `'a'`, with Rust's escapes in both.
+        if c == '"' || c == '\'' {
             let mut text = String::new();
             let mut j = i + 1;
             loop {
                 match chars.get(j) {
-                    None => return Err(error(P002, at, "a string that is not closed")),
-                    Some('"') => break,
+                    None if c == '"' => return Err(error(P002, at, "a string that is not closed")),
+                    None => return Err(error(P002, at, "a char that is not closed")),
+                    Some(d) if *d == c => break,
                     Some('\\') => {
-                        let escaped = match chars.get(j + 1) {
-                            Some('n') => '\n',
-                            Some('t') => '\t',
-                            Some('"') => '"',
-                            Some('\\') => '\\',
-                            _ => {
-                                let here = Pos {
-                                    line,
-                                    column: column + (j - i),
-                                };
-                                let message =
-                                    "a `\\` that escapes nothing: `\\n`, `\\t`, `\\\"` or `\\\\`";
-                                return Err(error(P001, here, message));
-                            }
+                        let here = Pos {
+                            line,
+                            column: column + (j - i),
                         };
+                        let (escaped, n) = escape(&chars[j + 1..], here)?;
                         text.push(escaped);
-                        j += 2;
+                        j += 1 + n;
                     }
                     Some(c) => {
                         text.push(*c);
@@ -367,7 +397,22 @@ pub(crate) fn lex(source: &str) -> Result<Vec<(Tok, Pos)>> {
                 let n = j + 1 - i;
                 advance(&mut i, &mut line, &mut column, n);
             }
-            tokens.push((Tok::Str(text), at));
+            if c == '"' {
+                tokens.push((Tok::Str(text), at));
+                continue;
+            }
+            let graphemes = text.graphemes(true).count();
+            if graphemes != 1 {
+                let shown = crate::print::string(&text);
+                let message = match graphemes {
+                    0 => "a char that holds nothing: a char is one grapheme, as `'a'`".to_string(),
+                    n => format!(
+                        "a char holds one grapheme, and this holds {n}: write the text {shown}, or one grapheme"
+                    ),
+                };
+                return Err(error(P029, at, message));
+            }
+            tokens.push((Tok::Char(text), at));
             continue;
         }
         let rest: String = chars[i..(i + 2).min(chars.len())].iter().collect();
@@ -1208,6 +1253,7 @@ pub(crate) fn type_of(v: &Value) -> Type {
         Value::Variant(e, _, _) => Type::Enum(e.clone()),
         Value::Seq(t, _) => Type::Seq(Box::new(t.clone())),
         Value::Text(_) => Type::Encoded(Box::new(Type::Char)),
+        Value::Char(_) => Type::Char,
         Value::Byte(_) => Type::Byte,
         Value::Fixed(m, _) => Type::Machine(*m),
         Value::Unknown(_) => Type::Param {
@@ -3430,6 +3476,10 @@ impl<'c> Parser<'c> {
                 self.bump();
                 Ok(Value::Text(s))
             }
+            Tok::Char(c) => {
+                self.bump();
+                Ok(Value::Char(c))
+            }
             // `[1, 2]`, `[]`: of the type of its first value whose type is
             // told, else settled by where it goes (P009).
             Tok::Sym("[") => {
@@ -4086,7 +4136,7 @@ impl<'c> Parser<'c> {
         }
     }
     fn product(&mut self, env: &mut Env) -> Result<E> {
-        let mut e = self.unary(env)?;
+        let mut e = self.cast(env)?;
         loop {
             let op = match self.peek() {
                 Tok::Sym("*") => Op::Mul,
@@ -4095,8 +4145,32 @@ impl<'c> Parser<'c> {
                 _ => return Ok(e),
             };
             self.bump();
-            e = apply(op, vec![e, self.unary(env)?]);
+            e = apply(op, vec![e, self.cast(env)?]);
         }
+    }
+    /// `x as i64`: an integer as another integer type, `integer` or a
+    /// machine one, checked: no value past the type's range, never a
+    /// wrap (the user's go, 2026-12-19, as Dafny's `as`). Between `*`
+    /// and `-`, as in Rust: `a * b as i64` is `a * (b as i64)`.
+    fn cast(&mut self, env: &mut Env) -> Result<E> {
+        let mut e = self.unary(env)?;
+        while self.is_word("as") {
+            self.bump();
+            let at = self.pos();
+            let to = match self.bump() {
+                Tok::Word(w) if w == "integer" => None,
+                Tok::Word(w) if simulation::Machine::named(&w).is_some() => simulation::Machine::named(&w),
+                other => {
+                    let message = format!(
+                        "`as` converts to an integer type, `integer` or `i8` to `u64`, and {} is none",
+                        describe(&other)
+                    );
+                    return Err(error(P003, at, message));
+                }
+            };
+            e = apply(Op::As(to), vec![e]);
+        }
+        Ok(e)
     }
     fn unary(&mut self, env: &mut Env) -> Result<E> {
         let at = self.pos();
@@ -4300,6 +4374,11 @@ impl<'c> Parser<'c> {
             Tok::Str(s) => {
                 self.bump();
                 Ok(apply(Op::Text(s), vec![]))
+            }
+            // `'a'`: a char, one grapheme (the user's A, 2026-12-19).
+            Tok::Char(c) => {
+                self.bump();
+                Ok(apply(Op::Char(c), vec![]))
             }
             Tok::Int(n) => {
                 self.bump();

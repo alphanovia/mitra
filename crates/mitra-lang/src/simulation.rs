@@ -340,7 +340,9 @@ pub enum Type {
     /// (finding 3, step 3; your "go", 2026-11-24).
     Encoded(Box<Type>),
     /// One grapheme, what a reader sees as one letter: opaque, with `==`
-    /// and `<` in the order of its bytes. No value is written yet.
+    /// and `<` in the order of its bytes. Written `'a'`; `'é'` written
+    /// as e and an accent mark is one, and differs from the one-letter
+    /// `'é'` (no normalising).
     Char,
     /// One byte of an encoded sequence: opaque, `==` only.
     Byte,
@@ -579,6 +581,8 @@ pub enum Value {
     Seq(Type, Vec<Value>),
     /// Text, `[~char]`: its bytes, UTF-8.
     Text(String),
+    /// A char: one grapheme, its bytes, UTF-8.
+    Char(String),
     /// One byte of an encoded sequence.
     Byte(u8),
     /// A machine integer: its type, and its number, in the type's range.
@@ -1129,6 +1133,8 @@ pub enum Op {
     Index,
     /// `"abc"`: text, encoded.
     Text(String),
+    /// `'a'`: a char, one grapheme.
+    Char(String),
     /// `a ++ b`: the values of `a`, then those of `b`; of text, its bytes.
     Join,
     /// `a.starts_with(b)`: the first values of `a` are those of `b`; of
@@ -1158,6 +1164,10 @@ pub enum Op {
     /// its range, as a division by zero (dry run, the user's S3; a
     /// primitive: `u8::try_from` in std gives a `Result` above it).
     Narrow(Machine),
+    /// `x as i64`, `x as integer`: an integer of any integer type as
+    /// this one (`None` for `integer`), no value past its range: never a
+    /// wrap (the user's go, 2026-12-19). A widening always has one.
+    As(Option<Machine>),
     /// `calls(Tool::call)`: the calls the run made to this function, in
     /// the order they began, each a labelled tuple `(at: integer, …what
     /// it takes, what it gives)`, `at` its place among all the run's
@@ -1811,6 +1821,7 @@ impl Standard for Simulation {
             (Op::Index, [Type::Seq(t), Int]) => (**t).clone(),
             (Op::Index, [Type::Encoded(_), Int]) => Type::Byte,
             (Op::Text(_), []) => Type::Encoded(Box::new(Type::Char)),
+            (Op::Char(_), []) => Type::Char,
             (Op::Join, [a @ (Type::Seq(_) | Type::Encoded(_)), b]) if a == b => a.clone(),
             (Op::StartsWith, [Type::Seq(_) | Type::Encoded(_), _]) if takes[0] == takes[1] => Truth,
             (Op::Decoded, [a @ Type::Seq(_)]) => a.clone(),
@@ -1822,6 +1833,8 @@ impl Standard for Simulation {
             (Op::Widen(None), [Type::Machine(_)]) => Int,
             (Op::Widen(Some(m)), [Type::Machine(from)]) if m.widens(*from) => Type::Machine(*m),
             (Op::Narrow(m), [Int]) => Type::Machine(*m),
+            (Op::As(None), [Int | Type::Machine(_)]) => Int,
+            (Op::As(Some(m)), [Int | Type::Machine(_)]) => Type::Machine(*m),
             (Op::Calls(f), []) => return calls_type(self.calls.get(f)?),
             (Op::Traced, [t]) => t.clone(),
             (Op::Route(r), takes) => {
@@ -2395,6 +2408,7 @@ impl Reading for Exact {
                 same_but_cut(t, u) && holds.iter().all(|v| self.has_type(v, t))
             }
             (Value::Text(_), Type::Encoded(t)) => **t == Type::Char,
+            (Value::Char(_), Type::Char) => true,
             (Value::Byte(_), Type::Byte) => true,
             (Value::Fixed(m, n), Type::Machine(t)) => m == t && m.holds(n),
             (Value::Unknown(id), t) => self.run.type_of(*id).is_some_and(|u| {
@@ -2667,6 +2681,7 @@ impl Exact {
             (Op::Len, [Value::Seq(_, holds)]) => Int(BigInt::from(holds.len())),
             // Text: its bytes, as Rust's `str`.
             (Op::Text(s), []) => Value::Text(s.clone()),
+            (Op::Char(c), []) => Value::Char(c.clone()),
             (Op::Len, [Value::Text(s)]) => Int(BigInt::from(s.len())),
             (Op::Index, [Value::Text(s), Int(i)]) => {
                 match usize::try_from(i).ok().and_then(|k| s.as_bytes().get(k)) {
@@ -2703,8 +2718,12 @@ impl Exact {
                 }
             }
             (Op::Decoded, [v @ Value::Seq(..)]) => v.clone(),
-            (Op::Less, [Value::Text(a), Value::Text(b)]) => Truth(a.as_bytes() < b.as_bytes()),
-            (Op::AtMost, [Value::Text(a), Value::Text(b)]) => Truth(a.as_bytes() <= b.as_bytes()),
+            (Op::Less, [Value::Text(a), Value::Text(b)] | [Value::Char(a), Value::Char(b)]) => {
+                Truth(a.as_bytes() < b.as_bytes())
+            }
+            (Op::AtMost, [Value::Text(a), Value::Text(b)] | [Value::Char(a), Value::Char(b)]) => {
+                Truth(a.as_bytes() <= b.as_bytes())
+            }
             (Op::Index, [Value::Seq(_, holds), Int(i)]) => {
                 match usize::try_from(i).ok().and_then(|k| holds.get(k)) {
                     Some(v) => v.clone(),
@@ -2792,6 +2811,8 @@ fn fixed_op(op: &Op, args: &[Value], how: Arithmetic) -> Option<Exactly> {
         // Past its range whatever the model's overflow: `narrow` says
         // the value fits.
         (Op::Narrow(m), [Value::Int(n)]) => literal(m, n.clone()),
+        (Op::As(None), [Value::Int(n) | Fixed(_, n)]) => Ok(Value::Int(n.clone())),
+        (Op::As(Some(m)), [Value::Int(n) | Fixed(_, n)]) => literal(m, n.clone()),
         _ => return None,
     })
 }
@@ -3097,8 +3118,8 @@ pub enum Span {
     Text(Box<Span>, Option<String>),
     /// A byte, when it is known.
     Byte(Option<u8>),
-    /// A letter: no value of it is written yet, so any.
-    Char,
+    /// A char, when it is known.
+    Char(Option<String>),
     /// The fields a record with `..` does not state: any, never equal
     /// or different surely.
     Rest,
@@ -3135,7 +3156,7 @@ fn type_of(span: &Span) -> Type {
         Span::Seq(t, ..) => Type::Seq(Box::new(t.clone())),
         Span::Text(..) => Type::Encoded(Box::new(Type::Char)),
         Span::Byte(_) => Type::Byte,
-        Span::Char => Type::Char,
+        Span::Char(_) => Type::Char,
         Span::Rest => crate::model::rest_type(),
     }
 }
@@ -3183,6 +3204,7 @@ pub fn lies_in(value: &Value, span: &Span) -> bool {
                 && known.as_ref().is_none_or(|k| k == s)
         }
         (Value::Byte(b), Span::Byte(known)) => known.is_none_or(|k| k == *b),
+        (Value::Char(c), Span::Char(known)) => known.as_ref().is_none_or(|k| k == c),
         (Value::Seq(t, holds), Span::Seq(u, length, each, first)) => {
             t == u
                 && lies_in(&Value::Int(BigInt::from(holds.len())), length)
@@ -3239,6 +3261,7 @@ impl Bounds {
                     Some(s.clone()),
                 ),
                 Value::Byte(b) => Span::Byte(Some(*b)),
+                Value::Char(c) => Span::Char(Some(c.clone())),
                 Value::Seq(t, holds) => held(t, holds.iter().map(span).collect())
                     .unwrap_or_else(|| Bounds::any(&Type::Seq(Box::new(t.clone()))).span),
                 Value::Any(t) | Value::Named(t, _) => Bounds::any(t).span,
@@ -3301,7 +3324,7 @@ impl Bounds {
                     None,
                 ),
                 Type::Byte => Span::Byte(None),
-                Type::Char => Span::Char,
+                Type::Char => Span::Char(None),
             }
         }
         Bounds {
@@ -3427,7 +3450,7 @@ fn fits(span: &Span, of: &Type) -> bool {
                     .as_ref()
                     .is_none_or(|k| lies_in(&Value::Int(BigInt::from(k.len())), length))
         }
-        (Span::Byte(_), Type::Byte) | (Span::Char, Type::Char) => true,
+        (Span::Byte(_), Type::Byte) | (Span::Char(_), Type::Char) => true,
         (Span::Rest, Type::Record(r)) => r.name == crate::model::REST,
         (Span::Seq(t, length, each, first), Type::Seq(u)) => {
             t == &**u
@@ -3592,7 +3615,7 @@ fn hull(a: &Span, b: &Span) -> Option<Span> {
             Span::Text(Box::new(hull(al, bl)?), a.clone().filter(|_| a == b))
         }
         (Span::Byte(a), Span::Byte(b)) => Span::Byte(a.filter(|_| a == b)),
-        (Span::Char, Span::Char) => Span::Char,
+        (Span::Char(a), Span::Char(b)) => Span::Char(a.clone().filter(|_| a == b)),
         (Span::Rest, Span::Rest) => Span::Rest,
         // The first places both surely hold, each joined.
         (Span::Seq(t, al, ae, af), Span::Seq(u, bl, be, bf)) if t == u => Span::Seq(
@@ -3978,7 +4001,11 @@ fn compare(a: &Span, b: &Span) -> Option<(bool, bool)> {
             (Some(a), Some(b)) => (a == b, a != b),
             _ => (true, true),
         },
-        (Span::Char, Span::Char) | (Span::Rest, Span::Rest) => (true, true),
+        (Span::Char(a), Span::Char(b)) => match (a, b) {
+            (Some(a), Some(b)) => (a == b, a != b),
+            _ => (true, true),
+        },
+        (Span::Rest, Span::Rest) => (true, true),
         // Equal only at one length both may have, each value equal; they
         // differ in length, or in a value, unless both surely hold none.
         // Two of one length, each place known: place by place.
@@ -4453,6 +4480,16 @@ impl Ranges {
                 let span = Span::Number(Numbers::Fixed(*m), low.clone(), high.clone());
                 return kept_in(Numbers::Fixed(*m), Ok(Bounds { span, may_fault }), Arithmetic::default());
             }
+            (Op::As(None), [Span::Number(Numbers::Int | Numbers::Fixed(_), low, high)]) => {
+                Span::Number(Numbers::Int, low.clone(), high.clone())
+            }
+            // Past the range, whatever the model's overflow: `as` says
+            // the value fits.
+            (Op::As(Some(m)), [Span::Number(Numbers::Int | Numbers::Fixed(_), low, high)]) => {
+                let span = Span::Number(Numbers::Fixed(*m), low.clone(), high.clone());
+                let fail = Arithmetic { overflow: Overflow::Fail, ..Arithmetic::default() };
+                return kept_in(Numbers::Fixed(*m), Ok(Bounds { span, may_fault }), fail);
+            }
             (Op::Not, [Span::Truth { yes, no }]) => Span::Truth { yes: *no, no: *yes },
             (Op::Add | Op::Sub | Op::Mul, [_, _]) if numbers.len() == 2 => {
                 return kept_in(of, Ok(Bounds { span: arith(op, of, &numbers[0], &numbers[1]), may_fault }), how)
@@ -4514,7 +4551,7 @@ impl Ranges {
                 [Span::Seq(_, length, each, first), Span::Number(Numbers::Int, il, ih)],
             ) => return index(length, each, first, (il, ih), may_fault, false),
             // Text: what is known of it; its bytes when it is known.
-            (Op::Text(_), []) => {
+            (Op::Text(_) | Op::Char(_), []) => {
                 let exact = Exact::default().apply(op, &[])?;
                 Bounds::exactly(&exact).span
             }
@@ -4590,9 +4627,15 @@ impl Ranges {
                     no: true,
                 },
             },
-            (Op::Less | Op::AtMost, [Span::Char, Span::Char]) => Span::Truth {
-                yes: true,
-                no: true,
+            (Op::Less | Op::AtMost, [Span::Char(a), Span::Char(b)]) => match (a, b) {
+                (Some(a), Some(b)) => said_span(match op {
+                    Op::Less => a.as_bytes() < b.as_bytes(),
+                    _ => a.as_bytes() <= b.as_bytes(),
+                }),
+                _ => Span::Truth {
+                    yes: true,
+                    no: true,
+                },
             },
             (Op::Decoded, [s @ Span::Seq(..)]) => (*s).clone(),
             _ => return Err(Fault::Stuck),

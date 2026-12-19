@@ -938,7 +938,7 @@ Value::Fn(_) => true,
             let ok = untold(t) || known(index, t);
             ok && holds.iter().all(|v| value_made(index, v))
         }
-        Value::Truth(_) | Value::Int(_) | Value::Real(_) | Value::Text(_) | Value::Byte(_) => true,
+        Value::Truth(_) | Value::Int(_) | Value::Real(_) | Value::Text(_) | Value::Char(_) | Value::Byte(_) => true,
         Value::Fixed(..) => true,
         // Never written: made by a symbolic run only.
         Value::Unknown(_) => false,
@@ -2440,6 +2440,10 @@ impl Mistyped<'_> {
             Op::Widen(None) => "`integer::from` takes a machine integer".to_string(),
             Op::Widen(Some(m)) => format!("`{}::from` takes a machine integer it holds every value of", m.name()),
             Op::Narrow(m) => format!("`{}::narrow` takes an `integer`", m.name()),
+            Op::As(to) => format!(
+                "`as {}` converts an integer type, `integer` or `i8` to `u64`; a `rational` is no integer, and is never rounded on its own",
+                to.map_or("integer".to_string(), |m| m.name())
+            ),
             Op::Fixed(m, n) => format!("`{n}` is past `{}`, which holds {} to {}", m.name(), m.lowest(), m.highest()),
             Op::Calls(f) => format!("`calls({f})` reads a function of the model whose inputs each have their own name"),
             Op::Route(r) => format!("a route form takes the inputs of {} as written, and a count of integer", r.names().join(" and ")),
@@ -2519,7 +2523,7 @@ impl Mistyped<'_> {
                 ),
                 None => "`until(start, done) { next }`: `done` is a bool".to_string(),
             },
-            Op::Let | Op::Truth(_) | Op::Int(_) | Op::Real(_) | Op::Text(_) => {
+            Op::Let | Op::Truth(_) | Op::Int(_) | Op::Real(_) | Op::Text(_) | Op::Char(_) => {
                 return Vec::new()
             }
         };

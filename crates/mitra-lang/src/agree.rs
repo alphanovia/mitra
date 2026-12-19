@@ -17,7 +17,7 @@
 //! It reads a model `check` accepts: on another, it compares nothing.
 
 use crate::catalogue::{
-    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028,
+    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028, A029,
 };
 use crate::evidence::port;
 use crate::expression::{eval, Arg, Expression, Fault};
@@ -60,6 +60,7 @@ pub struct Settings {
 struct Constants {
     numbers: Vec<Rational>,
     texts: Vec<String>,
+    chars: Vec<String>,
 }
 
 /// 64 points per comparison: every example row, and for one or two
@@ -285,6 +286,7 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
         findings.extend(unread);
     }
     findings.extend(static_gaps(model));
+    findings.extend(reading.casts_unshown(model));
     findings.extend(laws_broken_everywhere(&agreed));
     findings.extend(
         agreed
@@ -1414,6 +1416,57 @@ impl<'m> Reading<'m> {
         self.by_bounds(&kept, &read).and_then(|b| b.surely()) == Some(true)
     }
 
+    /// A029: each `x as T` that narrows, in a body, where bounds over
+    /// the function's inputs do not show `x` fits in `T`, under the `if`
+    /// tests around it (the user's go on `as`, 2026-12-19). Not a
+    /// refusal: the claim it needs is missing, or bounds cannot read it,
+    /// and a run past the range has no value. Only an `x` that reads
+    /// inputs alone, no name bound on the way, is read.
+    fn casts_unshown(&self, model: &Model) -> Vec<Finding> {
+        let mut out = Vec::new();
+        for part in &model.parts {
+            if part.file.as_deref().is_some_and(|f| f.starts_with("std/")) {
+                continue;
+            }
+            for f in &part.functions {
+                let Some(body) = &f.body else { continue };
+                let inputs: BTreeSet<String> = f.takes.iter().map(|(n, _)| n.clone()).collect();
+                let mut casts = Vec::new();
+                casts_in(body, &[], &inputs, &mut casts);
+                let at = Path::to(&[&part.name, &f.name]);
+                for (m, x, guards) in casts {
+                    let whole = Expression::Apply(Op::As(None), vec![plain(x.clone())]);
+                    let number = |n: BigInt| Expression::Apply(Op::Int(n), vec![]);
+                    let fits = Expression::Apply(
+                        Op::And,
+                        vec![
+                            plain(Expression::Apply(Op::AtMost, vec![plain(number(m.lowest())), plain(whole.clone())])),
+                            plain(Expression::Apply(Op::AtMost, vec![plain(whole), plain(number(m.highest()))])),
+                        ],
+                    );
+                    let claim = guards.iter().rev().fold(fits, |c, g| {
+                        Expression::Apply(Op::Or, vec![plain(Expression::Apply(Op::Not, vec![plain(g.clone())])), plain(c)])
+                    });
+                    if self.surely(&f.takes, &claim) == Some(true) {
+                        continue;
+                    }
+                    let shown = crate::print::sim(&x);
+                    out.push(Finding {
+                        code: A029,
+                        at: at.clone(),
+                        message: format!(
+                            "`{shown} as {}` fits only while `{shown}` is from {} to {}, and bounds over the inputs' types and the `if` tests around it do not show it is: a run past that has no value. Guard it with an `if`, give what it reads a narrower type, or write `try_from`; else mc, search and a test of the code check it",
+                            m.name(),
+                            m.lowest(),
+                            m.highest()
+                        ),
+                    });
+                }
+            }
+        }
+        out
+    }
+
     /// `e` read by bounds, none on a fault; a budget reached is kept to
     /// be said (`bounds_budget`).
     fn by_bounds(&self, bounds: &BTreeMap<String, Bounds>, e: &Expression<Op>) -> Option<Bounds> {
@@ -1527,13 +1580,14 @@ impl<'m> Reading<'m> {
                 todo.extend(function.claims.iter().map(|c| &c.holds));
             }
         }
-        let (mut found, mut texts) = (BTreeSet::new(), BTreeSet::new());
+        let (mut found, mut texts, mut chars) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
         while let Some(e) = todo.pop() {
             if let Expression::Apply(op, args) = e {
                 match op {
                     Op::Int(n) => _ = found.insert(Rational::integer(n.clone())),
                     Op::Real(q) => _ = found.insert(q.clone()),
                     Op::Text(s) => _ = texts.insert(s.clone()),
+                    Op::Char(c) => _ = chars.insert(c.clone()),
                     _ => {}
                 }
                 todo.extend(args.iter().map(|a| &a.body));
@@ -1542,6 +1596,7 @@ impl<'m> Reading<'m> {
         Constants {
             numbers: found.into_iter().collect(),
             texts: texts.into_iter().collect(),
+            chars: chars.into_iter().collect(),
         }
     }
 
@@ -1870,8 +1925,22 @@ impl<'m> Reading<'m> {
                     }
                 }
             }
-            // No value of a letter or a byte is written yet.
-            Type::Char | Type::Byte | Type::Param { .. } => {}
+            // A char: `'a'`, the chars the model writes, and each
+            // grapheme of the texts it writes.
+            Type::Char => {
+                use unicode_segmentation::UnicodeSegmentation;
+                add(Value::Char("a".to_string()));
+                for c in &constants.chars {
+                    add(Value::Char(c.clone()));
+                }
+                for s in &constants.texts {
+                    for g in s.graphemes(true) {
+                        add(Value::Char(g.to_string()));
+                    }
+                }
+            }
+            // No value of a byte is written yet.
+            Type::Byte | Type::Param { .. } => {}
         }
         out
     }
@@ -3289,6 +3358,43 @@ fn walk(e: &Expression<Op>, visit: &mut dyn FnMut(&Expression<Op>)) {
     if let Expression::Apply(_, args) = e {
         for a in args {
             walk(&a.body, visit);
+        }
+    }
+}
+
+/// The narrowing casts of `e` (A029): each `x as T` to a machine type,
+/// with the `if` tests that lead to it (`!t` in an `else`), where `x`
+/// and the tests read only `inputs`, no name bound on the way.
+fn casts_in(
+    e: &Expression<Op>,
+    guards: &[Expression<Op>],
+    inputs: &BTreeSet<String>,
+    out: &mut Vec<(crate::simulation::Machine, Expression<Op>, Vec<Expression<Op>>)>,
+) {
+    let Expression::Apply(op, args) = e else { return };
+    let reads_inputs = |x: &Expression<Op>| crate::expression::free(x).is_subset(inputs);
+    if let (Op::As(Some(m)), [x]) = (op, args.as_slice()) {
+        if x.binds.is_empty() && reads_inputs(&x.body) && guards.iter().all(|g| reads_inputs(g)) {
+            out.push((*m, x.body.clone(), guards.to_vec()));
+        }
+    }
+    match (op, args.as_slice()) {
+        (Op::If, [test, then, otherwise]) if test.binds.is_empty() => {
+            casts_in(&test.body, guards, inputs, out);
+            let mut on = guards.to_vec();
+            on.push(test.body.clone());
+            casts_in(&then.body, &on, inputs, out);
+            let mut off = guards.to_vec();
+            off.push(Expression::Apply(Op::Not, vec![plain(test.body.clone())]));
+            casts_in(&otherwise.body, &off, inputs, out);
+        }
+        _ => {
+            for a in args {
+                // A name bound here may hide an input: what reads it is
+                // left out (`reads_inputs` sees the bound name as free).
+                let inner: BTreeSet<String> = inputs.iter().filter(|n| !a.binds.contains(n)).cloned().collect();
+                casts_in(&a.body, guards, &inner, out);
+            }
         }
     }
 }

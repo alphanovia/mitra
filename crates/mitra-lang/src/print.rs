@@ -171,18 +171,36 @@ fn location(at: &Location) -> String {
     string(&at.path.join("/"))
 }
 
-fn string(s: &str) -> String {
-    let mut out = String::from("\"");
+pub(crate) fn string(s: &str) -> String {
+    quoted(s, '"')
+}
+
+/// A char as written: `'a'`, `'\\n'`, `'\\''`.
+pub(crate) fn char_literal(s: &str) -> String {
+    quoted(s, '\'')
+}
+
+/// Text between `quote`s, with the escapes the reader reads back: the
+/// quote itself, `\\`, the line ends, tab, nul, and other control
+/// letters as `\\u{…}`.
+fn quoted(s: &str, quote: char) -> String {
+    let mut out = String::from(quote);
     for c in s.chars() {
         match c {
-            '"' => out.push_str("\\\""),
+            c if c == quote => {
+                out.push('\\');
+                out.push(c);
+            }
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+            '\0' => out.push_str("\\0"),
+            c if c.is_control() => out.push_str(&format!("\\u{{{:x}}}", c as u32)),
             c => out.push(c),
         }
     }
-    out.push('"');
+    out.push(quote);
     out
 }
 
@@ -203,9 +221,10 @@ const AND: u8 = 2;
 const CMP: u8 = 3;
 const SUM: u8 = 4;
 const PRODUCT: u8 = 5;
-const UNARY: u8 = 6;
-const POSTFIX: u8 = 7;
-const ATOM: u8 = 8;
+const CAST: u8 = 6;
+const UNARY: u8 = 7;
+const POSTFIX: u8 = 8;
+const ATOM: u8 = 9;
 
 fn wrap((s, p): (String, u8), at_least: u8) -> String {
     match p < at_least {
@@ -1208,6 +1227,7 @@ pub fn value(v: &Value) -> String {
             format!("[{}]", holds.join(", "))
         }
         Value::Text(s) => string(s),
+        Value::Char(c) => char_literal(c),
         // Rust's byte literal, `b'A'`, `b'\xff'`: shown only, none is
         // written in a model yet.
         Value::Byte(b) => format!("b'{}'", std::ascii::escape_default(*b)),
@@ -1508,6 +1528,10 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
             POSTFIX,
         ),
         (Op::Narrow(m), 1, _) => (format!("{}::narrow({})", m.name(), sim_in(cx, body(0))), POSTFIX),
+        (Op::As(to), 1, _) => (
+            format!("{} as {}", wrap(sim_at(cx, body(0)), CAST), to.map_or("integer".to_string(), |m| m.name())),
+            CAST,
+        ),
         (Op::Calls(f), 0, _) => (format!("calls({})", cx.call(f)), POSTFIX),
         (Op::Traced, 1, _) => sim_at(cx, body(0)),
         (Op::Route(r), n, _) if n == r.arity() => {
@@ -1526,6 +1550,7 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
         (Op::Truth(b), 0, _) => (b.to_string(), ATOM),
         (Op::Int(n), 0, _) => (n.to_string(), if n.is_negative() { UNARY } else { ATOM }),
         (Op::Text(s), 0, _) => (string(s), ATOM),
+        (Op::Char(c), 0, _) => (char_literal(c), ATOM),
         (Op::Real(r), 0, _) => (real(r), if r.numer().is_negative() { UNARY } else { ATOM }),
         (Op::Not, 1, _) => match body(0) {
             Expression::Apply(Op::Equal, inner)

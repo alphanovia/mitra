@@ -157,6 +157,7 @@ pub const A025: Code = agree(25);
 pub const A026: Code = agree(26);
 pub const A027: Code = agree(27);
 pub const A028: Code = agree(28);
+pub const A029: Code = agree(29);
 
 const fn evidence(number: u16) -> Code {
     Code {
@@ -250,6 +251,7 @@ pub const P025: Code = parse(25);
 pub const P026: Code = parse(26);
 pub const P027: Code = parse(27);
 pub const P028: Code = parse(28);
+pub const P029: Code = parse(29);
 
 const fn reader(number: u16) -> Code {
     Code {
@@ -427,6 +429,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(A026, "two givens with `_` match one call and give two values"),
     entry(A027, "a `given` its function's partial body cannot give"),
     entry(A028, "a `use` that changes nothing"),
+    entry(A029, "an `as` bounds do not show fits"),
     entry(V001, "a measurement that names no input or output"),
     entry(V002, "a measurement through no tie"),
     entry(
@@ -518,6 +521,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(P026, "a tie written in the model"),
     entry(P027, "an `evals` block that cannot be read"),
     entry(P028, "a context a test names that its block does not give"),
+    entry(P029, "a char literal that is not one grapheme"),
     entry(R001, "a `mitra:` comment the reader cannot read"),
     entry(R002, "a tie comment on no item, or to nothing of the model"),
     entry(R003, "a `measures` comment on no test"),

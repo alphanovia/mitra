@@ -11,7 +11,8 @@ Every example here is from
 | `bool` | `true`, `false` | |
 | `integer` | `3`, `-3` | any size, exact |
 | `rational` | `9.81`, `1/3` | an exact fraction, never rounded |
-| `char`, `byte` | | one letter; one byte of text |
+| `char` | `'a'`, `'\n'` | one grapheme, what a reader sees as one letter |
+| `byte` | | one byte of text |
 | `[~char]` | `"abc"` | text |
 | `0..=9` | | an `integer` checked to be in a range |
 
@@ -28,10 +29,26 @@ refused.
 
 | Write | Gives |
 |---|---|
+| `x as i64` | `x`, of any integer type, as an `i64` (or `integer`, `i8` to `u64`); no value past its range |
 | `integer::from(x)` | `x` as an `integer` |
 | `i64::from(x)` | `x` as a type that holds every value of it |
 | `u8::narrow(n)` | the `integer` `n` as a `u8`; no value past its range, as `1 / 0` |
 | `u8::try_from(n)` | `Ok` of it when it fits, else `Err(OutOfRange { value: n, lowest: 0, highest: 255 })` (std, known with no `use`) |
+
+Mitra's `as` is checked, as Dafny's: it never wraps, unlike Rust's.
+`x as T` says that `x` fits in `T`. A widening (`u8` as `i64`, any
+machine type as `integer`) always does; a narrowing past the range has
+no value, as `u8::narrow`, whatever `[model] overflow` says; when bounds
+do not show a narrowing fits, check says so (A029) and refuses nothing. A
+`rational` is no integer type: `as` never rounds it. `generate` writes
+`T::try_from(x).expect(…)`, never Rust's `as`. It binds tighter than
+`*`: `a * b as i64` is `a * (b as i64)`.
+
+```mitra
+    fn twice(b: u8) -> c: i64 { b as i64 * 2 } where {
+        examples { (255) -> 510 }
+    }
+```
 
 A result past the range does what `[model] overflow` in `mitra.toml`
 says: no value (`"fail"`, Rust's debug build), taken around (`"wrap"`,
@@ -379,6 +396,20 @@ Rust has no invariants; Dafny writes them with `invariant` on the loop.
 Text is `[~char]`: a sequence of letters, kept as bytes, like Rust's
 `str`. `s.len()` counts bytes. `a ++ b` joins two texts (`+` is only
 for numbers), and `a.starts_with(b)` reads a prefix.
+
+A `char` is one grapheme, as Swift's `Character`, not a code point as
+Rust's `char`: `'é'` written as e and an accent mark is one char, and
+so is `'👨‍👩‍👧'`; `'ab'` is refused (P029). Two chars are equal when
+their bytes are (no normalising), and `<` orders them by their bytes.
+Texts and chars take Rust's escapes: `\n`, `\r`, `\t`, `\0`, `\\`, `\'`,
+`\"` and `\u{e9}`. `generate` writes a char as Rust's `char`, and refuses
+one of several code points (G004).
+
+```mitra
+    fn is_end(c: char) -> e: bool { c == '\n' } where {
+        examples { ('\n') -> true, ('é') -> false, ('\u{1F600}') -> false }
+    }
+```
 
 ```mitra
     fn greet(name: [~char]) -> g: [~char] { "hello " ++ name } where {
