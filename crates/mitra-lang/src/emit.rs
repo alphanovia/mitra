@@ -205,6 +205,14 @@ pub fn emit(
     let way: BTreeMap<&str, Way> = plan.steps.iter().map(|s| (s.path.as_str(), s.way)).collect();
     for part in &model.parts {
         if std_part(part) {
+            // A std type tied to the user's own (the user's choice,
+            // 2026-12-19): the user's, in place of mitra-std's.
+            let names = part.records.iter().map(|r| &r.name).chain(part.enums.iter().map(|e| &e.name));
+            for n in names.filter(|n| **n == part.name) {
+                if let Some(code) = cx.linked(n) {
+                    body.push_str(&format!("pub use {code} as {};\n\n", cx.name(n)));
+                }
+            }
             continue;
         }
         cx.at = part.name.clone();

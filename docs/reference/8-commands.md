@@ -293,6 +293,10 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   A method of the user's trait called on a value bound by it
   (`fn ping<N: Network>(net: N)`) is lent what the trait takes by
   reference, as a function of the user's code is.
+- A std type tied to the user's own (`// mitra: implements Exit` above
+  the user's `enum Exit`) is the user's in the crate written, in place
+  of mitra-std's, its shape checked as any tie; a program's `main` reads
+  its variants. With no tie, mitra-std's.
 - A function linked through its part's tie whose code has no function
   of its name is to generate, and said.
 - A function to generate is a task (below).

@@ -494,6 +494,7 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
          // mitra: implements Network\npub trait Network {\n    fn post(&self, body: &str) -> bool;\n}\n\n\
          // mitra: implements Internet\n#[derive(Clone, Debug, Default, PartialEq)]\npub struct Internet {}\n\n\
          impl Network for Internet {\n    fn post(&self, body: &str) -> bool { !body.is_empty() }\n}\n\n\
+         // mitra: implements Exit\n#[derive(Clone, Debug, PartialEq)]\npub enum Exit { Success, Failure(u8) }\n\n\
          // mitra: implements App::highest\npub fn highest(levels: &[Level]) -> Level {\n    if levels.contains(&Level::High) { Level::High } else { Level::Low }\n}\n",
     )
     .unwrap();
@@ -515,6 +516,10 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
     let lib = std::fs::read_to_string(project.join("app/src/lib.rs")).unwrap();
     assert!(lib.contains("pub use net::Network as Network;"), "{lib}");
     assert!(lib.contains("pub use net::Level as Level;"), "{lib}");
+    // std's `Exit` tied to the user's own: the user's, and `main` reads it.
+    assert!(lib.contains("pub use net::Exit as Exit;"), "{lib}");
+    let bin = std::fs::read_to_string(project.join("app/src/bin/net-app.rs")).unwrap();
+    assert!(bin.contains("net_app::Exit::Failure(code) => std::process::ExitCode::from(code)"), "{bin}");
     assert!(lib.contains("net::Internet::post(&net.clone(), &String::from(\"hi\"))"), "{lib}");
     // A method of the user's trait on a value bound by it: lent too.
     assert!(lib.contains("(&net.clone()).post(&String::from(\"ping\"))"), "{lib}");

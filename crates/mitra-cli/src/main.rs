@@ -1391,8 +1391,15 @@ fn emit_out(
         write(&at.join("Cargo.toml"), &cargo)?;
         write(&at.join("src/lib.rs"), &emitted.rust)?;
         for (program, entry, call) in &programs {
+            // `Exit` tied to the user's own type: its variants read here.
+            let ended = match ties.contains_key("Exit") {
+                false => format!("mitra_std::exit_code({library}::{call}(args))"),
+                true => format!(
+                    "match {library}::{call}(args) {{\n        {library}::Exit::Success => std::process::ExitCode::SUCCESS,\n        {library}::Exit::Failure(code) => std::process::ExitCode::from(code),\n    }}"
+                ),
+            };
             let text = format!(
-                "// Written by `mitra generate` from the model: change the model, not this file.\n// The program whose entry is `{entry}`.\n\n#[allow(unused_imports)]\nuse {library}::*;\n\nfn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    mitra_std::exit_code({library}::{call}(args))\n}}\n"
+                "// Written by `mitra generate` from the model: change the model, not this file.\n// The program whose entry is `{entry}`.\n\n#[allow(unused_imports)]\nuse {library}::*;\n\nfn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    {ended}\n}}\n"
             );
             write(&at.join(format!("src/bin/{program}.rs")), &text)?;
         }
