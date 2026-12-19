@@ -1195,6 +1195,127 @@ fn untold_in(e: &E) -> Option<String> {
 /// What a variant holds, against what it was given: P007's message.
 /// What an arm `V { x, y: b, .. }` binds, in the order variant `i` of
 /// `e` holds its `fields`: each field's name, `_` for one `..` skips.
+/// One place of a tuple pattern (gap 33): any value, perhaps bound to a
+/// name; or a variant, by its place in its enum, with what it holds bound.
+#[derive(Clone, Debug)]
+enum Place {
+    Any(Option<String>),
+    Variant(usize, Vec<String>),
+}
+
+/// The arms of a tuple `match` as `match`es of one place each (gap 33):
+/// the rows still open (`open`, in order), the places left. The first
+/// row whose places are all `_` is taken, and marked `used`. Err names
+/// a case no arm matches, as a pattern (`(Device, Webapp)`).
+fn tuple_arms(
+    places: &[E],
+    enums: &[Option<simulation::Enum>],
+    rows: &[(Pos, Vec<Place>, E)],
+    open: &[usize],
+    used: &mut [bool],
+    chosen: &mut Vec<String>,
+    taken: &mut BTreeSet<String>,
+) -> std::result::Result<E, String> {
+    let k = chosen.len();
+    let missed = |chosen: &[String]| {
+        let mut shown: Vec<String> = chosen.to_vec();
+        shown.extend((chosen.len()..places.len()).map(|_| "_".to_string()));
+        format!("`({})`", shown.join(", "))
+    };
+    let Some(&first) = open.first() else {
+        return Err(missed(chosen));
+    };
+    // A name a place binds: `let n = place` around what the row gives.
+    let bound = |row: usize, body: E, upto: usize| {
+        (0..upto).rev().fold(body, |b, j| match &rows[row].1[j] {
+            Place::Any(Some(n)) => Expression::Apply(
+                Op::Let,
+                vec![Arg { binds: vec![], body: places[j].clone() }, Arg { binds: vec![n.clone()], body: b }],
+            ),
+            _ => b,
+        })
+    };
+    if k == places.len() {
+        used[first] = true;
+        return Ok(bound(first, rows[first].2.clone(), places.len()));
+    }
+    let Some(e) = enums[k].as_ref().filter(|_| open.iter().any(|r| matches!(rows[*r].1[k], Place::Variant(..)))) else {
+        chosen.push("_".to_string());
+        let tree = tuple_arms(places, enums, rows, open, used, chosen, taken);
+        chosen.pop();
+        return tree;
+    };
+    let mut arms = vec![Arg { binds: vec![], body: places[k].clone() }];
+    for (i, (v, held)) in e.variants.iter().enumerate() {
+        let here: Vec<usize> = open
+            .iter()
+            .copied()
+            .filter(|r| match &rows[*r].1[k] {
+                Place::Variant(j, _) => *j == i,
+                Place::Any(_) => true,
+            })
+            .collect();
+        // What the variant holds: bound to the names of its first row
+        // that writes them, unless another row reads such a name of its
+        // own; else to new names, each row binding its own after.
+        // Each place: the first name a row writes there, else `_`.
+        let mut binds: Vec<String> = vec!["_".to_string(); held.len()];
+        for r in &here {
+            if let Place::Variant(_, mine) = &rows[*r].1[k] {
+                for (b, m) in binds.iter_mut().zip(mine) {
+                    if b == "_" && m != "_" {
+                        *b = m.clone();
+                    }
+                }
+            }
+        }
+        // A row that reads such a name of its own (from around, or bound
+        // to another place) would see the arm's: new names then.
+        let clash = here.iter().any(|r| {
+            let own: Vec<&String> = match &rows[*r].1[k] {
+                Place::Variant(_, mine) => mine.iter().collect(),
+                _ => vec![],
+            };
+            binds.iter().enumerate().any(|(j, b)| {
+                b != "_" && own.get(j) != Some(&b) && crate::expression::free(&rows[*r].2).contains(b)
+            })
+        });
+        if clash {
+            for b in binds.iter_mut().filter(|b| *b != "_") {
+                let mut j = 0;
+                *b = loop {
+                    let f = format!("{b}_{j}");
+                    if taken.insert(f.clone()) {
+                        break f;
+                    }
+                    j += 1;
+                };
+            }
+        }
+        // Rows whose names differ from the arm's: `let mine = arm's`
+        // around that row's own body.
+        let mut sub: Vec<(Pos, Vec<Place>, E)> = rows.to_vec();
+        for r in &here {
+            if let Place::Variant(_, mine) = &rows[*r].1[k] {
+                for (m, a) in mine.iter().zip(&binds) {
+                    if m != a && m != "_" {
+                        let body = std::mem::replace(&mut sub[*r].2, Expression::Name(String::new()));
+                        sub[*r].2 = Expression::Apply(
+                            Op::Let,
+                            vec![Arg { binds: vec![], body: Expression::Name(a.clone()) }, Arg { binds: vec![m.clone()], body }],
+                        );
+                    }
+                }
+            }
+        }
+        chosen.push(v.clone());
+        let tree = tuple_arms(places, enums, &sub, &here, used, chosen, taken)?;
+        chosen.pop();
+        arms.push(Arg { binds, body: tree });
+    }
+    Ok(Expression::Apply(Op::Match(e.clone()), arms))
+}
+
 fn field_binds(
     e: &simulation::Enum,
     i: usize,
@@ -4874,6 +4995,10 @@ impl<'c> Parser<'c> {
         let scrutinee = self.expr(env);
         self.no_record = was;
         let scrutinee = scrutinee?;
+        // `match (a, b) { (X, Y) => … }`: tuple patterns (gap 33).
+        if self.is("{") && *self.peek_at(1) == Tok::Sym("(") {
+            return self.match_tuple(env, at, scrutinee);
+        }
         let read = self
             .type_in(env, &scrutinee)
             .or_else(|| shape(&scrutinee))
@@ -5060,6 +5185,205 @@ impl<'c> Parser<'c> {
             });
         }
         Ok(Expression::Apply(Op::Match(e), args))
+    }
+
+    /// `match (from, to) { (Device, Webapp) => a, (Device, _) => b, _ => c }`:
+    /// tuple patterns, as Rust (the user's yes on gap 33, 2026-12-19). Each
+    /// place of a pattern is `_`, a name that binds the value there, or a
+    /// variant of that place's enum with what it holds bound. Arms are
+    /// tried in order, the first that matches taken. Read as `match`es of
+    /// one enum each, nested, a place at a time: every case must have an
+    /// arm (P006), and an arm no case reaches is refused (P006).
+    fn match_tuple(&mut self, env: &mut Env, at: Pos, scrutinee: E) -> Result<E> {
+        self.expect("{")?;
+        // The places of the scrutinee: a tuple written out gives each;
+        // a name or any other place is read through `.0`, `.1`, …
+        let mut lets: Vec<(String, E)> = vec![];
+        let mut taken: BTreeSet<String> = env.iter().map(|(n, _)| n.clone()).collect();
+        let fresh = |base: &str, taken: &mut BTreeSet<String>| {
+            let mut k = 0;
+            loop {
+                let n = format!("{base}{k}");
+                if taken.insert(n.clone()) {
+                    return n;
+                }
+                k += 1;
+            }
+        };
+        let items: Vec<E> = match &scrutinee {
+            Expression::Apply(Op::Make(r), items) if r.name.is_empty() => items.iter().map(|a| a.body.clone()).collect(),
+            _ => {
+                let width = match self.type_in(env, &scrutinee) {
+                    Some(Type::Record(r)) if r.name.is_empty() => Some(r.fields.len()),
+                    _ => None,
+                };
+                let whole = match &scrutinee {
+                    Expression::Name(n) => n.clone(),
+                    _ => {
+                        let n = fresh("pair_", &mut taken);
+                        lets.push((n.clone(), scrutinee.clone()));
+                        n
+                    }
+                };
+                // Its width is the first pattern's, when not known yet.
+                let width = width.unwrap_or(0);
+                (0..width).map(|i| apply(Op::Field(i.to_string()), vec![Expression::Name(whole.clone())])).collect()
+            }
+        };
+        let mut places: Vec<E> = vec![];
+        for item in items {
+            match item {
+                Expression::Name(_) => places.push(item),
+                other => {
+                    let n = fresh("place_", &mut taken);
+                    lets.push((n.clone(), other));
+                    places.push(Expression::Name(n));
+                }
+            }
+        }
+        let types: Vec<Option<Type>> = {
+            let mut scope = env.clone();
+            scope.extend(lets.iter().map(|(n, e)| (n.clone(), self.type_in(env, e))));
+            places.iter().map(|p| self.type_in(&scope, p)).collect()
+        };
+        let enums: Vec<Option<simulation::Enum>> = types
+            .iter()
+            .map(|t| match (self.context, t) {
+                (Some(cx), Some(Type::Enum(e))) => Some(cx.opened(e.clone())),
+                _ => None,
+            })
+            .collect();
+        // Each arm: where, its patterns, its body.
+        let mut rows: Vec<(Pos, Vec<Place>, E)> = vec![];
+        while !self.eat("}") {
+            let here = self.pos();
+            let pats = match self.eat_word("_") {
+                true => vec![Place::Any(None); places.len()],
+                false => {
+                    self.expect("(")?;
+                    let mut pats = vec![];
+                    while !self.eat(")") {
+                        let k = pats.len();
+                        pats.push(self.place_pattern(enums.get(k).cloned().flatten(), here)?);
+                        if !self.eat(",") {
+                            self.expect(")")?;
+                            break;
+                        }
+                    }
+                    pats
+                }
+            };
+            if self.context.is_some() && pats.len() != places.len() {
+                let message = format!("this pattern has {} places, and what `match` reads has {}", pats.len(), places.len());
+                return Err(error(P007, here, message));
+            }
+            self.expect("=>")?;
+            let depth = env.len();
+            let scope: Vec<(String, Option<Type>)> = lets.iter().map(|(n, e)| (n.clone(), self.type_in(env, e))).collect();
+            env.extend(scope);
+            for (k, p) in pats.iter().enumerate() {
+                match p {
+                    Place::Any(Some(n)) => env.push((n.clone(), types.get(k).cloned().flatten())),
+                    Place::Any(None) => {}
+                    Place::Variant(i, binds) => {
+                        let held: Vec<Option<Type>> = match enums.get(k).cloned().flatten() {
+                            Some(e) => e.variants[*i].1.iter().cloned().map(Some).collect(),
+                            None => binds.iter().map(|_| None).collect(),
+                        };
+                        env.extend(binds.iter().cloned().zip(held));
+                    }
+                }
+            }
+            let body = self.inner(env);
+            env.truncate(depth);
+            rows.push((here, pats, body?));
+            if !self.eat(",") {
+                self.expect("}")?;
+                break;
+            }
+        }
+        let around = |body: E, lets: &[(String, E)]| {
+            lets.iter().rev().fold(body, |b, (n, v)| {
+                Expression::Apply(Op::Let, vec![Arg { binds: vec![], body: v.clone() }, Arg { binds: vec![n.clone()], body: b }])
+            })
+        };
+        if self.context.is_none() {
+            // The first reading: a stand-in, each arm's body with what
+            // its patterns bind, read again with the types.
+            let e = simulation::Enum { name: String::new(), args: vec![], variants: rows.iter().map(|_| (String::new(), vec![])).collect(), fields: Default::default() };
+            let mut args = vec![Arg { binds: vec![], body: scrutinee }];
+            for (_, pats, body) in rows {
+                let binds = pats.iter().flat_map(|p| match p {
+                    Place::Any(n) => n.iter().cloned().collect::<Vec<_>>(),
+                    Place::Variant(_, b) => b.clone(),
+                }).collect();
+                args.push(Arg { binds, body });
+            }
+            return Ok(Expression::Apply(Op::Match(e), args));
+        }
+        for (k, e) in enums.iter().enumerate() {
+            let named = rows.iter().any(|(_, p, _)| matches!(p[k], Place::Variant(..)));
+            if named && e.is_none() {
+                let shown = types[k].as_ref().map_or("not told".to_string(), crate::print::type_);
+                return Err(error(P003, at, format!("place {k} of what `match` reads is `{shown}`: only an enum's variants are matched there")));
+            }
+        }
+        let mut used = vec![false; rows.len()];
+        let all: Vec<usize> = (0..rows.len()).collect();
+        let tree = tuple_arms(&places, &enums, &rows, &all, &mut used, &mut vec![], &mut taken)
+            .map_err(|missed| error(P006, at, format!("`match` misses {missed}: give it an arm, or `_ =>` for the rest")))?;
+        if let Some(k) = used.iter().position(|u| !u) {
+            return Err(error(P006, rows[k].0, "this arm is never taken: the arms above match all it matches"));
+        }
+        Ok(around(tree, &lets))
+    }
+
+    /// One place of a tuple pattern: `_`, a name, or a variant of `en`
+    /// with what it holds bound (`Some(x)`, `Move { x, .. }`).
+    fn place_pattern(&mut self, en: Option<simulation::Enum>, here: Pos) -> Result<Place> {
+        if self.eat_word("_") {
+            return Ok(Place::Any(None));
+        }
+        let names = self.raw_path()?;
+        let named = match self.is("{") {
+            true => Some(self.field_pattern()?),
+            false => None,
+        };
+        let binds = match self.eat("(") {
+            true => self.list(")", |p| p.name())?,
+            false => vec![],
+        };
+        let Some(e) = en else {
+            // The first reading, or a place that is no enum: a lone name
+            // that holds nothing binds the value there.
+            if names.len() == 1 && named.is_none() && binds.is_empty() && self.context.is_some() {
+                return Ok(Place::Any(Some(names[0].clone())));
+            }
+            let binds = match named {
+                Some((pairs, _)) => pairs.into_iter().map(|(_, b)| b).collect(),
+                None => binds,
+            };
+            return Ok(Place::Variant(0, binds));
+        };
+        let v = names.last().cloned().unwrap_or_default();
+        let wrong_enum = names.len() == 2 && names[0] != e.name;
+        let Some(i) = e.variant(&v).filter(|_| names.len() <= 2 && !wrong_enum) else {
+            if names.len() == 1 && named.is_none() && binds.is_empty() && v.chars().next().is_some_and(|c| c.is_lowercase() || c == '_') {
+                return Ok(Place::Any(Some(v)));
+            }
+            let message = format!("`{}` is no variant of `{}`, which this place reads", names.join("::"), crate::print::type_(&Type::Enum(e.clone())));
+            return Err(error(P007, here, message));
+        };
+        let binds = match (e.fields_of(i), named) {
+            (Some(fields), Some((pairs, rest))) => field_binds(&e, i, fields, pairs, rest).map_err(|m| error(P007, here, m))?,
+            (None, Some(_)) => return Err(error(P007, here, holds_message(&e, i, 0))),
+            (Some(_), None) => return Err(error(P007, here, holds_message(&e, i, binds.len()))),
+            (None, None) => binds,
+        };
+        if e.variants[i].1.len() != binds.len() {
+            return Err(error(P007, here, holds_message(&e, i, binds.len())));
+        }
+        Ok(Place::Variant(i, binds))
     }
 
     /// `e`, each variant whose parameters it could not tell given them by

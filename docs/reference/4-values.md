@@ -222,7 +222,26 @@ subject enum Step { Move { x: integer, y: integer }, Stop }
   `Move { x: 1, y: 2 }`. A run holds the values in order all the same.
 
 A `match` has an arm for every variant, or `_` for the rest (P006). No
-guards and no nested patterns yet. `Option<T>` and `Result<T, E>` come
+guards and no nested patterns yet, apart from tuples.
+
+`match (a, b)` takes a tuple apart, as Rust: each place of a pattern is
+`_`, a name that binds the value there, or a variant of that place's
+enum. Arms are tried in order and the first that matches is taken.
+Every case needs an arm (P006 names one that has none, `(Dot, Dot)`),
+and an arm the ones above it already cover is refused (P006).
+
+```mitra
+    fn bigger(a: Shape, b: Shape) -> s: bool {
+        match (a, b) {
+            (Square(x), Square(y)) => x > y,
+            (Square(_), Dot(_)) => true,
+            _ => false,
+        }
+    } where {
+        examples { (Shape::Square(3.0), Shape::Square(2.0)) -> true, (Shape::Dot(Point { x: 0.0, y: 0.0 }), Shape::Square(1.0)) -> false }
+    }
+```
+ `Option<T>` and `Result<T, E>` come
 from the standard model ([chapter 7](7-contracts-and-use.md)).
 
 ## Trees

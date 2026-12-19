@@ -14,6 +14,18 @@ subject Shapes {
         examples { (Shape::Square(3.0)) -> 9.0 }
     }
 
+    // A tuple pattern: places matched together, the first arm that
+    // matches taken.
+    fn bigger(a: Shape, b: Shape) -> s: bool {
+        match (a, b) {
+            (Square(x), Square(y)) => x > y,
+            (Square(_), Dot(_)) => true,
+            _ => false,
+        }
+    } where {
+        examples { (Shape::Square(3.0), Shape::Square(2.0)) -> true, (Shape::Dot(Point { x: 0.0, y: 0.0 }), Shape::Square(1.0)) -> false }
+    }
+
     // `let x = …;` names a value in a block, as in Rust.
     fn far(p: Point) -> d: rational {
         let dx = p.x;
