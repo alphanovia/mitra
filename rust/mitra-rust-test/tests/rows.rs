@@ -48,11 +48,11 @@ mod geo {
 #[test]
 fn values_are_written_as_mitra_writes_them() {
     assert_eq!(Point { x: 1, y: -2 }.observe(), "Point { x: 1, y: -2 }");
-    assert_eq!(Shape::Dot.observe(), "Dot");
+    assert_eq!(Shape::Dot.observe(), "Shape::Dot");
     let line = Shape::Line(Point { x: 0, y: 0 }, Point { x: 1, y: 1 });
     assert_eq!(
         line.observe(),
-        "Line(Point { x: 0, y: 0 }, Point { x: 1, y: 1 })"
+        "Shape::Line(Point { x: 0, y: 0 }, Point { x: 1, y: 1 })"
     );
     assert_eq!(
         Boxed {
@@ -64,7 +64,7 @@ fn values_are_written_as_mitra_writes_them() {
     assert_eq!(Unit.observe(), "Unit");
     assert_eq!(Id(5, true).observe(), "Id(5, true)");
     let arc = Shape::Arc { from: Point { x: 1, y: 2 }, turn: -3 };
-    assert_eq!(arc.observe(), "Arc { from: Point { x: 1, y: 2 }, turn: -3 }");
+    assert_eq!(arc.observe(), "Shape::Arc { from: Point { x: 1, y: 2 }, turn: -3 }");
     assert_eq!("a\"b".observe(), r#""a\"b""#);
     assert_eq!('c'.observe(), "'c'");
     assert_eq!((1, true).observe(), "(1, true)");

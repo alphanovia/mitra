@@ -1,8 +1,9 @@
 //! `#[derive(Observe)]`: a value written as Mitra writes it, for the
 //! rows `mitra::check_eq!` prints. A struct with named fields is
 //! `Name { a: 1, b: true }`; a unit struct, `Name`; an enum's variant,
-//! `V`, `V(1, 2)` with its values, or `V { a: 1, b: 2 }` with its named
-//! fields; a tuple struct, `Id(5)`, as a record that holds its values in
+//! `E::V`, `E::V(1, 2)` with its values, or `E::V { a: 1, b: 2 }` with
+//! its named fields, the variant named by its enum (a row reads one
+//! variant when two enums have one of that name); a tuple struct, `Id(5)`, as a record that holds its values in
 //! order.
 
 use proc_macro::TokenStream;
@@ -48,7 +49,9 @@ fn observe(mut input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             let mut arms = Vec::new();
             for v in &e.variants {
                 let ident = &v.ident;
-                let label = ident.to_string();
+                // `Script::Halted`: named by its enum, so that a row reads
+                // one variant when two enums have one of that name (gap 19).
+                let label = format!("{shown}::{ident}");
                 arms.push(match &v.fields {
                     Fields::Unit => quote! { Self::#ident => ::std::string::String::from(#label) },
                     Fields::Unnamed(f) => {

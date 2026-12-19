@@ -864,6 +864,17 @@ fn machine_of(t: &Type, w: &Type) -> bool {
 
 /// `e`, an arithmetic of machine integers and whole literals, with each
 /// literal of the machine type `m`.
+/// Whether `e` is whole literals only, `1` or `2 * 3`.
+fn whole_literal(e: &E) -> bool {
+    match e {
+        Expression::Apply(Op::Int(_), a) => a.is_empty(),
+        Expression::Apply(Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem, a) => {
+            a.len() == 2 && a.iter().all(|a| a.binds.is_empty() && whole_literal(&a.body))
+        }
+        _ => false,
+    }
+}
+
 fn fixed_literals(e: E, m: simulation::Machine) -> E {
     match e {
         Expression::Apply(Op::Int(n), a) if a.is_empty() => Expression::Apply(Op::Fixed(m, n), vec![]),
@@ -2942,8 +2953,30 @@ impl<'c> Parser<'c> {
         let Some(context) = self.context else {
             return Ok(None);
         };
+        // `Script::Halted`, as the derive writes it: the enum by its
+        // whole path, or by its own name when one enum alone has it
+        // (`cli::Script` declared, `Script::Halted` printed by the code).
+        let qualified = match names {
+            [.., v] if names.len() >= 2 => {
+                let e = names[..names.len() - 1].iter().filter(|n| *n != "crate").cloned().collect::<Vec<_>>().join("::");
+                match context.enums.contains_key(&e) {
+                    true => Some((e, v)),
+                    false => {
+                        let mine: Vec<&String> = context.enums.keys().filter(|k| crate::model::own(k) == e.as_str() && context.enums[*k].variant(v).is_some()).collect();
+                        // Else the code's enum has another name than the
+                        // model's: the variant alone, when one enum has it.
+                        match (&mine[..], context.variants.get(v).map(Vec::as_slice)) {
+                            ([one], _) => Some(((*one).clone(), v)),
+                            ([], Some([only])) if v.starts_with(char::is_uppercase) => Some((only.clone(), v)),
+                            _ => None,
+                        }
+                    }
+                }
+            }
+            _ => None,
+        };
         let (enum_name, v) = match names {
-            [e, v] if context.enums.contains_key(e) => (e.clone(), v),
+            _ if qualified.is_some() => qualified.expect("some"),
             [v] => match context.variants.get(v).map(Vec::as_slice) {
                 Some([e]) => (e.clone(), v),
                 Some(several) if several.len() > 1 => {
@@ -3854,6 +3887,62 @@ impl<'c> Parser<'c> {
         }
     }
 
+    /// `e`, its whole literals beside a machine integer written as that
+    /// type, so that a tuple's item tells its type: `k + 1`, and
+    /// `t == 105` or `!(t < 0) && t <= 9` with `t` an `i64` (gap 21: two
+    /// `then` lines are a tuple of such).
+    fn machine_literals(&self, env: &Env, e: E) -> E {
+        if self.type_or_any(env, &e).is_some() {
+            return e;
+        }
+        match e {
+            Expression::Apply(Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem, _) => match self.machine_sum(env, &e) {
+                Some(Type::Machine(m)) => fixed_literals(e, m),
+                _ => e,
+            },
+            Expression::Apply(op @ (Op::Equal | Op::Less | Op::AtMost), args)
+                if args.len() == 2 && args.iter().all(|a| a.binds.is_empty()) =>
+            {
+                let mut sides: Vec<E> = args.into_iter().map(|a| self.machine_literals(env, a.body)).collect();
+                let machine = |x: &E| match self.type_in(env, x) {
+                    Some(Type::Machine(m)) => Some(m),
+                    _ => None,
+                };
+                match (machine(&sides[0]), machine(&sides[1])) {
+                    (Some(m), None) if whole_literal(&sides[1]) => sides[1] = fixed_literals(sides[1].clone(), m),
+                    (None, Some(m)) if whole_literal(&sides[0]) => sides[0] = fixed_literals(sides[0].clone(), m),
+                    _ => {}
+                }
+                Expression::Apply(op, sides.into_iter().map(|body| Arg { binds: vec![], body }).collect())
+            }
+            // `later(5)` of a function that takes an `i64`: the `5` is one.
+            Expression::Apply(Op::Call(f, site), args) if args.iter().all(|a| a.binds.is_empty()) => {
+                let takes: Vec<Type> = self
+                    .context
+                    .and_then(|c| c.simulation.calls.get(&f).map(|callee| callee.takes.iter().map(|(_, t)| t.clone()).collect()))
+                    .unwrap_or_default();
+                let args = args
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, a)| {
+                        let body = self.machine_literals(env, a.body);
+                        let body = match takes.get(k) {
+                            Some(Type::Machine(m)) if whole_literal(&body) => fixed_literals(body, *m),
+                            _ => body,
+                        };
+                        Arg { binds: vec![], body }
+                    })
+                    .collect();
+                Expression::Apply(Op::Call(f, site), args)
+            }
+            Expression::Apply(op @ (Op::Not | Op::And | Op::Or), args) if args.iter().all(|a| a.binds.is_empty()) => Expression::Apply(
+                op,
+                args.into_iter().map(|a| Arg { binds: vec![], body: self.machine_literals(env, a.body) }).collect(),
+            ),
+            other => other,
+        }
+    }
+
     fn type_or_any(&self, env: &Env, e: &E) -> Option<Type> {
         match self.context {
             None => Some(Type::Truth),
@@ -3917,6 +4006,8 @@ impl<'c> Parser<'c> {
             if self.is("}") {
                 return self.expected("an expression after `let`, which gives the block's value");
             }
+            // `let t = k + 1;` with `k` an `i64`: `t` is one too.
+            let a = self.machine_literals(env, a);
             let t = self.type_in(env, &a);
             env.push((x.clone(), t));
             let b = self.block(env);
@@ -5847,13 +5938,7 @@ impl<'c> Parser<'c> {
         let mut types = vec![];
         // `k + 1` with `k` a machine integer: the `1` is one too, written so
         // now, so that what reads the tuple's type tells it.
-        let items: Vec<E> = items
-            .into_iter()
-            .map(|e| match (self.type_or_any(env, &e), self.machine_sum(env, &e)) {
-                (None, Some(Type::Machine(m))) => fixed_literals(e, m),
-                _ => e,
-            })
-            .collect();
+        let items: Vec<E> = items.into_iter().map(|e| self.machine_literals(env, e)).collect();
         for (i, e) in items.iter().enumerate() {
             match self.type_or_any(env, e) {
                 Some(t) => types.push(t),

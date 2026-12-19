@@ -114,3 +114,28 @@ fn a_replay_reads_its_recording_from_the_project() {
     let said = load(&text, &Project { files: vec![], data: wrong, model: None }, &Default::default());
     assert!(said.is_err_and(|e| e.error.to_string().contains("which the replay does not name")));
 }
+
+/// Gap 21: under `i64`, a test with two `then` lines is a tuple of
+/// comparisons whose literals take the `i64` beside them, as do a call's
+/// and a `let`'s; it was P004, "the type of item 0 cannot be told".
+#[test]
+fn two_thens_under_a_machine_integer_check() {
+    let text = "environment Clock {
+    fn now() -> t: i64;
+}
+subject Timer {
+    fn later(d: i64) -> t: i64 { Clock::now() + d }
+    fn pair(x: i64) -> r: (bool, bool) { let t = x + 1; (t == 5, !(t < 0) && t <= 2 * 3) }
+    evals timing {
+        stub Clock;
+        test five {
+            given Clock::now() -> 100;
+            when let t = Timer::later(5);
+            then t == 105;
+            then t > 100;
+        }
+    }
+}
+";
+    assert_eq!(findings(text), Vec::<String>::new());
+}

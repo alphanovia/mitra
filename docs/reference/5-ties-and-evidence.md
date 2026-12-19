@@ -232,7 +232,9 @@ with `xs` a `Vec`, and `&s` a `&str`. Up to eight inputs, the receiver
 counted. Values are
 written as Mitra writes them by the `Observe` trait: derive it,
 `#[cfg_attr(test, derive(mitra::Observe))]`, for a struct or an
-enum. A row the reader cannot place is R001; through no
+enum. The derive names a variant by its enum, `Script::Done`, so a row
+reads it even when another enum has a `Done`; the enum is found by its
+whole path, or by its own name when one enum alone has it. A row the reader cannot place is R001; through no
 tie, R007.
 
 ### What the environment gave a test
