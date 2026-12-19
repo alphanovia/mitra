@@ -41,6 +41,8 @@
 //! values = "near"         # or "samples": numbers a split compares with tried too
 //! [test]                  # what explain and blame run with no --report
 //! command = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]
+//! [project]               # .mitra files under the root not read, as .gitignore lines
+//! exclude = ["experiments", "/old/*.mitra"]
 //! ```
 //!
 //! Nothing given is left unread: a section, a key or a value Mitra does
@@ -68,6 +70,16 @@ pub struct Settings {
     pub arithmetic: mitra_lang::simulation::Arithmetic,
     /// `[generate]`: the crate `mitra generate --out` writes.
     pub generate: Generate,
+    /// `[project]`: what of the root's files is not read.
+    pub project: Project,
+}
+
+/// The `.mitra` files under the root that are not read, each as a line
+/// of `.gitignore` is: a name anywhere (`experiments`), or a path from
+/// the root (`/old`, `copies/*.mitra`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Project {
+    pub exclude: Vec<String>,
 }
 
 /// The crate `mitra generate --out` writes: its name (the project's
@@ -132,6 +144,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach", "order", "values"]),
     ("test", &["command"]),
     ("generate", &["name", "library"]),
+    ("project", &["exclude"]),
 ];
 
 type Result<T> = std::result::Result<T, ParseError>;
@@ -273,6 +286,27 @@ pub fn read(text: &str) -> Result<Settings> {
                             value.span(),
                             format!(
                                 "`test.command` is the program and its arguments, texts in a list: `[\"cargo\", \"test\"]`, not `{}`",
+                                shown(value)
+                            ),
+                        )
+                    })?;
+                }
+                ("project", _) => {
+                    let lines = match value.get_ref() {
+                        DeValue::Array(lines) => lines
+                            .iter()
+                            .map(|l| match l.get_ref() {
+                                DeValue::String(l) if !l.trim().is_empty() => Some(l.to_string()),
+                                _ => None,
+                            })
+                            .collect::<Option<Vec<String>>>(),
+                        _ => None,
+                    };
+                    s.project.exclude = lines.ok_or_else(|| {
+                        fail(
+                            value.span(),
+                            format!(
+                                "`project.exclude` is a list of texts, each a line as `.gitignore` writes it: `[\"experiments\", \"/old/*.mitra\"]`, not `{}`",
                                 shown(value)
                             ),
                         )

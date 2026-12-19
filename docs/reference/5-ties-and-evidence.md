@@ -16,7 +16,8 @@ pub fn div(a: u32, b: u32) -> u32 {
 
 The tie's place is the file, then the `mod` and `impl` around the item,
 then its name: `src/lib.rs/div`. The file is read from the project's
-root (the folder of `mitra.toml`), wherever the model sits.
+root (the folder of `mitra.toml`), wherever the model sits; code
+outside the root is named with `..`, `../server/src/lib.rs/div`.
 
 ## Where the model lives
 
@@ -211,7 +212,12 @@ and `mitra explain` reads it as a measurement by
 what the system gave, whether the test passed or not. `check!(f(a))`
 does the same for a function that gives `bool`, and asserts `true`.
 
-The call is by path, a method with its receiver first. Values are
+The call is by path, a method with its receiver first,
+`Heater::decide(cold, 18)`, or a method on a name, `cold.decide(18)`:
+its row is the same, the type's name from the receiver. The arguments
+are passed as in a call, so `sum(&xs)` reaches a `fn sum(xs: &[i64])`
+with `xs` a `Vec`, and `&s` a `&str`. Up to eight inputs, the receiver
+counted. Values are
 written as Mitra writes them by the `Observe` trait: derive it,
 `#[cfg_attr(test, derive(mitra::Observe))]`, for a struct with named
 fields or an enum. A row the reader cannot place is R001; through no

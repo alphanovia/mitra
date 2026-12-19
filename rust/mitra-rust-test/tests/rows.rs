@@ -114,3 +114,60 @@ fn heat(h: i64) -> i64 {
 fn a_given_is_what_the_environment_gave_and_is_given_back() {
     check_eq!(heat(5), 17);
 }
+
+/// A method on its receiver, written as Rust calls it: the row is the
+/// path the model reads, `Heater::decide`, the receiver first.
+#[derive(Debug, PartialEq, Observe)]
+struct Heater {
+    at: i64,
+}
+impl Heater {
+    fn decide(&self, want: i64) -> bool {
+        self.at < want
+    }
+    fn raise(&mut self, by: i64) -> i64 {
+        self.at += by;
+        self.at
+    }
+}
+fn sum(xs: &[i64]) -> i64 {
+    xs.iter().sum()
+}
+fn shout(s: &str) -> String {
+    s.to_uppercase()
+}
+
+#[test]
+fn a_method_is_called_on_its_receiver() {
+    let h = Heater { at: 16 };
+    check!(h.decide(18));
+    let mut h = Heater { at: 16 };
+    check_eq!(h.raise(2), 18);
+    let by_ref = &h;
+    check_eq!(by_ref.decide(17), false);
+}
+
+#[test]
+#[should_panic(expected = "mitra: row Heater::decide (Heater { at: 20 }, 18) -> false")]
+fn a_method_row_names_the_type() {
+    let h = Heater { at: 20 };
+    check!(h.decide(18));
+}
+
+/// Arguments are passed as in a call: a `&Vec` reaches a `&[T]`, a
+/// `&String` a `&str`, with no `&x[..]`.
+#[test]
+fn arguments_coerce_as_in_a_call() {
+    let xs = vec![1, 2, 3];
+    check_eq!(sum(&xs), 6);
+    let s = String::from("hi");
+    check_eq!(shout(&s), "HI");
+    check_eq!(sum(&[4, 5]), 9);
+}
+
+#[test]
+#[should_panic(expected = "mitra: row sum ([1, 2, 3]) -> 6")]
+fn a_coerced_row_shows_the_value() {
+    let xs = vec![1, 2, 3];
+    check_eq!(sum(&xs), 7);
+}

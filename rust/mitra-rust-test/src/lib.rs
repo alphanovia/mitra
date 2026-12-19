@@ -110,10 +110,6 @@ pub trait Inputs {
     fn inputs(&self) -> String;
 }
 
-/// The function called on what it was given.
-pub trait Apply<F, R> {
-    fn apply(self, f: F) -> R;
-}
 
 macro_rules! inputs {
     ($(($($a:ident $i:tt),*))*) => {$(
@@ -121,12 +117,6 @@ macro_rules! inputs {
             fn inputs(&self) -> String {
                 let shown: Vec<String> = vec![$(self.$i.observe()),*];
                 format!("({})", shown.join(", "))
-            }
-        }
-        impl<$($a,)* R, F: FnOnce($($a),*) -> R> Apply<F, R> for ($($a,)*) {
-            #[allow(clippy::unused_unit)]
-            fn apply(self, f: F) -> R {
-                f($(self.$i),*)
             }
         }
         // Mitra has no tuple of one: a pair and up, as outputs.
@@ -166,29 +156,76 @@ pub fn row(path: &str, inputs: &str, got: &dyn Observe) -> String {
 }
 
 /// `check_eq!(f(a, b), want)`: call `f`, print the row seen, then assert
-/// it gave `want`.
+/// it gave `want`. The call is by path, `geo::add(1, 2)`, or a method
+/// on a name, `h.decide(18)`, whose row is `Heater::decide (h, 18)`: its
+/// receiver first, as the model's `self`. The arguments are passed as in
+/// a call, so `&v` reaches a function that takes `&[T]` or `&str`.
 #[macro_export]
 macro_rules! check_eq {
-    ($($f:ident)::+ ( $($a:expr),* $(,)? ), $want:expr $(,)?) => {{
-        let args = ($($a,)*);
-        let inputs = $crate::Inputs::inputs(&args);
-        let got = $crate::Apply::apply(args, $($f)::+);
-        let line = $crate::row(stringify!($($f)::+), &inputs, &got);
-        assert_eq!(got, $want, "{}", line);
-    }};
+    ($r:ident . $m:ident ( $($a:expr),* $(,)? ), $want:expr $(,)?) => {
+        $crate::__call!(@bind (eq $want) [$r] ($r . $m)
+            (&format!("{}::{}", $crate::type_of(&$r), stringify!($m)))
+            [] [__a0 __a1 __a2 __a3 __a4 __a5 __a6 __a7] $($a,)*)
+    };
+    ($($f:ident)::+ ( $($a:expr),* $(,)? ), $want:expr $(,)?) => {
+        $crate::__call!(@bind (eq $want) [] ($($f)::+) (stringify!($($f)::+))
+            [] [__a0 __a1 __a2 __a3 __a4 __a5 __a6 __a7] $($a,)*)
+    };
 }
 
 /// `check!(f(a, b))`: call `f`, which gives `bool`, print the row seen,
-/// then assert it gave `true`.
+/// then assert it gave `true`. The same calls as `check_eq!`.
 #[macro_export]
 macro_rules! check {
-    ($($f:ident)::+ ( $($a:expr),* $(,)? ) $(,)?) => {{
-        let args = ($($a,)*);
-        let inputs = $crate::Inputs::inputs(&args);
-        let got: bool = $crate::Apply::apply(args, $($f)::+);
-        let line = $crate::row(stringify!($($f)::+), &inputs, &got);
-        assert!(got, "{}", line);
+    ($r:ident . $m:ident ( $($a:expr),* $(,)? ) $(,)?) => {
+        $crate::__call!(@bind (holds) [$r] ($r . $m)
+            (&format!("{}::{}", $crate::type_of(&$r), stringify!($m)))
+            [] [__a0 __a1 __a2 __a3 __a4 __a5 __a6 __a7] $($a,)*)
+    };
+    ($($f:ident)::+ ( $($a:expr),* $(,)? ) $(,)?) => {
+        $crate::__call!(@bind (holds) [] ($($f)::+) (stringify!($($f)::+))
+            [] [__a0 __a1 __a2 __a3 __a4 __a5 __a6 __a7] $($a,)*)
+    };
+}
+
+/// The call of `check_eq!` and `check!`: each argument bound once, in
+/// order, to a name of its own; what it was given written from those;
+/// then the call itself, as written, so Rust's coercions apply to it.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __call {
+    (@bind $how:tt $recv:tt $callee:tt $path:tt [$($b:ident = $e:expr;)*]
+        [$next:ident $($names:ident)*] $a:expr, $($more:expr,)*) => {
+        $crate::__call!(@bind $how $recv $callee $path [$($b = $e;)* $next = $a;]
+            [$($names)*] $($more,)*)
+    };
+    (@bind $how:tt [$($r:ident)?] ($($callee:tt)*) ($path:expr) [$($b:ident = $e:expr;)*]
+        [$($names:ident)*]) => {{
+        $(let $b = $e;)*
+        let inputs = $crate::Inputs::inputs(&($(&$r,)? $(&$b,)*));
+        let got = $($callee)*($($b),*);
+        let line = $crate::row($path, &inputs, &got);
+        $crate::__call!(@assert $how got line)
     }};
+    (@assert (eq $want:expr) $got:ident $line:ident) => {
+        assert_eq!($got, $want, "{}", $line)
+    };
+    (@assert (holds) $got:ident $line:ident) => {{
+        let holds: bool = $got;
+        assert!(holds, "{}", $line)
+    }};
+}
+
+/// The name of a method's receiver's type as a row writes it,
+/// `Heater`: its last name, with no module, reference or type arguments.
+#[doc(hidden)]
+pub fn type_of<T: ?Sized>(_: &T) -> &'static str {
+    let mut name = std::any::type_name::<T>();
+    while let Some(inner) = name.strip_prefix('&') {
+        name = inner.strip_prefix("mut ").unwrap_or(inner);
+    }
+    let name = name.split('<').next().unwrap_or(name);
+    name.rsplit("::").next().unwrap_or(name)
 }
 
 /// The line `mitra explain` reads: `mitra: given Sun::light () -> v`.

@@ -289,10 +289,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     let given = arguments(args)?;
     let source = read(&given.model)?;
     let shown = given.model.display().to_string();
-    // A part the model uses and does not declare is read from the
-    // project's files that declare it.
     let root = project::root(&given.model);
-    let project = project::project(&root, &given.model);
     // Each layer's settings, from `mitra.toml` when the root has one.
     let toml = root.join("mitra.toml");
     let settings = match toml.exists() {
@@ -309,6 +306,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             }
         },
     };
+    // A part the model uses and does not declare is read from the
+    // project's files that declare it.
+    let project = project::project(&root, &given.model, &settings.project.exclude);
     let mut model = match parse::load(&source, &project, &settings.parse) {
         Ok(m) => m,
         Err(l) => {
@@ -380,7 +380,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     let mut code = Vec::new();
     for f in &files {
         let full = whole(f);
-        let relative = full.strip_prefix(&root).unwrap_or(&full);
+        let relative = relative_to(&root, &full);
         code.push((relative.display().to_string().replace('\\', "/"), read(f)?));
     }
     if given.command == "generate" {
@@ -1302,4 +1302,27 @@ fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<bool>> {
             })
             .collect(),
     )
+}
+
+/// `full` from the folder `root`, with `..` for code outside it
+/// (`--code ../x`), so that a place reads the same in a store tie, a
+/// finding and a report. Both are whole paths; on another drive, `full`.
+fn relative_to(root: &Path, full: &Path) -> PathBuf {
+    if let Ok(inner) = full.strip_prefix(root) {
+        return inner.to_path_buf();
+    }
+    let ours: Vec<_> = root.components().collect();
+    let theirs: Vec<_> = full.components().collect();
+    let shared = ours.iter().zip(&theirs).take_while(|(a, b)| a == b).count();
+    if shared == 0 {
+        return full.to_path_buf();
+    }
+    let mut out = PathBuf::new();
+    for _ in shared..ours.len() {
+        out.push("..");
+    }
+    for c in &theirs[shared..] {
+        out.push(c.as_os_str());
+    }
+    out
 }

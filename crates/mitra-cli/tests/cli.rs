@@ -255,6 +255,20 @@ fn a_part_is_read_from_the_project() {
     std::fs::write(src.join("calc.mitra"), calc).unwrap();
     let (code, out) = mitra_in(&src, &["check", "calc.mitra"]);
     assert_eq!(code, 0, "{out}");
+    // A copy for an experiment declares `Point` again: two folders, P014,
+    // until `exclude` in `[project]` leaves it out as `.gitignore` would.
+    std::fs::create_dir_all(dir.join("experiments")).unwrap();
+    std::fs::write(
+        dir.join("experiments/point.mitra"),
+        "subject record Point { x: rational, y: rational }\n",
+    )
+    .unwrap();
+    let (code, out) = mitra_in(&src, &["check", "calc.mitra"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("error[P014]"), "{out}");
+    std::fs::write(dir.join("mitra.toml"), "[project]\nexclude = [\"experiments\"]\n").unwrap();
+    let (code, out) = mitra_in(&src, &["check", "calc.mitra"]);
+    assert_eq!(code, 0, "{out}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -664,4 +678,56 @@ fn ties_counts_both_ways() {
     assert_eq!(code, 2, "{out}");
     let (code, out) = mitra(&["explain", "examples/div/model.mitra", "--all"]);
     assert_eq!(code, 2, "{out}");
+}
+
+/// Code outside the root, `--code ../code`, is named from the root with
+/// `..`: a store tie reaches it, and a finding points at it, as written.
+#[test]
+fn code_outside_the_root_is_named_with_dot_dot() {
+    let dir = std::env::temp_dir().join(format!("mitra-cli-outside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let model = dir.join("model");
+    let src = dir.join("code/src");
+    std::fs::create_dir_all(&model).unwrap();
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(model.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        model.join("calc.mitra"),
+        "subject calc {\n    fn div(a: integer, b: integer) -> q: integer;\n}\n",
+    )
+    .unwrap();
+    std::fs::write(src.join("lib.rs"), "pub fn div(a: i64, b: i64) -> i64 { a / b }\n").unwrap();
+    std::fs::write(model.join("ties.mitra"), "tie calc::div at \"../code/src/lib.rs/div\";\n").unwrap();
+    let args = ["ties", "calc.mitra", "--code", "../code", "--store", "ties.mitra"];
+    let (code, out) = mitra_in(&model, &args);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("ties: 1 (0 from code comments, 1 from the store)"), "{out}");
+    // A tie to nothing names the file as the store wrote it.
+    std::fs::write(model.join("ties.mitra"), "tie calc::div at \"../code/src/lib.rs/mul\";\n").unwrap();
+    let (_, out) = mitra_in(&model, &args);
+    assert!(out.contains("`../code/src/lib.rs` has no item there"), "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// M008 says what to write: the require that gives another part's
+/// ensure, or the one to write when none does.
+#[test]
+fn m008_says_which_require_to_write() {
+    let dir = std::env::temp_dir().join(format!("mitra-cli-m008-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("mitra.toml"), "").unwrap();
+    let text = |require: &str| {
+        format!(
+            "environment sun {{\n    ensure shines: \"bright at noon\";\n}}\n\nsubject stone {{\n    {require}\n    ensure warm: \"warm by noon\" from (sun::shines);\n}}\n"
+        )
+    };
+    std::fs::write(dir.join("m.mitra"), text("")).unwrap();
+    let (code, out) = mitra_in(&dir, &["check", "m.mitra"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("help: require it in `stone`: `require shines: sun::shines;`, then write `shines`"), "{out}");
+    std::fs::write(dir.join("m.mitra"), text("require light: sun::shines;")).unwrap();
+    let (_, out) = mitra_in(&dir, &["check", "m.mitra"]);
+    assert!(out.contains("help: `stone` requires it as `light`: write `light`"), "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
 }

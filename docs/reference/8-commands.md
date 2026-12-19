@@ -15,7 +15,9 @@ mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib]) [--code DIR]... [
 - `MODEL`: a `.mitra` file of the project. Paths in ties
   (`src/lib.rs/div`) are read from the project's root.
 - `--code DIR`: Rust code to read for ties and measuring tests. Give it
-  more than once for several folders.
+  more than once for several folders. Code outside the root is named
+  from it with `..`: `--code ../server` reads `../server/src/lib.rs`, and
+  a store tie writes that place.
 - `--report FILE`: what the tests printed, read instead of running them
   (`cargo test --no-fail-fast -- --show-output > report.txt 2>&1`), for CI.
   Without it, `explain`, `asks` and `blame` run `[test] command` at the root
@@ -327,6 +329,8 @@ command = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]
 [generate]             # the crate `mitra generate --out` writes
 name = "wc"            # its name; the project's folder when not said
 library = "rlib"       # its library: "rlib", or also "staticlib" or "cdylib"
+[project]              # what of the root's .mitra files is not read
+exclude = []           # lines as .gitignore writes them: ["experiments", "/old/*.mitra"]
 ```
 
 A count is a whole number, a weight is written with its point (`2.0`),

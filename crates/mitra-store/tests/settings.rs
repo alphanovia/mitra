@@ -113,7 +113,7 @@ fn what_mitra_does_not_take_is_p015_where_it_is() {
 "
     );
     let out = fails("[check]\npoints = 3\n");
-    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic`, `test` and `generate`"), "{out}");
+    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic`, `test`, `generate` and `project`"), "{out}");
     assert!(out.contains("mitra.toml:1:2"), "{out}");
     let out = fails("points = 3\n");
     assert!(out.contains("no section `points`"), "{out}");
@@ -203,4 +203,13 @@ fn generate_names_the_crate_and_its_library() {
     assert_eq!(Settings::default().generate.library.crate_type(), "rlib");
     assert!(fails("[generate]\nlibrary = \"dll\"\n").contains("`generate.library` takes `\"rlib\"`, `\"staticlib\"` or `\"cdylib\"`, not `\"dll\"`"));
     assert!(fails("[generate]\nname = \"1 tool\"\n").contains("`generate.name` is a crate's name"));
+}
+
+#[test]
+fn project_excludes_lines_as_gitignore_writes_them() {
+    let s = read("[project]\nexclude = [\"experiments\", \"/old/*.mitra\"]\n").unwrap();
+    assert_eq!(s.project.exclude, ["experiments", "/old/*.mitra"]);
+    assert!(Settings::default().project.exclude.is_empty());
+    assert!(fails("[project]\nexclude = \"experiments\"\n").contains("`project.exclude` is a list of texts"));
+    assert!(fails("[project]\nexclude = [1]\n").contains("`project.exclude` is a list of texts"));
 }

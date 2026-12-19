@@ -208,7 +208,9 @@ is A028.
 The project is every `.mitra` file under its root: the folder of
 `mitra.toml`, up from the model's folder, else the root of the git work
 tree, else that folder. What the root's `.gitignore` leaves out is not
-read, nor a folder with its own `mitra.toml`: another project. A file is
+read, nor what `exclude` in `[project]` of `mitra.toml` leaves out (the
+same lines: `exclude = ["experiments"]`), nor a folder with its own
+`mitra.toml`: another project. A file is
 read when the model names a part it declares. A folder is a name space:
 its files may each hold a piece of one part. When two folders declare a
 part, `from` names the one meant, by the end of its path, whole names

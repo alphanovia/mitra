@@ -29,11 +29,14 @@ pub fn root(model: &Path) -> PathBuf {
 }
 
 /// Every `.mitra` file under `root`, by its path from it, but what the
-/// root's `.gitignore` leaves out, hidden folders and a folder with its
-/// own `mitra.toml` (another project); and the model's
-/// own path, when it is under the root.
-pub fn project(root: &Path, model: &Path) -> Project {
-    let ignored = ignored(root);
+/// root's `.gitignore` or `exclude` (`[project]` of `mitra.toml`, the
+/// same lines) leaves out, hidden folders and a folder with its own
+/// `mitra.toml` (another project); and the model's own path, when it is
+/// under the root.
+pub fn project(root: &Path, model: &Path, exclude: &[String]) -> Project {
+    let text = std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default();
+    let mut ignored = ignored(text.lines());
+    ignored.extend(self::ignored(exclude.iter().map(String::as_str)));
     let mut files = vec![];
     let mut data = vec![];
     let mut todo = vec![root.to_path_buf()];
@@ -98,9 +101,8 @@ impl Ignore {
     }
 }
 
-fn ignored(root: &Path) -> Vec<Ignore> {
-    let text = std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default();
-    text.lines()
+fn ignored<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Ignore> {
+    lines
         .map(str::trim)
         .filter(|l| {
             !l.is_empty() && !l.starts_with('#') && !l.starts_with('!') && !l.contains("**")

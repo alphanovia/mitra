@@ -1151,8 +1151,42 @@ fn names_wrong(index: &Index, at: &Path, names: &Path) -> Option<Error> {
         return Some(error(M007, at, message));
     }
     let other = names.names.first() != at.names.first();
-    let message = format!("`{names}` is of another part: parts meet only through requires");
+    let message = format!(
+        "`{names}` is of another part: parts meet only through requires\n  = help: {}",
+        other_part_help(index, at, names)
+    );
     other.then(|| error(M008, at, message))
+}
+
+/// How to reach `names`, of another part, from the declaration at `at`:
+/// the require that already gives it, a require to write, or, for what
+/// is not an ensure, an ensure to ask of its part (finding: M008 said
+/// what is wrong, not what to write).
+fn other_part_help(index: &Index, at: &Path, names: &Path) -> String {
+    let part = at.names.first().map(String::as_str).unwrap_or("");
+    let theirs = names.names.first().map(String::as_str).unwrap_or("");
+    if !matches!(index.items.get(names), Some(Item::Ensure(_))) {
+        return format!(
+            "only an ensure crosses parts: have `{theirs}` ensure it, require that ensure in `{part}`, and name the require"
+        );
+    }
+    let given = index.items.iter().find_map(|(p, item)| match item {
+        Item::Require(r)
+            if p.names.len() == 2
+                && p.names[0] == part
+                && r.from == Source::Ensure(names.clone()) =>
+        {
+            Some(r.name.clone())
+        }
+        _ => None,
+    });
+    match given {
+        Some(name) => format!("`{part}` requires it as `{name}`: write `{name}`"),
+        None => {
+            let name = names.names.last().map(String::as_str).unwrap_or("it");
+            format!("require it in `{part}`: `require {name}: {names};`, then write `{name}`")
+        }
+    }
 }
 
 /// The claims and rules of the record or function at `at`. Their types
