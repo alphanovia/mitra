@@ -65,6 +65,8 @@ subject record Id(integer)
 
 Built with `Id(5)`, read with `id.0`, `id.1`, written back `Id(5)`. A
 part's own record is written the same way, `record(integer, bool)`.
+Each record is written in its own form: `Id { … }`, or `Point(…)` for
+one that names its fields, is P003, which says the form to write.
 
 A record that ends with `..` has fields the model does not state: the
 code holds more than the model says (a cache, a file handle).

@@ -54,7 +54,23 @@ fn a_wrong_form_is_refused() {
         check(&model).iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n")
     };
     assert!(wrong("Id(i.0 + 1)", "Id(i.0, 1)").contains("M004"));
-    assert!(wrong("Id(i.0 + 1)", "Id { x: 1 }").contains("M004"));
     let none = parse(&IDS.replace("record Id(integer)", "record Id()")).map(|_| String::new()).unwrap_or_else(|e| e.to_string());
     assert!(none.contains("`record R()` holds nothing: write `record R;`"), "{none}");
+}
+
+/// A record written in the other form says which one it takes.
+#[test]
+fn the_other_form_says_which_to_write() {
+    let refused = |text: &str| parse(text).map(|_| "parsed".to_string()).unwrap_or_else(|e| e.to_string());
+    let named = "subject record Point { x: integer, y: integer }
+subject S {
+    use Point;
+    fn f(n: integer) -> p: Point { Point(n, n) }
+}
+";
+    assert!(refused(named).contains("`Point` names its fields: write `Point { x: …, y: … }`"), "{}", refused(named));
+    let braces = IDS.replace("Id(i.0 + 1)", "Id { v: i.0 }");
+    assert!(refused(&braces).contains("`Id` holds its values in order: write `Id(…)`, read `.0`"), "{}", refused(&braces));
+    let value = IDS.replace("(Id(4)) -> Id(5)", "(Id(4)) -> Id { v: 5 }");
+    assert!(refused(&value).contains("`Id` holds its values in order"), "{}", refused(&value));
 }

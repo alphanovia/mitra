@@ -3478,6 +3478,9 @@ impl<'c> Parser<'c> {
                 }
                 // `Id(5)`: a record that holds its values in order.
                 let whole = names.iter().filter(|n| *n != "crate").cloned().collect::<Vec<_>>().join("::");
+                if self.is("(") || self.is("{") {
+                    self.record_form(&whole, self.is("("), at)?;
+                }
                 if self.is("(") && self.positional_record(&whole) {
                     self.bump();
                     let values = self.list(")", |p| p.value())?;
@@ -3604,6 +3607,28 @@ impl<'c> Parser<'c> {
         let types: Vec<Option<Type>> = holds.iter().map(|v| Some(type_of(v))).collect();
         let e = self.told(&open, i, &types);
         Ok(Value::Variant(e, i, holds))
+    }
+
+    /// P003 when the declared record `name` is written in the other
+    /// form: `Point(1, 2)` of one that names its fields (`in_order`),
+    /// `Id { … }` of one that holds them in order.
+    fn record_form(&self, name: &str, in_order: bool, at: Pos) -> Result<()> {
+        let Some(declared) = self.context.and_then(|c| c.declared.get(name).cloned().flatten()) else {
+            return Ok(());
+        };
+        let positional = simulation::positional(declared.iter().map(String::as_str));
+        match (in_order, positional) {
+            (true, false) if !declared.is_empty() => {
+                let fields: Vec<String> = declared.iter().filter(|n| *n != REST).map(|n| format!("{n}: …")).collect();
+                let message = format!("`{name}` names its fields: write `{name} {{ {} }}`", fields.join(", "));
+                Err(error(P003, at, message))
+            }
+            (false, true) => {
+                let values = vec!["…"; declared.len()].join(", ");
+                Err(error(P003, at, format!("`{name}` holds its values in order: write `{name}({values})`, read `.0`")))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Whether `name` is a declared record that holds its values in
@@ -4431,6 +4456,12 @@ impl<'c> Parser<'c> {
                 if self.is("{") && !self.no_record && record {
                     return self.record_literal(whole.join("::"), env, at);
                 }
+                let a_function = self.context.is_some_and(|c| {
+                    c.calling.resolve(self.part.as_deref(), self.contract.as_deref(), &names[0]).is_some()
+                });
+                if self.is("(") && !a_function {
+                    self.record_form(&whole.join("::"), true, at)?;
+                }
                 // `Id(5)`: a record that holds its values in order.
                 if self.is("(") && self.positional_record(&whole.join("::")) {
                     self.bump();
@@ -4584,6 +4615,7 @@ impl<'c> Parser<'c> {
     /// `R { a: 1, ..r }`, after its name: a record, its fields, then
     /// perhaps `..r`, each other field read from `r`.
     fn record_literal(&mut self, name: String, env: &mut Env, at: Pos) -> Result<E> {
+        self.record_form(&name, false, at)?;
         self.bump();
         // Fields, then perhaps `..r`: each other field read
         // from `r` (Rust's update form), a new value.
