@@ -322,3 +322,24 @@ fn a_nested_record_of_another_name_is_read_in_a_field() {
     assert_eq!(reviews.len(), 2);
     assert!(reviews.iter().all(|r| r.holds));
 }
+
+/// A machine integer of the model (`i64`, the user's choice of
+/// 2026-12-19) holds the code's of its kind and size, and smaller.
+#[test]
+fn a_machine_integer_holds_the_codes_that_fit() {
+    let fits = |model_type: &str, code_type: &str| {
+        let text = MODEL.replace("record { target: integer, on: bool }", &format!("record {{ target: {model_type}, on: bool }}"));
+        let model = mitra_lang::parse::parse(&text).unwrap();
+        let code = GOOD.replace("pub target: i64", &format!("pub target: {code_type}"));
+        let reading = read_rust("src/lib.rs", &code, &model);
+        let (_, findings) = shapes(&model, &reading.ties, &[("src/lib.rs".to_string(), code.to_string())]);
+        findings.iter().all(|f| f.code != mitra_lang::catalogue::R012)
+    };
+    assert!(fits("i64", "i64"));
+    assert!(fits("i64", "i32"));
+    assert!(fits("i64", "u32"));
+    assert!(fits("u64", "usize"));
+    assert!(!fits("i32", "i64"));
+    assert!(!fits("i64", "u64"));
+    assert!(!fits("u64", "i64"));
+}

@@ -267,3 +267,16 @@ fn machine_arithmetic_agrees_with_rust_and_bounds_cover_it() {
     assert!(read > 300, "only {read} bodies read");
     assert!(bad.is_empty(), "{} of {read}:\n{}", bad.len(), bad.join("\n"));
 }
+
+/// Whole numbers beside a machine integer are of its type in a tuple's
+/// item too (`(k + 1, j)` in an `until`), and inside a variant written in
+/// a fact (`Some(4)` of an `Option<i64>`): found moving the assistant's
+/// model to `i64` (2026-12-19).
+#[test]
+fn whole_numbers_take_the_machine_type_in_tuples_and_variants() {
+    let text = "subject P {\n    fn f(turns: i64) -> n: i64 {\n        until((k: i64::narrow(1), j: 0), k >= turns) { (k + 1, j) }.k\n    } where {\n        examples { (3) -> 3 }\n    }\n    fn g(t: [~char]) -> c: Option<i64> where {\n        examples { (\"a\") -> Option::Some(4), (\"b\") -> Option::None }\n    }\n}";
+    let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(check(&model), vec![]);
+    let (_, findings) = mitra_lang::agree::agree(&model, &Default::default());
+    assert!(findings.is_empty(), "{findings:?}");
+}

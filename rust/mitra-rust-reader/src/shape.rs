@@ -401,6 +401,25 @@ fn check(
 
 type Misfit = (mitra_lang::catalogue::Code, String);
 
+/// Whether every value of the Rust integer type `h` is one of `m`.
+fn machine_within(h: &str, m: &mitra_lang::simulation::Machine) -> bool {
+    let (signed, bits) = match h {
+        "isize" => (true, 64),
+        "usize" => (false, 64),
+        _ => match (h.strip_prefix('i'), h.strip_prefix('u')) {
+            (Some(b), _) => (true, b.parse::<u32>().unwrap_or(0)),
+            (_, Some(b)) => (false, b.parse::<u32>().unwrap_or(0)),
+            _ => return false,
+        },
+    };
+    let (ms, mb) = (m.signed, u32::from(m.bits));
+    bits > 0 && match (signed, ms) {
+        (true, true) | (false, false) => bits <= mb,
+        (false, true) => bits < mb,
+        (true, false) => false,
+    }
+}
+
 fn fits(rust: &str, t: &Type, names: &BTreeMap<String, BTreeSet<String>>) -> Result<(), Misfit> {
     let rust = rust.trim();
     let shown = mitra_lang::print::type_(t);
@@ -472,6 +491,9 @@ fn fits(rust: &str, t: &Type, names: &BTreeMap<String, BTreeSet<String>>) -> Res
         )),
         ("bool", Type::Truth) | ("char", Type::Char) | ("u8", Type::Byte) => Ok(()),
         (h, Type::Int) if ints.contains(&h) => Ok(()),
+        // A machine integer of the code in the model's (`i64` in `i64`,
+        // `u32` in `i64`): every value of it is one.
+        (h, Type::Machine(m)) if machine_within(h, m) => Ok(()),
         ("Rational" | "BigRational" | "Ratio", Type::Real) => Ok(()),
         ("String" | "str", Type::Encoded(e)) if **e == Type::Char => Ok(()),
         ("Cow", Type::Encoded(e)) if **e == Type::Char && arg(0) == "str" => Ok(()),

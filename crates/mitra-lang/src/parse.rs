@@ -858,6 +858,26 @@ fn machine_of(t: &Type, w: &Type) -> bool {
     }
 }
 
+/// `e`, an arithmetic of machine integers and whole literals, with each
+/// literal of the machine type `m`.
+fn fixed_literals(e: E, m: simulation::Machine) -> E {
+    match e {
+        Expression::Apply(Op::Int(n), a) if a.is_empty() => Expression::Apply(Op::Fixed(m, n), vec![]),
+        Expression::Apply(op @ (Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem), args) => Expression::Apply(
+            op,
+            args.into_iter().map(|a| Arg { binds: a.binds, body: fixed_literals(a.body, m) }).collect(),
+        ),
+        other => other,
+    }
+}
+
+/// Whether arguments `told` by whole literals (`Option<integer>` of
+/// `Some(4)`) are those `want`s, with a machine integer where the
+/// literal stood (`Option<i64>`).
+fn machine_args(told: &[Type], want: &[Type]) -> bool {
+    told.len() == want.len() && told.iter().zip(want).all(|(t, w)| t == w || machine_of(t, w)) && told.iter().zip(want).any(|(t, w)| machine_of(t, w))
+}
+
 pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
     match (v, want) {
         // `_`: any value of the type it goes to.
@@ -895,7 +915,7 @@ pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
                     .collect(),
                 false => holds,
             };
-            match holed(&Type::Enum(e.clone())) && !holed(want) {
+            match (holed(&Type::Enum(e.clone())) && !holed(want)) || machine_args(&e.args, &w.args) {
                 true => Value::Variant(w.clone(), i, holds),
                 false => Value::Variant(e, i, holds),
             }
@@ -919,7 +939,7 @@ pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
                 .zip(&w.fields)
                 .map(|(v, (_, t))| settle_value(v, t))
                 .collect();
-            match holed(&Type::Record(r.clone())) && !holed(want) {
+            match (holed(&Type::Record(r.clone())) && !holed(want)) || machine_args(&r.args, &w.args) {
                 true => Value::Record(w.clone(), vs),
                 false => Value::Record(r, vs),
             }
@@ -3631,6 +3651,31 @@ impl<'c> Parser<'c> {
         };
         typed(&standard, &inputs, e)
     }
+    /// The machine integer type of `k + 1` where `k` is one: whole
+    /// numbers beside a machine integer are of its type (choice P2), in a
+    /// tuple's item as in a result.
+    fn machine_sum(&self, env: &Env, e: &E) -> Option<Type> {
+        fn whole(e: &E) -> bool {
+            match e {
+                Expression::Apply(Op::Int(_), a) => a.is_empty(),
+                Expression::Apply(Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem, a) => a.len() == 2 && a.iter().all(|a| a.binds.is_empty() && whole(&a.body)),
+                _ => false,
+            }
+        }
+        let Expression::Apply(Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem, args) = e else { return None };
+        let [a, b] = &args[..] else { return None };
+        let side = |x: &E| match self.type_in(env, x).or_else(|| self.machine_sum(env, x)) {
+            Some(t @ Type::Machine(_)) => Some(t),
+            _ => None,
+        };
+        match (side(&a.body), side(&b.body)) {
+            (Some(t), None) if whole(&b.body) => Some(t),
+            (None, Some(t)) if whole(&a.body) => Some(t),
+            (Some(t), Some(u)) if t == u => Some(t),
+            _ => None,
+        }
+    }
+
     fn type_or_any(&self, env: &Env, e: &E) -> Option<Type> {
         match self.context {
             None => Some(Type::Truth),
@@ -5543,6 +5588,15 @@ impl<'c> Parser<'c> {
     }
     fn tuple(&self, items: Vec<E>, env: &Env, at: Pos) -> Result<E> {
         let mut types = vec![];
+        // `k + 1` with `k` a machine integer: the `1` is one too, written so
+        // now, so that what reads the tuple's type tells it.
+        let items: Vec<E> = items
+            .into_iter()
+            .map(|e| match (self.type_or_any(env, &e), self.machine_sum(env, &e)) {
+                (None, Some(Type::Machine(m))) => fixed_literals(e, m),
+                _ => e,
+            })
+            .collect();
         for (i, e) in items.iter().enumerate() {
             match self.type_or_any(env, e) {
                 Some(t) => types.push(t),
