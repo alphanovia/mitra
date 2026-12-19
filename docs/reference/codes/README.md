@@ -179,3 +179,4 @@ example, and the fix. The letter says which step found it.
 - [G003](G003.md): a body to compile that breaks its claim
 - [G004](G004.md): a form the Rust emitter does not write yet
 - [G005](G005.md): a function tied to a program's code, which no other program can call
+- [G006](G006.md): the crate written does not build where no agent writes

@@ -15,7 +15,7 @@
 //!   system so that model and system are checked to match.
 //! - `mitra blame MODEL [...]`: which evidence is wrong, given the model
 //!   explains the system? The diagnoses, the most doubtful first.
-//! - `mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib]) [--code DIR]... [--store FILE]`:
+//! - `mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue]) [--code DIR]... [--store FILE]`:
 //!   how each function becomes code: compiled, generated, linked to the
 //!   code a tie names, the world, or a test (`plan.rs`), and what Mitra's
 //!   own kernel proves of each claim of a body to compile: proven,
@@ -42,6 +42,8 @@ use mitra_lang::model::Model;
 use mitra_lang::numbers::Numbers;
 use mitra_lang::{agree, parse, print};
 use mitra_rust_reader::reader;
+
+mod tasks;
 use mitra_rust_reader::run::{cargo_test, rust_files};
 use mitra_store::project::{self, read};
 use mitra_store::settings;
@@ -69,7 +71,7 @@ const USAGE: &str = "usage:
   mitra search MODEL [--keep-givens]
   mitra trace MODEL [--fn PATH]
   mitra ties MODEL [--code DIR]... [--store FILE] [--all]
-  mitra generate MODEL (--plan | --out DIR) [--code DIR]... [--store FILE]
+  mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue]) [--code DIR]... [--store FILE]
 
   MODEL      the model, a .mitra file of the project
   --code     a folder of Rust files, read for ties and measuring tests
@@ -83,7 +85,10 @@ const USAGE: &str = "usage:
   --keep-givens  search: read the examples' `given`s, free only the rest
   --all      ties: count the code's private items too, not only `pub` ones
   --plan     generate: print how each function becomes code, make none
-  --out      generate: write the program as a Rust crate in DIR";
+  --out      generate: write the program as a Rust crate in DIR; each function
+             to generate is a task, DIR/tasks/ID.md (exit 3 while any is left)
+  --continue generate: check the code agents wrote for the tasks, lock what
+             passes, write again what fails";
 
 // mitra: implements cli::main
 fn main() -> ExitCode {
@@ -131,6 +136,8 @@ struct Given {
     keep_givens: bool,
     all: bool,
     plan: bool,
+    /// `generate --out DIR --continue`: check what the agents wrote.
+    resume: bool,
     /// `generate --out`: the one program to write (`--bin`), or none
     /// (`--lib`); every one when neither is given.
     target: Option<Option<String>>,
@@ -159,6 +166,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         keep_givens: false,
         all: false,
         plan: false,
+        resume: false,
         out: None,
         target: None,
     };
@@ -213,6 +221,12 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             }
             continue;
         }
+        if flag == "--continue" && given.command == "generate" {
+            if std::mem::replace(&mut given.resume, true) {
+                return Err("`--continue` is given twice".to_string());
+            }
+            continue;
+        }
         if flag == "--plan" && given.command == "generate" {
             if std::mem::replace(&mut given.plan, true) {
                 return Err("`--plan` is given twice".to_string());
@@ -263,6 +277,9 @@ fn arguments(args: &[String]) -> Result<Given, String> {
     }
     if given.command == "generate" && given.plan == given.out.is_some() {
         return Err("`generate` takes `--plan` (print how each function becomes code) or `--out DIR` (write it), one of them".to_string());
+    }
+    if given.command == "generate" && given.resume && given.out.is_none() {
+        return Err("`--continue` goes on with what `--out DIR` wrote: give `--out DIR`".to_string());
     }
     if given.command == "generate" && given.target.is_some() && given.out.is_none() {
         return Err("`--bin` and `--lib` choose what `--out` writes: give `--out DIR`".to_string());
@@ -409,7 +426,22 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         mitra_lang::plan::checked(&mut plan, &mitra_lang::search::mc(&model, &search, None));
         mitra_lang::plan::checked(&mut plan, &mitra_lang::search::search(&model, &search, true));
         if let Some(dir) = &given.out {
-            return emit_out(&model, &plan, &view, &root, &settings.generate, given.target.as_ref(), dir);
+            if given.resume && !tasks::started(&root.join(".mitra/generate"), dir) {
+                out!("error: nothing to continue in {}: run the command without `--continue` first", dir.display());
+                return Ok(ExitCode::from(1));
+            }
+            let mut again: Vec<String> = std::iter::once("mitra".to_string()).chain(args.iter().cloned()).collect();
+            if !given.resume {
+                again.push("--continue".to_string());
+            }
+            let slices = slices(&model, &project, &source, &shown, &plan);
+            // The model as the run reads it, kept beside the tasks.
+            let mut snapshot: Vec<(String, String)> = project.files.iter().filter(|(n, _)| !n.starts_with("std/")).cloned().collect();
+            let model_file = relative_to(&root, &whole(&given.model)).display().to_string();
+            if !snapshot.iter().any(|(n, _)| *n == model_file) {
+                snapshot.push((model_file, source.clone()));
+            }
+            return emit_out(&model, &plan, &view, &root, &settings.generate, given.target.as_ref(), dir, &slices, &snapshot, &again.join(" "));
         }
         out!("{}", mitra_lang::plan::print(&plan).trim_end());
         return Ok(match plan.refused.is_empty() && plan.blocked.is_empty() {
@@ -1057,6 +1089,9 @@ fn emit_out(
     settings: &mitra_store::settings::Generate,
     target: Option<&Option<String>>,
     dir: &Path,
+    slices: &BTreeMap<String, tasks::Slice>,
+    snapshot: &[(String, String)],
+    again: &str,
 ) -> Result<ExitCode, String> {
     let ties: BTreeMap<String, String> = view.ties.iter().map(|t| (t.item.to_string(), t.at.path.join("/"))).collect();
     // Tied code in a library crate is that crate's: the program depends
@@ -1176,16 +1211,27 @@ fn emit_out(
         }
         std::fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))
     };
-    write(&dir.join("Cargo.toml"), &cargo)?;
-    write(&dir.join("src/lib.rs"), &emitted.rust)?;
-    for (program, entry, call) in &programs {
-        let text = format!(
-            "// Written by `mitra generate` from the model: change the model, not this file.\n// The program whose entry is `{entry}`.\n\n#[allow(unused_imports)]\nuse {library}::*;\n\nfn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    mitra_std::exit_code({library}::{call}(args))\n}}\n"
-        );
-        write(&dir.join(format!("src/bin/{program}.rs")), &text)?;
+    // The crate: in `DIR`, and, while functions are to generate, in the
+    // work folder too, where the agents write (the user's layout,
+    // 2026-12-19: only checked code reaches `DIR`).
+    let work = root.join(".mitra/generate");
+    let mut crates = vec![dir.to_path_buf()];
+    if !emitted.tasks.is_empty() {
+        crates.push(work.join("crate"));
     }
-    for f in &emitted.todo {
-        out!("todo  {f}: to be generated; its code is a `todo!` until then");
+    for at in &crates {
+        write(&at.join("Cargo.toml"), &cargo)?;
+        write(&at.join("src/lib.rs"), &emitted.rust)?;
+        for (program, entry, call) in &programs {
+            let text = format!(
+                "// Written by `mitra generate` from the model: change the model, not this file.\n// The program whose entry is `{entry}`.\n\n#[allow(unused_imports)]\nuse {library}::*;\n\nfn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    mitra_std::exit_code({library}::{call}(args))\n}}\n"
+            );
+            write(&at.join(format!("src/bin/{program}.rs")), &text)?;
+        }
+    }
+    let done = tasks::run(dir, &work, &emitted.tasks, slices, snapshot, again)?;
+    for line in &done.lines {
+        out!("{line}");
     }
     let count = |w: mitra_lang::plan::Way| plan.steps.iter().filter(|s| s.way == w).count();
     let shown: Vec<String> = programs.iter().map(|(p, _, _)| format!("`{p}`")).collect();
@@ -1195,14 +1241,112 @@ fn emit_out(
         _ => format!("the programs {}", shown.join(", ")),
     };
     out!(
-        "generate: wrote {}: the {} library `{library}` and {programs} ({} compiled, {} linked, {} left to generate)",
+        "generate: wrote {}: the {} library `{library}` and {programs} ({} compiled, {} linked, {} generated: {} locked, {} to write, {} failed their check)",
         dir.display(),
         settings.library.crate_type(),
         count(mitra_lang::plan::Way::Compile),
         count(mitra_lang::plan::Way::Link),
-        emitted.todo.len()
+        emitted.tasks.len(),
+        done.locked,
+        done.pending,
+        done.failed
     );
+    if let Some(errors) = &done.broken {
+        out!(
+            "\nerror[{}]: the crate written in {} does not build where no agent writes (`src/lib.rs`, the programs, or a file still to write): a fault of Mitra's emitter\n\n{}",
+            mitra_lang::catalogue::G006,
+            work.join("crate").display(),
+            errors.trim_end()
+        );
+        return Ok(ExitCode::from(1));
+    }
+    if done.pending + done.failed > 0 {
+        out!(
+            "generate: {} left: write the code each of {} asks, then run `{again}`",
+            match done.pending + done.failed {
+                1 => "1 task".to_string(),
+                n => format!("{n} tasks"),
+            },
+            dir.join("tasks").display()
+        );
+        return Ok(ExitCode::from(3));
+    }
     Ok(ExitCode::SUCCESS)
+}
+
+/// What the model says of each function to generate: its text (the
+/// comment above it, its signature, its `where`), where it is written,
+/// and its claims with what the prove stage made of each.
+fn slices(model: &Model, project: &mitra_lang::parse::Project, source: &str, shown: &str, plan: &mitra_lang::plan::Plan) -> BTreeMap<String, tasks::Slice> {
+    let mut out = BTreeMap::new();
+    for step in &plan.steps {
+        let Some(at) = site_of(model, project, source, shown, &step.path, None) else { continue };
+        let Some((part, _)) = step.path.rsplit_once("::") else { continue };
+        let Some(p) = model.parts.iter().find(|p| p.name == part) else { continue };
+        let text = match &p.file {
+            Some(f) if project.model.as_deref() != Some(f.as_str()) => project.files.iter().find(|(n, _)| n == f).map(|(_, t)| t.as_str()),
+            _ => Some(source),
+        };
+        let Some(text) = text else { continue };
+        let mut place = at.rsplitn(3, ':');
+        let (Some(_col), Some(line)) = (place.next(), place.next().and_then(|l| l.parse::<usize>().ok())) else { continue };
+        let claims = step.claims.iter().map(|(name, proof)| match proof {
+                mitra_lang::plan::Proof::Proven { .. } => format!("`{name}`: proven of the model"),
+                _ => format!("`{name}`: to keep for every input (not run on the code yet: the tests of claims come next)"),
+            }).collect();
+        out.insert(step.path.clone(), tasks::Slice { at: at.clone(), text: fn_text(text, line), claims });
+    }
+    out
+}
+
+/// The text of the function whose `fn` is on `line` (from 1): the
+/// comment lines right above it, and the function up to its `;` or the
+/// `}` that closes it.
+fn fn_text(text: &str, line: usize) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut first = line.saturating_sub(1);
+    while first > 0 && lines[first - 1].trim_start().starts_with("//") {
+        first -= 1;
+    }
+    let mut out = vec![];
+    let mut depth = 0i32;
+    let mut opened = false;
+    let mut quoted = false;
+    'lines: for l in lines.iter().skip(first) {
+        out.push(*l);
+        if out.len() <= line - first {
+            if out.len() < line - first {
+                continue;
+            }
+        }
+        let mut chars = l.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' if quoted => {
+                    chars.next();
+                }
+                '"' => quoted = !quoted,
+                _ if quoted => {}
+                '/' if chars.peek() == Some(&'/') => break,
+                '(' | '[' => depth += 1,
+                ')' | ']' => depth -= 1,
+                '{' => {
+                    depth += 1;
+                    opened = true;
+                }
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 && opened {
+                        break 'lines;
+                    }
+                }
+                ';' if depth == 0 => break 'lines,
+                _ => {}
+            }
+        }
+    }
+    let shared = out.iter().filter(|l| !l.trim().is_empty()).map(|l| l.len() - l.trim_start().len()).min().unwrap_or(0);
+    out.iter().map(|l| l.get(shared..).unwrap_or("").trim_end()).collect::<Vec<_>>().join("\n")
 }
 
 /// What crate the code of `file` is: a module of a library (its

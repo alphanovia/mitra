@@ -29,8 +29,32 @@ pub struct Emitted {
     /// function in the library (`Wc::main`): a program each.
     pub mains: Vec<(String, String)>,
     pub refused: Vec<Error>,
-    /// The functions left to generate, a `todo!` each.
-    pub todo: Vec<String>,
+    /// The functions left to generate: a task each, its code a file of
+    /// its own that the library calls (`src/generated/ID.rs`).
+    pub tasks: Vec<Task>,
+}
+
+/// A function to generate, as a task for whoever writes it (an agent of
+/// the harness `mitra generate` runs in; the user's shape, 2026-12-19):
+/// the file its code goes in, the signature that code keeps, and the
+/// facts of the model that its code is tested on.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Task {
+    /// Its path in the model, `Wc::lines`.
+    pub path: String,
+    /// Its name as a file and a module, `wc__lines`.
+    pub id: String,
+    /// Why it is to generate when its part is tied: the part's code has
+    /// no function of its name. Empty otherwise.
+    pub why: String,
+    /// The Rust signature its code keeps: a free function, its part's
+    /// value first (`this: &Light`) when it takes `self`.
+    pub signature: String,
+    /// Its facts as Rust tests: each test's name, its body, and the fact
+    /// as the model writes it.
+    pub facts: Vec<(String, String, String)>,
+    /// Its facts not written as tests, each with why.
+    pub untested: Vec<String>,
 }
 
 struct Cx<'a> {
@@ -149,7 +173,7 @@ pub fn emit(
     }
     let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new() };
     let mut out = String::new();
-    let mut todo = vec![];
+    let mut todo: Vec<Task> = vec![];
     let mut body = String::new();
 
     // Contracts of the model: traits.
@@ -306,6 +330,17 @@ pub fn emit(
         out.push('\n');
     }
     out.push_str(&body);
+    if !todo.is_empty() {
+        out.push_str("// The functions to generate: each its own file, `src/generated/ID.rs`.\nmod generated;\n");
+        let facts: Vec<&(String, String, String)> = todo.iter().flat_map(|t| &t.facts).collect();
+        if !facts.is_empty() {
+            out.push_str("\n// The facts of the functions to generate, as tests.\n#[cfg(test)]\nmod mitra_facts {\n    use super::*;\n");
+            for (name, code, _) in facts {
+                out.push_str(&format!("\n    #[test]\n    fn {name}() {{\n        {code}\n    }}\n"));
+            }
+            out.push_str("}\n");
+        }
+    }
     let mains = plan
         .entries
         .iter()
@@ -314,7 +349,7 @@ pub fn emit(
             (entry.clone(), format!("{}::{}", cx.name(part), ident(f)))
         })
         .collect();
-    Emitted { rust: out, mains, refused: cx.refused, todo }
+    Emitted { rust: out, mains, refused: cx.refused, tasks: todo }
 }
 
 const STD_CONTRACTS: [&str; 3] = ["Stdio", "Fs", "Clock"];
@@ -405,7 +440,7 @@ fn with_args(name: String, args: &[String]) -> String {
 /// One function, in its part's `impl` (or a contract's, `in_impl`).
 /// A function as Rust: its signature (`fn f(x: BigInt) -> bool`) and its
 /// body.
-fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<String>) -> (String, String) {
+fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task>) -> (String, String) {
     let name = ident(strip_instance(&f.name));
     let mut generics: Vec<String> = f
         .params
@@ -431,18 +466,162 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Stri
     let code = match (way, &f.body) {
         (Way::Compile, Some(b)) => ex(cx, b),
         _ if !found && cx.linked(path).is_some() => {
-            todo.push(format!("{path} (its part's code has no `{}`)", strip_instance(&f.name)));
-            format!("todo!(\"mitra generate: `{path}` is to be generated; its part's code has none\")")
+            let why = format!("its part's code has no `{}`", strip_instance(&f.name));
+            task(cx, f, path, &name, &generics, &gives, why, todo)
         }
         _ => match cx.linked(path) {
             Some(code) => labelled_from(cx, path, format!("{code}({})", args.join(", "))),
-            None => {
-                todo.push(path.to_string());
-                format!("todo!(\"mitra generate: `{path}` is to be generated; its code is not written yet\")")
-            }
+            None => task(cx, f, path, &name, &generics, &gives, String::new(), todo),
         },
     };
     (format!("fn {name}{generics}({}) -> {gives}", takes.join(", ")), code)
+}
+
+/// A function to generate: its task, and the call of its code that the
+/// library makes in its place.
+#[allow(clippy::too_many_arguments)]
+fn task(cx: &mut Cx, f: &Function, path: &str, name: &str, generics: &str, gives: &str, why: String, todo: &mut Vec<Task>) -> String {
+    let id = task_id(path);
+    let part = path.rsplit_once("::").map(|(p, _)| p).unwrap_or("");
+    let takes: Vec<String> = f
+        .takes
+        .iter()
+        .map(|(n, t)| match n == "self" {
+            true => format!("this: &{}", cx.name(part)),
+            false => format!("{}: {}", ident(n), ty(cx, t)),
+        })
+        .collect();
+    let signature = format!("pub fn {name}{generics}({}) -> {gives}", takes.join(", "));
+    let args: Vec<String> = f.takes.iter().map(|(n, _)| if n == "self" { "self".to_string() } else { ident(n) }).collect();
+    let (facts, untested) = fact_tests(cx, f, part, name, &id);
+    todo.push(Task { path: path.to_string(), id: id.clone(), why, signature, facts, untested });
+    format!("generated::{id}::{name}({})", args.join(", "))
+}
+
+/// The name of a function to generate as a file and a module: its path
+/// in snake case, `Wc::lines` as `wc__lines`.
+pub fn task_id(path: &str) -> String {
+    let segs: Vec<String> = path
+        .split("::")
+        .map(|seg| {
+            let mut out = String::new();
+            for (k, c) in seg.chars().enumerate() {
+                if c.is_ascii_uppercase() && k > 0 && !out.ends_with('_') {
+                    out.push('_');
+                }
+                match c.is_ascii_alphanumeric() {
+                    true => out.push(c.to_ascii_lowercase()),
+                    false => out.push('_'),
+                }
+            }
+            out
+        })
+        .collect();
+    segs.join("__")
+}
+
+/// Each fact of a function to generate as a Rust test of its code: what
+/// it gives at what it takes. A fact with givens or calls in `then`, with
+/// `_` or a named value, or of a generic function waits for the tests of
+/// GV2 (review/generate-design.md, section 18): said, not dropped.
+fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (Vec<(String, String, String)>, Vec<String>) {
+    let mut facts = vec![];
+    let mut untested = vec![];
+    for (k, e) in f.examples.iter().enumerate() {
+        let args: Vec<String> = e.takes.iter().map(crate::print::value).collect();
+        let gives = e.gives.as_ref().map(crate::print::value).unwrap_or_else(|| "_".to_string());
+        let shown = format!("({}) -> {gives}", args.join(", "));
+        let why = if !f.params.is_empty() {
+            Some("its function is generic")
+        } else if !e.given.0.is_empty() || !e.effects.0.is_empty() || !e.effects.1.is_empty() {
+            Some("it states calls to the world")
+        } else if e.gives.is_none() {
+            Some("it states no value")
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            untested.push(format!("{shown}: {why}"));
+            continue;
+        }
+        let mut items = vec![];
+        for (v, (n, _)) in e.takes.iter().zip(&f.takes) {
+            match value(cx, v) {
+                Some(it) if n == "self" => items.push(format!("&{it}")),
+                Some(it) => items.push(it),
+                None => break,
+            }
+        }
+        let expected = e.gives.as_ref().and_then(|v| value(cx, v));
+        let Some(expected) = expected.filter(|_| items.len() == e.takes.len()) else {
+            untested.push(format!("{shown}: it holds a value not written in Rust yet (`_`, `#a`, a part of a record)"));
+            continue;
+        };
+        let code = format!("assert_eq!({}::{name}({}), {expected}, \"{{}}\", {:?});", cx.name(part), items.join(", "), format!("fact {shown}"));
+        facts.push((format!("{id}__{k}"), code, shown));
+    }
+    (facts, untested)
+}
+
+/// A value of a fact as Rust; `None` for what no Rust value writes (`_`,
+/// `#a`, a record known in part, a value of a symbolic run).
+fn value(cx: &mut Cx, v: &crate::simulation::Value) -> Option<String> {
+    use crate::simulation::Value as V;
+    Some(match v {
+        V::Truth(b) => b.to_string(),
+        V::Int(n) => match i64::try_from(n) {
+            Ok(v) => format!("BigInt::from({v}i64)"),
+            Err(_) => format!("\"{n}\".parse::<BigInt>().unwrap()"),
+        },
+        V::Real(r) => format!("BigRational::new(\"{}\".parse::<BigInt>().unwrap(), \"{}\".parse::<BigInt>().unwrap())", r.numer(), r.denom()),
+        V::Text(s) => format!("String::from({s:?})"),
+        V::Byte(b) => format!("{b}u8"),
+        V::Fixed(m, n) => format!("({n} as {})", machine(m)),
+        V::Seq(t, items) => {
+            let items: Option<Vec<String>> = items.iter().map(|i| value(cx, i)).collect();
+            let items = items?;
+            match items.is_empty() {
+                true => format!("Vec::<{}>::new()", ty(cx, t)),
+                false => format!("vec![{}]", items.join(", ")),
+            }
+        }
+        V::Record(r, fields) => {
+            if r.fields.iter().any(|(n, _)| n == crate::model::REST) {
+                return None;
+            }
+            let items: Option<Vec<String>> = fields.iter().map(|i| value(cx, i)).collect();
+            let items = items?;
+            let labels: Vec<String> = r.fields.iter().map(|(n, _)| n.clone()).collect();
+            if r.name.is_empty() {
+                if labels.iter().enumerate().all(|(k, l)| *l == k.to_string()) {
+                    return Some(match items.len() {
+                        0 => "()".to_string(),
+                        1 => format!("({},)", items[0]),
+                        _ => format!("({})", items.join(", ")),
+                    });
+                }
+                cx.labelled.insert(labels.clone());
+                let fields: Vec<String> = labels.iter().zip(&items).map(|(l, v)| format!("{}: {v}", ident(l))).collect();
+                return Some(format!("{} {{ {} }}", labelled_name(&labels), fields.join(", ")));
+            }
+            let fields: Vec<String> = labels.iter().zip(&items).map(|(l, v)| format!("{}: {v}", ident(l))).collect();
+            format!("{} {{ {} }}", cx.name(&r.name), fields.join(", "))
+        }
+        V::Variant(en, k, held) => {
+            let (v, _) = &en.variants[*k];
+            let items: Option<Vec<String>> = held.iter().map(|i| value(cx, i)).collect();
+            let items = items?;
+            let head = match en.name.as_str() {
+                "Option" | "Result" => v.clone(),
+                _ => format!("{}::{v}", cx.name(&en.name)),
+            };
+            match items.is_empty() {
+                true => head,
+                false => format!("{head}({})", items.join(", ")),
+            }
+        }
+        _ => return None,
+    })
 }
 
 fn written(public: &str, (sig, code): &(String, String)) -> String {

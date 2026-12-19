@@ -287,6 +287,7 @@ pub const G002: Code = generate(2);
 pub const G003: Code = generate(3);
 pub const G004: Code = generate(4);
 pub const G005: Code = generate(5);
+pub const G006: Code = generate(6);
 
 const fn entry(code: Code, title: &'static str) -> Entry {
     Entry {
@@ -543,6 +544,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(G003, "a body to compile that breaks its claim"),
     entry(G004, "a form the Rust emitter does not write yet"),
     entry(G005, "a function tied to a program's code, which no other program can call"),
+    entry(G006, "the crate written does not build where no agent writes"),
 ];
 
 /// The entry of `code`, `None` when the catalogue has none.

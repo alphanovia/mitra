@@ -9,7 +9,7 @@ mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
 mitra trace MODEL [--fn PATH]
 mitra ties MODEL [--code DIR]... [--store FILE] [--all]
-mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib]) [--code DIR]... [--store FILE]
+mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue]) [--code DIR]... [--store FILE]
 ```
 
 - `MODEL`: a `.mitra` file of the project. Paths in ties
@@ -265,7 +265,7 @@ written unless `--bin NAME` names one; `--lib` writes the library alone.
 
 ```text
 $ mitra generate examples/wc/wc.mitra --code examples/wc/hand --out /tmp/wc
-generate: wrote /tmp/wc: the rlib library `wc` and the program `wc` (2 compiled, 2 linked, 0 left to generate)
+generate: wrote /tmp/wc: the rlib library `wc` and the program `wc` (2 compiled, 2 linked, 0 generated: 0 locked, 0 to write, 0 failed their check)
 ```
 
 - The crate takes the name of the project's folder, or `[generate]
@@ -286,10 +286,82 @@ generate: wrote /tmp/wc: the rlib library `wc` and the program `wc` (2 compiled,
   for it (Rust gives no new methods to another crate's type).
 - A function linked through its part's tie whose code has no function
   of its name is to generate, and said.
-- A function to generate is a `todo!` for now, and said:
-  `todo  Wc::lines: to be generated`.
+- A function to generate is a task (below).
 - A form the emitter does not write yet is refused (G004), and nothing
   is written.
+
+**Generate: tasks for an agent.** Mitra writes no code that a model of
+language would write, and holds none. Each function to generate is a
+task for the agents of the harness that runs `mitra generate` (Claude
+Code, a factory, a person): `generate --out DIR` writes the tasks and
+exits with 3, work left; the agents write the code; `generate --out DIR
+--continue` checks it. The state is on disk: an agent that stops
+halfway loses nothing, the tasks are apart and can be written at once,
+and the same command is run again until it exits with 0.
+
+```text
+$ mitra generate wc.mitra --out gen
+task    Wc::lines: to write, .mitra/generate/tasks/wc__lines.md
+task    Wc::shown: to write, .mitra/generate/tasks/wc__shown.md
+generate: wrote gen: the rlib library `wc` and the program `wc` (2 compiled, 0 linked, 2 generated: 0 locked, 2 to write, 0 failed their check)
+generate: 2 tasks left: write the code each of .mitra/generate/tasks asks, then run `mitra generate wc.mitra --out gen --continue`
+```
+
+The work is in a folder of its own, `.mitra/generate/` at the project's
+root, as Cargo's is in `target/`: never committed (it holds a
+`.gitignore`), and deleting it loses nothing accepted. A function's id
+is its path in snake case (`Wc::lines` is `wc__lines`). The work folder
+holds:
+
+- `crate/`, the crate the agents write in. `crate/src/generated/ID.rs`
+  is the file of one function: a free function whose signature Mitra
+  wrote (its part's value first, `this: &Part`, when it takes `self`),
+  its body a `todo!("mitra generate: …")` until written. Everything of
+  the crate is in scope; `src/lib.rs` calls it.
+- `tasks/ID.md`, the task: the file to write and the command to run
+  once written, the signature, the model's text of the function (its
+  comment, its signature, its `where`) and where it is, its claims, the
+  facts its code is tested on (each a test, `mitra_facts::ID__N`), and
+  the facts not run yet with why (a fact with givens or calls in `then`,
+  `_` or `#a`, or of a generic function). After a failed check, what
+  failed: each Rust error in its file, each fact that does not hold
+  (`left` what the code gives, `right` what the model says).
+- `tasks/status.json`, for a harness: `state` (`pending`, `done` or
+  `refused`), `continue` (the command line), and each task's `function`,
+  `id`, `state` (`pending`, `failed` or `locked`), `attempts`, `file`,
+  `task` (`null` once accepted) and how many `errors`.
+- `tasks/README.md`: the loop, for an agent that opens the folder.
+- `model/`: the model's files as the run read them.
+- `state`: the crate written, and each task's hash of its model, state
+  and attempts.
+
+`--continue` (and any run after the first) checks every file of the work
+crate that no longer holds its `todo!`: it must keep its signature and
+leave no `todo!` or `unimplemented!`; then `cargo build` builds the work
+crate and `cargo test` runs the facts of each written function. What
+passes is **accepted**: copied to the crate written,
+`DIR/src/generated/ID.rs`, and locked in `DIR/generate.lock` with the hash
+of its model and of its code. Both are committed: only checked code
+reaches `DIR`. What fails is a task again, its attempt counted. Until a
+function is accepted, its file in `DIR` holds the `todo!`, so `DIR`
+always builds.
+
+It is incremental, as Cargo and rustc are. A function accepted whose
+model did not change is not checked again. When the model of a function
+changes, its accepted code is checked again first: still right, it stays
+accepted; wrong, it is a task, the code in place and what failed in it.
+`src/lib.rs` and the programs are written again each run: change the
+model, not them.
+
+| exit | means |
+|------|-------|
+| 0 | every function is written and accepted (or none is to generate) |
+| 1 | refused: the model (G001-G005, a gate), or the crate where no agent writes (G006); `--continue` with no run before for this `DIR` |
+| 2 | a wrong command line |
+| 3 | tasks left: write them, then run the `continue` command |
+
+The claims of a function to generate are in its task but not yet run on
+its code (the tests of claims come next).
 
 ## mitra.toml
 

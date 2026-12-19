@@ -154,7 +154,7 @@ fn wc_is_written_built_and_runs() {
         .unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.status.code(), Some(0), "{text}");
-    assert!(text.contains("(2 compiled, 2 linked, 0 left to generate)"), "{text}");
+    assert!(text.contains("(2 compiled, 2 linked, 0 generated: 0 locked, 0 to write, 0 failed their check)"), "{text}");
     let built = Command::new("cargo").current_dir(&dir).args(["build", "--release", "--quiet"]).output().unwrap();
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
     let run = |input: &str| {
@@ -174,23 +174,133 @@ fn wc_is_written_built_and_runs() {
     assert_eq!(run("a\n\nb\n"), (Some(0), "3\n".to_string()));
 }
 
-/// Without the hand code, wc's opaque functions are left to generate:
-/// the program is written, each a `todo!`, and said.
+/// Without the hand code, wc's opaque functions are to generate: a task
+/// each for an agent (`tasks/ID.md`), the file it writes
+/// (`src/generated/ID.rs`, its signature written), and exit 3, work
+/// pending.
 #[test]
-fn what_is_left_to_generate_is_said() {
-    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("wc-todo");
+fn what_is_left_to_generate_is_a_task() {
+    let root = std::fs::canonicalize(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).unwrap();
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("wc-todo");
     // From an empty folder: nothing an earlier run wrote is read.
-    let _ = std::fs::remove_dir_all(&dir);
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let out = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(root).args(["generate", "examples/wc/wc.mitra", "--out"]).arg(&dir).output().unwrap();
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "[generate]\nname = \"wc\"\n").unwrap();
+    std::fs::copy(root.join("examples/wc/wc.mitra"), project.join("wc.mitra")).unwrap();
+    let dir = project.join("gen");
+    let out = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "wc.mitra", "--out", "gen"]).output().unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
-    assert_eq!(out.status.code(), Some(0), "{text}");
-    assert!(text.contains("todo  Wc::lines: to be generated"), "{text}");
-    assert!(text.contains("(2 compiled, 0 linked, 2 left to generate)"), "{text}");
+    assert_eq!(out.status.code(), Some(3), "{text}");
+    assert!(text.contains("task    Wc::lines: to write, "), "{text}");
+    assert!(text.contains("(2 compiled, 0 linked, 2 generated: 0 locked, 2 to write, 0 failed their check)"), "{text}");
+    assert!(text.contains("--continue`"), "{text}");
     let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap();
-    assert!(lib.contains("todo!(\"mitra generate: `Wc::lines` is to be generated"), "{lib}");
+    assert!(lib.contains("generated::wc__lines::lines(t)"), "{lib}");
+    assert!(lib.contains("fn wc__lines__1() {\n        assert_eq!(Wc::lines(String::from(\"a\")), BigInt::from(1i64), \"{}\", \"fact (\\\"a\\\") -> 1\");"), "{lib}");
     assert!(lib.contains("pub fn run<S: Clone + PartialEq + std::fmt::Debug + Stdio>(io: S, _args: Vec<String>) -> Exit"), "{lib}");
+    // The work: the agent's file, its task, the status, the model as read.
+    let work = project.join(".mitra/generate");
+    let code = std::fs::read_to_string(work.join("crate/src/generated/wc__lines.rs")).unwrap();
+    assert!(code.contains("pub fn lines(t: String) -> BigInt {\n    todo!(\"mitra generate:"), "{code}");
+    let task = std::fs::read_to_string(work.join("tasks/wc__lines.md")).unwrap();
+    assert!(task.contains("fn lines(t: [~char]) -> n: integer where {"), "{task}");
+    assert!(task.contains("- `(\"a\\nb\") -> 2` (`mitra_facts::wc__lines__3`)"), "{task}");
+    let status = std::fs::read_to_string(work.join("tasks/status.json")).unwrap();
+    assert!(status.contains("\"state\": \"pending\""), "{status}");
+    assert!(work.join("model/wc.mitra").exists());
+    assert_eq!(std::fs::read_to_string(project.join(".mitra/.gitignore")).unwrap().lines().last(), Some("*"));
+    // The crate written builds, a `todo!` in each file not accepted.
+    assert!(std::fs::read_to_string(dir.join("src/generated/wc__lines.rs")).unwrap().contains("todo!(\"mitra generate:"));
+    assert!(!std::fs::read_to_string(dir.join("generate.lock")).unwrap().contains("wc__lines"));
     assert!(dir.join("src/bin/wc.rs").exists());
+}
+
+/// The loop an agent drives: it writes the code, `--continue` builds the
+/// crate and runs each function's facts on it. What passes is locked;
+/// what fails is a task again, with what failed. When every function is
+/// locked, exit 0 and the program runs. When the model of a function
+/// changes, its code is to write again, the old code kept in its task.
+#[test]
+fn an_agent_writes_the_tasks_and_continue_checks_them() {
+    let root = std::fs::canonicalize(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).unwrap();
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("wc-loop");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::copy(root.join("examples/wc/wc.mitra"), project.join("wc.mitra")).unwrap();
+    let generate = |extra: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "wc.mitra", "--out", "gen"]).args(extra).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    // Nothing to continue yet.
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("nothing to continue in gen"), "{text}");
+    let (code, _) = generate(&[]);
+    assert_eq!(code, Some(3));
+    let body = |id: &str, code: &str| {
+        let file = project.join(format!(".mitra/generate/crate/src/generated/{id}.rs"));
+        let text = std::fs::read_to_string(&file).unwrap();
+        let start = text.find("    todo!(").or_else(|| text.find("    // body")).unwrap();
+        let end = text.rfind('}').unwrap();
+        std::fs::write(&file, format!("{}    // body\n{code}\n{}", &text[..start], &text[end..])).unwrap();
+    };
+    // `lines` right; `shown` misses its newline, and is said so.
+    body("wc__lines", "    BigInt::from(t.matches('\\n').count() + usize::from(!t.is_empty() && !t.ends_with('\\n')))");
+    body("wc__shown", "    format!(\"{n}\")");
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 6 facts"), "{text}");
+    assert!(text.contains("task    Wc::shown: failed its check (4 errors, attempt 1)"), "{text}");
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/wc__shown.md")).unwrap();
+    assert!(task.contains("fact (42) -> \"42\\n\" does not hold"), "{task}");
+    assert!(task.contains("right: \"42\\n\""), "{task}");
+    // Code that does not build: its errors, in its task.
+    body("wc__shown", "    format!(\"{n}\\n\") +");
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("task    Wc::shown: failed its check (1 errors, attempt 2)"), "{text}");
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/wc__shown.md")).unwrap();
+    assert!(task.contains("--> src/generated/wc__shown.rs:"), "{task}");
+    // Right: every function locked, done.
+    body("wc__shown", "    format!(\"{n}\\n\")");
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("2 generated: 2 locked, 0 to write, 0 failed their check)"), "{text}");
+    assert!(!project.join(".mitra/generate/tasks/wc__shown.md").exists());
+    let status = std::fs::read_to_string(project.join(".mitra/generate/tasks/status.json")).unwrap();
+    assert!(status.contains("\"state\": \"done\""), "{status}");
+    let run = Command::new("cargo").current_dir(project.join("gen")).args(["run", "--quiet", "--bin", "wc-loop"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+    use std::io::Write;
+    run.stdin.as_ref().unwrap().write_all(b"a\nb\n").unwrap();
+    let ran = run.wait_with_output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "2\n");
+    // Accepted: in the crate written, and its lock.
+    let accepted = std::fs::read_to_string(project.join("gen/src/generated/wc__shown.rs")).unwrap();
+    assert!(accepted.contains("format!(\"{n}\\n\")"), "{accepted}");
+    let lock = std::fs::read_to_string(project.join("gen/generate.lock")).unwrap();
+    assert!(lock.contains("wc__lines Wc::lines ") && lock.contains("wc__shown Wc::shown "), "{lock}");
+    // The work folder is deleted: nothing accepted is lost.
+    std::fs::remove_dir_all(project.join(".mitra")).unwrap();
+    let (code, text) = generate(&[]);
+    assert_eq!(code, Some(0), "{text}");
+    // The model of `lines` changes, and its code still keeps it: checked
+    // again, accepted again, no task.
+    let model = std::fs::read_to_string(project.join("wc.mitra")).unwrap();
+    std::fs::write(project.join("wc.mitra"), model.replace("fact (\"a\\n\\nb\\n\") -> 3;", "fact (\"a\\n\\nb\\n\") -> 3;\n        fact (\"\\n\") -> 1;")).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 7 facts"), "{text}");
+    // It changes so that the code breaks it: a task, the code in place.
+    let model = std::fs::read_to_string(project.join("wc.mitra")).unwrap();
+    std::fs::write(project.join("wc.mitra"), model.replace("fact (\"\\n\") -> 1;", "fact (\"\\n\") -> 2;")).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("task    Wc::lines: failed its check (1 errors, attempt 1)"), "{text}");
+    assert!(text.contains("locked  Wc::shown"), "{text}");
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/wc__lines.md")).unwrap();
+    assert!(task.contains("The model of this function changed"), "{task}");
+    assert!(task.contains("fact (\"\\n\") -> 2 does not hold"), "{task}");
 }
 
 #[test]
