@@ -540,6 +540,7 @@ impl Context {
                 names.insert(e.name.clone());
                 if !shapes.enums.contains_key(&e.name) && !fields.contains_key(&e.name) {
                     shapes.enums.insert(e.name.clone(), e.variants.clone());
+                    shapes.enum_fields.insert(e.name.clone(), e.fields.clone());
                     params.insert(e.name.clone(), e.params.clone());
                     for (v, _) in &e.variants {
                         variants.entry(v.clone()).or_default().push(e.name.clone());
@@ -709,6 +710,8 @@ type On<'a> = &'a [String];
 struct Shapes {
     fields: BTreeMap<String, Vec<(String, Type)>>,
     enums: BTreeMap<String, Vec<(String, Vec<Type>)>>,
+    /// The names each enum's variants give what they hold.
+    enum_fields: BTreeMap<String, Vec<Vec<String>>>,
     params: BTreeMap<String, Vec<(String, simulation::Bound)>>,
 }
 
@@ -765,6 +768,7 @@ fn enum_of(name: &str, shapes: &Shapes, on: On) -> simulation::Enum {
         name: name.to_string(),
         args: shapes.open(name),
         variants: variants.into(),
+        fields: shapes.enum_fields.get(name).cloned().unwrap_or_default().into(),
     }
 }
 
@@ -1133,8 +1137,42 @@ fn untold_in(e: &E) -> Option<String> {
 }
 
 /// What a variant holds, against what it was given: P007's message.
+/// What an arm `V { x, y: b, .. }` binds, in the order variant `i` of
+/// `e` holds its `fields`: each field's name, `_` for one `..` skips.
+fn field_binds(
+    e: &simulation::Enum,
+    i: usize,
+    fields: &[String],
+    pairs: Vec<(String, String)>,
+    rest: bool,
+) -> std::result::Result<Vec<String>, String> {
+    let v = &e.variants[i].0;
+    for (k, (f, _)) in pairs.iter().enumerate() {
+        if !fields.contains(f) {
+            let names: Vec<String> = fields.iter().map(|f| format!("`{f}`")).collect();
+            return Err(format!("`{v}` has no field `{f}`: it names {}", names.join(", ")));
+        }
+        if pairs[..k].iter().any(|(g, _)| g == f) {
+            return Err(format!("`{f}` of `{v}` is bound twice"));
+        }
+    }
+    let mut binds = vec![];
+    for f in fields {
+        match pairs.iter().find(|(g, _)| g == f) {
+            Some((_, b)) => binds.push(b.clone()),
+            None if rest => binds.push("_".to_string()),
+            None => return Err(format!("`{v} {{ … }}` does not bind `{f}`: bind it, or write `..` for the fields not read")),
+        }
+    }
+    Ok(binds)
+}
+
 fn holds_message(e: &simulation::Enum, i: usize, given: usize) -> String {
     let (v, ts) = &e.variants[i];
+    if let Some(fields) = e.fields_of(i) {
+        let shown: Vec<String> = fields.iter().zip(ts.iter()).map(|(f, t)| format!("{f}: {}", crate::print::type_(t))).collect();
+        return format!("`{v}` of `{}` names what it holds: write `{v} {{ {} }}`", e.name, shown.join(", "));
+    }
     let shown: Vec<String> = ts.iter().map(crate::print::type_).collect();
     match ts.is_empty() {
         true => format!("`{v}` of `{}` holds nothing: write `{v}`", e.name),
@@ -1645,7 +1683,8 @@ impl<'c> Parser<'c> {
     }
 
     /// `enum Option<T> { None, Some(T) }`: Rust's, each variant holding
-    /// the values of the types it lists, in parentheses.
+    /// the values of the types it lists, in parentheses, or naming them
+    /// in braces, `Move { x: integer, y: integer }`.
     fn enum_(&mut self, part: &Path) -> Result<crate::model::Enum> {
         self.expect_word("enum")?;
         let name = self.name()?;
@@ -1654,21 +1693,44 @@ impl<'c> Parser<'c> {
         let was = std::mem::replace(&mut self.params, params.clone());
         let variants = self.enum_body();
         self.params = was;
+        let (variants, fields) = variants?.into_iter().map(|(v, ts, fs)| ((v, ts), fs)).unzip();
         Ok(crate::model::Enum {
             name,
             params,
-            variants: variants?,
+            variants,
+            fields,
         })
     }
-    fn enum_body(&mut self) -> Result<Vec<(String, Vec<Type>)>> {
+    /// Each variant: its name, the types it holds, and their names when
+    /// it names them (`Move { x: integer }`), else none.
+    #[allow(clippy::type_complexity)]
+    fn enum_body(&mut self) -> Result<Vec<(String, Vec<Type>, Vec<String>)>> {
         self.expect("{")?;
         self.list("}", |p| {
             let v = p.name()?;
+            if p.is("{") {
+                let at = p.pos();
+                p.bump();
+                let named = p.list("}", |p| {
+                    let n = p.name()?;
+                    p.expect(":")?;
+                    Ok((n, p.type_()?))
+                })?;
+                if named.is_empty() {
+                    let message = format!("`{v} {{}}` names nothing: write `{v}` for a variant that holds nothing");
+                    return Err(error(P007, at, message));
+                }
+                if let Some(twice) = named.iter().enumerate().find_map(|(i, (n, _))| named[..i].iter().any(|(m, _)| m == n).then_some(n)) {
+                    return Err(error(P007, at, format!("`{v}` names `{twice}` twice")));
+                }
+                let (fields, holds) = named.into_iter().unzip();
+                return Ok((v, holds, fields));
+            }
             let holds = match p.eat("(") {
                 true => p.list(")", |p| p.type_())?,
                 false => vec![],
             };
-            Ok((v, holds))
+            Ok((v, holds, vec![]))
         })
     }
 
@@ -3410,6 +3472,15 @@ impl<'c> Parser<'c> {
                         true => self.list(")", |p| p.value())?,
                         false => vec![],
                     };
+                    if let Some((open, i)) = self.named_variant(&names, at)? {
+                        let message = holds_message(&open, i, holds.len());
+                        return Err(error(P007, at, message));
+                    }
+                    return self.variant_value(&names, holds, at);
+                }
+                // `Move { x: 1, y: 2 }`: a variant that names what it holds.
+                if let Some((open, i)) = self.named_variant(&names, at)? {
+                    let holds = self.named_holds(&open, i, |p| p.value())?;
                     return self.variant_value(&names, holds, at);
                 }
                 // A record by its part's whole path, `agree::Settings`.
@@ -3496,6 +3567,7 @@ impl<'c> Parser<'c> {
                 name: String::new(),
                 args: vec![],
                 variants: vec![(shown, holds.iter().map(type_of).collect())].into(),
+                fields: Default::default(),
             };
             return Ok(Value::Variant(e, 0, holds));
         }
@@ -3513,6 +3585,60 @@ impl<'c> Parser<'c> {
         let types: Vec<Option<Type>> = holds.iter().map(|v| Some(type_of(v))).collect();
         let e = self.told(&open, i, &types);
         Ok(Value::Variant(e, i, holds))
+    }
+
+    /// The variant `names` names, if it names what it holds: `Move` of
+    /// `enum Step { Move { x: integer }, Stop }`. A declared record of that
+    /// name is the record.
+    fn named_variant(&self, names: &[String], at: Pos) -> Result<Option<(simulation::Enum, usize)>> {
+        let whole = names.iter().filter(|n| *n != "crate").cloned().collect::<Vec<_>>().join("::");
+        if self.context.is_some_and(|c| c.declared.contains_key(&whole)) {
+            return Ok(None);
+        }
+        Ok(self.variant_named(names, at)?.filter(|(e, i)| e.fields_of(*i).is_some()))
+    }
+
+    /// `{ x: a, y: b }` after a variant that names what it holds: each
+    /// read by `item`, in the order the variant declares them, each
+    /// named once (P007).
+    fn named_holds<T>(
+        &mut self,
+        open: &simulation::Enum,
+        i: usize,
+        mut item: impl FnMut(&mut Self) -> Result<T>,
+    ) -> Result<Vec<T>> {
+        let at = self.pos();
+        self.expect("{")?;
+        let v = open.variants[i].0.clone();
+        let declared: Vec<String> = open.fields_of(i).map(<[String]>::to_vec).unwrap_or_default();
+        let mut given: Vec<(String, T)> = vec![];
+        while !self.eat("}") {
+            let here = self.pos();
+            let n = self.name()?;
+            if !declared.contains(&n) {
+                let message = format!("`{v}` has no field `{n}`: it names {}", declared.iter().map(|f| format!("`{f}`")).collect::<Vec<_>>().join(", "));
+                return Err(error(P007, here, message));
+            }
+            if given.iter().any(|(m, _)| *m == n) {
+                return Err(error(P007, here, format!("`{n}` of `{v}` is given twice")));
+            }
+            self.expect(":")?;
+            given.push((n, item(self)?));
+            if !self.eat(",") {
+                self.expect("}")?;
+                break;
+            }
+        }
+        let missing: Vec<String> = declared.iter().filter(|f| !given.iter().any(|(n, _)| n == *f)).map(|f| format!("`{f}`")).collect();
+        if !missing.is_empty() {
+            return Err(error(P007, at, format!("`{v}` is not given {}: a variant is given every field", missing.join(", "))));
+        }
+        let mut holds = vec![];
+        for f in &declared {
+            let k = given.iter().position(|(n, _)| n == f).expect("given");
+            holds.push(given.remove(k).1);
+        }
+        Ok(holds)
     }
 
     /// `R { f: v, .. }`: the declared record `R`, known in its fields
@@ -4289,6 +4415,13 @@ impl<'c> Parser<'c> {
                         .is_some_and(|c| c.enums.contains_key(&names[0])));
                 if !function {
                     if let Some((open, i)) = self.variant_named(&names, at)? {
+                        if open.fields_of(i).is_some() {
+                            if !self.is("{") || self.no_record {
+                                return Err(error(P007, at, holds_message(&open, i, 0)));
+                            }
+                            let holds = self.named_holds(&open, i, |p| p.inner(&mut env.clone()))?;
+                            return self.variant_expr(&open, i, holds, env, at);
+                        }
                         let holds = match self.eat("(") {
                             true => self.list(")", |p| p.inner(&mut env.clone()))?,
                             false => vec![],
@@ -4379,6 +4512,13 @@ impl<'c> Parser<'c> {
             }
             Tok::Word(_) | Tok::Raw(_) => {
                 let name = self.name()?;
+                // `Move { x: 1 }`: a variant that names what it holds.
+                if self.is("{") && !self.no_record && !env.iter().any(|(n, _)| *n == name) {
+                    if let Some((open, i)) = self.named_variant(std::slice::from_ref(&name), at)? {
+                        let holds = self.named_holds(&open, i, |p| p.inner(&mut env.clone()))?;
+                        return self.variant_expr(&open, i, holds, env, at);
+                    }
+                }
                 if self.is("{") && !self.no_record {
                     // A record by its part's name, looked up from here.
                     let name = self.whole(vec![name], at)?;
@@ -4460,6 +4600,32 @@ impl<'c> Parser<'c> {
         Ok(apply(Op::Variant(e, i), holds))
     }
 
+    /// `{ x, y: b, .. }` in an arm: each field and the name it is bound
+    /// to, and whether `..` skips the others.
+    #[allow(clippy::type_complexity)]
+    fn field_pattern(&mut self) -> Result<(Vec<(String, String)>, bool)> {
+        self.expect("{")?;
+        let (mut pairs, mut rest) = (vec![], false);
+        while !self.eat("}") {
+            if self.eat("..") {
+                rest = true;
+                self.expect("}")?;
+                break;
+            }
+            let f = self.name()?;
+            let b = match self.eat(":") {
+                true => self.name()?,
+                false => f.clone(),
+            };
+            pairs.push((f, b));
+            if !self.eat(",") {
+                self.expect("}")?;
+                break;
+            }
+        }
+        Ok((pairs, rest))
+    }
+
     /// `match e { None => a, Some(x) => b }`, after `match`: one arm per
     /// variant of what `e` gives, in any order, or `_` for those left.
     fn match_(&mut self, env: &mut Env, at: Pos) -> Result<E> {
@@ -4502,12 +4668,23 @@ impl<'c> Parser<'c> {
                 true => (None, vec![]),
                 false => {
                     let names = self.raw_path()?;
+                    // `Move { x, y: b, .. }`: the fields of a variant that
+                    // names them, each bound to its name or the one after
+                    // `:`, the others skipped by `..`, as in Rust.
+                    let named = match self.is("{") {
+                        true => Some(self.field_pattern()?),
+                        false => None,
+                    };
                     let binds = match self.eat("(") {
                         true => self.list(")", |p| p.name())?,
                         false => vec![],
                     };
                     match &en {
                         None => {
+                            let binds = match named {
+                                Some((pairs, _)) => pairs.into_iter().map(|(_, b)| b).collect(),
+                                None => binds,
+                            };
                             written.push((names.join("::"), binds.len()));
                             (Some(written.len() - 1), binds)
                         }
@@ -4522,6 +4699,18 @@ impl<'c> Parser<'c> {
                                     crate::print::type_(&Type::Enum(e.clone()))
                                 );
                                 return Err(error(P007, here, message));
+                            };
+                            let binds = match (e.fields_of(i), named) {
+                                (Some(fields), Some((pairs, rest))) => {
+                                    field_binds(e, i, fields, pairs, rest).map_err(|m| error(P007, here, m))?
+                                }
+                                (None, Some(_)) => {
+                                    return Err(error(P007, here, holds_message(e, i, 0)));
+                                }
+                                (Some(_), None) => {
+                                    return Err(error(P007, here, holds_message(e, i, binds.len())));
+                                }
+                                (None, None) => binds,
                             };
                             if e.variants[i].1.len() != binds.len() {
                                 return Err(error(P007, here, holds_message(e, i, binds.len())));
@@ -4559,6 +4748,7 @@ impl<'c> Parser<'c> {
                     .iter()
                     .map(|(n, k)| (n.clone(), vec![Type::Truth; *k]))
                     .collect(),
+                fields: Default::default(),
             };
             let mut args = vec![plain(scrutinee)];
             args.extend(

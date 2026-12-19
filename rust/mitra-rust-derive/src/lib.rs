@@ -1,8 +1,8 @@
 //! `#[derive(Observe)]`: a value written as Mitra writes it, for the
 //! rows `mitra::check_eq!` prints. A struct with named fields is
 //! `Name { a: 1, b: true }`; a unit struct, `Name`; an enum's variant,
-//! `V`, or `V(1, 2)` with its values. A tuple struct, or a variant with
-//! named fields, has no Mitra form: a compile error says so.
+//! `V`, `V(1, 2)` with its values, or `V { a: 1, b: 2 }` with its named
+//! fields. A tuple struct has no Mitra form: a compile error says so.
 
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
@@ -58,11 +58,17 @@ fn observe(mut input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                             }
                         }
                     }
-                    Fields::Named(_) => {
-                        return Err(syn::Error::new_spanned(
-                            ident,
-                            "Observe: a variant with named fields has no Mitra form; give it its values in order, `V(a, b)`",
-                        ))
+                    Fields::Named(f) => {
+                        let names: Vec<_> = f.named.iter().map(|f| f.ident.clone().unwrap()).collect();
+                        let labels: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+                        quote! {
+                            Self::#ident { #(#names),* } => {
+                                let fields: ::std::vec::Vec<::std::string::String> = ::std::vec![
+                                    #(::std::format!("{}: {}", #labels, ::mitra::Observe::observe(#names))),*
+                                ];
+                                ::std::format!("{} {{ {} }}", #label, fields.join(", "))
+                            }
+                        }
                     }
                 });
             }

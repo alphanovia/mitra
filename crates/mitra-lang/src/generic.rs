@@ -35,6 +35,7 @@ pub fn stand_in(name: &str) -> Type {
             .iter()
             .map(|s| (format!("{lower}{s}"), vec![]))
             .collect(),
+        fields: Default::default(),
     })
 }
 

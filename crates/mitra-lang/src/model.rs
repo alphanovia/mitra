@@ -429,6 +429,9 @@ pub struct Enum {
     pub name: String,
     pub params: Vec<(String, Bound)>,
     pub variants: Vec<(String, Vec<Type>)>,
+    /// The names of what each variant holds, `Move { x: integer, y:
+    /// integer }`; empty for one that holds its values in order.
+    pub fields: Vec<Vec<String>>,
 }
 
 impl Enum {
@@ -445,6 +448,7 @@ impl Enum {
                 })
                 .collect(),
             variants: self.variants.clone().into(),
+            fields: self.fields.clone().into(),
         })
     }
 }

@@ -154,12 +154,41 @@ fn a_form_mitra_cannot_write_is_r013_and_no_review() {
         findings[0].contains("struct `Heater` is a tuple struct"),
         "{findings:?}"
     );
+    // A variant with named fields has a form now: against the model's
+    // `Heat(integer)`, held in order, it is R012.
     let code = GOOD.replace("Heat(u16),", "Heat { level: u16 },");
     let (_, findings) = run(&code);
     assert!(
-        findings[0].contains("variant `Heat` of enum `Mode` has named fields"),
+        findings[0].starts_with("finding[R012]: variant `Heat` holds its values in order in the model's `Mode`, and names its fields in enum `Mode`"),
         "{findings:?}"
     );
+}
+
+/// A variant that names its fields, `Heat { level: integer }`, matches
+/// Rust's `Heat { level: u16 }` field by field, by name, in any order.
+#[test]
+fn a_variant_with_named_fields_matches_by_name() {
+    let named = |code: &str| {
+        let text = MODEL.replace("Heat(integer)", "Heat { level: integer, on: bool }");
+        let project = Project { files: vec![], data: vec![], model: None };
+        let model = load(&text, &project, &Default::default()).unwrap_or_else(|e| panic!("{}", e.error));
+        let reading = read_rust("src/lib.rs", code, &model);
+        let (reviews, findings) = shapes(&model, &reading.ties, &[("src/lib.rs".to_string(), code.to_string())]);
+        let reviews: Vec<(String, bool)> = reviews.iter().map(|r| (r.prop.to_string(), r.holds)).collect();
+        (reviews, findings.iter().map(|f| f.to_string()).collect::<Vec<_>>())
+    };
+    let code = GOOD.replace("Heat(u16),", "Heat { on: bool, level: u16 },");
+    let (reviews, findings) = named(&code);
+    assert_eq!(findings, Vec::<String>::new());
+    assert!(reviews.contains(&("Mode".to_string(), true)), "{reviews:?}");
+    let code = GOOD.replace("Heat(u16),", "Heat { level: u16, hot: bool },");
+    let (reviews, findings) = named(&code);
+    assert!(findings.iter().any(|f| f.starts_with("finding[R011]: field `on` of variant `Heat` of the model's `Mode` is not in enum `Mode`")), "{findings:?}");
+    assert!(findings.iter().any(|f| f.starts_with("finding[R011]: field `hot` of variant `Heat` of enum `Mode` is not in the model's `Mode`")), "{findings:?}");
+    assert!(reviews.contains(&("Mode".to_string(), false)), "{reviews:?}");
+    let code = GOOD.replace("Heat(u16),", "Heat { level: f64, on: bool },");
+    let (_, findings) = named(&code);
+    assert!(findings[0].contains("field `level` of variant `Heat` of enum `Mode` is `f64`"), "{findings:?}");
 }
 
 /// Type parameters match by place (the user's topic 1, E): a struct with

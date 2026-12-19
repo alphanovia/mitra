@@ -191,6 +191,12 @@ pub struct Enum {
     pub args: Vec<Type>,
     /// Each variant: its name and the types of what it holds, in order.
     pub variants: Shared<(String, Vec<Type>)>,
+    /// The names of what each variant holds, when it names them, Rust's
+    /// `Move { x: integer, y: integer }`: in the order of its types.
+    /// None for a variant that holds its values in order, `Some(T)`, nor
+    /// past the end. Only how a value is written and read: a run holds
+    /// them in order all the same.
+    pub fields: Shared<Vec<String>>,
 }
 
 impl PartialEq for Enum {
@@ -230,6 +236,12 @@ impl Enum {
     /// The place of the variant named `name`.
     pub fn variant(&self, name: &str) -> Option<usize> {
         self.variants.iter().position(|(n, _)| n == name)
+    }
+
+    /// The names of what variant `i` holds, `Move { x, y }`: None when it
+    /// holds its values in order.
+    pub fn fields_of(&self, i: usize) -> Option<&[String]> {
+        self.fields.get(i).filter(|f| !f.is_empty()).map(Vec::as_slice)
     }
 }
 
@@ -426,6 +438,7 @@ impl Type {
                     .iter()
                     .map(|(n, ts)| (n.clone(), ts.iter().map(|t| t.given(given)).collect()))
                     .collect(),
+                fields: e.fields.clone(),
             }),
             Type::Seq(t) => Type::Seq(Box::new(t.given(given))),
             Type::Encoded(t) => Type::Encoded(Box::new(t.given(given))),

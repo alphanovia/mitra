@@ -7,12 +7,13 @@
 //! - Types are checked, never converted: every value of the Rust field
 //!   must be a value of the model's type. One that is not is R012.
 //! - Variants of an enum match by name, and what each holds by order
-//!   and type.
+//!   and type; a variant with named fields, `Move { x: i64 }`, by
+//!   name, in any order, against the model's `Move { x: integer }`.
 //! - Type parameters match by order: `enum Expression<Op>` against the
 //!   model's `enum Expression<Op>`, a parameter where the other has one,
 //!   by its place (the user's topic 1, E, 2026-11-30).
-//! - A Rust form Mitra cannot write yet (a tuple struct, a variant with
-//!   named fields, `f32`/`f64`, a map or a set) is R013.
+//! - A Rust form Mitra cannot write yet (a tuple struct, `f32`/`f64`, a
+//!   map or a set) is R013.
 //!
 //! Each tie checked is reviewed by the reader's voice, `machine:mitra/
 //! reader`: it holds when the shapes agree, and fails when they do not,
@@ -32,13 +33,13 @@ pub const VOICE: &str = "machine:mitra/reader";
 /// What the model declares that a tie may point at.
 enum Declared<'m> {
     Record(&'m [(String, Type)], &'m [(String, mitra_lang::simulation::Bound)]),
-    Enum(&'m [(String, Vec<Type>)], &'m [(String, mitra_lang::simulation::Bound)]),
+    Enum(&'m [(String, Vec<Type>)], &'m [(String, mitra_lang::simulation::Bound)], &'m [Vec<String>]),
 }
 
 impl Declared<'_> {
     fn params(&self) -> Vec<String> {
         match self {
-            Declared::Record(_, p) | Declared::Enum(_, p) => p.iter().map(|(n, _)| n.clone()).collect(),
+            Declared::Record(_, p) | Declared::Enum(_, p, _) => p.iter().map(|(n, _)| n.clone()).collect(),
         }
     }
 }
@@ -48,8 +49,9 @@ impl Declared<'_> {
 enum Shape {
     /// `struct S { a: T }`; `struct S;` has no field.
     Struct(Vec<(String, String)>),
-    /// `enum E { A, B(T) }`: each variant and the types it holds.
-    Enum(Vec<(String, Vec<String>)>),
+    /// `enum E { A, B(T), C { x: T } }`: each variant, the types it
+    /// holds, and their names when it names them (`C`), else none.
+    Enum(Vec<(String, Vec<String>, Vec<String>)>),
 }
 
 /// Each tie of a record or an enum to a Rust struct or enum, checked:
@@ -162,7 +164,7 @@ fn declared<'m>(model: &'m Model, item: &Path) -> Option<Declared<'m>> {
     part.enums
         .iter()
         .find(|e| named(&e.name))
-        .map(|e| Declared::Enum(&e.variants, &e.params))
+        .map(|e| Declared::Enum(&e.variants, &e.params, &e.fields))
 }
 
 /// The key under which `rust_names` keeps the Rust names of the model's
@@ -292,18 +294,29 @@ fn read_shape(source: &str, name: &str) -> Result<(usize, Vec<String>, Shape), M
     for variant in split_top(&body) {
         let variant = variant.split('=').next().unwrap_or("").trim().to_string();
         if let Some(k) = variant.find('{') {
-            let v = variant[..k].trim();
-            return Err(Missing::Form(
-                line,
-                format!("variant `{v}` of enum `{name}` has named fields: Mitra has no form for one yet; it holds values in order, `{v}(T, U)`"),
-            ));
+            let v = variant[..k].trim().to_string();
+            let body = inside(&variant[k + 1..], '{', '}').unwrap_or_default();
+            let (mut names, mut types) = (vec![], vec![]);
+            for field in split_top(&body) {
+                let field = without_visibility(&field);
+                let Some((n, t)) = field.split_once(':') else {
+                    return Err(Missing::Form(
+                        line,
+                        format!("variant `{v}` of enum `{name}`: `{field}` is no field Mitra can read"),
+                    ));
+                };
+                names.push(n.trim().to_string());
+                types.push(t.trim().to_string());
+            }
+            variants.push((v, types, names));
+            continue;
         }
         match variant.split_once('(') {
             Some((v, holds)) => {
                 let holds = inside(holds, '(', ')').unwrap_or_default();
-                variants.push((v.trim().to_string(), split_top(&holds)));
+                variants.push((v.trim().to_string(), split_top(&holds), vec![]));
             }
-            None => variants.push((variant, vec![])),
+            None => variants.push((variant, vec![], vec![])),
         }
     }
     Ok((line, type_params, Shape::Enum(variants)))
@@ -349,24 +362,44 @@ fn compare(
                 }
             }
         }
-        (Declared::Enum(variants, _), Shape::Enum(code)) => {
-            for (v, holds) in variants.iter() {
-                match code.iter().find(|(c, _)| c == v) {
+        (Declared::Enum(variants, _, fields), Shape::Enum(code)) => {
+            for (k, (v, holds)) in variants.iter().enumerate() {
+                let named = fields.get(k).filter(|f| !f.is_empty());
+                match code.iter().find(|(c, _, _)| c == v) {
                     None => said(R011, format!("variant `{v}` of the model's `{item}` is not in enum `{rust}`")),
-                    Some((_, rust_holds)) if rust_holds.len() != holds.len() => said(
+                    Some((_, _, rust_names)) if named.is_some() != !rust_names.is_empty() => {
+                        let (model, code) = match named.is_some() {
+                            true => ("names its fields", "holds its values in order"),
+                            false => ("holds its values in order", "names its fields"),
+                        };
+                        said(R012, format!("variant `{v}` {model} in the model's `{item}`, and {code} in enum `{rust}`"))
+                    }
+                    Some((_, rust_holds, rust_names)) if named.is_some() => {
+                        let model_names = named.map(Vec::as_slice).unwrap_or_default();
+                        for (n, t) in model_names.iter().zip(holds) {
+                            match rust_names.iter().position(|r| r == n) {
+                                None => said(R011, format!("field `{n}` of variant `{v}` of the model's `{item}` is not in enum `{rust}`")),
+                                Some(i) => check(&format!("field `{n}` of variant `{v}` of enum `{rust}`"), &rust_holds[i], t, names, said),
+                            }
+                        }
+                        for r in rust_names.iter().filter(|r| !model_names.contains(r)) {
+                            said(R011, format!("field `{r}` of variant `{v}` of enum `{rust}` is not in the model's `{item}`"));
+                        }
+                    }
+                    Some((_, rust_holds, _)) if rust_holds.len() != holds.len() => said(
                         R012,
                         format!("variant `{v}` holds {} values in the model's `{item}`, and {} in enum `{rust}`", holds.len(), rust_holds.len()),
                     ),
-                    Some((_, rust_holds)) => {
+                    Some((_, rust_holds, _)) => {
                         for (i, (rt, t)) in rust_holds.iter().zip(holds).enumerate() {
                             check(&format!("value {i} of variant `{v}` of enum `{rust}`"), rt, t, names, said);
                         }
                     }
                 }
             }
-            for (c, _) in code
+            for (c, _, _) in code
                 .iter()
-                .filter(|(c, _)| !variants.iter().any(|(v, _)| v == c))
+                .filter(|(c, _, _)| !variants.iter().any(|(v, _)| v == c))
             {
                 said(
                     R011,

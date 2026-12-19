@@ -16,6 +16,7 @@ struct Point {
 enum Shape {
     Dot,
     Line(Point, Point),
+    Arc { from: Point, turn: i64 },
 }
 
 #[derive(Debug, PartialEq, Observe)]
@@ -58,6 +59,8 @@ fn values_are_written_as_mitra_writes_them() {
         "Boxed { held: [Some(1), None] }"
     );
     assert_eq!(Unit.observe(), "Unit");
+    let arc = Shape::Arc { from: Point { x: 1, y: 2 }, turn: -3 };
+    assert_eq!(arc.observe(), "Arc { from: Point { x: 1, y: 2 }, turn: -3 }");
     assert_eq!("a\"b".observe(), r#""a\"b""#);
     assert_eq!('c'.observe(), "'c'");
     assert_eq!((1, true).observe(), "(1, true)");

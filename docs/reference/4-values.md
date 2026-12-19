@@ -164,6 +164,28 @@ subject enum Shape { Dot(Point), Square(rational) }
     }
 ```
 
+A variant may name what it holds instead, as Rust's does:
+
+```mitra
+subject enum Step { Move { x: integer, y: integer }, Stop }
+```
+
+```mitra
+    fn far(s: Step) -> d: integer {
+        match s { Move { x, y: b } => x + b, Stop => 0 }
+    } where {
+        examples { (Move { y: 2, x: 1 }) -> 3, (Stop) -> 0 }
+    }
+```
+
+- It is made with every field named, in any order: `Move { x: 1, y:
+  2 }`. Not `Move(1, 2)`: P007 says which form it takes.
+- An arm binds each field to its own name, `Move { x, y }`, or to
+  another, `Move { y: b, .. }`; `..` skips the fields not read, and
+  without it every field is bound (P007).
+- It is written back the same way, in a row, a finding or the store:
+  `Move { x: 1, y: 2 }`. A run holds the values in order all the same.
+
 A `match` has an arm for every variant, or `_` for the rest (P006). No
 guards and no nested patterns yet. `Option<T>` and `Result<T, E>` come
 from the standard model ([chapter 7](7-contracts-and-use.md)).

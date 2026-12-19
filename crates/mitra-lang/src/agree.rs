@@ -1463,6 +1463,7 @@ impl<'m> Reading<'m> {
                     .iter()
                     .map(|(n, ts)| (n.clone(), ts.iter().map(|t| self.veiled(t)).collect()))
                     .collect(),
+                fields: e.fields.clone(),
             }),
             Type::Seq(t) => Type::Seq(Box::new(self.veiled(t))),
             Type::Encoded(t) => Type::Encoded(Box::new(self.veiled(t))),

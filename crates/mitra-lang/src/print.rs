@@ -862,9 +862,14 @@ fn enum_(e: &crate::model::Enum, ties: &str) -> String {
     let variants: Vec<String> = e
         .variants
         .iter()
-        .map(|(v, ts)| match ts.is_empty() {
-            true => v.clone(),
-            false => format!(
+        .zip(e.fields.iter().map(Some).chain(std::iter::repeat(None)))
+        .map(|((v, ts), fields)| match (ts.is_empty(), fields.filter(|f| !f.is_empty())) {
+            (true, _) => v.clone(),
+            (false, Some(fields)) => format!(
+                "{v} {{ {} }}",
+                fields.iter().zip(ts).map(|(f, t)| format!("{f}: {}", type_(t))).collect::<Vec<_>>().join(", ")
+            ),
+            (false, None) => format!(
                 "{v}({})",
                 ts.iter().map(type_).collect::<Vec<_>>().join(", ")
             ),
@@ -1208,12 +1213,34 @@ pub fn value(v: &Value) -> String {
         Value::Named(_, n) => format!("#{n}"),
         Value::Variant(e, i, holds) => {
             let name = e.variants.get(*i).map(|(n, _)| n.as_str()).unwrap_or("?");
-            match holds.is_empty() {
-                true => name.to_string(),
-                false => format!("{name}{}", values(holds)),
+            match (holds.is_empty(), e.fields_of(*i)) {
+                (true, _) => name.to_string(),
+                (false, Some(fields)) => format!(
+                    "{name} {{ {} }}",
+                    fields.iter().zip(holds).map(|(f, v)| format!("{f}: {}", value(v))).collect::<Vec<_>>().join(", ")
+                ),
+                (false, None) => format!("{name}{}", values(holds)),
             }
         }
     }
+}
+
+/// `{ x, y: b, .. }`: what an arm binds of a variant that names its
+/// fields, `_` left out behind `..`.
+fn field_pattern(fields: &[String], binds: &[String]) -> String {
+    let mut shown = vec![];
+    let mut rest = false;
+    for (f, b) in fields.iter().zip(binds) {
+        match (b == "_", b == f) {
+            (true, _) => rest = true,
+            (false, true) => shown.push(f.clone()),
+            (false, false) => shown.push(format!("{f}: {b}")),
+        }
+    }
+    if rest {
+        shown.push("..".to_string());
+    }
+    format!("{{ {} }}", shown.join(", "))
 }
 
 /// `(6, 2)`: a list of values, in parentheses.
@@ -1426,9 +1453,11 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
                 if arm.binds.len() != ts.len() {
                     return bad;
                 }
-                let pattern = match ts.is_empty() {
-                    true => v.clone(),
-                    false => format!("{v}({})", arm.binds.join(", ")),
+                let k = arms.len();
+                let pattern = match (ts.is_empty(), en.fields_of(k)) {
+                    (true, _) => v.clone(),
+                    (false, Some(fields)) => format!("{v} {}", field_pattern(fields, &arm.binds)),
+                    (false, None) => format!("{v}({})", arm.binds.join(", ")),
                 };
                 arms.push(format!("{pattern} => {}", sim_in(cx, &arm.body)));
             }
@@ -1440,6 +1469,11 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
             let name = &en.variants[*i].0;
             match n {
                 0 => (name.clone(), ATOM),
+                _ if en.fields_of(*i).is_some() => {
+                    let fields = en.fields_of(*i).unwrap_or_default();
+                    let items: Vec<String> = (0..n).map(|k| format!("{}: {}", fields[k], sim_in(cx, body(k)))).collect();
+                    (format!("{name} {{ {} }}", items.join(", ")), POSTFIX)
+                }
                 _ => {
                     let items: Vec<String> = (0..n).map(|k| sim_in(cx, body(k))).collect();
                     (format!("{name}({})", items.join(", ")), POSTFIX)

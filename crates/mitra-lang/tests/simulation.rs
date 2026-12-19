@@ -86,6 +86,7 @@ fn enums() -> Vec<Enum> {
             .iter()
             .map(|(n, ts)| (n.to_string(), ts.to_vec()))
             .collect(),
+        fields: Default::default(),
     };
     vec![
         e("Maybe", &[("None", &[]), ("Some", &[Type::Int])]),

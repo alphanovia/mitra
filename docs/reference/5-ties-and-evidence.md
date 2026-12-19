@@ -80,8 +80,9 @@ pub struct Heater {
   `enum Fault<F>`, a parameter where the other has the one at its place
   (R012 when they have not as many).
 - A form the model has none of yet is R013, and the tie is not checked:
-  a tuple struct, a variant with named fields, `f32` or `f64`, a map or
-  a set.
+  a tuple struct, `f32` or `f64`, a map or a set. A variant with named
+  fields, `Move { x: u32 }`, matches the model's `Move { x: integer }`
+  field by field, by name.
 
 The reader reviews each tie it checks, by the voice
 `machine:mitra/reader`: holding when the shapes agree, failing when

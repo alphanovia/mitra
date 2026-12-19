@@ -219,15 +219,20 @@ pub fn emit(
             }
             let params = params(&e.params);
             let mut variants = String::new();
-            for (v, ts) in &e.variants {
+            for (k, (v, ts)) in e.variants.iter().enumerate() {
                 if ts.iter().any(|t| holds(t, &e.name)) {
                     cx.at = e.name.clone();
                     cx.no("an enum that holds itself (a tree)");
                 }
                 let ts: Vec<String> = ts.iter().map(|t| ty(&mut cx, t)).collect();
-                match ts.is_empty() {
-                    true => variants.push_str(&format!("    {v},\n")),
-                    false => variants.push_str(&format!("    {v}({}),\n", ts.join(", "))),
+                let named = e.fields.get(k).filter(|f| !f.is_empty());
+                match (ts.is_empty(), named) {
+                    (true, _) => variants.push_str(&format!("    {v},\n")),
+                    (false, Some(fields)) => {
+                        let fields: Vec<String> = fields.iter().zip(&ts).map(|(f, t)| format!("{}: {t}", ident(f))).collect();
+                        variants.push_str(&format!("    {v} {{ {} }},\n", fields.join(", ")))
+                    }
+                    (false, None) => variants.push_str(&format!("    {v}({}),\n", ts.join(", "))),
                 }
             }
             body.push_str(&format!("#[derive(Clone, Debug, PartialEq)]\npub enum {}{params} {{\n{variants}}}\n\n", cx.name(&e.name)));
@@ -517,9 +522,13 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
                 "Option" | "Result" => v.clone(),
                 _ => format!("{}::{v}", cx.name(&en.name)),
             };
-            match holds.is_empty() {
-                true => head,
-                false => format!("{head}({})", items.join(", ")),
+            match (holds.is_empty(), en.fields_of(*k)) {
+                (true, _) => head,
+                (false, Some(fields)) => {
+                    let fields: Vec<String> = fields.iter().zip(&items).map(|(f, v)| format!("{}: {v}", ident(f))).collect();
+                    format!("{head} {{ {} }}", fields.join(", "))
+                }
+                (false, None) => format!("{head}({})", items.join(", ")),
             }
         }
         Op::Match(en) => {
@@ -531,9 +540,16 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
                     "Option" | "Result" => v.clone(),
                     _ => format!("{}::{v}", cx.name(&en.name)),
                 };
-                let pattern = match arm.binds.is_empty() {
-                    true => head,
-                    false => format!("{head}({})", arm.binds.iter().map(|n| ident(n)).collect::<Vec<_>>().join(", ")),
+                let pattern = match (arm.binds.is_empty(), en.fields_of(k)) {
+                    (true, _) => head,
+                    (false, Some(fields)) => {
+                        let fields: Vec<String> = fields.iter().zip(&arm.binds).map(|(f, b)| match f == b {
+                            true => ident(f),
+                            false => format!("{}: {}", ident(f), ident(b)),
+                        }).collect();
+                        format!("{head} {{ {} }}", fields.join(", "))
+                    }
+                    (false, None) => format!("{head}({})", arm.binds.iter().map(|n| ident(n)).collect::<Vec<_>>().join(", ")),
                 };
                 arms.push(format!("{pattern} => {{ {} }}", ex(cx, &arm.body)));
             }

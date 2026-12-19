@@ -33,9 +33,13 @@ subject explain {
     subject enum Voice { Evidence, Model, Said, Link, Path, Test }
     // A verdict; an assumed one counts the links, requires in words,
     // paths and tests of the rest it is assumed from. (Rust's `Verdict`
-    // lists them; its variants have named fields, which Mitra can't
-    // write yet, R013: not tied.)
-    subject enum Verdict { Explained, Assumed(integer, integer, integer, integer), Contradicted, Unsupported }
+    // lists them, where the model counts them: not tied.)
+    subject enum Verdict {
+        Explained,
+        Assumed { links: integer, requires: integer, paths: integer, tests: integer },
+        Contradicted,
+        Unsupported,
+    }
 
     // Whose voice a taking is, `in_words` when it is a require said in words.
     fn voice(by: [~char], in_words: bool) -> v: Voice {
@@ -67,10 +71,11 @@ subject explain {
                 if count(r, Voice::Model) != 0 { best } else {
                     let c = (count(r, Voice::Link), count(r, Voice::Said), count(r, Voice::Path), count(r, Voice::Test));
                     match best {
-                        Assumed(l, s, p, t) => if fewer(c, (l, s, p, t)) { Assumed(c.0, c.1, c.2, c.3) } else { best },
+                        Assumed { links, requires, paths, tests } =>
+                            if fewer(c, (links, requires, paths, tests)) { Assumed { links: c.0, requires: c.1, paths: c.2, tests: c.3 } } else { best },
                         Explained => best,
                         Contradicted => best,
-                        Unsupported => Assumed(c.0, c.1, c.2, c.3),
+                        Unsupported => Assumed { links: c.0, requires: c.1, paths: c.2, tests: c.3 },
                     }
                 }
             }
@@ -82,8 +87,8 @@ subject explain {
         examples {
             ([[Voice::Evidence]], [[Voice::Evidence]]) -> Contradicted,
             ([[Voice::Evidence, Voice::Evidence]], []) -> Explained,
-            ([[Voice::Link, Voice::Evidence], [Voice::Link, Voice::Link]], []) -> Assumed(1, 0, 0, 0),
-            ([[Voice::Said, Voice::Evidence], [Voice::Link]], []) -> Assumed(0, 1, 0, 0),
+            ([[Voice::Link, Voice::Evidence], [Voice::Link, Voice::Link]], []) -> Assumed { links: 1, requires: 0, paths: 0, tests: 0 },
+            ([[Voice::Said, Voice::Evidence], [Voice::Link]], []) -> Assumed { links: 0, requires: 1, paths: 0, tests: 0 },
             ([[Voice::Model, Voice::Evidence]], []) -> Unsupported
         }
     }
