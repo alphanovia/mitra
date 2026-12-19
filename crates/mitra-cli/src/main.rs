@@ -1551,6 +1551,40 @@ fn emit_out(
             return Ok(ExitCode::from(1));
         }
     }
+    // Every function written: the tests of the evals blocks run on the
+    // whole crate, each on the world its block plays (stubs answer as
+    // the givens say). A test that fails refuses: the code disagrees
+    // with a scenario of the model.
+    let whole = done.pending + done.failed == 0 && done.faults.is_empty() && done.cargo.is_empty();
+    for t in &emitted.evals {
+        for u in &t.untested {
+            out!("note: the evals test `{}` is not run on the code: {u}", t.path);
+        }
+    }
+    if whole && emitted.evals.iter().any(|t| !t.facts.is_empty()) {
+        let tested = tasks::cargo(dir, &["test", "--lib", "--color", "never", "--no-fail-fast", "mitra_evals::"])?;
+        let failed = tasks::failures(&tested.1, "mitra_evals");
+        if !tested.0 && failed.is_empty() {
+            out!("\nerror[{}]: the crate written in {} does not build its tests: a fault of Mitra's emitter\n\n{}", mitra_lang::catalogue::G006, dir.display(), tested.1.trim_end());
+            return Ok(ExitCode::from(1));
+        }
+        for t in emitted.evals.iter().filter(|t| !t.facts.is_empty()) {
+            let broken: Vec<&(String, String)> = failed.iter().filter(|(n, _)| t.facts.iter().any(|(m, _, _)| m == n)).collect();
+            match broken.is_empty() {
+                true => out!("evals   {}: its {} rows hold on the code written, on the world its block plays", t.path, t.facts.len()),
+                false => {
+                    for (name, why) in broken {
+                        let shown = t.facts.iter().find(|(m, _, _)| m == name).map(|(_, _, s)| s.as_str()).unwrap_or("");
+                        out!("\nerror[{}]: the code written fails the evals test `{}` ({shown}): fix the code the test reaches, or the model\n{}", mitra_lang::catalogue::G008, t.path, why);
+                    }
+                }
+            }
+        }
+        if !failed.is_empty() {
+            out!("generate: {} tests of the evals blocks failed: the code disagrees with the model's scenarios", failed.len());
+            return Ok(ExitCode::from(1));
+        }
+    }
     for e in &done.cargo {
         out!("task    Cargo.toml: {e}");
     }

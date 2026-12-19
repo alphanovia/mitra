@@ -447,7 +447,7 @@ model, not them.
 | exit | means |
 |------|-------|
 | 0 | every function is written and accepted (or none is to generate) |
-| 1 | refused: the model (G001-G005, a gate), the crate where no agent writes (G006, once no task is left to write), your linked code against the model (G007); `--continue` with no run before for this `DIR` |
+| 1 | refused: the model (G001-G005, a gate), the crate where no agent writes (G006, once no task is left to write), your linked code against the model (G007), the code against an evals test (G008); `--continue` with no run before for this `DIR` |
 | 2 | a wrong command line |
 | 3 | tasks left: write them, then run the `continue` command |
 
@@ -468,6 +468,21 @@ gives what the model's body gives`. Your code need not be written as
 the body is; it must agree with it.
 A test that fails is a disagreement between the code and the model: the
 run is refused (G007), exit 1.
+
+**The world, played in tests.** A fact with givens, and each test of an
+`evals` block, is a Rust test on a played world (`mitra_std::world`):
+the environments its block stubs (`stub Terminal;`) or its givens name
+answer as the givens say, in turn; a call no given fits fails the test,
+naming the call; `then once …`, `never`, `exactly n`, `at least n`,
+`at most n` count the calls made. Every call to an environment, std's
+or the model's, asks the world first and runs its live code when the
+test plays none: no signature changes, and a program's own `main` is
+played as well. Facts with givens are checked with their function;
+evals tests run on the whole crate once every function is written:
+`evals   Wc::two_lines: its 1 rows hold on the code written, on the
+world its block plays`, or G008, exit 1. A test that replays a
+recording or plays live, or a row with a value not written in Rust yet,
+is said in a note.
 
 **The crates the code may use.** `[dependencies]` of mitra.toml lists
 them (below): allowed, mandatory or refused; one not listed is refused.

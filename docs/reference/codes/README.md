@@ -186,3 +186,4 @@ example, and the fix. The letter says which step found it.
 - [G005](G005.md): a function tied to a program's code, which no other program can call
 - [G006](G006.md): the crate written does not build where no agent writes
 - [G007](G007.md): your code linked to a function breaks the function's fact, claim or body
+- [G008](G008.md): the code written fails a test of an evals block, on the world the block plays

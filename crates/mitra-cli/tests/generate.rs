@@ -853,3 +853,41 @@ fn a_claim_of_a_method_is_a_test() {
     assert_eq!(code, Some(0), "{text}");
     assert!(text.contains("locked  Tally::bumped: its code builds and keeps its 0 facts and 1 claims"), "{text}");
 }
+
+/// The tests of wc's evals block run on the crate written, each on the
+/// world its block plays (`stub Terminal;`): the stub answers as the
+/// givens say, the program's own `main` makes its `Terminal` and is
+/// answered all the same (the user's choice, 2026-12-19: environments
+/// swapped in tests, no signature changed). Code that writes the count
+/// without its newline meets a call no given answers: G008.
+#[test]
+fn evals_run_on_the_code_written_with_their_world_stubbed() {
+    let root = std::fs::canonicalize(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).unwrap();
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("wc-evals");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::copy(root.join("examples/wc/wc.mitra"), project.join("wc.mitra")).unwrap();
+    let generate = |extra: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "wc.mitra", "--out", "gen"]).args(extra).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap() + &String::from_utf8(o.stderr).unwrap())
+    };
+    assert_eq!(generate(&[]).0, Some(3));
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    assert!(lib.contains("let _world = mitra_std::world::play(&[\"Terminal\"]);"), "{lib}");
+    let file = project.join(".mitra/generate/crate/src/generated/wc__shown.rs");
+    let put = |body: &str| std::fs::write(&file, format!("// why: the test answers in Rust\n#[allow(unused_imports)]\nuse crate::*;\n\npub fn shown(n: BigInt) -> String {{\n    {body}\n}}\n")).unwrap();
+    put("format!(\"{n}\\n\")");
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("evals   Wc::two_lines: its 1 rows hold on the code written, on the world its block plays"), "{text}");
+    assert!(text.contains("evals   Wc::cannot_print: its 1 rows hold"), "{text}");
+    // A scenario the code disagrees with: the stub answers no call that
+    // writes "2\n" (the model's given says "2 lines\n").
+    let model = std::fs::read_to_string(project.join("wc.mitra")).unwrap();
+    std::fs::write(project.join("wc.mitra"), model.replacen("given Terminal::write(_, \"2\\n\")", "given Terminal::write(_, \"2 lines\\n\")", 1)).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("error[G008]: the code written fails the evals test `Wc::two_lines` (two_lines row 1)"), "{text}");
+    assert!(text.contains("no given answers the call Terminal::write"), "{text}");
+}

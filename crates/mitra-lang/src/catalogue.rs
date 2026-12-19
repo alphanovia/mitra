@@ -294,6 +294,7 @@ pub const G004: Code = generate(4);
 pub const G005: Code = generate(5);
 pub const G006: Code = generate(6);
 pub const G007: Code = generate(7);
+pub const G008: Code = generate(8);
 
 const fn entry(code: Code, title: &'static str) -> Entry {
     Entry {
@@ -557,6 +558,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(G005, "a function tied to a program's code, which no other program can call"),
     entry(G006, "the crate written does not build where no agent writes"),
     entry(G007, "your code linked to a function breaks the function's fact, claim or body"),
+    entry(G008, "the code written fails a test of an evals block, on the world the block plays"),
 ];
 
 /// The entry of `code`, `None` when the catalogue has none.

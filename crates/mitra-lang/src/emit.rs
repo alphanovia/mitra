@@ -36,6 +36,10 @@ pub struct Emitted {
     /// tests of that code (the module `mitra_links`), and those not
     /// written as tests, with why.
     pub links: Vec<Task>,
+    /// Each test of an evals block, as Rust tests of the whole crate on
+    /// the world its block plays (the module `mitra_evals`), and those
+    /// not written, with why.
+    pub evals: Vec<Task>,
 }
 
 /// A function to generate, as a task for whoever writes it (an agent of
@@ -79,6 +83,8 @@ struct Cx<'a> {
     at: String,
     /// The functions linked to the user's code, their tests.
     checks: Vec<Task>,
+    /// The tests of the evals blocks, as Rust tests on a played world.
+    evals: Vec<Task>,
     /// Which inputs each function the library writes takes lent: a list,
     /// a text, a record (ouivibe's 31: a caller lends, never copies).
     lends: BTreeMap<String, Vec<bool>>,
@@ -196,7 +202,7 @@ pub fn emit(
             }
         }
     }
-    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], lends };
+    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], evals: vec![], lends };
     let mut out = String::new();
     let mut todo: Vec<Task> = vec![];
     let mut body = String::new();
@@ -321,10 +327,14 @@ pub fn emit(
         let in_impl: BTreeMap<&str, &str> = part.implements.iter().flat_map(|i| i.functions.iter().map(move |f| (f.as_str(), i.contract.as_str()))).collect();
         let mut inherent: Vec<(String, String)> = vec![];
         let mut impls: BTreeMap<&str, String> = BTreeMap::new();
+        let mut tests_impl: Vec<(String, String)> = vec![];
         for f in &part.functions {
             let path = format!("{}::{}", part.name, f.name);
             let Some(w) = way.get(path.as_str()).copied() else { continue };
             if w == Way::Test {
+                let f = model.generics.written(&path).unwrap_or(f);
+                cx.at = path.clone();
+                evals_test(&mut cx, part, f, &path, &mut tests_impl, &mut todo);
                 continue;
             }
             let f = model.generics.written(&path).unwrap_or(f);
@@ -358,7 +368,11 @@ pub fn emit(
             }
             body.push_str(&format!("impl {} for {rust} {{\n{text}}}\n\n", cx.name(c)));
         }
-        let _ = part.kind == Kind::Environment;
+        // The tests of its evals blocks: functions of tests only.
+        if !tests_impl.is_empty() {
+            let text: String = tests_impl.iter().map(|it| written("pub(crate) ", it)).collect();
+            body.push_str(&format!("#[cfg(test)]\nimpl {rust} {{\n{text}}}\n\n"));
+        }
     }
     for labels in cx.labelled.clone() {
         let ps: Vec<String> = (0..labels.len()).map(|k| format!("T{k}")).collect();
@@ -411,6 +425,15 @@ pub fn emit(
         }
         out.push_str("}\n");
     }
+    let evals: Vec<Task> = std::mem::take(&mut cx.evals);
+    let tests: Vec<&(String, String, String)> = evals.iter().flat_map(|t| &t.facts).collect();
+    if !tests.is_empty() {
+        out.push_str("\n// The tests of the evals blocks, each on the world its block plays.\n#[cfg(test)]\nmod mitra_evals {\n    use super::*;\n");
+        for (name, code, _) in tests {
+            out.push_str(&format!("\n    #[test]\n    fn {name}() {{\n        {code}\n    }}\n"));
+        }
+        out.push_str("}\n");
+    }
     let mains = plan
         .entries
         .iter()
@@ -419,7 +442,7 @@ pub fn emit(
             (entry.clone(), format!("{}::{}", cx.name(part), ident(f)))
         })
         .collect();
-    Emitted { rust: out, mains, refused: cx.refused, tasks: todo, links }
+    Emitted { rust: out, mains, refused: cx.refused, tasks: todo, links, evals }
 }
 
 const STD_CONTRACTS: [&str; 3] = ["Stdio", "Fs", "Clock"];
@@ -591,6 +614,22 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
             None => task(cx, f, path, &name, &generics, &gives, String::new(), todo),
         },
     };
+    // A function of an environment asks the world a test plays first
+    // (mitra_std::world): its stub answers there, its live code runs
+    // when the test plays none.
+    let part = path.rsplit_once("::").map(|(p, _)| p).unwrap_or("");
+    let environment = cx.model.parts.iter().any(|p| p.name == part && p.kind == crate::model::Kind::Environment);
+    let code = match environment && f.params.is_empty() && !f.name.contains(['.', '#', '<']) {
+        true => {
+            let items: Vec<String> = f.takes.iter().map(|(n, _)| if n == "self" { "self.clone()".to_string() } else { format!("{}.clone()", ident(n)) }).collect();
+            let shown = format!("{part}::{}", strip_instance(&f.name));
+            format!(
+                "if mitra_std::world::plays({shown:?}) {{ mitra_std::world::answer({shown:?}, ({})) }} else {{ {code} }}",
+                items.iter().map(|i| format!("{i},")).collect::<String>()
+            )
+        }
+        false => code,
+    };
     (format!("fn {name}{generics}({}) -> {gives}", takes.join(", ")), code)
 }
 
@@ -653,10 +692,18 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
         let args: Vec<String> = e.takes.iter().map(crate::print::value).collect();
         let gives = e.gives.as_ref().map(crate::print::value).unwrap_or_else(|| "_".to_string());
         let shown = format!("({}) -> {gives}", args.join(", "));
+        let world = !e.given.0.is_empty() || !e.effects.0.is_empty() || !e.effects.1.is_empty();
+        if world && f.params.is_empty() {
+            // Calls to the world: the environments its givens name are
+            // played, answered as the givens say (mitra_std::world).
+            match world_test(cx, e, &[], |cx, items| test_call(cx, f, part, name, items)) {
+                Ok(code) => facts.push((format!("{id}__{k}"), code, shown)),
+                Err(why) => untested.push(format!("{shown}: {why}")),
+            }
+            continue;
+        }
         let why = if !f.params.is_empty() {
             Some("its function is generic")
-        } else if !e.given.0.is_empty() || !e.effects.0.is_empty() || !e.effects.1.is_empty() {
-            Some("it states calls to the world")
         } else if e.gives.is_none() {
             Some("it states no value")
         } else {
@@ -739,6 +786,151 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
         facts.push((format!("{id}__claim_{}", ident(&c.name)), code, format!("claim `{}`", c.name)));
     }
     (facts, untested)
+}
+
+/// A test of an evals block: its function, compiled for tests only, and
+/// a Rust test for each of its rows, on the world its block plays
+/// (mitra_std::world: stubs answer as the givens say). A row the Rust
+/// tests do not write yet is said, with why.
+fn evals_test(cx: &mut Cx, part: &Part, f: &Function, path: &str, tests_impl: &mut Vec<(String, String)>, todo: &mut Vec<Task>) {
+    let id = task_id(path);
+    let mut task = Task { path: path.to_string(), id: id.clone(), ..Task::default() };
+    let before = cx.refused.len();
+    if cx.linked(&part.name).is_some() {
+        task.untested.push("its part is tied to your type, which takes no function of the tests".to_string());
+        cx.evals.push(task);
+        return;
+    }
+    let it = function(cx, f, path, Way::Compile, todo);
+    if cx.refused.len() > before {
+        let why: Vec<String> = cx.refused.drain(before..).map(|e| e.message).collect();
+        task.untested.push(format!("its steps hold a form the Rust emitter does not write yet: {}", why.join("; ")));
+        cx.evals.push(task);
+        return;
+    }
+    tests_impl.push(it);
+    let name = ident(&f.name);
+    let worlds: Vec<(String, crate::model::World)> = part.worlds.iter().filter(|(t, _, _)| *t == f.name).map(|(_, e, w)| (e.clone(), w.clone())).collect();
+    for (k, e) in f.examples.iter().enumerate() {
+        let shown = format!("{} row {}", f.name, k + 1);
+        match world_test(cx, e, &worlds, |cx, items| format!("{}::{name}({})", cx.name(&part.name), items.join(", "))) {
+            Ok(code) => task.facts.push((format!("{id}__{k}"), code, shown)),
+            Err(why) => task.untested.push(format!("{shown}: {why}")),
+        }
+    }
+    cx.evals.push(task);
+}
+
+/// The Rust of a row run on a played world: the environments it plays,
+/// each given as a stub's answer, the call, what it gives, and the
+/// routes its `then` counts. `Err` says why it is not written yet.
+fn world_test(cx: &mut Cx, e: &crate::model::Example, worlds: &[(String, crate::model::World)], call: impl Fn(&mut Cx, Vec<String>) -> String) -> Result<String, String> {
+    use crate::model::World;
+    let mut played: Vec<String> = vec![];
+    for (env, w) in worlds {
+        match w {
+            World::Stub => played.push(env.clone()),
+            World::Replay(_) => return Err(format!("it replays `{env}`, which the Rust tests do not yet")),
+            _ => return Err(format!("it plays `{env}` live, which the Rust tests do not yet")),
+        }
+    }
+    let mut lines = vec![];
+    for (f, args, answer) in &e.given.0 {
+        let (env, _) = f.rsplit_once("::").unwrap_or(("", f));
+        if !played.iter().any(|p| p == env) {
+            played.push(env.to_string());
+        }
+        let (types, gives) = callee_types(cx, f).ok_or_else(|| format!("its given `{f}` is no function of an environment the Rust tests play"))?;
+        let fits = fits(cx, args)?;
+        let answer = value(cx, answer).ok_or_else(|| format!("the answer of its given `{f}` is a value not written in Rust yet"))?;
+        lines.push(format!("mitra_std::world::given::<({}), {gives}>({f:?}, |a| {fits}, vec![{answer}]);", types.iter().map(|t| format!("{t},")).collect::<String>()));
+    }
+    let mut items = vec![];
+    for v in &e.takes {
+        items.push(value(cx, v).ok_or("it takes a value not written in Rust yet (`_`, `#a`, a part of a record)")?);
+    }
+    let expected = match &e.gives {
+        Some(v) => Some(value(cx, v).ok_or("it gives a value not written in Rust yet")?),
+        None => None,
+    };
+    let run = call(cx, items);
+    lines.push(match expected {
+        Some(x) => format!("assert_eq!({run}, {x}, \"what the row gives\");"),
+        None => format!("let _ = {run};"),
+    });
+    for (f, args) in &e.effects.0 {
+        let (types, _) = callee_types(cx, f).ok_or_else(|| format!("its `then {f}` is no function of an environment the Rust tests play"))?;
+        let fits = fits(cx, args)?;
+        lines.push(format!(
+            "assert!(mitra_std::world::calls::<({})>({f:?}, |a| {fits}) >= 1, \"then {f}: not called\");",
+            types.iter().map(|t| format!("{t},")).collect::<String>()
+        ));
+    }
+    for r in &e.effects.1 {
+        let crate::simulation::RouteKind::Count(compare) = r.route.kind else {
+            return Err("its `then` has a route the Rust tests do not count yet".to_string());
+        };
+        if r.route.after.is_some() || r.route.call.gives.is_some() {
+            return Err("its `then` has a route the Rust tests do not count yet".to_string());
+        }
+        let f = &r.route.call.f;
+        let (types, _) = callee_types(cx, f).ok_or_else(|| format!("its route on `{f}` is no function of an environment the Rust tests play"))?;
+        let args: Vec<Option<crate::simulation::Value>> = r
+            .route
+            .call
+            .args
+            .iter()
+            .map(|p| match p {
+                crate::simulation::Pat::Any => Ok(None),
+                crate::simulation::Pat::Is(k) => Ok(r.values.get(*k).cloned()),
+                crate::simulation::Pat::Bind(_) => Err("its route binds a name, which the Rust tests do not count yet".to_string()),
+            })
+            .collect::<Result<_, _>>()?;
+        let fits = fits(cx, &args)?;
+        let n = r.values.first().map(crate::print::value).unwrap_or_default();
+        let op = match compare {
+            crate::simulation::Compare::Exactly => "==",
+            crate::simulation::Compare::AtLeast => ">=",
+            crate::simulation::Compare::AtMost => "<=",
+        };
+        let kind = match compare {
+            crate::simulation::Compare::Exactly => "exactly",
+            crate::simulation::Compare::AtLeast => "at least",
+            crate::simulation::Compare::AtMost => "at most",
+        };
+        lines.push(format!(
+            "assert!(mitra_std::world::calls::<({})>({f:?}, |a| {fits}) {op} {n}, \"then {kind} {n} {f}(…): the count is not so\");",
+            types.iter().map(|t| format!("{t},")).collect::<String>(),
+        ));
+    }
+    let played: Vec<String> = played.iter().map(|p| format!("{p:?}")).collect();
+    Ok(format!("let _world = mitra_std::world::play(&[{}]);\n        {}", played.join(", "), lines.join("\n        ")))
+}
+
+/// What a function of an environment takes and gives, as the world's
+/// calls carry them (owned): `(["Terminal", "String"], "Result<(), IoError>")`.
+fn callee_types(cx: &mut Cx, path: &str) -> Option<(Vec<String>, String)> {
+    let (part, name) = path.rsplit_once("::")?;
+    let p = cx.model.parts.iter().find(|p| p.name == part && p.kind == Kind::Environment)?;
+    let f = p.functions.iter().find(|f| strip_instance(&f.name) == name)?.clone();
+    let types = f.takes.iter().map(|(n, t)| if n == "self" { cx.name(part) } else { ty(cx, t) }).collect();
+    Some((types, ty(cx, &f.gives.1)))
+}
+
+/// The Rust condition that a call's arguments `a` fit the patterns: `_`
+/// fits all, a value fits itself.
+fn fits(cx: &mut Cx, args: &[Option<crate::simulation::Value>]) -> Result<String, String> {
+    let mut conds = vec![];
+    for (k, a) in args.iter().enumerate() {
+        if let Some(v) = a {
+            let v = value(cx, v).ok_or("an argument it names is a value not written in Rust yet")?;
+            conds.push(format!("a.{k} == {v}"));
+        }
+    }
+    Ok(match conds.is_empty() {
+        true => "{ let _ = a; true }".to_string(),
+        false => conds.join(" && "),
+    })
 }
 
 /// Rust written for a method, `self` in it read as `this`: the name of

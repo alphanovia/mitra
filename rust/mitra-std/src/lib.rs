@@ -65,6 +65,99 @@ impl From<std::io::Error> for IoError {
     }
 }
 
+/// The world a test plays (the user's shape, 2026-12-19: each
+/// environment has its live code, a stub, and later a simulation). A
+/// test sets which environments it plays and what each call answers;
+/// every call to an environment asks here first, and runs its live code
+/// when the test plays nothing for it. Kept per thread: Rust's tests
+/// each run on their own.
+pub mod world {
+    use std::any::Any;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// What a call answers: the function, which arguments it fits, and
+    /// its answers in turn (the last one again once the others are used).
+    struct Given {
+        path: String,
+        fits: Box<dyn Fn(&dyn Any) -> bool>,
+        answers: Vec<Rc<dyn Any>>,
+        used: usize,
+    }
+
+    #[derive(Default)]
+    struct Played {
+        environments: Vec<String>,
+        givens: Vec<Given>,
+        calls: Vec<(String, Rc<dyn Any>)>,
+    }
+
+    thread_local! {
+        static PLAYED: RefCell<Option<Played>> = const { RefCell::new(None) };
+    }
+
+    /// The world this test plays, until the value given back is dropped.
+    pub struct Playing(());
+
+    impl Drop for Playing {
+        fn drop(&mut self) {
+            PLAYED.with(|p| *p.borrow_mut() = None);
+        }
+    }
+
+    /// Play `environments` (`"Terminal"`): their calls are answered by
+    /// the givens, a call none fits is a failure of the test.
+    pub fn play(environments: &[&str]) -> Playing {
+        PLAYED.with(|p| *p.borrow_mut() = Some(Played { environments: environments.iter().map(|e| e.to_string()).collect(), ..Played::default() }));
+        Playing(())
+    }
+
+    /// What the call `path` answers where its arguments fit, in turn.
+    pub fn given<A: 'static, R: 'static>(path: &str, fits: impl Fn(&A) -> bool + 'static, answers: Vec<R>) {
+        let fits = move |a: &dyn Any| a.downcast_ref::<A>().is_some_and(&fits);
+        let answers = answers.into_iter().map(|r| Rc::new(r) as Rc<dyn Any>).collect();
+        PLAYED.with(|p| {
+            if let Some(p) = p.borrow_mut().as_mut() {
+                p.givens.push(Given { path: path.to_string(), fits: Box::new(fits), answers, used: 0 });
+            }
+        });
+    }
+
+    /// Whether this thread's test plays the environment of `path`
+    /// (`Terminal::write` is `Terminal`'s).
+    pub fn plays(path: &str) -> bool {
+        let environment = path.rsplit_once("::").map_or(path, |(e, _)| e);
+        PLAYED.with(|p| p.borrow().as_ref().is_some_and(|p| p.environments.iter().any(|e| e == environment)))
+    }
+
+    /// The answer the test gives the call `path(args)`, recorded. No
+    /// given fits it: the test fails, saying the call.
+    pub fn answer<A: std::fmt::Debug + 'static, R: Clone + 'static>(path: &str, args: A) -> R {
+        let shown = format!("{path}{args:?}");
+        let args: Rc<dyn Any> = Rc::new(args);
+        PLAYED.with(|p| {
+            let mut p = p.borrow_mut();
+            let p = p.as_mut().expect("mitra: an answer asked with no world played");
+            p.calls.push((path.to_string(), args.clone()));
+            let Some(g) = p.givens.iter_mut().find(|g| g.path == path && (g.fits)(&*args)) else {
+                panic!("mitra: no given answers the call {shown}: the test plays its environment, and its givens say nothing of this call");
+            };
+            let k = g.used.min(g.answers.len() - 1);
+            g.used += 1;
+            g.answers[k].downcast_ref::<R>().cloned().unwrap_or_else(|| panic!("mitra: the given of {path} answers another type than the call takes"))
+        })
+    }
+
+    /// How many calls to `path` this test made whose arguments fit.
+    pub fn calls<A: 'static>(path: &str, fits: impl Fn(&A) -> bool) -> usize {
+        PLAYED.with(|p| {
+            p.borrow()
+                .as_ref()
+                .map_or(0, |p| p.calls.iter().filter(|(f, a)| f == path && a.downcast_ref::<A>().is_some_and(&fits)).count())
+        })
+    }
+}
+
 /// The program's standard streams.
 pub trait Stdio {
     fn read_all(&self) -> String;
@@ -90,6 +183,9 @@ pub struct Terminal {}
 impl Stdio for Terminal {
     // mitra: implements Terminal::read_all
     fn read_all(&self) -> String {
+        if world::plays("Terminal::read_all") {
+            return world::answer("Terminal::read_all", (self.clone(),));
+        }
         let mut t = String::new();
         // Input that is not text reads as what was read before it.
         let _ = std::io::stdin().read_to_string(&mut t);
@@ -97,12 +193,18 @@ impl Stdio for Terminal {
     }
     // mitra: implements Terminal::write
     fn write(&self, t: String) -> Result<(), IoError> {
+        if world::plays("Terminal::write") {
+            return world::answer("Terminal::write", (self.clone(), t));
+        }
         let mut out = std::io::stdout();
         out.write_all(t.as_bytes())?;
         Ok(out.flush()?)
     }
     // mitra: implements Terminal::write_error
     fn write_error(&self, t: String) -> Result<(), IoError> {
+        if world::plays("Terminal::write_error") {
+            return world::answer("Terminal::write_error", (self.clone(), t));
+        }
         Ok(std::io::stderr().write_all(t.as_bytes())?)
     }
 }
@@ -114,10 +216,16 @@ pub struct Disk {}
 impl Fs for Disk {
     // mitra: implements Disk::read
     fn read(&self, path: String) -> Result<String, IoError> {
+        if world::plays("Disk::read") {
+            return world::answer("Disk::read", (self.clone(), path));
+        }
         Ok(std::fs::read_to_string(path)?)
     }
     // mitra: implements Disk::write
     fn write(&self, path: String, t: String) -> Result<(), IoError> {
+        if world::plays("Disk::write") {
+            return world::answer("Disk::write", (self.clone(), path, t));
+        }
         Ok(std::fs::write(path, t)?)
     }
 }
@@ -129,6 +237,9 @@ pub struct SystemClock {}
 impl Clock for SystemClock {
     // mitra: implements SystemClock::now
     fn now(&self) -> BigInt {
+        if world::plays("SystemClock::now") {
+            return world::answer("SystemClock::now", (self.clone(),));
+        }
         let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
         BigInt::from(since)
     }
