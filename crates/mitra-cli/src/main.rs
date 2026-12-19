@@ -1292,6 +1292,14 @@ fn emit_out(
             }
         }
     }
+    // Each method of a contract tied to the user's trait, read there.
+    for c in &model.contracts {
+        if let Some(at) = ties.get(&c.name) {
+            for f in &c.functions {
+                places.entry(format!("{}::{}", c.name, f.name)).or_insert(format!("{at}/{}", f.name));
+            }
+        }
+    }
     for (item, place) in &places {
         let segs: Vec<&str> = place.split('/').collect();
         let Some(k) = segs.iter().position(|s| s.ends_with(".rs")) else { continue };

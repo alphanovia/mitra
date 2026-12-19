@@ -290,6 +290,9 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   function of a tied part, an environment's too, is found in the part's
   code, in an `impl` of the type or of a trait for it (`impl Network for
   Internet`): the user's impl is used, not written again.
+  A method of the user's trait called on a value bound by it
+  (`fn ping<N: Network>(net: N)`) is lent what the trait takes by
+  reference, as a function of the user's code is.
 - A function linked through its part's tie whose code has no function
   of its name is to generate, and said.
 - A function to generate is a task (below).

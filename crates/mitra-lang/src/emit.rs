@@ -974,7 +974,10 @@ fn carried_pattern(cx: &mut Cx, init: Option<&Arg<Op>>, names: &[String]) -> Str
 /// part's function.
 fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
     let items: Vec<String> = (0..args.len()).map(|k| arg(cx, args, k)).collect();
-    if let Some((_, _, m)) = crate::generic::method_of(path) {
+    if let Some((_, c, m)) = crate::generic::method_of(path) {
+        // A method of the user's trait: lent what the trait takes by
+        // reference, as a function of the user's code is.
+        let items = lent(cx, &format!("{c}::{m}"), items);
         return method(m, &items);
     }
     let path = strip_instance(path);

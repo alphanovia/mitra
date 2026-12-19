@@ -503,8 +503,9 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
          environment Internet {\n    record { }\n    impl Network {\n        fn post(self, body: [~char]) -> ok: bool;\n    }\n}\n\n\
          subject enum Level { Low, High }\n\n\
          subject App {\n    fn highest(levels: [Level]) -> l: Level;\n\
+         \x20   fn ping<N: Network>(net: N) -> ok: bool { net.post(\"ping\") }\n\
          \x20   fn main(args: [[~char]]) -> exit: Exit {\n        let net = Internet {};\n\
-         \x20       if net.post(\"hi\") && highest([Level::Low, Level::High]) == Level::High { Exit::Success } else { Exit::Failure(1) }\n    }\n}\n",
+         \x20       if net.post(\"hi\") && ping(net) && highest([Level::Low, Level::High]) == Level::High { Exit::Success } else { Exit::Failure(1) }\n    }\n}\n",
     )
     .unwrap();
     let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "src/net.mitra", "--code", "src", "--out", "app"]).output().unwrap();
@@ -515,6 +516,8 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
     assert!(lib.contains("pub use net::Network as Network;"), "{lib}");
     assert!(lib.contains("pub use net::Level as Level;"), "{lib}");
     assert!(lib.contains("net::Internet::post(&net.clone(), &String::from(\"hi\"))"), "{lib}");
+    // A method of the user's trait on a value bound by it: lent too.
+    assert!(lib.contains("(&net.clone()).post(&String::from(\"ping\"))"), "{lib}");
     let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
     let built = Command::new("cargo").current_dir(project.join("app")).env("CARGO_TARGET_DIR", &target).args(["build", "--quiet"]).output().unwrap();
     assert!(built.status.success(), "{}\n{lib}", String::from_utf8_lossy(&built.stderr));
