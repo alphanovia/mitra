@@ -764,6 +764,22 @@ fn the_test_command_runs_in_each_code_crate() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// An `as` no bound shows fits (A029) is an ask of explain (X022): a
+/// bound to write, or a test of the code past the range. It never blocks.
+#[test]
+fn an_unbounded_cast_is_asked_of_explain() {
+    let dir = std::env::temp_dir().join(format!("mitra-cli-cast-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("mitra.toml"), "").unwrap();
+    std::fs::write(dir.join("m.mitra"), "subject Count {\n    fn count(xs: [integer]) -> n: i32 { xs.len() as i32 }\n}\n").unwrap();
+    let (code, out) = mitra_in(&dir, &["explain", "m.mitra", "--no-test"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("ask[X022]: `xs.len() as i32` fits only while"), "{out}");
+    assert!(out.contains("a test of the system: `Count::count` where `xs.len() as i32` does not fit"), "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// M008 says what to write: the require that gives another part's
 /// ensure, or the one to write when none does.
 #[test]

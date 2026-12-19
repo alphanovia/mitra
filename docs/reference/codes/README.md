@@ -167,6 +167,7 @@ example, and the fix. The letter says which step found it.
 - [X019](X019.md): a promise the model needs that nothing makes: claim it, test it
 - [X020](X020.md): an invariant of the model: a property to test over the code
 - [X021](X021.md): an end to end example of the model never run on the system
+- [X022](X022.md): an `as` no bound shows fits: a bound to write, a test past it
 
 ## B (blame): diagnoses
 

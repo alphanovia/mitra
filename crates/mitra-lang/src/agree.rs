@@ -1416,12 +1416,14 @@ impl<'m> Reading<'m> {
         self.by_bounds(&kept, &read).and_then(|b| b.surely()) == Some(true)
     }
 
-    /// A029: each `x as T` that narrows, in a body, where bounds over
-    /// the function's inputs do not show `x` fits in `T`, under the `if`
-    /// tests around it (the user's go on `as`, 2026-12-19). Not a
-    /// refusal: the claim it needs is missing, or bounds cannot read it,
-    /// and a run past the range has no value. Only an `x` that reads
-    /// inputs alone, no name bound on the way, is read.
+    /// A029: each `x as T` that narrows, in a body, where bounds do not
+    /// show `x` fits in `T` (the user's go on `as`, 2026-12-19). Bounds
+    /// read the inputs' types, the `if` tests around the cast, and the
+    /// claims of each input's record (`claim small: self.items.len() <=
+    /// 10000`), `self` read as that input: a length or a number field
+    /// of an input (`xs.len()`, `r.items.len()`, `r.count`) is read as a
+    /// number of its own, a length at 0 or more. Not a refusal: a run
+    /// past the range has no value, and mc, search and a test check it.
     fn casts_unshown(&self, model: &Model) -> Vec<Finding> {
         let mut out = Vec::new();
         for part in &model.parts {
@@ -1434,28 +1436,60 @@ impl<'m> Reading<'m> {
                 let mut casts = Vec::new();
                 casts_in(body, &[], &inputs, &mut casts);
                 let at = Path::to(&[&part.name, &f.name]);
+                let types: BTreeMap<String, Type> = f.takes.iter().cloned().collect();
+                // The claims of each input's record, of that input.
+                let mut records: Vec<Expression<Op>> = Vec::new();
+                for (n, t) in &f.takes {
+                    let Type::Record(r) = t else { continue };
+                    for c in self.records.get(r.name.as_str()).map_or(&[][..], |r| &r.claims[..]) {
+                        records.push(crate::expression::substitute(&c.holds, "self", &Expression::Name(n.clone())));
+                    }
+                }
                 for (m, x, guards) in casts {
-                    let whole = Expression::Apply(Op::As(None), vec![plain(x.clone())]);
+                    let mut atoms = Atoms::default();
+                    let x_read = atoms.abstracted(&x, &types);
+                    let premises: Vec<Expression<Op>> = guards
+                        .iter()
+                        .chain(&records)
+                        .map(|g| atoms.abstracted(g, &types))
+                        .collect();
+                    let mut over = f.takes.clone();
+                    over.extend(atoms.names.iter().map(|(_, n, t)| (n.clone(), t.clone())));
+                    let known: BTreeSet<String> = over.iter().map(|(n, _)| n.clone()).collect();
+                    if !crate::expression::free(&x_read).is_subset(&known) {
+                        continue;
+                    }
                     let number = |n: BigInt| Expression::Apply(Op::Int(n), vec![]);
+                    let at_most = |a: Expression<Op>, b: Expression<Op>| Expression::Apply(Op::AtMost, vec![plain(a), plain(b)]);
+                    let whole = Expression::Apply(Op::As(None), vec![plain(x_read)]);
                     let fits = Expression::Apply(
                         Op::And,
-                        vec![
-                            plain(Expression::Apply(Op::AtMost, vec![plain(number(m.lowest())), plain(whole.clone())])),
-                            plain(Expression::Apply(Op::AtMost, vec![plain(whole), plain(number(m.highest()))])),
-                        ],
+                        vec![plain(at_most(number(m.lowest()), whole.clone())), plain(at_most(whole, number(m.highest())))],
                     );
-                    let claim = guards.iter().rev().fold(fits, |c, g| {
+                    // Premises that read what `over` names only; a length
+                    // at 0 or more.
+                    let lengths = atoms.names.iter().filter(|(_, _, t)| *t == Type::Int).map(|(_, n, _)| at_most(number(BigInt::from(0)), Expression::Name(n.clone())));
+                    let premises: Vec<Expression<Op>> = premises
+                        .into_iter()
+                        .filter(|g| crate::expression::free(g).is_subset(&known))
+                        .chain(lengths)
+                        .collect();
+                    let claim = premises.iter().rev().fold(fits, |c, g| {
                         Expression::Apply(Op::Or, vec![plain(Expression::Apply(Op::Not, vec![plain(g.clone())])), plain(c)])
                     });
-                    if self.surely(&f.takes, &claim) == Some(true) {
+                    if self.surely(&over, &claim) == Some(true) {
                         continue;
                     }
                     let shown = crate::print::sim(&x);
+                    let bound = match atoms.names.iter().find(|(_, _, t)| *t == Type::Int) {
+                        Some((written, _, _)) => format!("Bound `{written}`: a claim on its record (`claim small: self.items.len() <= 10000`) or an `if` test around the cast"),
+                        None => "Guard it with an `if`, give what it reads a narrower type, or write `try_from`".to_string(),
+                    };
                     out.push(Finding {
                         code: A029,
                         at: at.clone(),
                         message: format!(
-                            "`{shown} as {}` fits only while `{shown}` is from {} to {}, and bounds over the inputs' types and the `if` tests around it do not show it is: a run past that has no value. Guard it with an `if`, give what it reads a narrower type, or write `try_from`; else mc, search and a test of the code check it",
+                            "`{shown} as {}` fits only while `{shown}` is from {} to {}, and bounds do not show it is: a run past that has no value. {bound}; else mc, search and a test of the code check it",
                             m.name(),
                             m.lowest(),
                             m.highest()
@@ -3362,6 +3396,62 @@ fn walk(e: &Expression<Op>, visit: &mut dyn FnMut(&Expression<Op>)) {
     }
 }
 
+/// The lengths and number fields of inputs an `as` and its premises
+/// read (A029), each read as a name of its own: `xs.len()`, `r.count`.
+#[derive(Default)]
+struct Atoms {
+    /// Each: as written, its name, its type.
+    names: Vec<(String, String, Type)>,
+}
+
+impl Atoms {
+    fn abstracted(&mut self, e: &Expression<Op>, types: &BTreeMap<String, Type>) -> Expression<Op> {
+        let Expression::Apply(op, args) = e else { return e.clone() };
+        let atom = match (op, args.as_slice()) {
+            (Op::Len, [a]) if a.binds.is_empty() => {
+                matches!(path_type(&a.body, types), Some(Type::Seq(_) | Type::Encoded(_))).then_some(Type::Int)
+            }
+            (Op::Field(_), [a]) if a.binds.is_empty() => {
+                path_type(e, types).filter(|t| matches!(t, Type::Int | Type::Machine(_)))
+            }
+            _ => None,
+        };
+        if let Some(t) = atom {
+            let written = crate::print::sim(e);
+            let k = match self.names.iter().position(|(w, _, _)| *w == written) {
+                Some(k) => k,
+                None => {
+                    self.names.push((written, format!("as\u{b7}{}", self.names.len()), t));
+                    self.names.len() - 1
+                }
+            };
+            return Expression::Name(self.names[k].1.clone());
+        }
+        let args = args
+            .iter()
+            .map(|a| Arg {
+                binds: a.binds.clone(),
+                body: self.abstracted(&a.body, types),
+            })
+            .collect();
+        Expression::Apply(op.clone(), args)
+    }
+}
+
+/// The type of an input or a field path from one, `r.items`.
+fn path_type(e: &Expression<Op>, types: &BTreeMap<String, Type>) -> Option<Type> {
+    match e {
+        Expression::Name(n) => types.get(n).cloned(),
+        Expression::Apply(Op::Field(f), args) if args.len() == 1 && args[0].binds.is_empty() => {
+            match path_type(&args[0].body, types)? {
+                Type::Record(r) => r.field(f).map(|(_, t)| t.clone()),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// The narrowing casts of `e` (A029): each `x as T` to a machine type,
 /// with the `if` tests that lead to it (`!t` in an `else`), where `x`
 /// and the tests read only `inputs`, no name bound on the way.
@@ -3374,8 +3464,11 @@ fn casts_in(
     let Expression::Apply(op, args) = e else { return };
     let reads_inputs = |x: &Expression<Op>| crate::expression::free(x).is_subset(inputs);
     if let (Op::As(Some(m)), [x]) = (op, args.as_slice()) {
-        if x.binds.is_empty() && reads_inputs(&x.body) && guards.iter().all(|g| reads_inputs(g)) {
-            out.push((*m, x.body.clone(), guards.to_vec()));
+        if x.binds.is_empty() && reads_inputs(&x.body) {
+            // A test that reads a name bound on the way says nothing of
+            // the inputs: left out, which only weakens what is shown.
+            let guards = guards.iter().filter(|g| reads_inputs(g)).cloned().collect();
+            out.push((*m, x.body.clone(), guards));
         }
     }
     match (op, args.as_slice()) {

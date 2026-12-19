@@ -70,3 +70,22 @@ fn only_integer_types_convert() {
     let said: Vec<String> = check(&model).iter().map(|e| e.to_string()).collect();
     assert!(said.iter().any(|s| s.contains("never rounded on its own")), "{said:?}");
 }
+
+/// A029 reads a length as a number: an `if` test on it, or a claim of
+/// the input's record that bounds it, shows the cast fits (the user's go
+/// on bounding the container, 2026-12-19).
+#[test]
+fn a_bound_on_the_container_shows_it_fits() {
+    let guarded = "subject N {\n    fn count(xs: [integer]) -> n: i32 { if xs.len() <= 1000 { xs.len() as i32 } else { 1000 } }\n}";
+    assert_eq!(findings(guarded), Vec::<String>::new());
+    let text = "subject Basket {\n    record { items: [integer] } where {\n        claim small: self.items.len() <= 10000;\n    }\n    fn size(self) -> n: i16 { self.items.len() as i16 }\n}";
+    assert_eq!(findings(text), Vec::<String>::new());
+    // Too loose a bound: said, and the container named.
+    let loose = text.replace("10000", "100000");
+    let found = findings(&loose);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("Bound `self.items.len()`"), "{found:?}");
+    // A number field the record's claim bounds.
+    let field = "subject Gauge {\n    record { level: integer } where {\n        claim kept: 0 <= self.level && self.level <= 100;\n    }\n    fn byte(self) -> b: u8 { self.level as u8 }\n}";
+    assert_eq!(findings(field), Vec::<String>::new());
+}

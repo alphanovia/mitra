@@ -1052,7 +1052,7 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize) {
 fn model_out(e: &Explanation) {
     use mitra_lang::columns::Said;
     let side = &e.model;
-    if side.columns.is_empty() && e.model_reviews.is_empty() {
+    if side.columns.is_empty() && side.asks.is_empty() && e.model_reviews.is_empty() {
         return;
     }
     let system: std::collections::BTreeMap<String, &'static str> = e

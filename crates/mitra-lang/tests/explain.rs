@@ -559,8 +559,9 @@ subject location {
         ["finding[X016]: at (4), `S::halve`: the `until` in `S::halve` never ends: what it carries, 4, came back after 1 turn\n --> measurements::0"]
     );
     given.insert("X016".to_string());
-    // X017 to X020, the tests the model asks for: in tests/model_column.rs.
-    for code in ["X017", "X018", "X019", "X020", "X021"] {
+    // X017 to X020, the tests the model asks for: in tests/model_column.rs;
+    // X022 in mitra-cli's tests/cli.rs.
+    for code in ["X017", "X018", "X019", "X020", "X021", "X022"] {
         given.insert(code.to_string());
     }
     let listed = CATALOGUE

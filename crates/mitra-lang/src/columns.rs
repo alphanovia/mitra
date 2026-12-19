@@ -20,7 +20,7 @@
 //! inputs). Those are asks, X017 to X020.
 
 use crate::agree::{self, Agreement};
-use crate::catalogue::{Ask, Code, X017, X018, X019, X020};
+use crate::catalogue::{Ask, Code, A029, X017, X018, X019, X020, X022};
 use crate::evidence::Ledger;
 use crate::model::{Index, Item, Model, Path};
 use crate::search::{self, Verdict};
@@ -94,7 +94,7 @@ pub(crate) fn side(
     settings: &crate::explain::Settings,
 ) -> Side {
     let symbolic = &settings.agree.symbolic;
-    let (agreed, _) = agree::agree(model, &settings.agree);
+    let (agreed, found) = agree::agree(model, &settings.agree);
     let report = search::mc(model, symbolic, None);
     let mut said: BTreeMap<Path, (Said, Vec<String>)> = BTreeMap::new();
     let mut put = |at: Path, s: Said, by: String| {
@@ -214,7 +214,20 @@ pub(crate) fn side(
             && counted.as_ref().is_some_and(|c| c.whole && c.read > 0 && c.measured == c.read);
         columns.push(Column { at, said: s, by, cases: counted, lent });
     }
-    let asks = asks(model, index, &columns, &cases, &agreeing, symbolic);
+    let mut asks = asks(model, index, &columns, &cases, &agreeing, symbolic);
+    // An `as` no bound shows fits (A029): bound what it reads, or test
+    // the code past the range (the user's go on `as`, 2026-12-19).
+    for f in found.iter().filter(|f| f.code == A029) {
+        let cast = f.message.split('`').nth(1).unwrap_or_default().to_string();
+        asks.push(Ask {
+            code: X022,
+            at: f.at.clone(),
+            from: None,
+            message: format!("{}: bound what it reads in the model so check shows it fits, or test the code where it does not", f.message.split(": a run past").next().unwrap_or(&f.message)),
+            line: format!("`{}` where `{cast}` does not fit", f.at),
+            blocking: false,
+        });
+    }
     Side {
         columns,
         asks,

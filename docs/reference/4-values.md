@@ -39,7 +39,11 @@ Mitra's `as` is checked, as Dafny's: it never wraps, unlike Rust's.
 `x as T` says that `x` fits in `T`. A widening (`u8` as `i64`, any
 machine type as `integer`) always does; a narrowing past the range has
 no value, as `u8::narrow`, whatever `[model] overflow` says; when bounds
-do not show a narrowing fits, check says so (A029) and refuses nothing. A
+do not show a narrowing fits, check says so (A029) and explain asks for
+a bound or a test past it (X022); neither refuses. Bounds read the
+inputs' types, the `if` tests around the cast, and the claims of an
+input's record: with `claim small: self.items.len() <= 10000` on the
+record, `self.items.len() as i16` is shown to fit. A
 `rational` is no integer type: `as` never rounds it. `generate` writes
 `T::try_from(x).expect(…)`, never Rust's `as`. It binds tighter than
 `*`: `a * b as i64` is `a * (b as i64)`.
