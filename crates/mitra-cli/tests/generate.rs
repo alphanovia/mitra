@@ -495,6 +495,7 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
          // mitra: implements Internet\n#[derive(Clone, Debug, Default, PartialEq)]\npub struct Internet {}\n\n\
          impl Network for Internet {\n    fn post(&self, body: &str) -> bool { !body.is_empty() }\n}\n\n\
          // mitra: implements Exit\n#[derive(Clone, Debug, PartialEq)]\npub enum Exit { Success, Failure(u8) }\n\n\
+         // mitra: implements App::named\npub fn named(s: &str) -> bool { !s.is_empty() }\n\n\
          // mitra: implements App::highest\npub fn highest(levels: &[Level]) -> Level {\n    if levels.contains(&Level::High) { Level::High } else { Level::Low }\n}\n",
     )
     .unwrap();
@@ -503,7 +504,8 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
         "contract Network {\n    fn post(self, body: [~char]) -> ok: bool;\n}\n\n\
          environment Internet {\n    record { }\n    impl Network {\n        fn post(self, body: [~char]) -> ok: bool;\n    }\n}\n\n\
          subject enum Level { Low, High }\n\n\
-         subject App {\n    fn highest(levels: [Level]) -> l: Level;\n\
+         subject App {\n    fn highest(levels: [Level]) -> l: Level where {\n        fact ([Level::Low, Level::High]) -> Level::High;\n    }\n\
+         \x20   fn named(s: [~char]) -> ok: bool where {\n        fact (\"a\") -> true;\n        claim kept: ok == (s.len() > 0);\n    }\n\
          \x20   fn ping<N: Network>(net: N) -> ok: bool { net.post(\"ping\") }\n\
          \x20   fn main(args: [[~char]]) -> exit: Exit {\n        let net = Internet {};\n\
          \x20       if net.post(\"hi\") && ping(net) && highest([Level::Low, Level::High]) == Level::High { Exit::Success } else { Exit::Failure(1) }\n    }\n}\n",
@@ -513,6 +515,9 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
     let text = String::from_utf8(o.stdout).unwrap();
     assert_eq!(o.status.code(), Some(0), "{text}");
     assert!(text.contains("0 generated"), "{text}");
+    // Its facts and claims, tests of the user's code, lent as it takes.
+    assert!(text.contains("linked  App::named: your code keeps its 1 facts and 1 claims"), "{text}");
+    assert!(text.contains("linked  App::highest: your code keeps its 1 facts and 0 claims"), "{text}");
     let lib = std::fs::read_to_string(project.join("app/src/lib.rs")).unwrap();
     assert!(lib.contains("pub use net::Network as Network;"), "{lib}");
     assert!(lib.contains("pub use net::Level as Level;"), "{lib}");
@@ -521,6 +526,7 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
     let bin = std::fs::read_to_string(project.join("app/src/bin/net-app.rs")).unwrap();
     assert!(bin.contains("net_app::Exit::Failure(code) => std::process::ExitCode::from(code)"), "{bin}");
     assert!(lib.contains("net::Internet::post(&net.clone(), &String::from(\"hi\"))"), "{lib}");
+    assert!(lib.contains("assert_eq!(net::named(&String::from(\"a\")), true"), "{lib}");
     // A method of the user's trait on a value bound by it: lent too.
     assert!(lib.contains("(&net.clone()).post(&String::from(\"ping\"))"), "{lib}");
     let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");

@@ -591,9 +591,8 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
             continue;
         }
         let mut items = vec![];
-        for (v, (n, _)) in e.takes.iter().zip(&f.takes) {
+        for v in &e.takes {
             match value(cx, v) {
-                Some(it) if n == "self" => items.push(format!("&{it}")),
                 Some(it) => items.push(it),
                 None => break,
             }
@@ -603,7 +602,8 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
             untested.push(format!("{shown}: it holds a value not written in Rust yet (`_`, `#a`, a part of a record)"));
             continue;
         };
-        let code = format!("assert_eq!({}::{name}({}), {expected}, \"{{}}\", {:?});", cx.name(part), items.join(", "), format!("fact {shown}"));
+        let call = test_call(cx, f, part, name, items);
+        let code = format!("assert_eq!({call}, {expected}, \"{{}}\", {:?});", format!("fact {shown}"));
         facts.push((format!("{id}__{k}"), code, shown));
     }
     // Its claims, each read at points of what it takes (the user's V4:
@@ -652,12 +652,11 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
             _ => format!("({})", names.join(", ")),
         };
         let shown: Vec<String> = f.takes.iter().map(|(n, _)| format!("{n} = {{:?}}")).collect();
+        let call = test_call(cx, f, part, name, names.iter().map(|n| format!("{n}.clone()")).collect());
         let code = format!(
-            "for {pattern} in vec![{}] {{\n            let {} = {}::{name}({});\n            assert!({holds}, \"claim `{}` at {}\", {});\n        }}",
+            "for {pattern} in vec![{}] {{\n            let {} = {call};\n            assert!({holds}, \"claim `{}` at {}\", {});\n        }}",
             rows.join(", "),
             ident(&f.gives.0),
-            cx.name(part),
-            names.iter().map(|n| format!("{n}.clone()")).collect::<Vec<_>>().join(", "),
             c.name,
             shown.join(", "),
             names.join(", ")
@@ -741,6 +740,21 @@ fn product<T: Clone>(lists: &[Vec<T>], most: usize) -> Vec<Vec<T>> {
         }
     }
     out
+}
+
+/// The call a test makes of `f` at `items` (what it takes, in order, as
+/// owned values): the user's code itself when it is linked, lent what
+/// that code takes by reference; else the library's function.
+fn test_call(cx: &mut Cx, f: &Function, part: &str, name: &str, items: Vec<String>) -> String {
+    let path = format!("{part}::{}", strip_instance(&f.name));
+    if cx.links.contains_key(&path) || cx.borrows.contains_key(&path) {
+        if let Some(code) = cx.linked(&path) {
+            let items = lent(cx, &path, items);
+            return labelled_from(cx, &path, format!("{code}({})", items.join(", ")));
+        }
+    }
+    let items: Vec<String> = f.takes.iter().zip(items).map(|((n, _), it)| if n == "self" { format!("&{it}") } else { it }).collect();
+    format!("{}::{name}({})", cx.name(part), items.join(", "))
 }
 
 /// A value of a fact as Rust; `None` for what no Rust value writes (`_`,
