@@ -27,22 +27,22 @@ fn wc_compiles_its_bodies_and_generates_its_opaque_functions() {
         print(&p),
         "compile   Wc::main          the entry; world: Terminal
 compile   Wc::run           world: Stdio::read_all, Stdio::write, Stdio::write_error
-generate  Wc::lines         against 1 claims, 6 facts, 0 laws
+compile   Wc::lines         
 generate  Wc::shown         against 0 claims, 4 facts, 0 laws
 test      Wc::two_lines     a test of an evals block
 test      Wc::nothing_in    a test of an evals block
 test      Wc::cannot_print  a test of an evals block
 
-plan: entry `Wc::main`; 2 compile, 2 generate, 0 link, 0 world, 3 test; 0 needs to test; 0 refused, 0 blocked
+plan: entry `Wc::main`; 3 compile, 1 generate, 0 link, 0 world, 3 test; 0 needs to test; 0 refused, 0 blocked
 "
     );
 }
 
 #[test]
 fn a_tied_function_is_linked() {
-    let p = planned(WC, &["Wc::lines"]);
-    let lines = p.steps.iter().find(|s| s.path == "Wc::lines").unwrap();
-    assert_eq!(lines.way, Way::Link);
+    let p = planned(WC, &["Wc::shown"]);
+    let shown = p.steps.iter().find(|s| s.path == "Wc::shown").unwrap();
+    assert_eq!(shown.way, Way::Link);
 }
 
 #[test]

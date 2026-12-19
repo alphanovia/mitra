@@ -21,6 +21,17 @@ fn planned(args: &[&str], entry: &str) {
     assert!(last.ends_with("; 0 refused, 0 blocked"), "{last}");
 }
 
+/// wc with `lines` opaque, as it was before it had a body in Mitra: two
+/// functions to generate, for the tests of the loop an agent drives.
+fn opaque_lines(root: &std::path::Path, project: &std::path::Path) {
+    let wc = std::fs::read_to_string(root.join("examples/wc/wc.mitra")).unwrap();
+    let start = wc.find("    fn lines(t: [~char]) -> n: integer {").unwrap();
+    let end = wc[start..].find("    } where {").unwrap() + start;
+    let opaque = format!("{}    fn lines(t: [~char]) -> n: integer where {{{}", &wc[..start], &wc[end + "    } where {".len()..]);
+    // Its facts on Windows line ends stay: the agent's code must keep them.
+    std::fs::write(project.join("wc.mitra"), opaque).unwrap();
+}
+
 #[test]
 fn mitra_itself() {
     planned(&["crates/mitra-cli/src/main.mitra", "--code", "crates", "--code", "rust", "--store", "evidence.mitra"], "cli::main");
@@ -154,7 +165,8 @@ fn wc_is_written_built_and_runs() {
         .unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.status.code(), Some(0), "{text}");
-    assert!(text.contains("(2 compiled, 2 linked, 0 generated: 0 locked, 0 to write, 0 failed their check)"), "{text}");
+    // `lines` has a body in Mitra: compiled, the code tied to it unused.
+    assert!(text.contains("(3 compiled, 1 linked, 0 generated: 0 locked, 0 to write, 0 failed their check)"), "{text}");
     let built = Command::new("cargo").current_dir(&dir).args(["build", "--release", "--quiet"]).output().unwrap();
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
     let run = |input: &str| {
@@ -172,6 +184,9 @@ fn wc_is_written_built_and_runs() {
     assert_eq!(run("a\nb\n"), (Some(0), "2\n".to_string()));
     assert_eq!(run(""), (Some(0), "0\n".to_string()));
     assert_eq!(run("a\n\nb\n"), (Some(0), "3\n".to_string()));
+    // Windows line ends: `'\r\n'` is one letter, a line end, no panic.
+    assert_eq!(run("a\r\nb\r\n"), (Some(0), "2\n".to_string()));
+    assert_eq!(run("e\u{301}\r\nb"), (Some(0), "2\n".to_string()));
 }
 
 /// Without the hand code, wc's opaque functions are to generate: a task
@@ -186,7 +201,7 @@ fn what_is_left_to_generate_is_a_task() {
     let _ = std::fs::remove_dir_all(&project);
     std::fs::create_dir_all(&project).unwrap();
     std::fs::write(project.join("mitra.toml"), "[generate]\nname = \"wc\"\n").unwrap();
-    std::fs::copy(root.join("examples/wc/wc.mitra"), project.join("wc.mitra")).unwrap();
+    opaque_lines(&root, &project);
     let dir = project.join("gen");
     let out = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "wc.mitra", "--out", "gen"]).output().unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
@@ -229,7 +244,7 @@ fn an_agent_writes_the_tasks_and_continue_checks_them() {
     let _ = std::fs::remove_dir_all(&project);
     std::fs::create_dir_all(&project).unwrap();
     std::fs::write(project.join("mitra.toml"), "").unwrap();
-    std::fs::copy(root.join("examples/wc/wc.mitra"), project.join("wc.mitra")).unwrap();
+    opaque_lines(&root, &project);
     let generate = |extra: &[&str]| {
         let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "wc.mitra", "--out", "gen"]).args(extra).output().unwrap();
         (o.status.code(), String::from_utf8(o.stdout).unwrap())
@@ -256,7 +271,7 @@ fn an_agent_writes_the_tasks_and_continue_checks_them() {
     body("wc__shown", "    format!(\"{n}\")");
     let (code, text) = generate(&["--continue"]);
     assert_eq!(code, Some(3), "{text}");
-    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 6 facts and 1 claims"), "{text}");
+    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 8 facts and 1 claims"), "{text}");
     assert!(text.contains("task    Wc::shown: failed its check (4 errors, attempt 1)"), "{text}");
     let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/wc__shown.md")).unwrap();
     assert!(task.contains("fact (42) -> \"42\\n\" does not hold"), "{task}");
@@ -296,7 +311,7 @@ fn an_agent_writes_the_tasks_and_continue_checks_them() {
     std::fs::write(project.join("wc.mitra"), model.replace("fact (\"a\\n\\nb\\n\") -> 3;", "fact (\"a\\n\\nb\\n\") -> 3;\n        fact (\"\\n\") -> 1;")).unwrap();
     let (code, text) = generate(&["--continue"]);
     assert_eq!(code, Some(0), "{text}");
-    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 7 facts and 1 claims"), "{text}");
+    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 9 facts and 1 claims"), "{text}");
     // It changes so that the code breaks it: a task, the code in place.
     let model = std::fs::read_to_string(project.join("wc.mitra")).unwrap();
     std::fs::write(project.join("wc.mitra"), model.replace("fact (\"\\n\") -> 1;", "fact (\"\\n\") -> 2;")).unwrap();
@@ -319,7 +334,7 @@ fn a_fault_holds_back_only_its_function() {
     let _ = std::fs::remove_dir_all(&project);
     std::fs::create_dir_all(&project).unwrap();
     std::fs::write(project.join("mitra.toml"), "").unwrap();
-    std::fs::copy(root.join("examples/wc/wc.mitra"), project.join("wc.mitra")).unwrap();
+    opaque_lines(&root, &project);
     let generate = |extra: &[&str]| {
         let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "wc.mitra", "--out", "gen"]).args(extra).output().unwrap();
         (o.status.code(), String::from_utf8(o.stdout).unwrap())
@@ -337,7 +352,7 @@ fn a_fault_holds_back_only_its_function() {
     body("wc__shown", "    let s = format!(\"{n}\\n\"); let r: &String = &s; drop(s); r.clone()");
     let (code, text) = generate(&["--continue"]);
     assert_eq!(code, Some(3), "{text}");
-    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 6 facts and 1 claims"), "{text}");
+    assert!(text.contains("locked  Wc::lines: its code builds and keeps its 8 facts and 1 claims"), "{text}");
     assert!(text.contains("task    Wc::shown: failed its check (1 errors, attempt 1)"), "{text}");
     let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/wc__shown.md")).unwrap();
     assert!(task.contains("error[E0505]"), "{task}");
@@ -495,7 +510,7 @@ fn linked_code_that_breaks_a_fact_is_refused() {
     let _ = std::fs::remove_dir_all(&project);
     std::fs::create_dir_all(project.join("hand")).unwrap();
     std::fs::write(project.join("mitra.toml"), "").unwrap();
-    std::fs::copy(root.join("examples/wc/wc.mitra"), project.join("wc.mitra")).unwrap();
+    opaque_lines(&root, &project);
     let hand = std::fs::read_to_string(root.join("examples/wc/hand/count.rs")).unwrap();
     std::fs::write(project.join("hand/count.rs"), &hand).unwrap();
     let generate = || {
@@ -504,7 +519,7 @@ fn linked_code_that_breaks_a_fact_is_refused() {
     };
     let (code, text) = generate();
     assert_eq!(code, Some(0), "{text}");
-    assert!(text.contains("linked  Wc::lines: your code keeps its 6 facts and 1 claims"), "{text}");
+    assert!(text.contains("linked  Wc::lines: your code keeps its 8 facts and 1 claims"), "{text}");
     // A last line without a newline is not counted: wrong.
     std::fs::write(project.join("hand/count.rs"), hand.replace("BigInt::from(newlines + usize::from(last))", "BigInt::from(newlines + 0 * usize::from(last))")).unwrap();
     let (code, text) = generate();

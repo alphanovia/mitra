@@ -2,8 +2,8 @@
 // does. The smallest whole program: an entry, `main`, that picks the
 // operating system's streams (`Terminal`, std), and the program itself,
 // `run`, written against any streams (`S: Stdio`), so that a test plays
-// them. Counting the lines and showing a number are opaque: their facts
-// and claims say what any implementation must give.
+// them. Counting the lines is written in Mitra and compiled; showing a
+// number is opaque: its facts say what any implementation must give.
 
 subject Wc {
     ensure counts: "wc prints how many lines its input has" from (cli);
@@ -26,9 +26,15 @@ subject Wc {
         }
     }
 
-    // How many lines a text has: one per newline, and one more for a last
-    // line with none.
-    fn lines(t: [~char]) -> n: integer where {
+    // How many lines a text has: one per line end, and one more for a
+    // last line with none. A line ends with a newline, or with a carriage
+    // return and a newline (Windows), which is one letter: `'\r\n'`.
+    fn lines(t: [~char]) -> n: integer {
+        let r = t.decoded().fold((ends: 0, open: false)) { c ->
+            if c == '\n' || c == '\r\n' { (ends + 1, false) } else { (ends, true) }
+        };
+        if r.open { r.ends + 1 } else { r.ends }
+    } where {
         claim counted: n >= 0;
         fact empty: ("") -> 0;
         fact ("a") -> 1;
@@ -36,6 +42,8 @@ subject Wc {
         fact ("a\nb") -> 2;
         fact ("a\nb\n") -> 2;
         fact ("a\n\nb\n") -> 3;
+        fact windows: ("a\r\nb\r\n") -> 2;
+        fact ("a\r\nb") -> 2;
     }
 
     // A count as a line of the output: its digits, then a newline.

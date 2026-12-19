@@ -24,7 +24,9 @@ fn findings(text: &str) -> Vec<String> {
 
 #[test]
 fn the_example_holds_on_stubbed_streams() {
-    assert_eq!(findings(WC), Vec::<String>::new());
+    // Its facts hold; its claim on a loop is left to test (A007).
+    let found = findings(WC);
+    assert!(found.len() == 1 && found[0].starts_with("finding[A007]: claim `counted`"), "{found:?}");
 }
 
 #[test]

@@ -228,7 +228,7 @@ How each function of the model becomes code, by its shape alone.
 ```text
 compile   Wc::main          the entry; world: Terminal
 compile   Wc::run           world: Stdio::read_all, Stdio::write, Stdio::write_error
-generate  Wc::lines         against 1 claims, 6 facts, 0 laws; claims: counted to test
+compile   Wc::lines         claims: counted to test
 generate  Wc::shown         against 0 claims, 4 facts, 0 laws
 test      Wc::two_lines     a test of an evals block
 
@@ -284,8 +284,7 @@ written unless `--bin NAME` names one; `--lib` writes the library alone.
 
 ```text
 $ mitra generate examples/wc/wc.mitra --code examples/wc/hand --out /tmp/wc
-generate: wrote /tmp/wc: the rlib library `wc` and the program `wc` (2 compiled, 2 linked, 0 generated: 0 locked, 0 to write, 0 failed their check)
-linked  Wc::lines: your code keeps its 6 facts and 1 claims
+generate: wrote /tmp/wc: the rlib library `wc` and the program `wc` (3 compiled, 1 linked, 0 generated: 0 locked, 0 to write, 0 failed their check)
 linked  Wc::shown: your code keeps its 4 facts and 0 claims
 ```
 
@@ -446,7 +445,7 @@ model, not them.
 **Your linked code, tested.** Once every function is written, the facts
 and claims of each function linked to your own code run as tests of it
 (`mitra_links::` in `src/lib.rs`, claims at points of what the function
-takes): `linked  Wc::lines: your code keeps its 6 facts and 1 claims`.
+takes): `linked  Wc::shown: your code keeps its 4 facts and 0 claims`.
 The tests call your code as it is written: what a function takes is
 read from its signature where the tie points, `&str` or `&[T]` lent,
 `&mut T` lent a copy to change, the rest given. A function not found

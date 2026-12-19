@@ -410,9 +410,9 @@ their bytes are (no normalising), and `<` orders them by their bytes.
 goes over it, never over the text itself, whose `len` and `s[i]` are in
 bytes. `"\r\n"` is one letter, so it is not `'\n'`.
 Texts and chars take Rust's escapes: `\n`, `\r`, `\t`, `\0`, `\\`, `\'`,
-`\"` and `\u{e9}`. `generate` writes a char as Rust's `char`, and refuses
-one of several code points (G004); `s.decoded()` in generated code
-panics on such a letter, never cuts it.
+`\"` and `\u{e9}`. `generate` writes a char as a Rust `String` holding
+its one grapheme, since Rust's `char` holds one code point and `'\r\n'`
+is two: `s.decoded()` in generated code gives a `Vec<String>`.
 
 ```mitra
     fn is_end(c: char) -> e: bool { c == '\n' } where {

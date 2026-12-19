@@ -351,7 +351,7 @@ pub fn emit(
 
     out.push_str("// Written by `mitra generate` from the model: change the model, not this file.\n");
     out.push_str(
-        "#![allow(non_snake_case, non_camel_case_types, unused_parens, unused_variables, unused_braces, unreachable_code, dead_code, clippy::all)]\n\n",
+        "#![allow(non_snake_case, non_camel_case_types, unused_parens, unused_variables, unused_braces, non_shorthand_field_patterns, unreachable_code, dead_code, clippy::all)]\n\n",
     );
     out.push_str("use mitra_std::*;\n\n");
     for (file, module) in &modules {
@@ -437,7 +437,9 @@ fn ty(cx: &mut Cx, t: &Type) -> String {
         Type::Truth => "bool".to_string(),
         Type::Int => "BigInt".to_string(),
         Type::Real => "BigRational".to_string(),
-        Type::Char => "char".to_string(),
+        // Mitra's char is one grapheme, which Rust's `char` (one code
+        // point) cannot hold: a small string (the user's, 2026-12-19).
+        Type::Char => "String".to_string(),
         Type::Byte => "u8".to_string(),
         Type::Machine(m) => machine(m),
         Type::Seq(t) => format!("Vec<{}>", ty(cx, t)),
@@ -830,15 +832,11 @@ fn arg(cx: &mut Cx, args: &[Arg<Op>], k: usize) -> String {
     }
 }
 
-/// A char as Rust's `char`, which holds one code point: a grapheme of
-/// several, `'é'` as e and an accent mark, is not generated rather than
-/// cut (Mitra's char is one grapheme, the user's 2026-11-24).
-fn char_literal(cx: &mut Cx, c: &str) -> String {
-    let mut points = c.chars();
-    match (points.next(), points.next()) {
-        (Some(one), None) => format!("{one:?}"),
-        _ => cx.no("a char of several code points: Rust's `char` holds one"),
-    }
+/// A char as a Rust `String` of its one grapheme: `'\r\n'` and `'é'`
+/// as e and an accent mark are chars too (Mitra's char is one grapheme,
+/// the user's 2026-11-24; a string in Rust, the user's 2026-12-19).
+fn char_literal(_cx: &mut Cx, c: &str) -> String {
+    format!("String::from({c:?})")
 }
 
 /// An expression as Rust: every value owned.
@@ -959,7 +957,7 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
             let Some(b) = args.get(2) else { return cx.no("a fold with no body") };
             let Some((x, carried)) = b.binds.split_first() else { return cx.no("a fold binding nothing") };
             let pattern = carried_pattern(cx, args.get(1), carried);
-            format!("{{ let mut carried = {init}; for {} in items({xs}) {{ let {pattern} = carried; carried = {}; }} carried }}", ident(x), ex(cx, &b.body))
+            format!("{{ let mut carried = {init}; for {} in items({xs}) {{ let {pattern} = carried; carried = From::from({}); }} carried }}", ident(x), ex(cx, &b.body))
         }
         Op::Until => {
             let init = a(cx, 0);
@@ -980,8 +978,7 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
         Op::As(Some(m)) => format!("{}::try_from({}).expect(\"a value past the range of {}\")", machine(m), a(cx, 0), machine(m)),
         Op::Narrow(m) => format!("{}::try_from({}).expect(\"a value past the range of {}\")", machine(m), a(cx, 0), machine(m)),
         Op::Within => cx.no("`within`"),
-        // A text's graphemes, each a Rust `char` (the user's 3, 2026-12-19):
-        // mitra-std panics on one of several code points, never cuts it.
+        // A text's graphemes, each a `String` of one grapheme.
         Op::Decoded => format!("mitra_std::Decoded::decoded({})", a(cx, 0)),
         Op::All => cx.no("`(lo..hi).all(…)`"),
         Op::Generic(..) | Op::FnRef(..) | Op::CallInput(..) => cx.no("a function as a value"),
