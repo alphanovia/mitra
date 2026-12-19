@@ -298,7 +298,7 @@ pub fn run(
     let facts: Vec<&&Task> = to_check.iter().filter(|t| !errors.contains_key(&t.id) && !t.facts.is_empty()).collect();
     if builds && !facts.is_empty() {
         let tested = cargo(&krate, &["test", "--lib", "--color", "never", "--no-fail-fast", "mitra_facts::"])?;
-        let failed = failures(&tested.1);
+        let failed = failures(&tested.1, "mitra_facts");
         // A test of no task's function failed, or the tests did not run:
         // the crate's own fault.
         let anyone = |name: &str| tasks.iter().any(|t| t.facts.iter().any(|(n, _, _)| n == name));
@@ -440,7 +440,7 @@ fn json(s: &str) -> String {
     out
 }
 
-fn cargo(dir: &Path, args: &[&str]) -> Result<(bool, String), String> {
+pub fn cargo(dir: &Path, args: &[&str]) -> Result<(bool, String), String> {
     let out = std::process::Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string()))
         .args(args)
         .current_dir(dir)
@@ -478,11 +478,11 @@ fn diagnostics(text: &str) -> Vec<String> {
 }
 
 /// The facts' tests that failed: each test's name and what it said.
-fn failures(text: &str) -> Vec<(String, String)> {
+pub fn failures(text: &str, module: &str) -> Vec<(String, String)> {
     let mut out = vec![];
     let mut lines = text.lines().peekable();
     while let Some(line) = lines.next() {
-        let Some(name) = line.strip_prefix("---- mitra_facts::").and_then(|l| l.strip_suffix(" stdout ----")) else { continue };
+        let Some(name) = line.strip_prefix(&format!("---- {module}::")).and_then(|l| l.strip_suffix(" stdout ----")) else { continue };
         let mut said = vec![];
         while let Some(next) = lines.peek() {
             if next.starts_with("---- ") || next.starts_with("failures:") || next.is_empty() && said.len() > 3 {

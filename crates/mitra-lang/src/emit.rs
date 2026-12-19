@@ -32,6 +32,10 @@ pub struct Emitted {
     /// The functions left to generate: a task each, its code a file of
     /// its own that the library calls (`src/generated/ID.rs`).
     pub tasks: Vec<Task>,
+    /// Each function linked to the user's code: its facts and claims as
+    /// tests of that code (the module `mitra_links`), and those not
+    /// written as tests, with why.
+    pub links: Vec<Task>,
 }
 
 /// A function to generate, as a task for whoever writes it (an agent of
@@ -70,6 +74,8 @@ struct Cx<'a> {
     borrows: &'a BTreeMap<String, Vec<bool>>,
     refused: Vec<Error>,
     at: String,
+    /// The functions linked to the user's code, their tests.
+    checks: Vec<Task>,
 }
 
 impl Cx<'_> {
@@ -171,7 +177,7 @@ pub fn emit(
         };
         links.insert(item.clone(), (module, segs[k + 1..].join("::")));
     }
-    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new() };
+    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![] };
     let mut out = String::new();
     let mut todo: Vec<Task> = vec![];
     let mut body = String::new();
@@ -348,6 +354,15 @@ pub fn emit(
             out.push_str("}\n");
         }
     }
+    let links: Vec<Task> = std::mem::take(&mut cx.checks);
+    let tests: Vec<&(String, String, String)> = links.iter().flat_map(|t| &t.facts).collect();
+    if !tests.is_empty() {
+        out.push_str("\n// The facts and claims of the functions linked to your code, as tests of it.\n#[cfg(test)]\nmod mitra_links {\n    use super::*;\n");
+        for (name, code, _) in tests {
+            out.push_str(&format!("\n    #[test]\n    fn {name}() {{\n        {code}\n    }}\n"));
+        }
+        out.push_str("}\n");
+    }
     let mains = plan
         .entries
         .iter()
@@ -356,7 +371,7 @@ pub fn emit(
             (entry.clone(), format!("{}::{}", cx.name(part), ident(f)))
         })
         .collect();
-    Emitted { rust: out, mains, refused: cx.refused, tasks: todo }
+    Emitted { rust: out, mains, refused: cx.refused, tasks: todo, links }
 }
 
 const STD_CONTRACTS: [&str; 3] = ["Stdio", "Fs", "Clock"];
@@ -477,7 +492,13 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
             task(cx, f, path, &name, &generics, &gives, why, todo)
         }
         _ => match cx.linked(path) {
-            Some(code) => labelled_from(cx, path, format!("{code}({})", args.join(", "))),
+            Some(code) => {
+                let part = path.rsplit_once("::").map(|(p, _)| p).unwrap_or("");
+                let id = task_id(path);
+                let (facts, untested) = fact_tests(cx, f, part, &name, &id);
+                cx.checks.push(Task { path: path.to_string(), id, facts, untested, ..Task::default() });
+                labelled_from(cx, path, format!("{code}({})", args.join(", ")))
+            }
             None => task(cx, f, path, &name, &generics, &gives, String::new(), todo),
         },
     };

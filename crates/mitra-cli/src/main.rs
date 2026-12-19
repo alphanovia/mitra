@@ -1419,6 +1419,37 @@ fn emit_out(
         );
         return Ok(ExitCode::from(1));
     }
+    // Every function written: the facts and claims of those linked to
+    // the user's code run on it (the user's V3): a disagreement refuses.
+    if done.pending + done.failed == 0 && emitted.links.iter().any(|l| !l.facts.is_empty()) {
+        let tested = tasks::cargo(dir, &["test", "--lib", "--color", "never", "--no-fail-fast", "mitra_links::"])?;
+        let failed = tasks::failures(&tested.1, "mitra_links");
+        if !tested.0 && failed.is_empty() {
+            out!("\nerror[{}]: the crate written in {} does not build its tests: a fault of Mitra's emitter\n\n{}", mitra_lang::catalogue::G006, dir.display(), tested.1.trim_end());
+            return Ok(ExitCode::from(1));
+        }
+        for l in emitted.links.iter().filter(|l| !l.facts.is_empty()) {
+            let broken: Vec<&(String, String)> = failed.iter().filter(|(n, _)| l.facts.iter().any(|(m, _, _)| m == n)).collect();
+            let claims = l.facts.iter().filter(|(_, _, s)| s.starts_with("claim ")).count();
+            match broken.is_empty() {
+                true => out!("linked  {}: your code keeps its {} facts and {claims} claims", l.path, l.facts.len() - claims),
+                false => {
+                    for (name, why) in broken {
+                        let shown = l.facts.iter().find(|(m, _, _)| m == name).map(|(_, _, s)| s.as_str()).unwrap_or("");
+                        let what = match shown.starts_with("claim ") {
+                            true => shown.to_string(),
+                            false => format!("fact {shown}"),
+                        };
+                        out!("\nerror[{}]: your code for `{}` breaks its {what}: fix the code, or the model\n{}", mitra_lang::catalogue::G007, l.path, why);
+                    }
+                }
+            }
+        }
+        if !failed.is_empty() {
+            out!("generate: {} tests of your linked code failed: the code disagrees with the model", failed.len());
+            return Ok(ExitCode::from(1));
+        }
+    }
     if done.pending + done.failed > 0 {
         out!(
             "generate: {} left: write the code each of {} asks, then run `{again}`",

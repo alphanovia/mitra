@@ -446,3 +446,31 @@ fn a_task_answered_in_mitra_is_checked_in_the_model() {
     assert!(!project.join("gen/model").exists());
     assert!(text.contains("run `mitra generate m.mitra --out gen --continue`"), "{text}");
 }
+
+/// Once every function is written, the facts and claims of the functions
+/// linked to the user's code run on it: kept, said; broken, refused
+/// (G007), the code and the model disagree.
+#[test]
+fn linked_code_that_breaks_a_fact_is_refused() {
+    let root = std::fs::canonicalize(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).unwrap();
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("wc-linked");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(project.join("hand")).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::copy(root.join("examples/wc/wc.mitra"), project.join("wc.mitra")).unwrap();
+    let hand = std::fs::read_to_string(root.join("examples/wc/hand/count.rs")).unwrap();
+    std::fs::write(project.join("hand/count.rs"), &hand).unwrap();
+    let generate = || {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "wc.mitra", "--code", "hand", "--out", "gen"]).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    let (code, text) = generate();
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("linked  Wc::lines: your code keeps its 6 facts and 1 claims"), "{text}");
+    // A last line without a newline is not counted: wrong.
+    std::fs::write(project.join("hand/count.rs"), hand.replace("BigInt::from(newlines + usize::from(last))", "BigInt::from(newlines + 0 * usize::from(last))")).unwrap();
+    let (code, text) = generate();
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("error[G007]: your code for `Wc::lines` breaks its fact (\"a\") -> 1: fix the code, or the model"), "{text}");
+    assert!(text.contains("tests of your linked code failed: the code disagrees with the model"), "{text}");
+}

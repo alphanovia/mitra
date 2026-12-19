@@ -266,6 +266,8 @@ written unless `--bin NAME` names one; `--lib` writes the library alone.
 ```text
 $ mitra generate examples/wc/wc.mitra --code examples/wc/hand --out /tmp/wc
 generate: wrote /tmp/wc: the rlib library `wc` and the program `wc` (2 compiled, 2 linked, 0 generated: 0 locked, 0 to write, 0 failed their check)
+linked  Wc::lines: your code keeps its 6 facts and 1 claims
+linked  Wc::shown: your code keeps its 4 facts and 0 claims
 ```
 
 - The crate takes the name of the project's folder, or `[generate]
@@ -385,9 +387,16 @@ model, not them.
 | exit | means |
 |------|-------|
 | 0 | every function is written and accepted (or none is to generate) |
-| 1 | refused: the model (G001-G005, a gate), or the crate where no agent writes (G006); `--continue` with no run before for this `DIR` |
+| 1 | refused: the model (G001-G005, a gate), the crate where no agent writes (G006), your linked code against the model (G007); `--continue` with no run before for this `DIR` |
 | 2 | a wrong command line |
 | 3 | tasks left: write them, then run the `continue` command |
+
+**Your linked code, tested.** Once every function is written, the facts
+and claims of each function linked to your own code run as tests of it
+(`mitra_links::` in `src/lib.rs`, claims at points of what the function
+takes): `linked  Wc::lines: your code keeps its 6 facts and 1 claims`.
+A test that fails is a disagreement between the code and the model: the
+run is refused (G007), exit 1.
 
 `--clean` starts again from nothing: it deletes the work folder and
 `DIR` (only a `DIR` that holds a `generate.lock`), and every function is
