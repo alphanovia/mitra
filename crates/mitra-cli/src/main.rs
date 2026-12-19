@@ -8,8 +8,8 @@
 //!   on each proposition, with its numbers, then the findings, then the
 //!   reviews the model asks for. With no `--report`, it runs `cargo test
 //!   --no-fail-fast -- --show-output` at the project's root, when the
-//!   root has a `Cargo.toml`, and reads what it prints; `--no-test` runs
-//!   none.
+//!   root has a `Cargo.toml`, and in the crate of each `--code` folder
+//!   outside it, and reads what they print; `--no-test` runs none.
 //! - `mitra asks MODEL [...]`: every ask explain makes, by kind: the
 //!   reviews the model needs, and the tests the model says to run on the
 //!   system so that model and system are checked to match.
@@ -623,14 +623,21 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             }
         });
     }
-    // The report given, or `cargo test` run at the root, or none.
-    let cargo = root.join("Cargo.toml").exists() && !given.no_test;
+    // The report given, or `[test] command` run at the root and in the
+    // crate of each `--code` folder outside it (the user's A,
+    // 2026-12-19), their outputs one after the other; or none.
+    let crates = test_crates(&root, &given.code);
+    let cargo = !crates.is_empty() && !given.no_test;
     let (report_name, report) = match &given.report {
         Some(r) => (r.display().to_string(), Some(read(r)?)),
-        None if cargo => (
-            settings.test.command.join(" "),
-            Some(cargo_test(&root, &settings.test.command)?),
-        ),
+        None if cargo => {
+            let mut text = String::new();
+            for dir in &crates {
+                text.push_str(&cargo_test(dir, &settings.test.command)?);
+                text.push('\n');
+            }
+            (settings.test.command.join(" "), Some(text))
+        }
         None => (String::new(), None),
     };
     let mut tests: Option<(usize, usize)> = None;
@@ -646,7 +653,17 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             .count();
         let ran = match given.report {
             Some(_) => format!("read {report_name}"),
-            None => format!("ran `{report_name}` in {}", root.display()),
+            None => {
+                let home = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
+                let shown: Vec<String> = crates
+                    .iter()
+                    .map(|d| match *d == home {
+                        true => root.display().to_string(),
+                        false => relative_to(&home, d).display().to_string(),
+                    })
+                    .collect();
+                format!("ran `{report_name}` in {}", shown.join(", "))
+            }
         };
         out!(
             "{ran}: {} tests, {passed} passed, {failed} failed, {} ignored\n",
@@ -683,7 +700,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     if unreported && reader_findings.iter().any(|f| f.code == R005) {
         let why = match given.no_test {
             true => "`--no-test`",
-            false => "no `--report`, and no `Cargo.toml` at the root to run `cargo test` in",
+            false => "no `--report`, and no `Cargo.toml` at the root or above a `--code` folder to run `cargo test` in",
         };
         out!("{why}: the tests in the code that measure ran in no report, and measured nothing\n");
     }
@@ -1670,6 +1687,35 @@ fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<bool>> {
             })
             .collect(),
     )
+}
+
+/// Where `[test] command` runs: the root when it is a crate, then the
+/// crate of each `--code` folder (the nearest folder up from it with a
+/// `Cargo.toml`, below the folder that holds both it and the root) that
+/// no crate already listed holds; each once. Never a crate around the
+/// root: a project inside a workspace runs its own tests, not the
+/// workspace's.
+fn test_crates(root: &Path, code: &[PathBuf]) -> Vec<PathBuf> {
+    let whole = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let top = whole(root);
+    let mut crates: Vec<PathBuf> = vec![];
+    if root.join("Cargo.toml").is_file() {
+        crates.push(top.clone());
+    }
+    for dir in code {
+        let dir = whole(dir);
+        let home = dir
+            .ancestors()
+            .take_while(|d| !top.starts_with(d))
+            .find(|d| d.join("Cargo.toml").is_file());
+        let Some(home) = home else {
+            continue;
+        };
+        if !crates.iter().any(|c| home.starts_with(c)) {
+            crates.push(home.to_path_buf());
+        }
+    }
+    crates
 }
 
 /// `full` from the folder `root`, with `..` for code outside it

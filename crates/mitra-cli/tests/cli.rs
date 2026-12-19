@@ -709,6 +709,34 @@ fn code_outside_the_root_is_named_with_dot_dot() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// With no `--report`, `[test] command` runs in the crate of each
+/// `--code` folder outside the root as well, and the outputs are read
+/// as one report.
+#[test]
+fn the_test_command_runs_in_each_code_crate() {
+    let dir = std::env::temp_dir().join(format!("mitra-cli-crates-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let model = dir.join("model");
+    let src = dir.join("code/src");
+    std::fs::create_dir_all(&model).unwrap();
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(
+        model.join("mitra.toml"),
+        "[test]\ncommand = [\"sh\", \"-c\", \"echo 'test calc_divides ... ok'\"]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        model.join("calc.mitra"),
+        "subject calc {\n    fn div(a: integer, b: integer) -> q: integer;\n}\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("code/Cargo.toml"), "[package]\nname = \"code\"\n").unwrap();
+    std::fs::write(src.join("lib.rs"), "pub fn div(a: i64, b: i64) -> i64 { a / b }\n").unwrap();
+    let (_, out) = mitra_in(&model, &["explain", "calc.mitra", "--code", "../code/src"]);
+    assert!(out.contains("ran `sh -c echo 'test calc_divides ... ok'` in ../code: 1 tests, 1 passed"), "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// M008 says what to write: the require that gives another part's
 /// ensure, or the one to write when none does.
 #[test]

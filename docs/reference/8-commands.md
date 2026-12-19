@@ -21,7 +21,9 @@ mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --cl
 - `--report FILE`: what the tests printed, read instead of running them
   (`cargo test --no-fail-fast -- --show-output > report.txt 2>&1`), for CI.
   Without it, `explain`, `asks` and `blame` run `[test] command` at the root
-  when it has a `Cargo.toml`, and say how many tests ran and passed.
+  when it has a `Cargo.toml`, and in the crate of each `--code` folder
+  outside it (the nearest folder up with a `Cargo.toml`), read the outputs
+  as one report, and say where it ran and how many tests passed.
 - `--no-test`: run no tests and read no report.
 - `--store FILE`: measurements, reviews and ties written by hand.
 - `--points N`: the most points `check` tries per comparison (default 64).

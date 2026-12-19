@@ -113,7 +113,8 @@ fn div_by_two() {
 ```
 
 `mitra explain` runs the tests itself, at the project's root when it
-has a `Cargo.toml`, and reads which passed from what they printed:
+has a `Cargo.toml` and in the crate of each `--code` folder outside it,
+and reads which passed from what they printed:
 
 ```text
 mitra explain model.mitra --code src
