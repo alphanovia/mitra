@@ -286,6 +286,10 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   gives is the model's labelled one. The model's own functions of a
   part tied to the user's type are a trait, `NameModel`, implemented
   for it (Rust gives no new methods to another crate's type).
+- A contract tied to the user's trait is that trait (`pub use`). A
+  function of a tied part, an environment's too, is found in the part's
+  code, in an `impl` of the type or of a trait for it (`impl Network for
+  Internet`): the user's impl is used, not written again.
 - A function linked through its part's tie whose code has no function
   of its name is to generate, and said.
 - A function to generate is a task (below).

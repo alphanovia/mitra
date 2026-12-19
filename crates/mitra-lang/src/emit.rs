@@ -188,6 +188,11 @@ pub fn emit(
             continue;
         }
         cx.at = c.name.clone();
+        // A contract tied to a trait of the user's code is that trait.
+        if let Some(code) = cx.linked(&c.name) {
+            body.push_str(&format!("pub use {code} as {};\n\n", cx.name(&c.name)));
+            continue;
+        }
         body.push_str(&format!("pub trait {} {{\n", cx.name(&c.name)));
         for s in &c.functions {
             let takes: Vec<String> =
@@ -308,6 +313,11 @@ pub fn emit(
             body.push_str(&format!("impl {rust} {{\n{text}}}\n\n"));
         }
         for (c, text) in impls {
+            // The user's type and the user's trait: the user's code has
+            // the impl, its methods are called there.
+            if foreign && cx.linked(c).is_some() {
+                continue;
+            }
             body.push_str(&format!("impl {} for {rust} {{\n{text}}}\n\n", cx.name(c)));
         }
         let _ = part.kind == Kind::Environment;

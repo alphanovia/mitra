@@ -474,3 +474,49 @@ fn linked_code_that_breaks_a_fact_is_refused() {
     assert!(text.contains("error[G007]: your code for `Wc::lines` breaks its fact (\"a\") -> 1: fix the code, or the model"), "{text}");
     assert!(text.contains("tests of your linked code failed: the code disagrees with the model"), "{text}");
 }
+
+/// The user's code as it is often written (ouivibe's gaps 22 and 24): an
+/// environment whose functions are in an impl of the user's trait
+/// (`impl Network for Internet`), the contract tied to that trait, and an
+/// enum a macro declares, tied by the comment above the macro's call.
+/// Generate calls that code; nothing is left to generate.
+#[test]
+fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("net");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    std::fs::write(project.join("mitra.toml"), "[generate]\nname = \"net-app\"\n").unwrap();
+    std::fs::write(project.join("Cargo.toml"), "[package]\nname = \"net\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n").unwrap();
+    std::fs::write(
+        project.join("src/lib.rs"),
+        "macro_rules! enumeration {\n    ($name:ident { $($v:ident),* }) => {\n        #[derive(Clone, Copy, Debug, PartialEq)]\n        pub enum $name { $($v),* }\n    };\n}\n\n\
+         // mitra: implements Level\nenumeration! { Level { Low, High } }\n\n\
+         // mitra: implements Network\npub trait Network {\n    fn post(&self, body: &str) -> bool;\n}\n\n\
+         // mitra: implements Internet\n#[derive(Clone, Debug, Default, PartialEq)]\npub struct Internet {}\n\n\
+         impl Network for Internet {\n    fn post(&self, body: &str) -> bool { !body.is_empty() }\n}\n\n\
+         // mitra: implements App::highest\npub fn highest(levels: &[Level]) -> Level {\n    if levels.contains(&Level::High) { Level::High } else { Level::Low }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        project.join("src/net.mitra"),
+        "contract Network {\n    fn post(self, body: [~char]) -> ok: bool;\n}\n\n\
+         environment Internet {\n    record { }\n    impl Network {\n        fn post(self, body: [~char]) -> ok: bool;\n    }\n}\n\n\
+         subject enum Level { Low, High }\n\n\
+         subject App {\n    fn highest(levels: [Level]) -> l: Level;\n\
+         \x20   fn main(args: [[~char]]) -> exit: Exit {\n        let net = Internet {};\n\
+         \x20       if net.post(\"hi\") && highest([Level::Low, Level::High]) == Level::High { Exit::Success } else { Exit::Failure(1) }\n    }\n}\n",
+    )
+    .unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "src/net.mitra", "--code", "src", "--out", "app"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    assert!(text.contains("0 generated"), "{text}");
+    let lib = std::fs::read_to_string(project.join("app/src/lib.rs")).unwrap();
+    assert!(lib.contains("pub use net::Network as Network;"), "{lib}");
+    assert!(lib.contains("pub use net::Level as Level;"), "{lib}");
+    assert!(lib.contains("net::Internet::post(&net.clone(), &String::from(\"hi\"))"), "{lib}");
+    let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
+    let built = Command::new("cargo").current_dir(project.join("app")).env("CARGO_TARGET_DIR", &target).args(["build", "--quiet"]).output().unwrap();
+    assert!(built.status.success(), "{}\n{lib}", String::from_utf8_lossy(&built.stderr));
+    assert_eq!(Command::new(target.join("debug/net-app")).status().unwrap().code(), Some(0));
+}

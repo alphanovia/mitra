@@ -19,6 +19,16 @@ then its name: `src/lib.rs/div`. The file is read from the project's
 root (the folder of `mitra.toml`), wherever the model sits; code
 outside the root is named with `..`, `../server/src/lib.rs/div`.
 
+A contract is tied to a Rust `trait`, `// mitra: implements Network`
+above `pub trait Network`. A type a macro declares is tied by the
+comment above the macro's call; the item is the one the comment names,
+by its last name, and its shape is not checked (no struct is read):
+
+```rust
+// mitra: implements Level
+enumeration! { Level { Low, High } }
+```
+
 ## Where the model lives
 
 A model file can sit anywhere in the project. The habit Mitra suggests

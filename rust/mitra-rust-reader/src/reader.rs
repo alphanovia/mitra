@@ -121,7 +121,16 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
             cfg_test |= trimmed.starts_with("#[cfg(test)]");
             continue;
         }
-        let item = item(trimmed);
+        let mut item = item(trimmed);
+        // A type a macro declares (`enumeration! { Level, … }`): what the
+        // `implements` above it names, by its last name.
+        if item.is_none() && is_macro_call(trimmed) {
+            if let Some(Pending::Implements(path)) = pending.iter().map(|(p, _)| p).find(|p| matches!(p, Pending::Implements(_))) {
+                if let Some(last) = path.names.last() {
+                    item = Some((Item::Type, last.clone()));
+                }
+            }
+        }
         let mut names: Vec<String> = around.iter().map(|(n, _)| n.clone()).collect();
         if let Some(name) = item.as_ref().map(|(_, n)| n.clone()).or_else(|| value(trimmed)) {
             let mut path = base.clone();
@@ -243,6 +252,16 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
     reading
 }
 
+/// Whether a line calls a macro at item level: `name! {`, `name!(`,
+/// `path::name! [`.
+fn is_macro_call(line: &str) -> bool {
+    let Some(bang) = line.find('!') else { return false };
+    let head = &line[..bang];
+    !head.is_empty()
+        && head.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ':')
+        && line[bang + 1..].trim_start().starts_with(['{', '(', '['])
+}
+
 /// A tie of `item`, when the model has it: a part, record or function.
 fn implements(
     reading: &mut RustReading,
@@ -253,7 +272,8 @@ fn implements(
     base: &[String],
     names: &[String],
 ) {
-    let known = model.parts.iter().any(|p| match &item.names[..] {
+    let contract = matches!(&item.names[..], [name] if model.contracts.iter().any(|c| c.name == *name));
+    let known = contract || model.parts.iter().any(|p| match &item.names[..] {
         [part] => *part == p.name,
         [part, name] => {
             *part == p.name

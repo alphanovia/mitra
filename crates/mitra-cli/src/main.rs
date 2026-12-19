@@ -1283,7 +1283,9 @@ fn emit_out(
     // A function linked through the part it is in, tied whole, is that
     // code's own function of its name.
     let mut places = ties.clone();
-    for step in plan.steps.iter().filter(|s| s.way == mitra_lang::plan::Way::Link) {
+    // (an environment's function too: its code may be in an impl of a
+    // trait, `impl Network for Internet`).
+    for step in plan.steps.iter().filter(|s| matches!(s.way, mitra_lang::plan::Way::Link | mitra_lang::plan::Way::World)) {
         if let Some((part, name)) = step.path.rsplit_once("::") {
             if let (false, Some(at)) = (places.contains_key(&step.path), ties.get(part)) {
                 places.insert(step.path.clone(), format!("{at}/{name}"));
