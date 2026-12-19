@@ -260,10 +260,17 @@ generate: wrote /tmp/wc: the rlib library `wc` and the program `wc` (2 compiled,
   "staticlib"` or `"cdylib"` makes it a static or dynamic one too.
 - A part is a struct, a contract a trait, a body a Rust function that
   gives the same result (integers are `BigInt`, checked).
-- A linked function or record calls the user's own code: through its
+- A linked function, record or enum is the user's own code: through its
   crate when the code is in a crate's library (the crate written
   depends on it), else taken in where it is (`#[path]`). Code of a
   program (`src/main.rs`, `src/bin/`) cannot be called: G005.
+- The user's code is called as it is written: what it takes by
+  reference (`&str`, `&[T]`, `&self`) is lent, and a plain tuple it
+  gives is the model's labelled one. The model's own functions of a
+  part tied to the user's type are a trait, `NameModel`, implemented
+  for it (Rust gives no new methods to another crate's type).
+- A function linked through its part's tie whose code has no function
+  of its name is to generate, and said.
 - A function to generate is a `todo!` for now, and said:
   `todo  Wc::lines: to be generated`.
 - A form the emitter does not write yet is refused (G004), and nothing

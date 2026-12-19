@@ -65,9 +65,11 @@ fn code_tied_in_a_program_is_refused() {
         .unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.status.code(), Some(1), "{text}");
-    for f in ["Server::serve", "Cli::chat", "Server::admits"] {
+    for f in ["Server::serve", "Cli::chat"] {
         assert!(text.contains(&format!("error[G005]: `{f}` is tied to `src/bin/")), "{f}: {text}");
     }
+    // A body tied in a program is compiled, not called: no G005.
+    assert!(!text.contains("`Server::admits` is tied"), "{text}");
     assert!(!dir.exists());
 }
 
@@ -200,4 +202,53 @@ fn a_form_the_emitter_does_not_write_is_refused_and_nothing_is_written() {
     assert!(text.contains("error[G004]: `P::f` holds `within`"), "{text}");
     assert!(!dir.join("gen").exists());
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Code of the user's own library crate, as it is written: an enum and a
+/// record of its own (taken, not written again), a method on `&self` and
+/// functions taking `&str` and `&[T]` (lent), and the model's own
+/// functions on its type (a trait, `LightModel`, since a type of
+/// another crate takes no new methods).
+#[test]
+fn the_users_crate_is_called_as_it_is_written() {
+    let project = std::env::temp_dir().join(format!("mitra-shop-{}", std::process::id()));
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    std::fs::write(project.join("mitra.toml"), "[generate]\nname = \"shop-app\"\n").unwrap();
+    std::fs::write(project.join("Cargo.toml"), "[package]\nname = \"shop\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n").unwrap();
+    std::fs::write(
+        project.join("src/lib.rs"),
+        "// mitra: implements Color\n#[derive(Clone, Debug, PartialEq)]\npub enum Color { Red, Green }\n\n\
+         // mitra: implements Light\n#[derive(Clone, Debug, PartialEq)]\npub struct Light { pub color: Color, pub label: String }\n\n\
+         impl Light {\n    // mitra: implements Light::named\n    pub fn named(&self, prefix: &str) -> bool { self.label.starts_with(prefix) }\n}\n\n\
+         // mitra: implements Light::shout\npub fn shout(words: &[String]) -> String { words.join(\" \").to_uppercase() }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        project.join("src/shop.mitra"),
+        "subject enum Color { Red, Green }\n\n\
+         subject Light {\n    record { color: Color, label: [~char] }\n\
+         \x20   fn named(self, prefix: [~char]) -> ok: bool;\n\
+         \x20   fn shout(words: [[~char]]) -> s: [~char];\n\
+         \x20   fn green(self) -> g: Light { Light { color: Color::Green, label: self.label } }\n\
+         \x20   fn main(args: [[~char]]) -> exit: Exit {\n\
+         \x20       let l = Light { color: Color::Red, label: \"lamp\" }.green();\n\
+         \x20       if l.named(\"la\") && l.color == Color::Green && shout(args) == \"A B\" { Exit::Success } else { Exit::Failure(1) }\n\
+         \x20   }\n}\n",
+    )
+    .unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "src/shop.mitra", "--code", "src", "--out", "app"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    let lib = std::fs::read_to_string(project.join("app/src/lib.rs")).unwrap();
+    assert!(lib.contains("pub use shop::Color as Color;"), "{lib}");
+    assert!(lib.contains("pub use shop::Light as Light;"), "{lib}");
+    assert!(lib.contains("pub trait LightModel {"), "{lib}");
+    assert!(lib.contains("shop::shout(&words)"), "{lib}");
+    let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
+    let built = Command::new("cargo").current_dir(project.join("app")).env("CARGO_TARGET_DIR", &target).args(["build", "--quiet"]).output().unwrap();
+    assert!(built.status.success(), "{}\n{lib}", String::from_utf8_lossy(&built.stderr));
+    let run = |args: &[&str]| Command::new(target.join("debug/shop-app")).args(args).status().unwrap().code();
+    assert_eq!(run(&["a", "b"]), Some(0));
+    assert_eq!(run(&["c"]), Some(1));
+    std::fs::remove_dir_all(&project).ok();
 }

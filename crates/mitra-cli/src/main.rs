@@ -1065,6 +1065,8 @@ fn emit_out(
                 crates.insert(file, module);
                 depends.insert(package, dir);
             }
+            // A body compiled is written, not called: its tie is no link.
+            Code::Program if plan.steps.iter().any(|st| st.path == *item && st.way != mitra_lang::plan::Way::Link) => {}
             Code::Program => in_programs.push(Error {
                 code: mitra_lang::catalogue::G005,
                 at: mitra_lang::model::Path::to(&item.split("::").collect::<Vec<_>>()),
@@ -1075,7 +1077,27 @@ fn emit_out(
             Code::Loose => {}
         }
     }
-    let emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &root.display().to_string());
+    // Which inputs each linked function's code takes by reference.
+    let mut borrows = BTreeMap::new();
+    // A function linked through the part it is in, tied whole, is that
+    // code's own function of its name.
+    let mut places = ties.clone();
+    for step in plan.steps.iter().filter(|s| s.way == mitra_lang::plan::Way::Link) {
+        if let Some((part, name)) = step.path.rsplit_once("::") {
+            if let (false, Some(at)) = (places.contains_key(&step.path), ties.get(part)) {
+                places.insert(step.path.clone(), format!("{at}/{name}"));
+            }
+        }
+    }
+    for (item, place) in &places {
+        let segs: Vec<&str> = place.split('/').collect();
+        let Some(k) = segs.iter().position(|s| s.ends_with(".rs")) else { continue };
+        let Ok(text) = std::fs::read_to_string(root.join(segs[..=k].join("/"))) else { continue };
+        if let Some(lent) = lent_inputs(&text, &segs[k + 1..]) {
+            borrows.insert(item.clone(), lent);
+        }
+    }
+    let emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &root.display().to_string());
     let folder = std::fs::canonicalize(root).ok().and_then(|r| r.file_name().map(|n| n.to_string_lossy().to_string()));
     let name = settings.name.clone().or(folder).unwrap_or_else(|| "program".to_string());
     let library = name.replace('-', "_");
@@ -1149,7 +1171,7 @@ fn emit_out(
     write(&dir.join("src/lib.rs"), &emitted.rust)?;
     for (program, entry, call) in &programs {
         let text = format!(
-            "// Written by `mitra generate` from the model: change the model, not this file.\n// The program whose entry is `{entry}`.\n\nfn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    mitra_std::exit_code({library}::{call}(args))\n}}\n"
+            "// Written by `mitra generate` from the model: change the model, not this file.\n// The program whose entry is `{entry}`.\n\n#[allow(unused_imports)]\nuse {library}::*;\n\nfn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    mitra_std::exit_code({library}::{call}(args))\n}}\n"
         );
         write(&dir.join(format!("src/bin/{program}.rs")), &text)?;
     }
@@ -1224,4 +1246,60 @@ fn library_of(file: &Path) -> Option<Code> {
         }
     }
     Some(Code::Library { package, dir, module: module.join("::") })
+}
+
+/// Which inputs of the function at `item` in Rust `text` (`["Speech",
+/// "bytes"]`: the `fn bytes` after `impl Speech`) are references (`&str`,
+/// `&[T]`, `&self`). None when the function is not found.
+fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<bool>> {
+    let (name, owner) = match item {
+        [] => return None,
+        [.., owner, name] => (*name, Some(*owner)),
+        [name] => (*name, None),
+    };
+    let opens = |at: usize| {
+        let rest = &text[at + 3 + name.len()..];
+        rest.trim_start().starts_with('(') || rest.starts_with('<')
+    };
+    let starts: Vec<usize> = text.match_indices(&format!("fn {name}")).map(|(k, _)| k).filter(|k| opens(*k)).collect();
+    let at = match owner {
+        Some(o) => {
+            let impl_at = text.match_indices("impl").map(|(k, _)| k).find(|k| {
+                let line = text[*k..].lines().next().unwrap_or("");
+                line.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == o)
+            });
+            starts.iter().copied().find(|k| impl_at.is_none_or(|i| *k > i)).or(starts.first().copied())?
+        }
+        None => *starts.first()?,
+    };
+    // The inputs, between the first `(` and its `)`.
+    let open = at + text[at..].find('(')?;
+    let mut depth = 0;
+    let mut inputs = vec![String::new()];
+    for c in text[open + 1..].chars() {
+        match c {
+            '(' | '<' | '[' => depth += 1,
+            ')' if depth == 0 => break,
+            ')' | '>' | ']' => depth -= 1,
+            ',' if depth == 0 => {
+                inputs.push(String::new());
+                continue;
+            }
+            _ => {}
+        }
+        if let Some(last) = inputs.last_mut() {
+            last.push(c);
+        }
+    }
+    Some(
+        inputs
+            .iter()
+            .map(|i| i.trim())
+            .filter(|i| !i.is_empty())
+            .map(|i| match i.ends_with("self") {
+                true => i.starts_with('&'),
+                false => i.split_once(':').is_some_and(|(_, t)| t.trim_start().starts_with('&')),
+            })
+            .collect(),
+    )
 }

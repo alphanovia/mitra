@@ -42,6 +42,8 @@ struct Cx<'a> {
     methods: BTreeSet<String>,
     /// Each function tied to code: the module and the item path there.
     links: BTreeMap<String, (String, String)>,
+    /// Which inputs each linked function's code takes by reference.
+    borrows: &'a BTreeMap<String, Vec<bool>>,
     refused: Vec<Error>,
     at: String,
 }
@@ -90,8 +92,17 @@ fn std_part(p: &Part) -> bool {
 /// `crates` names, for a file of a library crate the program depends on
 /// (`src/harness/care.rs`), its module there (`assistant::harness::care`):
 /// code tied there is called through the crate, and other code is taken
-/// in where it is (`#[path]`).
-pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, crates: &BTreeMap<String, String>, root: &str) -> Emitted {
+/// in where it is (`#[path]`). `borrows` names, for a linked function,
+/// which of its inputs (`self` left out) the code takes by reference
+/// (`&str`, `&[T]`): those are lent, the others given.
+pub fn emit(
+    model: &Model,
+    plan: &Plan,
+    ties: &BTreeMap<String, String>,
+    crates: &BTreeMap<String, String>,
+    borrows: &BTreeMap<String, Vec<bool>>,
+    root: &str,
+) -> Emitted {
     // Names: last segment when unique.
     let mut all: Vec<String> = vec![];
     for p in &model.parts {
@@ -136,7 +147,7 @@ pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, crates:
         };
         links.insert(item.clone(), (module, segs[k + 1..].join("::")));
     }
-    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, refused: vec![], at: String::new() };
+    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new() };
     let mut out = String::new();
     let mut todo = vec![];
     let mut body = String::new();
@@ -197,6 +208,15 @@ pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, crates:
         }
         for e in &part.enums {
             own |= e.name == part.name;
+            // An enum tied to code is that code's: taken, not written again.
+            let tied = match e.name == part.name {
+                true => part.name.clone(),
+                false => Path::to(&[&part.name, crate::model::own(&e.name)]).to_string(),
+            };
+            if let Some(code) = cx.linked(&tied) {
+                body.push_str(&format!("pub use {code} as {};\n\n", cx.name(&e.name)));
+                continue;
+            }
             let params = params(&e.params);
             let mut variants = String::new();
             for (v, ts) in &e.variants {
@@ -214,7 +234,7 @@ pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, crates:
         }
         // Its functions: those a contract asks in that contract's impl.
         let in_impl: BTreeMap<&str, &str> = part.implements.iter().flat_map(|i| i.functions.iter().map(move |f| (f.as_str(), i.contract.as_str()))).collect();
-        let mut inherent = String::new();
+        let mut inherent: Vec<(String, String)> = vec![];
         let mut impls: BTreeMap<&str, String> = BTreeMap::new();
         for f in &part.functions {
             let path = format!("{}::{}", part.name, f.name);
@@ -224,17 +244,26 @@ pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, crates:
             }
             let f = model.generics.written(&path).unwrap_or(f);
             cx.at = path.clone();
-            let text = function(&mut cx, f, &path, w, in_impl.contains_key(f.name.as_str()), &mut todo);
+            let it = function(&mut cx, f, &path, w, &mut todo);
             match in_impl.get(f.name.as_str()) {
-                Some(c) => impls.entry(c).or_default().push_str(&text),
-                None => inherent.push_str(&text),
+                Some(c) => impls.entry(c).or_default().push_str(&written("", &it)),
+                None => inherent.push(it),
             }
         }
         if !own && (!inherent.is_empty() || !impls.is_empty()) {
             body.push_str(&format!("#[derive(Clone, Debug, Default, PartialEq)]\npub struct {rust} {{}}\n\n"));
         }
-        if !inherent.is_empty() {
-            body.push_str(&format!("impl {rust} {{\n{inherent}}}\n\n"));
+        // A type of another crate (the code its part is tied to) takes no
+        // methods of this one: they are a trait's, `{rust}Model`, which
+        // the library implements for it.
+        let foreign = own && cx.linked(&part.name).is_some();
+        if foreign && !inherent.is_empty() {
+            let sigs: String = inherent.iter().map(|(sig, _)| format!("    {sig};\n")).collect();
+            let text: String = inherent.iter().map(|it| written("", it)).collect();
+            body.push_str(&format!("/// `{}` of the model, on the code it is tied to.\npub trait {rust}Model {{\n{sigs}}}\n\nimpl {rust}Model for {rust} {{\n{text}}}\n\n", part.name));
+        } else if !inherent.is_empty() {
+            let text: String = inherent.iter().map(|it| written("pub ", it)).collect();
+            body.push_str(&format!("impl {rust} {{\n{text}}}\n\n"));
         }
         for (c, text) in impls {
             body.push_str(&format!("impl {} for {rust} {{\n{text}}}\n\n", cx.name(c)));
@@ -249,6 +278,14 @@ pub fn emit(model: &Model, plan: &Plan, ties: &BTreeMap<String, String>, crates:
             labelled_name(&labels),
             ps.join(", "),
             fields.concat()
+        ));
+        // The same items, unlabelled (an `until` step may give them so).
+        let items: Vec<String> = labels.iter().enumerate().map(|(k, l)| format!("{}: t.{k}", ident(l))).collect();
+        body.push_str(&format!(
+            "impl<{ps}> From<({ps},)> for {name}<{ps}> {{\n    fn from(t: ({ps},)) -> Self {{\n        {name} {{ {} }}\n    }}\n}}\n\n",
+            items.join(", "),
+            ps = ps.join(", "),
+            name = labelled_name(&labels)
         ));
     }
 
@@ -361,7 +398,9 @@ fn with_args(name: String, args: &[String]) -> String {
 }
 
 /// One function, in its part's `impl` (or a contract's, `in_impl`).
-fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, in_impl: bool, todo: &mut Vec<String>) -> String {
+/// A function as Rust: its signature (`fn f(x: BigInt) -> bool`) and its
+/// body.
+fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<String>) -> (String, String) {
     let name = ident(strip_instance(&f.name));
     let mut generics: Vec<String> = f
         .params
@@ -379,19 +418,30 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, in_impl: bool, todo
     };
     let takes: Vec<String> = f.takes.iter().map(|(n, t)| if n == "self" { "&self".to_string() } else { format!("{}: {}", ident(n), ty(cx, t)) }).collect();
     let gives = ty(cx, &f.gives.1);
-    let public = if in_impl { "" } else { "pub " };
-    let args: Vec<String> = f.takes.iter().map(|(n, _)| if n == "self" { "self.clone()".to_string() } else { ident(n) }).collect();
+    let given: Vec<String> = f.takes.iter().map(|(n, _)| if n == "self" { "self.clone()".to_string() } else { ident(n) }).collect();
+    let args = lent(cx, path, given);
+    // Linked through its part, but the part's code has no function of its
+    // name: it is to generate, not to call (the call would be itself).
+    let found = cx.links.contains_key(path) || cx.borrows.contains_key(path);
     let code = match (way, &f.body) {
         (Way::Compile, Some(b)) => ex(cx, b),
+        _ if !found && cx.linked(path).is_some() => {
+            todo.push(format!("{path} (its part's code has no `{}`)", strip_instance(&f.name)));
+            format!("todo!(\"mitra generate: `{path}` is to be generated; its part's code has none\")")
+        }
         _ => match cx.linked(path) {
-            Some(code) => format!("{code}({})", args.join(", ")),
+            Some(code) => labelled_from(cx, path, format!("{code}({})", args.join(", "))),
             None => {
                 todo.push(path.to_string());
                 format!("todo!(\"mitra generate: `{path}` is to be generated; its code is not written yet\")")
             }
         },
     };
-    format!("    {public}fn {name}{generics}({}) -> {gives} {{\n        {code}\n    }}\n", takes.join(", "))
+    (format!("fn {name}{generics}({}) -> {gives}", takes.join(", ")), code)
+}
+
+fn written(public: &str, (sig, code): &(String, String)) -> String {
+    format!("    {public}{sig} {{\n        {code}\n    }}\n")
 }
 
 fn arg(cx: &mut Cx, args: &[Arg<Op>], k: usize) -> String {
@@ -515,7 +565,7 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
             let pattern = carried_pattern(cx, args.first(), &d.binds);
             let next = carried_pattern(cx, args.first(), &b.binds);
             format!(
-                "{{ let mut carried = {init}; loop {{ let {pattern} = carried.clone(); if {} {{ break carried; }} carried = {{ let {next} = carried; {} }}; }} }}",
+                "{{ let mut carried = {init}; loop {{ let {pattern} = carried.clone(); if {} {{ break carried; }} carried = {{ let {next} = carried; From::from({}) }}; }} }}",
                 ex(cx, &d.body),
                 ex(cx, &b.body)
             )
@@ -562,11 +612,40 @@ fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
     }
     let path = strip_instance(path);
     let Some((part, name)) = path.rsplit_once("::") else { return cx.no("a call of no part's function") };
+    // The code a tie names, found: called where it is, lent what it
+    // takes by reference.
+    if cx.borrows.contains_key(path) {
+        if let Some(code) = cx.linked(path) {
+            let items = lent(cx, path, items);
+            let called = format!("{code}({})", items.join(", "));
+            return labelled_from(cx, path, called);
+        }
+    }
     if cx.methods.contains(path) {
         return method(name, &items);
     }
     let _ = cx.model;
     format!("{}::{}({})", cx.name(part), ident(name), items.join(", "))
+}
+
+/// `called`, a call of the code tied at `path`: a labelled tuple the
+/// model gives is a plain one in the code, made labelled.
+fn labelled_from(cx: &mut Cx, path: &str, called: String) -> String {
+    let (part, name) = path.rsplit_once("::").unwrap_or(("", path));
+    let gives = cx.model.parts.iter().find(|p| p.name == part).and_then(|p| p.functions.iter().find(|f| f.name == name)).map(|f| f.gives.1.clone());
+    match gives {
+        Some(t @ Type::Record(_)) if matches!(&t, Type::Record(r) if r.name.is_empty() && r.fields.iter().any(|(l, _)| l.parse::<usize>().is_err())) => {
+            format!("<{}>::from({called})", ty(cx, &t))
+        }
+        _ => called,
+    }
+}
+
+/// `items`, the inputs of a call of the code tied at `path`: each its
+/// code takes by reference (`&str`, `&self`) lent.
+fn lent(cx: &Cx, path: &str, items: Vec<String>) -> Vec<String> {
+    let lent = cx.borrows.get(path).cloned().unwrap_or_default();
+    items.into_iter().enumerate().map(|(k, i)| if lent.get(k) == Some(&true) { format!("&{i}") } else { i }).collect()
 }
 
 fn method(m: &str, items: &[String]) -> String {
