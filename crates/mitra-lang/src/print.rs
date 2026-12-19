@@ -48,8 +48,9 @@ pub fn print(model: &Model) -> String {
     let mut seen_parts = BTreeSet::new();
     let nested: BTreeSet<&String> = model.parts.iter().flat_map(|p| &p.inner).collect();
     for part in &model.parts {
-        // A nested part is written inside the part that holds it.
-        if nested.contains(&part.name) {
+        // A nested part is written inside the part that holds it; the
+        // `Parts` enum of a part's inner parts is Mitra's (gap 34).
+        if nested.contains(&part.name) || crate::parse::is_parts_part(model, part) {
             continue;
         }
         let first = seen_parts.insert(part.name.clone());
@@ -1069,6 +1070,17 @@ pub fn givens(w: &crate::model::Given) -> String {
 }
 
 /// `(a: 0..10) where a > 5`, as written.
+/// A variant as a model writes it: its name alone, but the whole path
+/// for a part's `Parts`, whose variants are never found by name alone.
+fn variant_name(e: &crate::simulation::Enum, i: usize) -> String {
+    let name = e.variants.get(i).map(|(n, _)| n.as_str()).unwrap_or("?");
+    if e.name == crate::parse::PARTS || e.name.ends_with(&format!("::{}", crate::parse::PARTS)) {
+        format!("{}::{name}", e.name)
+    } else {
+        name.to_string()
+    }
+}
+
 pub fn print_set(s: &Set) -> String {
     let calling = Calling::default();
     let cx = Cx {
@@ -1236,7 +1248,7 @@ pub fn value(v: &Value) -> String {
         Value::Unknown(_) | Value::Any(_) => "_".to_string(),
         Value::Named(_, n) => format!("#{n}"),
         Value::Variant(e, i, holds) => {
-            let name = e.variants.get(*i).map(|(n, _)| n.as_str()).unwrap_or("?");
+            let name = variant_name(e, *i);
             match (holds.is_empty(), e.fields_of(*i)) {
                 (true, _) => name.to_string(),
                 (false, Some(fields)) => format!(
@@ -1490,7 +1502,7 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
         (_, _, false) => bad,
         // `None`, `Some(x)`.
         (Op::Variant(en, i), n, _) if en.variants.get(*i).is_some_and(|(_, ts)| ts.len() == n) => {
-            let name = &en.variants[*i].0;
+            let name = &variant_name(en, *i);
             match n {
                 0 => (name.clone(), ATOM),
                 _ if en.fields_of(*i).is_some() => {

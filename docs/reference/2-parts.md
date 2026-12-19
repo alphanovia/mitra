@@ -121,6 +121,34 @@ always whole: `review agree::Settings::Settings holds by "human:ana";`
 (the record of the data part `agree::Settings` is at its own name,
 `Settings`, inside it).
 
+### The parts of a part, as an enum
+
+A part that holds parts has an enum Mitra writes for it, `Parts`, with
+one variant per inner part, by its own name, in the order written:
+`Containers::Parts::Edge`. It names the parts themselves, not values
+of them, so an aspect of the system (where each part runs, who may use
+it) is said of the parts as they are, and follows them: add a part, and
+a `match` that misses it is refused (P006). It holds the direct inner
+parts only (`Containers::Webapp::Parts` for those of `Webapp`), is never
+written back, and a part of the model named `Parts` takes its place.
+
+```mitra
+subject enum Container { Webapp, Worker }
+subject Containers {
+    subject Edge { fn up() -> b: bool { true } }
+    subject Backlog { fn up() -> b: bool { true } }
+}
+subject Deploy {
+    use Container;
+    fn runs_in(p: Containers::Parts) -> c: Container {
+        match p { Edge => Container::Webapp, Backlog => Container::Worker }
+    } where {
+        examples { (Containers::Parts::Edge) -> Container::Webapp }
+    }
+    claim placed: all p: Containers::Parts { runs_in(p) == Container::Webapp || p == Containers::Parts::Backlog };
+}
+```
+
 ## A part is a type
 
 A part may hold one nameless `record { … }`: its data. The part is then

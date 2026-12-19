@@ -3330,7 +3330,8 @@ fn static_gaps(model: &Model) -> Vec<Finding> {
     for part in &model.parts {
         // The world's enums, and std's (what users make of them), aside.
         let std = part.file.as_deref().is_some_and(|f| f.starts_with("std/"));
-        if part.kind == crate::model::Kind::Environment || std {
+        // A part's `Parts` enum names parts: no body need make each.
+        if part.kind == crate::model::Kind::Environment || std || crate::parse::is_parts_part(model, part) {
             continue;
         }
         for en in &part.enums {

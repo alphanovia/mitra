@@ -587,7 +587,10 @@ impl Context {
                     shapes.enums.insert(e.name.clone(), e.variants.clone());
                     shapes.enum_fields.insert(e.name.clone(), e.fields.clone());
                     params.insert(e.name.clone(), e.params.clone());
-                    for (v, _) in &e.variants {
+                    // A `Parts` enum's variants are its parts' names: found
+                    // through its path or a `match` on it, never alone.
+                    let parts = is_parts_part(model, part);
+                    for (v, _) in e.variants.iter().filter(|_| !parts) {
                         variants.entry(v.clone()).or_default().push(e.name.clone());
                     }
                 }
@@ -5060,9 +5063,9 @@ impl<'c> Parser<'c> {
                             (Some(written.len() - 1), binds)
                         }
                         Some(e) => {
-                            let v = names.last().cloned().unwrap_or_default();
-                            let wrong_enum = names.len() == 2 && names[0] != e.name;
-                            let Some(i) = e.variant(&v).filter(|_| names.len() <= 2 && !wrong_enum)
+                            let v = names.last().map(|n| n.rsplit("::").next().unwrap_or(n).to_string()).unwrap_or_default();
+                            let wrong_enum = !variant_path_fits(&e.name, &names);
+                            let Some(i) = e.variant(&v).filter(|_| !wrong_enum)
                             else {
                                 let message = format!(
                                     "`{}` is no variant of `{}`, which `match` reads here",
@@ -5370,9 +5373,9 @@ impl<'c> Parser<'c> {
             };
             return Ok(Place::Variant(0, binds));
         };
-        let v = names.last().cloned().unwrap_or_default();
-        let wrong_enum = names.len() == 2 && names[0] != e.name;
-        let Some(i) = e.variant(&v).filter(|_| names.len() <= 2 && !wrong_enum) else {
+        let v = names.last().map(|n| n.rsplit("::").next().unwrap_or(n).to_string()).unwrap_or_default();
+        let wrong_enum = !variant_path_fits(&e.name, &names);
+        let Some(i) = e.variant(&v).filter(|_| !wrong_enum) else {
             if names.len() == 1 && named.is_none() && binds.is_empty() && v.chars().next().is_some_and(|c| c.is_lowercase() || c == '_') {
                 return Ok(Place::Any(Some(v)));
             }
@@ -7047,6 +7050,95 @@ fn declared_in(text: &str) -> Result<BTreeSet<String>> {
 /// `load`, with the files of a project, or none (`parse`): then only
 /// Mitra's standard model is read, and a part no file declares is left
 /// to `check`.
+/// The name of the enum Mitra writes in each part that holds parts: one
+/// variant per inner part, by its own name (the user's A on gap 34,
+/// 2026-12-19): `Containers::Parts::Webapp`. Kept in step with the parts.
+pub const PARTS: &str = "Parts";
+
+/// Each part's `Parts` enum (gap 34): a part of its own inside it,
+/// `Containers::Parts`, as `subject enum Parts { … }` would be, one
+/// variant per inner part in the order written, holding nothing. Not in
+/// the part's `inner`, nor written back by `print`.
+fn parts_enums(model: &mut Model) {
+    let made: Vec<String> = model.parts.iter().filter(|p| is_parts_part(model, p)).map(|p| p.name.clone()).collect();
+    model.parts.retain(|p| !made.contains(&p.name));
+    let mut added = vec![];
+    let data = |name: &String| {
+        model.parts.iter().any(|p| {
+            p.name == *name
+                && p.functions.is_empty()
+                && p.inner.is_empty()
+                && p.records.len() + p.enums.len() == 1
+                && (p.records.iter().any(|r| r.name == p.name) || p.enums.iter().any(|e| e.name == p.name))
+        })
+    };
+    for part in &model.parts {
+        let inner: Vec<&String> = part.inner.iter().filter(|i| !data(i)).collect();
+        if inner.is_empty() {
+            continue;
+        }
+        let name = format!("{}::{PARTS}", part.name);
+        // A part of that name the model writes is its own: Mitra writes none.
+        if part.inner.contains(&name) {
+            continue;
+        }
+        let variants: Vec<(String, Vec<Type>)> =
+            inner.iter().map(|p| (p.rsplit("::").next().unwrap_or(p).to_string(), vec![])).collect();
+        added.push(Part {
+            name: name.clone(),
+            kind: part.kind,
+            uses: vec![],
+            records: vec![],
+            enums: vec![crate::model::Enum { name, params: vec![], fields: vec![vec![]; variants.len()], variants }],
+            functions: vec![],
+            implements: vec![],
+            requires: vec![],
+            ensures: vec![],
+            claims: vec![],
+            inner: vec![],
+            file: part.file.clone(),
+            idle_uses: vec![],
+            tests: vec![],
+            worlds: vec![],
+        });
+    }
+    model.parts.extend(added);
+}
+
+/// Whether `p` is the `Parts` part Mitra wrote of its outer part's inner
+/// parts (gap 34).
+pub fn is_parts_part(model: &Model, p: &Part) -> bool {
+    let Some(outer) = p.name.strip_suffix(&format!("::{PARTS}")) else { return false };
+    let Some(outer) = model.parts.iter().find(|o| o.name == outer) else { return false };
+    let [e] = &p.enums[..] else { return false };
+    let data = |name: &String| {
+        model.parts.iter().any(|q| {
+            q.name == *name
+                && q.functions.is_empty()
+                && q.inner.is_empty()
+                && q.records.len() + q.enums.len() == 1
+                && (q.records.iter().any(|r| r.name == q.name) || q.enums.iter().any(|e| e.name == q.name))
+        })
+    };
+    let inner: Vec<&String> = outer.inner.iter().filter(|i| !data(i)).collect();
+    !outer.inner.contains(&p.name)
+        && p.records.is_empty()
+        && p.functions.is_empty()
+        && e.variants.len() == inner.len()
+        && e.variants.iter().zip(inner).all(|((v, held), i)| held.is_empty() && i.rsplit("::").next() == Some(v.as_str()))
+}
+
+/// Whether a pattern's path may name a variant of the enum `en`: the
+/// variant alone or after its enum's name; for a `Parts` enum (gap 34),
+/// any path that ends in the part, `Edge`, `Containers::Edge`,
+/// `Parts::Edge`, as a part's name is read whole.
+fn variant_path_fits(en: &str, names: &[String]) -> bool {
+    if en == PARTS || en.ends_with(&format!("::{PARTS}")) {
+        return true;
+    }
+    names.len() == 1 || (names.len() == 2 && names[0] == en)
+}
+
 fn files(
     source: &str,
     project: Option<&Project>,
@@ -7234,6 +7326,7 @@ fn files(
         all.ties.extend(f.first.ties.iter().cloned());
     }
     let mut all = all;
+    parts_enums(&mut all);
     crate::model::settle_supers(&mut all);
     crate::higher::settle_fn_inputs(&mut all);
     let context = Context::of(&all);
@@ -7260,6 +7353,7 @@ fn files(
         model.examples.extend(read.examples);
         model.ties.extend(read.ties);
     }
+    parts_enums(&mut model);
     // Each use that changes nothing (A028): no name written alone is
     // found through it, and its `from`, if any, chooses nothing, as one
     // folder alone declares the part.
