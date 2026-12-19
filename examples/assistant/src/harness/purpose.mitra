@@ -31,7 +31,7 @@ subject Experience {
 // The request, built by software each turn, for the model that will read it.
 subject Composer {
     fn compose(a: Ask, c: Context, h: Habits, llm: Llm) -> request: [~char] where {
-        claim fits: request.len() + llm.reserve <= llm.window;
+        claim fits: i64::narrow(request.len()) + llm.reserve <= llm.window;
     }
     require relevant: Purpose::relevant;
     ensure keeps_pin: "the request holds the ask whole";                          // measured

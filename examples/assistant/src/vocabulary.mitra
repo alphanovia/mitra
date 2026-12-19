@@ -10,12 +10,12 @@
 subject enum Device { Phone, Computer, Wearable }
 // One paired device: its household, its kind, and its number in the
 // household (two phones are two holders). What a token names.
-subject record Holder { household: integer, device: Device, number: integer }
+subject record Holder { household: i64, device: Device, number: i64 }
 // Who wrote a message: a paired device, or the assistant.
 subject enum Party { Client(Holder), Assistant }
 // CHOICE TO CONFIRM (C1): an id is its author and the author's own count,
 // so ids never clash and a retry sends the same id again.
-subject record MessageId { from: Party, n: integer }
+subject record MessageId { from: Party, n: i64 }
 // Recorded voice. The code holds its bytes; the model states none.
 subject record Audio { .. }
 // What was sent, as it was sent. It never changes.
@@ -51,13 +51,13 @@ subject enum Note {
     Speech(Audio),             // a reply, spoken, for a client that speaks
     Delivered,                 // the reply reached its client
     Held(Hold),                // a call waits for the owner's yes, under a code
-    Confirmed(integer),        // the owner said yes to this code: it is used up
+    Confirmed(i64),        // the owner said yes to this code: it is used up
     Begun(Call)                // a call had begun when a restart cut the work short (H13)
 }
 subject record Annotation { by: Step, note: Note }
 // A call held for the owner's yes (C16), the code the owner answers with,
 // and what the sender asked, in the sender's words (K2).
-subject record Hold { code: integer, call: Call, asked: [~char] }
+subject record Hold { code: i64, call: Call, asked: [~char] }
 
 // ---- The harness's words.
 

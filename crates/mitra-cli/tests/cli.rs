@@ -528,7 +528,7 @@ fn the_assistant_rows_end_to_end() {
     let (code, out) = mitra(&["check", path]);
     assert_eq!(code, 0, "{out}");
     assert!(
-        out.contains("check: well formed; agree: 143 comparisons, 127 hold, 16 findings"),
+        out.contains("check: well formed; agree: 147 comparisons, 126 hold, 21 findings"),
         "{out}"
     );
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");

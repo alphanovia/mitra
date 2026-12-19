@@ -13,7 +13,7 @@ environment Persona1 {
 environment Network {
     // Each call shows the device's token (C10).
     fn post(t: Token, e: Envelope) -> r: Result<Receipt, NetFailure>;
-    fn get(t: Token, after: integer) -> r: Result<[Stored], NetFailure>;
+    fn get(t: Token, after: i64) -> r: Result<[Stored], NetFailure>;
     fn typing(t: Token) -> on: bool;
     fn ack(t: Token, id: MessageId) -> ok: bool;
     require entry: Gateway::recorded_first;
@@ -27,7 +27,12 @@ environment Network {
 // messages sent, the last reply it has, and how many times it may send
 // again (a setting).
 subject Cli {
-    record { token: Token, holder: Holder, count: integer, seen: integer, retries: integer }
+    // A computer sends far fewer than a trillion messages in its life:
+    // the count stays far below what an `i64` holds, so moving it on
+    // never overflows.
+    record { token: Token, holder: Holder, count: i64, seen: i64, retries: i64 } where {
+        claim bounded: self.count >= 0 && self.count < 1000000000000;
+    }
 
     // The CLI's program, one of the assistant's two (the server is the
     // other): persona 1 runs it in a terminal on their computer.
@@ -69,7 +74,7 @@ subject Cli {
     // Sends a message, again with the same id while the network fails, up
     // to the number of times the settings allow.
     fn send(self, e: Envelope) -> r: Result<Receipt, NetFailure> {
-        until((k: 0, r: Network::post(self.token, e)), !again(lost(r), k >= self.retries)) { (k + 1, Network::post(self.token, e)) }.r
+        until((k: i64::narrow(0), r: Network::post(self.token, e)), !again(lost(r), k >= self.retries)) { (k + 1, Network::post(self.token, e)) }.r
     }
     // Whether the network lost the call: the server may not have it. A
     // refusal is an answer, and is not sent again.
@@ -105,7 +110,7 @@ subject Cli {
         }
     }
     fn none() -> es: [Stored] { [] }
-    fn last(es: [Stored], seen: integer) -> n: integer {
+    fn last(es: [Stored], seen: i64) -> n: i64 {
         es.fold(n: seen) { s -> if s.id.n > n { s.id.n } else { n } }
     } where {
         claim never_back: n >= seen by invariant;

@@ -105,7 +105,7 @@ environment Ahead {
 }
 
 subject ConversationStore {
-    record { household: integer, messages: [Stored] }
+    record { household: i64, messages: [Stored] }
 
     require durable: Disk::durable;
     require fixed_body: Stored::fixed_body;
@@ -131,7 +131,7 @@ subject ConversationStore {
     }
 
     // The call held under this code, while no yes has used it (C16).
-    fn held(self, code: integer) -> c: Option<Call> {
+    fn held(self, code: i64) -> c: Option<Call> {
         self.messages.fold(c: no_call()) { m -> m.notes.fold(k: c) { a -> match a.note {
             Note::Held(x) => if x.code == code { Option::Some(x.call) } else { k },
             Note::Confirmed(y) => if y == code { no_call() } else { k },
@@ -186,7 +186,7 @@ subject ConversationStore {
     // CHOICE TO CONFIRM (C1): the assistant counts every stored message, so
     // its ids rise in the order replies are stored.
     fn next_id(self) -> id: MessageId {
-        MessageId { from: Party::Assistant, n: self.messages.len() + 1 }
+        MessageId { from: Party::Assistant, n: i64::narrow(self.messages.len()) + 1 }
     }
 
     // Stores a reply of the assistant.
@@ -196,7 +196,7 @@ subject ConversationStore {
 
     // The messages for this client whose count is past `after`, in order:
     // what a client fetches to see what is new.
-    fn for_client(self, h: Holder, after: integer) -> es: [Stored] {
+    fn for_client(self, h: Holder, after: i64) -> es: [Stored] {
         self.messages.fold(es: []) { m -> if m.to == Party::Client(h) && m.id.n > after { es ++ [m] } else { es } }
     }
 

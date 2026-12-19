@@ -165,3 +165,18 @@ fn a_need_of_search_is_a_test_on_the_callee() {
     assert!(needs.iter().any(|f| f.starts_with("finding[A024]: claim `within` is false")), "{needs:?}");
     assert!(p.blocked.is_empty(), "{:?}", p.blocked);
 }
+
+/// A count of machine type moves on past its type's top, unless the
+/// record it is in bounds it: a claim of the record holds of what a
+/// function is given (it is checked where a value is made), so the model
+/// checker reads no path where it is broken (the user's choice for the
+/// assistant's counters, 2026-12-19).
+#[test]
+fn a_record_claim_bounds_what_a_function_is_given() {
+    let free = "subject Counter {\n    record { count: i64 }\n    fn next(self) -> c: Counter {\n        Counter { count: self.count + 1 }\n    } where {\n        claim moves_on: c.count == self.count + 1;\n    }\n}\n";
+    let p = gated(free);
+    assert!(p.blocked.iter().any(|f| f.code == mitra_lang::catalogue::A001 || f.code == mitra_lang::catalogue::A024), "{:?}", p.blocked);
+    let bounded = free.replace("record { count: i64 }", "record { count: i64 } where {\n        claim bounded: self.count >= 0 && self.count < 1000000;\n    }");
+    let p = gated(&bounded);
+    assert!(p.blocked.is_empty(), "{:?}", p.blocked);
+}

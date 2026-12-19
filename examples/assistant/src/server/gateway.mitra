@@ -10,7 +10,7 @@
 environment Accounts {
     fn holder(t: Token) -> h: Option<Holder>;
     // The owner's phone in a household: where held calls are told (C16).
-    fn owner(household: integer) -> h: Holder;
+    fn owner(household: i64) -> h: Holder;
     require paired: "the owner pairs each device of the household once, and revokes a lost one";
     ensure known: "a token names one device of one household until it is revoked, and an unknown token names none"
         from (paired);
@@ -50,7 +50,7 @@ subject Gateway {
         }
     }
     fn small(b: Body) -> ok: bool {
-        match b { Body::Text(t) => t.len() <= Limits::text(), Body::Voice(v) => Speech::bytes(v) <= Limits::voice() }
+        match b { Body::Text(t) => i64::narrow(t.len()) <= Limits::text(), Body::Voice(v) => Speech::bytes(v) <= Limits::voice() }
     }
     fn accepted(r: Receipt) -> got: Result<Receipt, NetFailure> { Ok(r) }
     fn refused() -> got: Result<Receipt, NetFailure> { Err(NetFailure::Refused) }
@@ -74,11 +74,11 @@ subject Gateway {
     // What is new for a client: its replies past the last one it has.
     // Only the token's own device is read. CHOICE TO CONFIRM (C13): a long
     // poll, that waits a while for something new; adapters may push later.
-    fn fetch(store: ConversationStore, t: Token, after: integer) -> es: [Stored] {
+    fn fetch(store: ConversationStore, t: Token, after: i64) -> es: [Stored] {
         match Accounts::holder(t) { Option::Some(h) => if h.household == store.household { replies(store, h, after) } else { nothing() }, Option::None => nothing() }
     }
     fn nothing() -> es: [Stored] { [] }
-    fn replies(store: ConversationStore, to: Holder, after: integer) -> es: [Stored] {
+    fn replies(store: ConversationStore, to: Holder, after: i64) -> es: [Stored] {
         store.for_client(to, after)
     } where {
         examples {
@@ -108,7 +108,7 @@ subject Gateway {
     // Where a client's own message stands (W12): delivered once a client
     // said it got the reply, read once taken up, else received. Only the
     // token's own messages are told; any other id has no receipt.
-    fn receipt(store: ConversationStore, t: Token, n: integer) -> r: Option<Receipt> {
+    fn receipt(store: ConversationStore, t: Token, n: i64) -> r: Option<Receipt> {
         match Accounts::holder(t) {
             Option::Some(h) => if h.household == store.household { status(store, MessageId { from: Party::Client(h), n: n }) } else { no_receipt() },
             Option::None => no_receipt()
@@ -187,9 +187,9 @@ subject Gateway {
 // The size limit of a text message, a setting (H15). The models' windows
 // are set to hold it (see Composer).
 environment Limits {
-    fn text() -> n: integer;
+    fn text() -> n: i64;
     // The size limit of a voice message (K8), and the largest id (K9).
-    fn voice() -> n: integer;
-    fn ids() -> n: integer;
+    fn voice() -> n: i64;
+    fn ids() -> n: i64;
     ensure set: "the size limits and the largest id are settings the owner can read";
 }

@@ -8,7 +8,7 @@ subject NaiveLoop {
 
     // The guard on a request: with the reserve, it fits the window.
     fn fits_window(llm: Llm, request: [~char]) -> f: bool {
-        request.len() + llm.reserve <= llm.window
+        i64::narrow(request.len()) + llm.reserve <= llm.window
     } where {
         examples { (Llm { window: 10, reserve: 5, machine: Machine::Local }, "hello") -> true, (Llm { window: 10, reserve: 6, machine: Machine::Local }, "hello") -> false }
     }
@@ -36,10 +36,10 @@ subject NaiveLoop {
         llm.inference(replay(prompt, turns).encode(), tools)
     } where {
         // Once the turns pass the window, the request does not fit,
-        claim breaks: 1 + 2 * turns.len() + llm.reserve <= llm.window
+        claim breaks: 1 + 2 * i64::narrow(turns.len()) + llm.reserve <= llm.window
             || !fits_window(llm, replay(prompt, turns).encode());
         // and the model refuses it.
-        claim refused: 1 + 2 * turns.len() + llm.reserve <= llm.window || ans == Err(LlmFailure::TooLong);
+        claim refused: 1 + 2 * i64::narrow(turns.len()) + llm.reserve <= llm.window || ans == Err(LlmFailure::TooLong);
         // Arithmetic, which no step of judgement does: assumed.
         rule overflows: replay::grows, framed |- after::breaks;
         rule refuses: after::breaks, refuses_long |- after::refused;

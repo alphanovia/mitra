@@ -109,6 +109,41 @@ pub struct Case {
 }
 
 /// Evaluate `holds` of `f` at a run, the body traced when it reads calls.
+/// The claims of the records `f` takes, each read of its input:
+/// `let self = x; claim`.
+fn input_claims(index: &crate::model::Index, f: &Function) -> Vec<Expression<Op>> {
+    let mut out = vec![];
+    for (n, t) in &f.takes {
+        let crate::simulation::Type::Record(r) = t else { continue };
+        let Some(record) = index.records.get(r.name.as_str()) else { continue };
+        for c in &record.claims {
+            out.push(Expression::Apply(
+                Op::Let,
+                vec![
+                    Arg { binds: vec![], body: Expression::Name(n.clone()) },
+                    Arg { binds: vec!["self".to_string()], body: c.holds.clone() },
+                ],
+            ));
+        }
+    }
+    out
+}
+
+/// `claim`, read only where every one of `given` holds:
+/// `if given { claim } else { true }`.
+fn assuming(given: &[Expression<Op>], claim: Expression<Op>) -> Expression<Op> {
+    given.iter().rev().fold(claim, |claim, g| {
+        Expression::Apply(
+            Op::If,
+            vec![
+                Arg { binds: vec![], body: g.clone() },
+                Arg { binds: vec![], body: claim },
+                Arg { binds: vec![], body: Expression::Apply(Op::Truth(true), vec![]) },
+            ],
+        )
+    })
+}
+
 fn claim_of(f: &Function, body: &Expression<Op>, holds: &Expression<Op>) -> Expression<Op> {
     let run = match crate::symbolic::reads_trace(holds) {
         true => Expression::Apply(
@@ -166,6 +201,7 @@ pub fn mc(model: &Model, settings: &Settings, only: Option<&str>) -> Report {
         return Report::default();
     };
     let library = Arc::new(library.budget(settings.budget));
+    let index = crate::model::Index::of(model);
     let mut report = Report::default();
     for part in &model.parts {
         if part.file.as_deref().is_some_and(|f| f.starts_with("std/")) {
@@ -201,12 +237,16 @@ pub fn mc(model: &Model, settings: &Settings, only: Option<&str>) -> Report {
                 continue;
             }
             let free: Free = f.takes.clone();
+            // What it is given keeps its record's claims: they are
+            // checked where a value is made (finding 10b), so a path
+            // whose input breaks one is no path of the model.
+            let inputs_claims = input_claims(&index, f);
             // `by invariant n`: `n` is the loop's, not read here.
             let claims: Vec<(String, Expression<Op>)> = f
                 .claims
                 .iter()
                 .filter(|c| c.invariant.as_ref().is_none_or(|i| i.turns.is_none()))
-                .map(|c| (c.name.clone(), claim_of(f, body, &c.holds)))
+                .map(|c| (c.name.clone(), assuming(&inputs_claims, claim_of(f, body, &c.holds))))
                 .collect();
             if claims.is_empty() {
                 continue;

@@ -114,12 +114,12 @@ subject Harness {
     // the conversation; tools run as the Policy says, outputs pass the guard.
     // It gives up after `turns` answers of the model that still call a
     // tool (H12).
-    fn run(llm: Llm, turns: integer, a: Ask, p: Person, h: Habits, history: Conversation, tools: [Tool])
+    fn run(llm: Llm, turns: i64, a: Ask, p: Person, h: Habits, history: Conversation, tools: [Tool])
         -> out: (result: Result<Answer, HarnessFailure>, c: Conversation) {
         if a.text == "" { (result: empty(), c: history) } else {
             let start = Conversation { turns: history.turns ++ [Turn::User(a.text)] };
             let first = Composer::compose(a, Purpose::context(a, start), h, llm);
-            let last = until((c: start, got: llm.inference(first, tools), k: 1), finished(got) || k >= turns) {
+            let last = until((c: start, got: llm.inference(first, tools), k: i64::narrow(1)), finished(got) || k >= turns) {
                 match got {
                     Ok(ans) => {
                         let next = Conversation {

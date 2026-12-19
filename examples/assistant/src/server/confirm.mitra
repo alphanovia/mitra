@@ -5,7 +5,7 @@
 
 // Where codes come from.
 environment Codes {
-    fn fresh() -> c: integer;
+    fn fresh() -> c: i64;
     ensure unguessable: "each held call gets a fresh code that cannot be guessed from the others";
 }
 
@@ -15,7 +15,7 @@ subject Confirmations {
     require append_only: Stored::append_only;
 
     // The code a message gives when it says "yes <code>", if any. Plain code.
-    fn code(text: [~char]) -> c: Option<integer> where {
+    fn code(text: [~char]) -> c: Option<i64> where {
         examples {
             ("yes 123456") -> Option::Some(123456),
             ("  YES 42 ") -> Option::Some(42),
@@ -28,7 +28,7 @@ subject Confirmations {
 
     // A yes: the held call runs when the sender may allow it, and the code
     // is noted as used, in the same write as the reply.
-    fn confirm(store: ConversationStore, c: integer, m: Message, tools: [Tool]) -> out: (reply: Reply, notes: [Annotation]) {
+    fn confirm(store: ConversationStore, c: i64, m: Message, tools: [Tool]) -> out: (reply: Reply, notes: [Annotation]) {
         let p = Identity::who(m);
         let seen = [Annotation { by: Step::Identity, note: Note::Sender(p) }];
         match store.held(c) {
