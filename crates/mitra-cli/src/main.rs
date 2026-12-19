@@ -15,7 +15,7 @@
 //!   system so that model and system are checked to match.
 //! - `mitra blame MODEL [...]`: which evidence is wrong, given the model
 //!   explains the system? The diagnoses, the most doubtful first.
-//! - `mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue]) [--code DIR]... [--store FILE]`:
+//! - `mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --clean]) [--code DIR]... [--store FILE]`:
 //!   how each function becomes code: compiled, generated, linked to the
 //!   code a tie names, the world, or a test (`plan.rs`), and what Mitra's
 //!   own kernel proves of each claim of a body to compile: proven,
@@ -43,6 +43,7 @@ use mitra_lang::numbers::Numbers;
 use mitra_lang::{agree, parse, print};
 use mitra_rust_reader::reader;
 
+mod bodies;
 mod tasks;
 use mitra_rust_reader::run::{cargo_test, rust_files};
 use mitra_store::project::{self, read};
@@ -71,7 +72,7 @@ const USAGE: &str = "usage:
   mitra search MODEL [--keep-givens]
   mitra trace MODEL [--fn PATH]
   mitra ties MODEL [--code DIR]... [--store FILE] [--all]
-  mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue]) [--code DIR]... [--store FILE]
+  mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --clean]) [--code DIR]... [--store FILE]
 
   MODEL      the model, a .mitra file of the project
   --code     a folder of Rust files, read for ties and measuring tests
@@ -88,7 +89,8 @@ const USAGE: &str = "usage:
   --out      generate: write the program as a Rust crate in DIR; each function
              to generate is a task, DIR/tasks/ID.md (exit 3 while any is left)
   --continue generate: check the code agents wrote for the tasks, lock what
-             passes, write again what fails";
+             passes, write again what fails
+  --clean    generate: delete the work folder and DIR, and start again";
 
 // mitra: implements cli::main
 fn main() -> ExitCode {
@@ -138,6 +140,8 @@ struct Given {
     plan: bool,
     /// `generate --out DIR --continue`: check what the agents wrote.
     resume: bool,
+    /// `generate --out DIR --clean`: start again from nothing.
+    clean: bool,
     /// `generate --out`: the one program to write (`--bin`), or none
     /// (`--lib`); every one when neither is given.
     target: Option<Option<String>>,
@@ -167,6 +171,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         all: false,
         plan: false,
         resume: false,
+        clean: false,
         out: None,
         target: None,
     };
@@ -218,6 +223,12 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             };
             if given.target.replace(target).is_some() {
                 return Err("`--bin` and `--lib` name one target, given once".to_string());
+            }
+            continue;
+        }
+        if flag == "--clean" && given.command == "generate" {
+            if std::mem::replace(&mut given.clean, true) {
+                return Err("`--clean` is given twice".to_string());
             }
             continue;
         }
@@ -277,6 +288,9 @@ fn arguments(args: &[String]) -> Result<Given, String> {
     }
     if given.command == "generate" && given.plan == given.out.is_some() {
         return Err("`generate` takes `--plan` (print how each function becomes code) or `--out DIR` (write it), one of them".to_string());
+    }
+    if given.command == "generate" && given.clean && (given.out.is_none() || given.resume) {
+        return Err("`--clean` starts `--out DIR` again from nothing: give `--out DIR`, and not `--continue`".to_string());
     }
     if given.command == "generate" && given.resume && given.out.is_none() {
         return Err("`--continue` goes on with what `--out DIR` wrote: give `--out DIR`".to_string());
@@ -430,18 +444,162 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 out!("error: nothing to continue in {}: run the command without `--continue` first", dir.display());
                 return Ok(ExitCode::from(1));
             }
-            let mut again: Vec<String> = std::iter::once("mitra".to_string()).chain(args.iter().cloned()).collect();
+            let mut again: Vec<String> = std::iter::once("mitra".to_string()).chain(args.iter().filter(|a| *a != "--clean").cloned()).collect();
             if !given.resume {
                 again.push("--continue".to_string());
             }
-            let slices = slices(&model, &project, &source, &shown, &plan);
-            // The model as the run reads it, kept beside the tasks.
-            let mut snapshot: Vec<(String, String)> = project.files.iter().filter(|(n, _)| !n.starts_with("std/")).cloned().collect();
-            let model_file = relative_to(&root, &whole(&given.model)).display().to_string();
-            if !snapshot.iter().any(|(n, _)| *n == model_file) {
-                snapshot.push((model_file, source.clone()));
+            let work = root.join(".mitra/generate");
+            if given.clean {
+                // A full restart: the work folder and the crate written.
+                if dir.exists() && !dir.join("generate.lock").exists() {
+                    out!("error: `--clean` deletes {}, which `mitra generate` did not write (it has no `generate.lock`): delete it yourself, or give another `--out`", dir.display());
+                    return Ok(ExitCode::from(1));
+                }
+                let _ = std::fs::remove_dir_all(&work);
+                let _ = std::fs::remove_dir_all(dir);
             }
-            return emit_out(&model, &plan, &view, &root, &settings.generate, given.target.as_ref(), dir, &slices, &snapshot, &again.join(" "));
+            let slices = slices(&model, &project, &source, &shown, &plan);
+            // The bodies in Mitra written for the functions to generate,
+            // checked in the work model: the user's model with them in.
+            let functions: Vec<(String, String, String, usize)> = slices
+                .iter()
+                .filter_map(|(path, s)| {
+                    let mut at = s.at.rsplitn(3, ':');
+                    let (_, line, file) = (at.next()?, at.next()?.parse().ok()?, at.next()?);
+                    Some((path.clone(), mitra_lang::emit::task_id(path), file.to_string(), line))
+                })
+                .filter(|(path, ..)| plan.steps.iter().any(|st| st.path == *path && st.way == mitra_lang::plan::Way::Generate))
+                .collect();
+            let mut texts: BTreeMap<String, String> = project.files.iter().filter(|(n, _)| !n.starts_with("std/")).cloned().collect();
+            texts.insert(shown.clone(), source.clone());
+            let mut written = bodies::written(&work, dir, &functions);
+            let mut outcomes: BTreeMap<String, bodies::Outcome> = BTreeMap::new();
+            // A body asked in Rust first says why it is in Mitra.
+            written.retain(|b| {
+                let first = slices.get(&b.path).is_some_and(|s| s.mitra_first);
+                if !first && bodies::why(&b.text).is_none() {
+                    outcomes.insert(b.id.clone(), bodies::Outcome::Failed { errors: vec!["this task asks Rust first: say why it is in Mitra on a line `// why: …` of the file".to_string()] });
+                    return false;
+                }
+                true
+            });
+            let (mut work_model, mut work_plan) = (None, None);
+            let mut model_texts = texts.clone();
+            while !written.is_empty() {
+                let mut now = texts.clone();
+                let mut lines: BTreeMap<String, (String, usize, usize)> = BTreeMap::new();
+                let mut failed: Vec<(String, String)> = vec![];
+                for b in &written {
+                    match bodies::splice(&mut now, b) {
+                        Ok((from, to)) => {
+                            lines.insert(b.id.clone(), (b.file.clone(), from, to));
+                        }
+                        Err(e) => failed.push((b.id.clone(), e)),
+                    }
+                }
+                if failed.is_empty() {
+                    let src = now.get(&shown).cloned().unwrap_or_default();
+                    let mut proj = project.clone();
+                    for (n, t) in proj.files.iter_mut() {
+                        if let Some(text) = now.get(n.as_str()) {
+                            *t = text.clone();
+                        }
+                        if project.model.as_deref() == Some(n.as_str()) {
+                            *t = src.clone();
+                        }
+                    }
+                    match parse::load(&src, &proj, &settings.parse) {
+                        Err(l) => {
+                            let file = match l.file.is_empty() || project.model.as_deref() == Some(l.file.as_str()) {
+                                true => shown.clone(),
+                                false => l.file.clone(),
+                            };
+                            let line = l.error.at.line;
+                            let text = match l.file.is_empty() {
+                                true => src.clone(),
+                                false => l.source.clone(),
+                            };
+                            let whose = written.iter().find(|b| lines.get(&b.id).is_some_and(|(f, a, z)| *f == file && line >= *a && line <= *z));
+                            match whose {
+                                Some(b) => failed.push((b.id.clone(), l.error.render(&format!("{}/{file}", work.join("model").display()), &text).trim_end().to_string())),
+                                // Not in a body: every body is suspect.
+                                None => failed.extend(written.iter().map(|b| (b.id.clone(), l.error.render(&file, &text).trim_end().to_string()))),
+                            }
+                        }
+                        Ok(mut m) => {
+                            m.arithmetic = settings.arithmetic;
+                            mitra_lang::model::define_sets(&mut m, settings.explain.budget);
+                            for e in check(&m) {
+                                match written.iter().find(|b| bodies::of(&e.at.to_string(), &b.path)) {
+                                    Some(b) => failed.push((b.id.clone(), e.to_string())),
+                                    None => failed.extend(written.iter().map(|b| (b.id.clone(), e.to_string()))),
+                                }
+                            }
+                            if failed.is_empty() {
+                                let mut p = mitra_lang::plan::plan(&m, &view.model.iter().filter(|i| i.tied).map(|i| i.path.to_string()).collect());
+                                let (agreed, findings) = agree::agree(&m, &settings.agree);
+                                mitra_lang::plan::prove(&m, &mut p, &agreed);
+                                mitra_lang::plan::gate(&mut p, &findings);
+                                mitra_lang::plan::checked(&mut p, &mitra_lang::search::mc(&m, &search, None));
+                                mitra_lang::plan::checked(&mut p, &mitra_lang::search::search(&m, &search, true));
+                                let (empty, lent) = (BTreeMap::new(), BTreeMap::new());
+                                let refused = mitra_lang::emit::emit(&m, &p, &empty, &empty, &lent, "").refused;
+                                let said: Vec<(String, String)> = p
+                                    .blocked
+                                    .iter()
+                                    .map(|f| (f.at.to_string(), f.to_string()))
+                                    .chain(p.refused.iter().chain(&refused).map(|e| (e.at.to_string(), e.to_string())))
+                                    .collect();
+                                for (at, text) in said {
+                                    match written.iter().find(|b| bodies::of(&at, &b.path)) {
+                                        Some(b) => failed.push((b.id.clone(), text)),
+                                        // A body breaks what another function says.
+                                        None => failed.extend(written.iter().map(|b| (b.id.clone(), format!("with the bodies written, {text}")))),
+                                    }
+                                }
+                                if failed.is_empty() {
+                                    for b in &written {
+                                        outcomes.insert(b.id.clone(), bodies::Outcome::Accepted { text: b.text.clone() });
+                                    }
+                                    model_texts = now.clone();
+                                    work_model = Some(m);
+                                    work_plan = Some(p);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                for (id, e) in failed {
+                    if let bodies::Outcome::Failed { errors } = outcomes.entry(id.clone()).or_insert(bodies::Outcome::Failed { errors: vec![] }) {
+                        if !errors.contains(&e) {
+                            errors.push(e);
+                        }
+                    }
+                    written.retain(|b| b.id != id);
+                }
+            }
+            // The work model, as this run read it: the user's model, the
+            // bodies accepted written in.
+            if !functions.is_empty() {
+                let _ = std::fs::create_dir_all(&work);
+                let _ = std::fs::write(root.join(".mitra/.gitignore"), "# Mitra's work folder (`mitra generate`): never committed.\n*\n");
+                let _ = std::fs::remove_dir_all(work.join("model"));
+            }
+            for (n, t) in model_texts.iter().filter(|_| !functions.is_empty()) {
+                let name = match n == &shown {
+                    true => relative_to(&root, &whole(&given.model)).display().to_string(),
+                    false => n.clone(),
+                };
+                let at = work.join("model").join(&name);
+                let _ = std::fs::create_dir_all(at.parent().unwrap_or(&work));
+                let _ = std::fs::write(at, t);
+            }
+            let (m, p) = match (&work_model, &work_plan) {
+                (Some(m), Some(p)) => (m, p),
+                _ => (&model, &plan),
+            };
+            return emit_out(m, p, &view, &root, &settings.generate, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "));
         }
         out!("{}", mitra_lang::plan::print(&plan).trim_end());
         return Ok(match plan.refused.is_empty() && plan.blocked.is_empty() {
@@ -1090,7 +1248,7 @@ fn emit_out(
     target: Option<&Option<String>>,
     dir: &Path,
     slices: &BTreeMap<String, tasks::Slice>,
-    snapshot: &[(String, String)],
+    outcomes: &BTreeMap<String, bodies::Outcome>,
     again: &str,
 ) -> Result<ExitCode, String> {
     let ties: BTreeMap<String, String> = view.ties.iter().map(|t| (t.item.to_string(), t.at.path.join("/"))).collect();
@@ -1216,7 +1374,7 @@ fn emit_out(
     // 2026-12-19: only checked code reaches `DIR`).
     let work = root.join(".mitra/generate");
     let mut crates = vec![dir.to_path_buf()];
-    if !emitted.tasks.is_empty() {
+    if !emitted.tasks.is_empty() || !outcomes.is_empty() {
         crates.push(work.join("crate"));
     }
     for at in &crates {
@@ -1229,7 +1387,7 @@ fn emit_out(
             write(&at.join(format!("src/bin/{program}.rs")), &text)?;
         }
     }
-    let done = tasks::run(dir, &work, &emitted.tasks, slices, snapshot, again)?;
+    let done = tasks::run(dir, &work, &emitted.tasks, slices, outcomes, again)?;
     for line in &done.lines {
         out!("{line}");
     }
@@ -1244,9 +1402,10 @@ fn emit_out(
         "generate: wrote {}: the {} library `{library}` and {programs} ({} compiled, {} linked, {} generated: {} locked, {} to write, {} failed their check)",
         dir.display(),
         settings.library.crate_type(),
-        count(mitra_lang::plan::Way::Compile),
+        // A body in Mitra accepted is compiled, but counted generated.
+        count(mitra_lang::plan::Way::Compile) - outcomes.values().filter(|o| matches!(o, bodies::Outcome::Accepted { .. })).count(),
         count(mitra_lang::plan::Way::Link),
-        emitted.tasks.len(),
+        done.locked + done.pending + done.failed,
         done.locked,
         done.pending,
         done.failed
@@ -1267,7 +1426,7 @@ fn emit_out(
                 1 => "1 task".to_string(),
                 n => format!("{n} tasks"),
             },
-            dir.join("tasks").display()
+            work.join("tasks").display()
         );
         return Ok(ExitCode::from(3));
     }
@@ -1294,7 +1453,15 @@ fn slices(model: &Model, project: &mitra_lang::parse::Project, source: &str, sho
                 mitra_lang::plan::Proof::Proven { .. } => format!("`{name}`: proven of the model"),
                 _ => format!("`{name}`: to keep for every input (not run on the code yet: the tests of claims come next)"),
             }).collect();
-        out.insert(step.path.clone(), tasks::Slice { at: at.clone(), text: fn_text(text, line), claims });
+        let text = fn_text(text, line);
+        let f = p.functions.iter().find(|f| step.path.ends_with(&format!("::{}", f.name)));
+        let (mitra_first, reason) = match (p.kind, f) {
+            (mitra_lang::model::Kind::Environment, _) => (false, "it is a function of an environment: it acts on the world, which Rust does and a body in Mitra does not".to_string()),
+            (_, Some(f)) if !f.params.is_empty() || f.name.contains('#') || f.name.contains('.') => (false, "it is generic, which the Rust emitter writes from Rust only".to_string()),
+            _ if step.way != mitra_lang::plan::Way::Generate => (false, "its part is tied to your code, which is Rust".to_string()),
+            _ => (true, "Mitra checks it in the model, its claims proved where it can, before any Rust is written".to_string()),
+        };
+        out.insert(step.path.clone(), tasks::Slice { at: at.clone(), signature: bodies::signature(&text), text, claims, mitra_first, reason });
     }
     out
 }

@@ -44,8 +44,11 @@ pub struct Done {
 /// its model and of its code.
 #[derive(Clone, Debug, Default)]
 struct Accepted {
+    path: String,
     slice: u64,
     code: u64,
+    /// `rust` or `mitra`: the form of the code accepted.
+    form: String,
 }
 
 /// A task as the work folder keeps it.
@@ -62,6 +65,11 @@ pub struct Slice {
     pub text: String,
     /// Its claims, and what the prove stage made of each.
     pub claims: Vec<String>,
+    /// Its signature in Mitra, as the model writes it.
+    pub signature: String,
+    /// Whether its task asks a body in Mitra first (else Rust), and why.
+    pub mitra_first: bool,
+    pub reason: String,
 }
 
 const MARK: &str = "todo!(\"mitra generate:";
@@ -80,8 +88,9 @@ fn read_lock(dir: &Path) -> BTreeMap<String, Accepted> {
     lines_of(&dir.join("generate.lock"))
         .into_iter()
         .filter_map(|f| {
-            let [id, _path, slice, code] = &f[..] else { return None };
-            Some((id.clone(), Accepted { slice: u64::from_str_radix(slice, 16).ok()?, code: u64::from_str_radix(code, 16).ok()? }))
+            let [id, path, slice, code, form] = &f[..] else { return None };
+            let (slice, code) = (u64::from_str_radix(slice, 16).ok()?, u64::from_str_radix(code, 16).ok()?);
+            Some((id.clone(), Accepted { path: path.clone(), slice, code, form: form.clone() }))
         })
         .collect()
 }
@@ -113,11 +122,18 @@ fn shown(dir: &Path) -> String {
     std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()).display().to_string()
 }
 
-fn stub(t: &Task) -> String {
+fn stub(t: &Task, slice: Option<&Slice>) -> String {
+    let asked = match slice {
+        Some(s) if s.mitra_first => {
+            format!("// This task asks a body in Mitra first ({}): to answer in Rust\n// instead, say why on a line `// why: …` here.\n", s.reason)
+        }
+        _ => String::new(),
+    };
     format!(
         "// `{path}` of the model, to generate: write its body. What it must do is in\n\
          // .mitra/generate/tasks/{id}.md. Keep the signature as it is: the library calls it so.\n\
          // Everything of the crate is in scope (src/lib.rs, written by Mitra).\n\
+         {asked}\
          #[allow(unused_imports)]\n\
          use crate::*;\n\
          #[allow(unused_imports)]\n\
@@ -137,16 +153,53 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 }
 
 /// The tasks of the crate written in `dir`, the work in `work`: each
-/// function accepted, checked, or a task. `snapshot` is the model's
-/// files as this run read them; `again` the command line that continues.
-pub fn run(dir: &Path, work: &Path, tasks: &[Task], slices: &BTreeMap<String, Slice>, snapshot: &[(String, String)], again: &str) -> Result<Done, String> {
+/// function accepted, checked, or a task. `tasks` are the functions left
+/// in Rust; `bodies` what came of the bodies written in Mitra (checked
+/// in the model before); `again` the command line that continues.
+pub fn run(
+    dir: &Path,
+    work: &Path,
+    tasks: &[Task],
+    slices: &BTreeMap<String, Slice>,
+    bodies: &BTreeMap<String, crate::bodies::Outcome>,
+    again: &str,
+) -> Result<Done, String> {
     let mut lock = read_lock(dir);
     let mods: String = tasks.iter().map(|t| format!("pub mod {};\n", t.id)).collect();
     let mods = format!("// Written by `mitra generate`: the functions to generate, a file each.\n{mods}");
     write(&dir.join("src/generated/mod.rs"), &mods)?;
+    // The bodies in Mitra accepted: kept in the crate written, locked.
+    let mut done = Done { locked: 0, pending: 0, failed: 0, broken: None, lines: vec![] };
+    let mut status = vec![];
+    for (id, outcome) in bodies {
+        let crate::bodies::Outcome::Accepted { text } = outcome else { continue };
+        let Some((path, slice)) = slices.iter().find(|(p, _)| mitra_lang::emit::task_id(p) == *id) else { continue };
+        let code: Vec<&str> = text.lines().skip_while(|l| l.trim_start().starts_with("//")).collect();
+        let kept = format!(
+            "// `{path}`: its body, generated, checked in the model and accepted by\n// `mitra generate`. To take it into your model, write this body in the function.\n{}\n",
+            code.join("\n").trim_end()
+        );
+        write(&dir.join(format!("model/{id}.mitra")), &kept)?;
+        let _ = std::fs::remove_file(work.join(format!("tasks/{id}.md")));
+        lock.insert(id.clone(), Accepted { path: path.clone(), slice: hash(&slice.text), code: hash(text), form: "mitra".to_string() });
+        done.locked += 1;
+        done.lines.push(format!("locked  {path}: its body in Mitra holds every check of the model, compiled"));
+        status.push(format!(
+            "    {{\"function\": {}, \"id\": {}, \"state\": \"locked\", \"form\": \"mitra\", \"attempts\": 0, \"file\": {}, \"task\": null, \"errors\": 0}}",
+            json(path),
+            json(id),
+            json(&work.join(format!("bodies/{id}.mitra")).display().to_string())
+        ));
+    }
     if tasks.is_empty() {
-        write(&dir.join("generate.lock"), &lock_text(tasks, &lock))?;
-        return Ok(Done { locked: 0, pending: 0, failed: 0, broken: None, lines: vec![] });
+        write(&dir.join("generate.lock"), &lock_text(&lock))?;
+        if !bodies.is_empty() {
+            write(
+                &work.join("tasks/status.json"),
+                &format!("{{\n  \"state\": \"done\",\n  \"continue\": {},\n  \"tasks\": [\n{}\n  ]\n}}\n", json(again), status.join(",\n")),
+            )?;
+        }
+        return Ok(done);
     }
     let krate = work.join("crate");
     write(&krate.join("src/generated/mod.rs"), &mods)?;
@@ -155,11 +208,6 @@ pub fn run(dir: &Path, work: &Path, tasks: &[Task], slices: &BTreeMap<String, Sl
     if out.is_some_and(|o| o != shown(dir)) {
         // A run for another crate: its tasks are not these.
         state.clear();
-    }
-    // The model as this run read it.
-    let _ = std::fs::remove_dir_all(work.join("model"));
-    for (name, text) in snapshot {
-        write(&work.join("model").join(name), text)?;
     }
     let slice_hash = |t: &Task| hash(&format!("{}\n{}", slices.get(&t.path).map_or("", |s| s.text.as_str()), t.signature));
     // Each function, before the check: accepted and unchanged, to write
@@ -175,11 +223,16 @@ pub fn run(dir: &Path, work: &Path, tasks: &[Task], slices: &BTreeMap<String, Sl
         kept.slice = h;
         let accepted_file = dir.join(format!("src/generated/{}.rs", t.id));
         let accepted_text = std::fs::read_to_string(&accepted_file).ok();
-        let accepted = lock.get(&t.id).filter(|a| accepted_text.as_ref().is_some_and(|x| hash(x) == a.code)).cloned();
-        if accepted_text.is_none() {
+        let accepted = lock.get(&t.id).filter(|a| a.form == "rust" && accepted_text.as_ref().is_some_and(|x| hash(x) == a.code)).cloned();
+        if accepted.is_none() {
             // The crate written builds: its file holds the `todo!` until
             // code is accepted.
-            write(&accepted_file, &stub(t))?;
+            write(&accepted_file, &stub(t, slices.get(&t.path)))?;
+        }
+        // The body in Mitra the agent may write instead.
+        let mitra = work.join(format!("bodies/{}.mitra", t.id));
+        if let (false, Some(sl)) = (mitra.exists(), slices.get(&t.path)) {
+            write(&mitra, &crate::bodies::stub(&t.path, &t.id, &sl.signature, sl.mitra_first, &sl.reason))?;
         }
         let file = krate.join(format!("src/generated/{}.rs", t.id));
         let text = match std::fs::read_to_string(&file) {
@@ -187,13 +240,15 @@ pub fn run(dir: &Path, work: &Path, tasks: &[Task], slices: &BTreeMap<String, Sl
             Err(_) => {
                 let text = match &accepted {
                     Some(_) => accepted_text.clone().unwrap_or_default(),
-                    None => stub(t),
+                    None => stub(t, slices.get(&t.path)),
                 };
                 write(&file, &text)?;
                 text
             }
         };
         match &accepted {
+            // A body in Mitra is the answer: the Rust is not read.
+            _ if bodies.contains_key(&t.id) => {}
             Some(a) if a.slice == h && a.code == hash(&text) => kept.state = "locked".to_string(),
             _ if text.contains(MARK) => kept.state = "pending".to_string(),
             _ => to_check.push(t),
@@ -211,6 +266,12 @@ pub fn run(dir: &Path, work: &Path, tasks: &[Task], slices: &BTreeMap<String, Sl
         }
         if text.contains("todo!(") || text.contains("unimplemented!(") {
             errors.entry(t.id.clone()).or_default().push("a `todo!` or `unimplemented!` is left in its code".to_string());
+        }
+        if slices.get(&t.path).is_some_and(|s| s.mitra_first) && crate::bodies::why(&text).is_none() {
+            errors
+                .entry(t.id.clone())
+                .or_default()
+                .push("this task asks a body in Mitra first: say why it is in Rust on a line `// why: …` of the file".to_string());
         }
     }
     let built = cargo(&krate, &["build", "--lib", "--color", "never"])?;
@@ -237,13 +298,17 @@ pub fn run(dir: &Path, work: &Path, tasks: &[Task], slices: &BTreeMap<String, Sl
     let facts: Vec<&&Task> = to_check.iter().filter(|t| !errors.contains_key(&t.id) && !t.facts.is_empty()).collect();
     if builds && !facts.is_empty() {
         let tested = cargo(&krate, &["test", "--lib", "--color", "never", "--no-fail-fast", "mitra_facts::"])?;
-        for (name, why) in failures(&tested.1) {
+        let failed = failures(&tested.1);
+        // A test of no task's function failed, or the tests did not run:
+        // the crate's own fault.
+        let anyone = |name: &str| tasks.iter().any(|t| t.facts.iter().any(|(n, _, _)| n == name));
+        if !tested.0 && (failed.is_empty() || failed.iter().any(|(n, _)| !anyone(n))) {
+            broken = Some(tested.1.clone());
+        }
+        for (name, why) in failed {
             let Some(t) = facts.iter().find(|t| t.facts.iter().any(|(n, _, _)| *n == name)) else { continue };
             let shown = t.facts.iter().find(|(n, _, _)| *n == name).map(|(_, _, s)| s.clone()).unwrap_or_default();
             errors.entry(t.id.clone()).or_default().push(format!("fact {shown} does not hold (left: what the code gives; right: what the model says):\n{why}"));
-        }
-        if !tested.0 && facts.iter().all(|t| !errors.contains_key(&t.id)) {
-            broken = Some(tested.1.clone());
         }
     }
     let mut unchecked: Vec<String> = vec![];
@@ -261,13 +326,20 @@ pub fn run(dir: &Path, work: &Path, tasks: &[Task], slices: &BTreeMap<String, Sl
             // Accepted: into the crate written, and its lock.
             kept.state = "locked".to_string();
             write(&dir.join(format!("src/generated/{}.rs", t.id)), &text)?;
-            lock.insert(t.id.clone(), Accepted { slice: kept.slice, code: hash(&text) });
+            lock.insert(t.id.clone(), Accepted { path: t.path.clone(), slice: kept.slice, code: hash(&text), form: "rust".to_string() });
         }
+    }
+    // A body in Mitra that failed: its task again, with what failed.
+    for (id, outcome) in bodies {
+        let crate::bodies::Outcome::Failed { errors: said } = outcome else { continue };
+        let Some(kept) = state.get_mut(id) else { continue };
+        kept.state = "failed".to_string();
+        kept.attempts += 1;
+        errors.entry(id.clone()).or_default().extend(said.iter().cloned());
     }
     // What is written for the agent: a task per function not accepted,
     // the status of all, and how to go on.
-    let mut done = Done { locked: 0, pending: 0, failed: 0, broken, lines: vec![] };
-    let mut status = vec![];
+    done.broken = broken;
     let _ = std::fs::create_dir_all(work.join("tasks"));
     for t in tasks {
         let kept = &state[&t.id];
@@ -288,7 +360,8 @@ pub fn run(dir: &Path, work: &Path, tasks: &[Task], slices: &BTreeMap<String, Sl
                 let errs = errors.get(&t.id).cloned().unwrap_or_default();
                 let waits = unchecked.contains(&t.id);
                 let was = stale.contains(&t.id);
-                write(&task_file, &task_text(t, &code_file, slices.get(&t.path), &errs, kept.attempts, waits, was, again))?;
+                let mitra_file = work.join(format!("bodies/{}.mitra", t.id));
+                write(&task_file, &task_text(t, &code_file, &mitra_file, slices.get(&t.path), &errs, kept.attempts, waits, was, again))?;
                 done.lines.push(match (failed, waits) {
                     (true, _) => format!("task    {}: failed its check ({} errors, attempt {}), {}", t.path, errs.len(), kept.attempts, task_file.display()),
                     (false, true) => format!("task    {}: written, not checked yet (the crate did not build for other code), {}", t.path, task_file.display()),
@@ -297,12 +370,14 @@ pub fn run(dir: &Path, work: &Path, tasks: &[Task], slices: &BTreeMap<String, Sl
             }
         }
         status.push(format!(
-            "    {{\"function\": {}, \"id\": {}, \"state\": {}, \"attempts\": {}, \"file\": {}, \"task\": {}, \"errors\": {}}}",
+            "    {{\"function\": {}, \"id\": {}, \"state\": {}, \"asks\": {}, \"attempts\": {}, \"file\": {}, \"mitra_file\": {}, \"task\": {}, \"errors\": {}}}",
             json(&t.path),
             json(&t.id),
             json(&kept.state),
+            json(if slices.get(&t.path).is_some_and(|s| s.mitra_first) { "mitra" } else { "rust" }),
             kept.attempts,
             json(&code_file.display().to_string()),
+            json(&work.join(format!("bodies/{}.mitra", t.id)).display().to_string()),
             match kept.state.as_str() {
                 "locked" => "null".to_string(),
                 _ => json(&task_file.display().to_string()),
@@ -327,18 +402,17 @@ pub fn run(dir: &Path, work: &Path, tasks: &[Task], slices: &BTreeMap<String, Sl
         state_text.push_str(&format!("{} {} {:016x} {} {}\n", t.id, t.path, k.slice, k.state, k.attempts));
     }
     write(&work.join("state"), &state_text)?;
-    write(&dir.join("generate.lock"), &lock_text(tasks, &lock))?;
+    write(&dir.join("generate.lock"), &lock_text(&lock))?;
     Ok(done)
 }
 
 /// `DIR/generate.lock`, committed beside the code: each function
 /// accepted, the hash of its model and of its code.
-fn lock_text(tasks: &[Task], lock: &BTreeMap<String, Accepted>) -> String {
-    let mut text = String::from("# Written by `mitra generate`: each function whose code was checked and accepted, the hash of its model and of its code.\n");
-    for t in tasks {
-        if let Some(a) = lock.get(&t.id) {
-            text.push_str(&format!("{} {} {:016x} {:016x}\n", t.id, t.path, a.slice, a.code));
-        }
+fn lock_text(lock: &BTreeMap<String, Accepted>) -> String {
+    let mut text =
+        String::from("# Written by `mitra generate`: each function whose code was checked and accepted, the hash of its model and of its code, its form.\n");
+    for (id, a) in lock {
+        text.push_str(&format!("{id} {} {:016x} {:016x} {}\n", a.path, a.slice, a.code, a.form));
     }
     text
 }
@@ -415,12 +489,34 @@ fn failures(text: &str) -> Vec<(String, String)> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn task_text(t: &Task, code_file: &Path, slice: Option<&Slice>, errors: &[String], attempts: u32, waits: bool, stale: bool, again: &str) -> String {
+fn task_text(
+    t: &Task,
+    code_file: &Path,
+    mitra_file: &Path,
+    slice: Option<&Slice>,
+    errors: &[String],
+    attempts: u32,
+    waits: bool,
+    stale: bool,
+    again: &str,
+) -> String {
     let mut s = format!("# Write `{}`\n\n", t.path);
-    s.push_str(&format!(
-        "Write the body of `{}` in `{}`. Keep its signature as it is; use the crate's types (`src/lib.rs` beside it, written by Mitra: read it, do not change it) and Rust's standard library. Change no other file. When it is written, run:\n\n    {again}\n\n",
-        t.path,
+    let in_mitra = format!(
+        "a body in Mitra, in `{}`: write it in place of `_`, keep the signature (the model's facts and claims are kept as they are). Mitra checks it in the model, then compiles it",
+        mitra_file.display()
+    );
+    let in_rust = format!(
+        "Rust, in `{}`: keep its signature as it is; use the crate's types (`src/lib.rs` beside it, written by Mitra: read it, do not change it) and Rust's standard library",
         code_file.display()
+    );
+    let (first, other) = match slice.is_some_and(|s| s.mitra_first) {
+        true => (in_mitra, in_rust),
+        false => (in_rust, in_mitra),
+    };
+    s.push_str(&format!(
+        "Write the body of `{}` as {first}.\n\nThis task asks that form first because {}. You may answer in the other form instead, saying why on a line `// why: …` of its file: {other}. A body in Mitra, once written, is the answer: the Rust file is not read while it holds one.\n\nChange no other file. When it is written, run:\n\n    {again}\n\n",
+        t.path,
+        slice.map_or("it is what the model leaves", |s| s.reason.as_str())
     ));
     if stale {
         s.push_str("The model of this function changed since its last task: this task is the new one. Code already written is checked against it.\n\n");
@@ -429,6 +525,9 @@ fn task_text(t: &Task, code_file: &Path, slice: Option<&Slice>, errors: &[String
         s.push_str(&format!("Its part is tied to code of yours, but {}: it is generated here.\n\n", t.why));
     }
     s.push_str(&format!("## The signature\n\n```rust\n{}\n```\n\n", t.signature));
+    if let Some(sl) = slice {
+        s.push_str(&format!("In Mitra:\n\n```mitra\n{}\n```\n\n", sl.signature));
+    }
     if let Some(sl) = slice {
         s.push_str(&format!("## What the model says (`{}`)\n\n```mitra\n{}\n```\n\n", sl.at, sl.text.trim_end()));
         if !sl.claims.is_empty() {
@@ -439,7 +538,7 @@ fn task_text(t: &Task, code_file: &Path, slice: Option<&Slice>, errors: &[String
             s.push('\n');
         }
     }
-    s.push_str("## How it is checked\n\nThe crate must build, and each of these facts is run as a test of the code:\n\n");
+    s.push_str("## How it is checked\n\nA body in Mitra: every check `mitra generate` runs on the model (its facts, its claims, proved where Mitra can; what calls it), then the Rust it compiles to must build.\n\nRust: the crate must build, and each of these facts is run as a test of the code:\n\n");
     for (name, _, shown) in &t.facts {
         s.push_str(&format!("- `{shown}` (`mitra_facts::{name}`)\n"));
     }

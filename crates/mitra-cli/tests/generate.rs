@@ -241,6 +241,10 @@ fn an_agent_writes_the_tasks_and_continue_checks_them() {
     let body = |id: &str, code: &str| {
         let file = project.join(format!(".mitra/generate/crate/src/generated/{id}.rs"));
         let text = std::fs::read_to_string(&file).unwrap();
+        let text = match text.lines().any(|l| l.starts_with("// why:")) {
+            true => text,
+            false => text.replacen("pub fn ", "// why: the test answers in Rust\npub fn ", 1),
+        };
         let start = text.find("    todo!(").or_else(|| text.find("    // body")).unwrap();
         let end = text.rfind('}').unwrap();
         std::fs::write(&file, format!("{}    // body\n{code}\n{}", &text[..start], &text[end..])).unwrap();
@@ -364,4 +368,73 @@ fn the_users_crate_is_called_as_it_is_written() {
     assert_eq!(run(&["a", "b"]), Some(0));
     assert_eq!(run(&["c"]), Some(1));
     std::fs::remove_dir_all(&project).ok();
+}
+
+/// A task answered by a body in Mitra (the user's shape, 2026-12-19):
+/// checked in the work model with every check of the model, compiled
+/// when it holds, kept in the crate written (`DIR/model/ID.mitra`,
+/// `generate.lock`). Rust instead of the form asked first says why.
+/// `--clean` starts again from nothing.
+#[test]
+fn a_task_answered_in_mitra_is_checked_in_the_model() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("twice");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        project.join("m.mitra"),
+        "subject Twice {\n    // Twice what it is given.\n    fn double(x: integer) -> y: integer where {\n        claim even: y % 2 == 0;\n        fact (2) -> 4;\n    }\n}\n",
+    )
+    .unwrap();
+    let generate = |extra: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "m.mitra", "--out", "gen"]).args(extra).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    let (code, text) = generate(&[]);
+    assert_eq!(code, Some(3), "{text}");
+    let body = project.join(".mitra/generate/bodies/twice__double.mitra");
+    let stub = std::fs::read_to_string(&body).unwrap();
+    assert!(stub.contains("fn double(x: integer) -> y: integer {\n    _\n}"), "{stub}");
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/twice__double.md")).unwrap();
+    assert!(task.contains("as a body in Mitra, in "), "{task}");
+    // Rust with no why: refused, said.
+    let rust = project.join(".mitra/generate/crate/src/generated/twice__double.rs");
+    let r = std::fs::read_to_string(&rust).unwrap();
+    std::fs::write(&rust, r.replacen("    todo!(\"mitra generate: `Twice::double` is to be generated\")", "    x.clone() + x", 1)).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/twice__double.md")).unwrap();
+    assert!(task.contains("say why it is in Rust on a line `// why: …`"), "{task}");
+    std::fs::write(&rust, r).unwrap();
+    // A wrong body: what the model's checks say of it.
+    std::fs::write(&body, stub.replace("    _\n", "    x + 1\n")).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("task    Twice::double: failed its check"), "{text}");
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/twice__double.md")).unwrap();
+    assert!(task.contains("finding[A002]: example 0: the body gives 3 at x = 2"), "{task}");
+    assert!(task.contains("error[G003]"), "{task}");
+    // Right: accepted, compiled, kept.
+    std::fs::write(&body, stub.replace("    _\n", "    x + x\n")).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("locked  Twice::double: its body in Mitra holds every check of the model, compiled"), "{text}");
+    assert!(text.contains("(0 compiled, 0 linked, 1 generated: 1 locked, 0 to write, 0 failed their check)"), "{text}");
+    let kept = std::fs::read_to_string(project.join("gen/model/twice__double.mitra")).unwrap();
+    assert!(kept.contains("fn double(x: integer) -> y: integer {\n    x + x\n}"), "{kept}");
+    assert!(std::fs::read_to_string(project.join("gen/generate.lock")).unwrap().contains("twice__double Twice::double "), "kept");
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    assert!(lib.contains("(x.clone() + x.clone())"), "{lib}");
+    let work = std::fs::read_to_string(project.join(".mitra/generate/model/m.mitra")).unwrap();
+    assert!(work.contains("fn double(x: integer) -> y: integer {\n    x + x\n} where {"), "{work}");
+    assert!(!std::fs::read_to_string(project.join("m.mitra")).unwrap().contains("x + x"));
+    // The work folder deleted: the body is kept.
+    std::fs::remove_dir_all(project.join(".mitra")).unwrap();
+    let (code, text) = generate(&[]);
+    assert_eq!(code, Some(0), "{text}");
+    // `--clean`: from nothing.
+    let (code, text) = generate(&["--clean"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(!project.join("gen/model").exists());
+    assert!(text.contains("run `mitra generate m.mitra --out gen --continue`"), "{text}");
 }

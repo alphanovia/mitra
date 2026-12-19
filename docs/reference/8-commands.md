@@ -9,7 +9,7 @@ mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
 mitra trace MODEL [--fn PATH]
 mitra ties MODEL [--code DIR]... [--store FILE] [--all]
-mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue]) [--code DIR]... [--store FILE]
+mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --clean]) [--code DIR]... [--store FILE]
 ```
 
 - `MODEL`: a `.mitra` file of the project. Paths in ties
@@ -307,11 +307,32 @@ generate: wrote gen: the rlib library `wc` and the program `wc` (2 compiled, 0 l
 generate: 2 tasks left: write the code each of .mitra/generate/tasks asks, then run `mitra generate wc.mitra --out gen --continue`
 ```
 
+**A body in Mitra, or Rust.** A task is answered by a body in Mitra or
+by Rust. It asks one first, and says why: a body in Mitra for a
+function of a subject (Mitra checks it in the model, its claims proved
+where it can, before any Rust is written); Rust for a function of an
+environment, a generic one, or one whose part is tied to the user's
+code. The other form is allowed when its file says why, on a line
+`// why: …`. A body in Mitra, once written, is the answer: the Rust file
+is not read while it holds one.
+
+A body in Mitra is checked in the **work model**: a copy of the user's
+model with the bodies written in (the user's model is never written
+to). Every check `generate` runs is run on it: the body against its
+facts and claims (A001, A002, G003, ...), what calls it, the model
+checker and search, and whether the Rust emitter writes it (G004). What
+holds is compiled like any body. What fails is the task again, with the
+findings, and the function stays to generate.
+
 The work is in a folder of its own, `.mitra/generate/` at the project's
 root, as Cargo's is in `target/`: never committed (it holds a
 `.gitignore`), and deleting it loses nothing accepted. A function's id
 is its path in snake case (`Wc::lines` is `wc__lines`). The work folder
 holds:
+
+- `bodies/ID.mitra`, the body in Mitra the agent may write: the
+  function's signature as the model writes it, its body `_` until
+  written. The model's `where` (facts and claims) is kept as it is.
 
 - `crate/`, the crate the agents write in. `crate/src/generated/ID.rs`
   is the file of one function: a free function whose signature Mitra
@@ -328,10 +349,12 @@ holds:
   (`left` what the code gives, `right` what the model says).
 - `tasks/status.json`, for a harness: `state` (`pending`, `done` or
   `refused`), `continue` (the command line), and each task's `function`,
-  `id`, `state` (`pending`, `failed` or `locked`), `attempts`, `file`,
-  `task` (`null` once accepted) and how many `errors`.
+  `id`, `state` (`pending`, `failed` or `locked`), `asks` (the form
+  asked first, `mitra` or `rust`), `attempts`, `file` (the Rust),
+  `mitra_file`, `task` (`null` once accepted) and how many `errors`.
 - `tasks/README.md`: the loop, for an agent that opens the folder.
-- `model/`: the model's files as the run read them.
+- `model/`: the work model, as the run read it: the user's model with
+  the bodies accepted written in.
 - `state`: the crate written, and each task's hash of its model, state
   and attempts.
 
@@ -341,8 +364,10 @@ leave no `todo!` or `unimplemented!`; then `cargo build` builds the work
 crate and `cargo test` runs the facts of each written function. What
 passes is **accepted**: copied to the crate written,
 `DIR/src/generated/ID.rs`, and locked in `DIR/generate.lock` with the hash
-of its model and of its code. Both are committed: only checked code
-reaches `DIR`. What fails is a task again, its attempt counted. Until a
+of its model and of its code. A body in Mitra accepted is compiled into
+`src/lib.rs`, and kept in `DIR/model/ID.mitra` (to take it into the
+model, write that body in the function) and in the lock. All of `DIR` is
+committed: only checked code reaches it. What fails is a task again, its attempt counted. Until a
 function is accepted, its file in `DIR` holds the `todo!`, so `DIR`
 always builds.
 
@@ -359,6 +384,10 @@ model, not them.
 | 1 | refused: the model (G001-G005, a gate), or the crate where no agent writes (G006); `--continue` with no run before for this `DIR` |
 | 2 | a wrong command line |
 | 3 | tasks left: write them, then run the `continue` command |
+
+`--clean` starts again from nothing: it deletes the work folder and
+`DIR` (only a `DIR` that holds a `generate.lock`), and every function is
+a task again. Deleting the work folder alone keeps everything accepted.
 
 The claims of a function to generate are in its task but not yet run on
 its code (the tests of claims come next).
