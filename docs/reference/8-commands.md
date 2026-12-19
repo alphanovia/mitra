@@ -296,6 +296,10 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   "staticlib"` or `"cdylib"` makes it a static or dynamic one too.
 - A part is a struct, a contract a trait, a body a Rust function that
   gives the same result (integers are `BigInt`, checked).
+- A function of the model takes a list, a text or a record lent
+  (`xs: &Vec<T>`, `t: &String`), the code written for its task too:
+  a call copies none of them. Numbers, `bool`, enums and tuples are
+  given. A function a contract asks takes what the contract says.
 - A linked function, record or enum is the user's own code: through its
   crate when the code is in a crate's library (the crate written
   depends on it), else taken in where it is (`#[path]`). Code of a

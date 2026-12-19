@@ -76,6 +76,9 @@ struct Cx<'a> {
     at: String,
     /// The functions linked to the user's code, their tests.
     checks: Vec<Task>,
+    /// Which inputs each function the library writes takes lent: a list,
+    /// a text, a record (ouivibe's 31: a caller lends, never copies).
+    lends: BTreeMap<String, Vec<bool>>,
 }
 
 impl Cx<'_> {
@@ -177,7 +180,20 @@ pub fn emit(
         };
         links.insert(item.clone(), (module, segs[k + 1..].join("::")));
     }
-    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![] };
+    // A list, a text or a record is lent to a function the library writes
+    // (not one a contract asks, whose signature is the contract's).
+    let mut lends = BTreeMap::new();
+    for p in &model.parts {
+        let in_impl: BTreeSet<&str> = p.implements.iter().flat_map(|i| i.functions.iter().map(|f| f.as_str())).collect();
+        for f in p.functions.iter().filter(|f| !in_impl.contains(f.name.as_str())) {
+            let heavy = |t: &Type| matches!(t, Type::Seq(_) | Type::Encoded(_)) || matches!(t, Type::Record(r) if !r.name.is_empty());
+            let lent: Vec<bool> = f.takes.iter().map(|(n, t)| n != "self" && heavy(t)).collect();
+            if lent.iter().any(|l| *l) {
+                lends.insert(format!("{}::{}", p.name, strip_instance(&f.name)), lent);
+            }
+        }
+    }
+    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], lends };
     let mut out = String::new();
     let mut todo: Vec<Task> = vec![];
     let mut body = String::new();
@@ -498,10 +514,32 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
         true => String::new(),
         false => format!("<{}>", generics.join(", ")),
     };
-    let takes: Vec<String> = f.takes.iter().map(|(n, t)| if n == "self" { "&self".to_string() } else { format!("{}: {}", ident(n), ty(cx, t)) }).collect();
+    let lent_here = cx.lends.get(strip_instance(path)).cloned().unwrap_or_default();
+    let takes: Vec<String> = f
+        .takes
+        .iter()
+        .enumerate()
+        .map(|(k, (n, t))| match (n == "self", lent_here.get(k) == Some(&true)) {
+            (true, _) => "&self".to_string(),
+            (_, true) => format!("{}: &{}", ident(n), ty(cx, t)),
+            _ => format!("{}: {}", ident(n), ty(cx, t)),
+        })
+        .collect();
     let gives = ty(cx, &f.gives.1);
-    let given: Vec<String> = f.takes.iter().map(|(n, _)| if n == "self" { "self.clone()".to_string() } else { ident(n) }).collect();
-    let args = lent(cx, path, given);
+    // To the user's code: as it takes each, from what this one was lent.
+    let theirs = cx.borrows.get(path).cloned().unwrap_or_default();
+    let given: Vec<String> = f
+        .takes
+        .iter()
+        .enumerate()
+        .map(|(k, (n, _))| match (n == "self", lent_here.get(k) == Some(&true), theirs.get(k).map(String::as_str)) {
+            (true, _, _) => "self.clone()".to_string(),
+            (_, true, Some("&")) => format!("__lent__{}", ident(n)),
+            (_, true, _) => format!("{}.clone()", ident(n)),
+            _ => ident(n),
+        })
+        .collect();
+    let args: Vec<String> = lent(cx, path, given).into_iter().map(|a| a.replace("&__lent__", "").replace("__lent__", "")).collect();
     // Linked through its part, but the part's code has no function of its
     // name: it is to generate, not to call (the call would be itself).
     let found = cx.links.contains_key(path) || cx.borrows.contains_key(path);
@@ -548,12 +586,17 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
 fn task(cx: &mut Cx, f: &Function, path: &str, name: &str, generics: &str, gives: &str, why: String, todo: &mut Vec<Task>) -> String {
     let id = task_id(path);
     let part = path.rsplit_once("::").map(|(p, _)| p).unwrap_or("");
+    // The code written for the task takes what the library function
+    // takes, lent where it is lent: the call copies nothing.
+    let lent_here = cx.lends.get(strip_instance(path)).cloned().unwrap_or_default();
     let takes: Vec<String> = f
         .takes
         .iter()
-        .map(|(n, t)| match n == "self" {
-            true => format!("this: &{}", cx.name(part)),
-            false => format!("{}: {}", ident(n), ty(cx, t)),
+        .enumerate()
+        .map(|(k, (n, t))| match (n == "self", lent_here.get(k) == Some(&true)) {
+            (true, _) => format!("this: &{}", cx.name(part)),
+            (_, true) => format!("{}: &{}", ident(n), ty(cx, t)),
+            _ => format!("{}: {}", ident(n), ty(cx, t)),
         })
         .collect();
     let signature = format!("pub fn {name}{generics}({}) -> {gives}", takes.join(", "));
@@ -719,6 +762,7 @@ fn body_test(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> Res
     // method of its `{Part}Model` trait.
     let rust = cx.name(part);
     let lent: Vec<String> = f.takes.iter().zip(&owned).map(|((n, _), o)| if n == "self" { format!("&{o}") } else { o.clone() }).collect();
+    let lent = lends_to(cx, &format!("{part}::{}", strip_instance(&f.name)), lent, &[]);
     let model = match cx.linked(part).is_some() && f.takes.iter().any(|(n, _)| n == "self") {
         true => format!("<{rust} as {rust}Model>::{name}({})", lent.join(", ")),
         false => format!("{rust}::{name}({})", lent.join(", ")),
@@ -832,6 +876,7 @@ fn test_call(cx: &mut Cx, f: &Function, part: &str, name: &str, items: Vec<Strin
         }
     }
     let items: Vec<String> = f.takes.iter().zip(items).map(|((n, _), it)| if n == "self" { format!("&{it}") } else { it }).collect();
+    let items = lends_to(cx, &path, items, &[]);
     format!("{}::{name}({})", cx.name(part), items.join(", "))
 }
 
@@ -1185,6 +1230,8 @@ fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
             return labelled_from(cx, path, called);
         }
     }
+    // A list, a text, a record: lent to the library's own functions.
+    let items = lends_to(cx, path, items, &places);
     if cx.methods.contains(path) {
         // A method the library writes takes `&self`: its receiver lent.
         let mut items = items;
@@ -1221,6 +1268,22 @@ fn lent(cx: &Cx, path: &str, items: Vec<String>) -> Vec<String> {
         .map(|(k, i)| match lent.get(k).map(String::as_str) {
             Some("&") => format!("&{i}"),
             Some("&mut ") => format!("&mut ({i}).clone()"),
+            _ => i,
+        })
+        .collect()
+}
+
+/// `items`, the inputs of a call of the library's own function at
+/// `path`: each it takes lent (`Cx::lends`) lent, where it is when a name
+/// holds it.
+fn lends_to(cx: &Cx, path: &str, items: Vec<String>, places: &[Option<String>]) -> Vec<String> {
+    let lent = cx.lends.get(path).cloned().unwrap_or_default();
+    items
+        .into_iter()
+        .enumerate()
+        .map(|(k, i)| match (lent.get(k) == Some(&true), places.get(k).cloned().flatten()) {
+            (true, Some(at)) => format!("&{at}"),
+            (true, None) => format!("&{i}"),
             _ => i,
         })
         .collect()

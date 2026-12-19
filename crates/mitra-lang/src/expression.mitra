@@ -158,9 +158,10 @@ subject expression {
         claim unbound: g.len() != 0 || t == Option::None;
     }
 
-    // `g` with each of `names` standing for the value at its place in `xs`.
+    // `g` with each of `names` standing for the value at its place in `xs`;
+    // a name past the last value stands for none (as Rust's `zip`).
     fn bound<T>(g: [([~char], T)], names: [[~char]], xs: [T]) -> h: [([~char], T)] {
-        names.fold((h: g, k: 0)) { y -> (h ++ [(y, xs[k])], k + 1) }.h
+        names.fold((h: g, k: 0)) { y -> if k < xs.len() { (h ++ [(y, xs[k])], k + 1) } else { (h, k + 1) } }.h
     }
 
     // The type of `e` where the names of `g` have their types, in the

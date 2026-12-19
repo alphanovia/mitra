@@ -242,6 +242,17 @@ impl<T> Walk for Vec<T> {
     }
 }
 
+/// A list lent to a function is walked as the list.
+impl<S: Walk> Walk for &S {
+    type Item<'a>
+        = S::Item<'a>
+    where
+        Self: 'a;
+    fn walk(&self) -> impl Iterator<Item = S::Item<'_>> {
+        (**self).walk()
+    }
+}
+
 pub fn walk<S: Walk>(s: &S) -> impl Iterator<Item = S::Item<'_>> {
     s.walk()
 }

@@ -34,13 +34,7 @@ fn opaque_lines(root: &std::path::Path, project: &std::path::Path) {
 
 #[test]
 fn mitra_itself() {
-    // Two bodies of Mitra's own model have no value at some inputs (A030,
-    // 03b3612): they block its writing until guarded or claimed.
-    let (code, text) = plan(&["crates/mitra-cli/src/main.mitra", "--code", "crates", "--code", "rust", "--store", "evidence.mitra"]);
-    assert_eq!(code, 1, "{text}");
-    assert!(text.contains("finding[A030]: the body has no value at g = [], names = [\"\"], xs = []"), "{text}");
-    assert!(text.contains(" --> expression::renames"), "{text}");
-    assert!(text.lines().last().unwrap_or("").ends_with("; 0 refused, 2 blocked"), "{text}");
+    planned(&["crates/mitra-cli/src/main.mitra", "--code", "crates", "--code", "rust", "--store", "evidence.mitra"], "cli::main");
 }
 
 #[test]
@@ -115,7 +109,7 @@ fn each_main_is_a_program_on_one_library() {
     assert!(cargo.contains("crate-type = [\"rlib\", \"cdylib\"]"), "{cargo}");
     assert!(cargo.contains("[[bin]]\nname = \"count-args\"\npath = \"src/bin/count-args.rs\""), "{cargo}");
     let bin = std::fs::read_to_string(project.join("all/src/bin/count-args.rs")).unwrap();
-    assert!(bin.contains("mitra_std::exit_code(tools::CountArgs::main(args))"), "{bin}");
+    assert!(bin.contains("mitra_std::exit_code(tools::CountArgs::main(&args))"), "{bin}");
     // Built, and run.
     let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
     let built = Command::new("cargo").current_dir(project.join("all")).env("CARGO_TARGET_DIR", &target).args(["build", "--quiet"]).output().unwrap();
@@ -217,14 +211,14 @@ fn what_is_left_to_generate_is_a_task() {
     assert!(text.contains("--continue`"), "{text}");
     let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap();
     assert!(lib.contains("generated::wc__lines::lines(t)"), "{lib}");
-    assert!(lib.contains("fn wc__lines__1() {\n        assert_eq!(Wc::lines(String::from(\"a\")), BigInt::from(1i64), \"{}\", \"fact (\\\"a\\\") -> 1\");"), "{lib}");
-    assert!(lib.contains("pub fn run<S: Clone + PartialEq + std::fmt::Debug + Stdio>(io: S, _args: Vec<String>) -> Exit"), "{lib}");
+    assert!(lib.contains("fn wc__lines__1() {\n        assert_eq!(Wc::lines(&String::from(\"a\")), BigInt::from(1i64), \"{}\", \"fact (\\\"a\\\") -> 1\");"), "{lib}");
+    assert!(lib.contains("pub fn run<S: Clone + PartialEq + std::fmt::Debug + Stdio>(io: &S, _args: &Vec<String>) -> Exit"), "{lib}");
     // Its claim, a test at points of what it takes.
     assert!(lib.contains("fn wc__lines__claim_counted() {\n        for (t,) in vec![(String::from(\"\"),), "), "{lib}");
     // The work: the agent's file, its task, the status, the model as read.
     let work = project.join(".mitra/generate");
     let code = std::fs::read_to_string(work.join("crate/src/generated/wc__lines.rs")).unwrap();
-    assert!(code.contains("pub fn lines(t: String) -> BigInt {\n    todo!(\"mitra generate:"), "{code}");
+    assert!(code.contains("pub fn lines(t: &String) -> BigInt {\n    todo!(\"mitra generate:"), "{code}");
     let task = std::fs::read_to_string(work.join("tasks/wc__lines.md")).unwrap();
     assert!(task.contains("fn lines(t: [~char]) -> n: integer where {"), "{task}");
     assert!(task.contains("- `(\"a\\nb\") -> 2` (`mitra_facts::wc__lines__3`)"), "{task}");
@@ -607,7 +601,7 @@ fn the_users_crate_is_called_as_it_is_written() {
     assert!(lib.contains("pub use shop::Color as Color;"), "{lib}");
     assert!(lib.contains("pub use shop::Light as Light;"), "{lib}");
     assert!(lib.contains("pub trait LightModel {"), "{lib}");
-    assert!(lib.contains("shop::shout(&words)"), "{lib}");
+    assert!(lib.contains("shop::shout(words)"), "{lib}");
     let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
     let built = Command::new("cargo").current_dir(project.join("app")).env("CARGO_TARGET_DIR", &target).args(["build", "--quiet"]).output().unwrap();
     assert!(built.status.success(), "{}\n{lib}", String::from_utf8_lossy(&built.stderr));

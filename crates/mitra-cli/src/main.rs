@@ -1444,9 +1444,9 @@ fn emit_out(
         for (program, entry, call) in &programs {
             // `Exit` tied to the user's own type: its variants read here.
             let ended = match ties.contains_key("Exit") {
-                false => format!("mitra_std::exit_code({library}::{call}(args))"),
+                false => format!("mitra_std::exit_code({library}::{call}(&args))"),
                 true => format!(
-                    "match {library}::{call}(args) {{\n        {library}::Exit::Success => std::process::ExitCode::SUCCESS,\n        {library}::Exit::Failure(code) => std::process::ExitCode::from(code),\n    }}"
+                    "match {library}::{call}(&args) {{\n        {library}::Exit::Success => std::process::ExitCode::SUCCESS,\n        {library}::Exit::Failure(code) => std::process::ExitCode::from(code),\n    }}"
                 ),
             };
             let text = format!(

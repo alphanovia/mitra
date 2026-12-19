@@ -4179,7 +4179,12 @@ impl<'c> Parser<'c> {
             }
             // `let t = k + 1;` with `k` an `i64`: `t` is one too.
             let a = self.machine_literals(env, a);
-            let t = self.type_in(env, &a);
+            // A record made is of its record, whatever its fields hold
+            // (`B { items: [] }`, an empty list's type untold).
+            let t = self.type_in(env, &a).or_else(|| match &a {
+                Expression::Apply(Op::Make(r), _) if !r.name.is_empty() => Some(Type::Record(r.clone())),
+                _ => None,
+            });
             env.push((x.clone(), t));
             let b = self.block(env);
             env.pop();

@@ -242,8 +242,11 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
             let mut read = Vec::new();
             reading.function(&at, &alone, &mut read);
             for a in read {
-                if let Agreement::Fails { at: point, gives: None, fault } = &a.agreement {
-                    let why = fault.as_ref().map(|w| format!(": {w}")).unwrap_or_default();
+                // Only a fault: no value because an input is known only in
+                // part (a record cut at the tallest tree tried) is no fault
+                // of the body.
+                if let Agreement::Fails { at: point, gives: None, fault: Some(w) } = &a.agreement {
+                    let why = format!(": {w}");
                     undefined.push(Finding {
                         code: A030,
                         at: at.clone(),

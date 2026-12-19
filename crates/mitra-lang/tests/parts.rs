@@ -362,3 +362,19 @@ subject C {
     assert!(printed.contains("    use A::B;\n"), "{printed}");
     assert_eq!(parse(&printed).unwrap(), model);
 }
+
+/// A name a record made is bound to is of that record, whatever its
+/// fields hold: an empty list, a whole number in an `i64` field
+/// (ouivibe's finding, 2026-12-19: P013 on `b.has(1)`).
+#[test]
+fn a_record_made_in_a_let_takes_its_methods() {
+    let text = "subject B {
+    record { items: [I] }
+    subject I { record { id: i64, effort: i64 } }
+    fn has(self, n: integer) -> h: bool { self.items.len() == n }
+    fn none() -> r: bool { let b = B { items: [] }; b.has(0) }
+    fn one() -> r: bool { let b = B { items: [I { id: 1, effort: 3 }] }; b.has(1) }
+}
+";
+    assert_eq!(errors(text), Vec::<String>::new());
+}
