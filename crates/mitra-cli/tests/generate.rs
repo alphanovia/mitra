@@ -18,7 +18,7 @@ fn planned(args: &[&str], entry: &str) {
     assert_eq!(code, 0, "{text}");
     let last = text.lines().last().unwrap_or("");
     assert!(last.starts_with(&format!("plan: entry `{entry}`;")), "{last}");
-    assert!(last.ends_with("; 0 refused"), "{last}");
+    assert!(last.ends_with("; 0 refused, 0 blocked"), "{last}");
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn the_assistant_is_planned_with_nothing_refused() {
     assert_eq!(code, 0, "{text}");
     let last = text.lines().last().unwrap_or("");
     assert!(last.starts_with("plan: entries `Server::main`, `Cli::main`;"), "{last}");
-    assert!(last.ends_with("; 0 refused"), "{last}");
+    assert!(last.ends_with("; 0 refused, 0 blocked"), "{last}");
 }
 
 /// The assistant's two programs run code of its own crate's programs

@@ -243,6 +243,19 @@ a model with none is a library. A body to compile that holds a form that
 only judges a run (`calls(f)`, a route) is refused (G001). The exit code
 is 1 when anything is refused.
 
+**The gates.** Before anything is written, `generate` runs what
+`check`, `mc` and `search` run. A contradiction in the model blocks the
+writing, and nothing is written: a body breaking a claim or a fact
+(A001, A002), a fact breaking a claim (A003), claims no value keeps
+(A004), a law broken (A005), a fact the model does not give (A006), a
+loop that never ends (A013), a fact a callee's claims refuse (A017), a
+given breaking its function's claim (A018), a route broken (A023), a
+path of `mc` breaking a claim (A024). A claim `mc` reads on every path
+is **checked**. What is only undecided blocks nothing, and is tested on
+the code. So is a promise a callee must give and no claim states (A025,
+or an `mc` path that breaks a claim only through a result of a function
+with no body): a **need**, tested on that function's code.
+
 **Write the crate.** `--out DIR` writes a Rust crate as Cargo lays one
 out, on the `mitra-std` crate (std's contracts as traits, its
 environments on the real world): `src/lib.rs`, a library of every part,

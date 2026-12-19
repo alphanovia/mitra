@@ -33,7 +33,7 @@ test      Wc::two_lines     a test of an evals block
 test      Wc::nothing_in    a test of an evals block
 test      Wc::cannot_print  a test of an evals block
 
-plan: entry `Wc::main`; 2 compile, 2 generate, 0 link, 0 world, 3 test; 0 refused
+plan: entry `Wc::main`; 2 compile, 2 generate, 0 link, 0 world, 3 test; 0 needs to test; 0 refused, 0 blocked
 "
     );
 }
@@ -102,7 +102,7 @@ fn a_claim_proven_assuming_what_it_calls() {
     assert_eq!(f.claims, [("above".to_string(), Proof::Proven { assuming: vec!["P::g::pos".to_string()] })]);
     let g = p.steps.iter().find(|s| s.path == "P::g").unwrap();
     assert!(matches!(&g.claims[..], [(n, Proof::ToTest { .. })] if n == "pos"), "{:?}", g.claims);
-    assert!(print(&p).contains("prove: 2 claims, 1 proven (1 assuming the claims of what they call), 0 refuted, 1 to test on the code"), "{}", print(&p));
+    assert!(print(&p).contains("prove: 2 claims, 1 proven (1 assuming the claims of what they call), 0 checked on every path (mc), 0 refuted, 1 to test on the code"), "{}", print(&p));
 }
 
 #[test]
@@ -122,4 +122,46 @@ fn a_body_that_breaks_its_claim_is_refused() {
     let refused: Vec<String> = p.refused.iter().map(|e| e.to_string()).collect();
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(refused[0].starts_with("error[G003]: `P::f` is to be compiled, and its body breaks its claim `up`: false at x = "), "{refused:?}");
+}
+
+/// The gates (the user's V1-V2, 2026-12-19): check's agree, the model
+/// checker and search, as `mitra generate` runs them.
+fn gated(text: &str) -> Plan {
+    let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
+    assert!(check(&model).is_empty(), "{:?}", check(&model));
+    let mut p = plan(&model, &BTreeSet::new());
+    let (agreed, findings) = mitra_lang::agree::agree(&model, &Default::default());
+    mitra_lang::plan::prove(&model, &mut p, &agreed);
+    mitra_lang::plan::gate(&mut p, &findings);
+    let search = mitra_lang::search::Settings::default();
+    mitra_lang::plan::checked(&mut p, &mitra_lang::search::mc(&model, &search, None));
+    mitra_lang::plan::checked(&mut p, &mitra_lang::search::search(&model, &search, true));
+    p
+}
+
+#[test]
+fn a_body_that_disagrees_with_its_fact_blocks() {
+    let p = gated("subject P {\n    fn f(x: integer) -> y: integer { x + 1 } where { fact two: (1) -> 3; }\n}");
+    let blocked: Vec<String> = p.blocked.iter().map(|f| f.to_string()).collect();
+    assert!(blocked.iter().any(|f| f.starts_with("finding[A002]")), "{blocked:?}");
+    assert!(print(&p).trim_end().ends_with(", 1 blocked"), "{}", print(&p));
+}
+
+#[test]
+fn what_is_only_undecided_is_no_block() {
+    let p = gated(WC);
+    assert!(p.blocked.is_empty(), "{:?}", p.blocked);
+    let lines = p.steps.iter().find(|s| s.path == "Wc::lines").unwrap();
+    assert!(matches!(&lines.claims[..], [(_, Proof::ToTest { .. })]));
+}
+
+#[test]
+fn a_need_of_search_is_a_test_on_the_callee() {
+    let text = "environment Clock {\n    fn now() -> t: integer;\n}\nsubject Timer {\n    fn left(deadline: integer) -> l: integer { deadline - Clock::now() } where {\n        claim within: l <= deadline;\n        fact soon: given Clock::now() -> 3 when (10) then 7;\n    }\n}";
+    let p = gated(text);
+    let needs: Vec<String> = p.needs.iter().map(|f| f.to_string()).collect();
+    assert!(needs.iter().any(|f| f.starts_with("finding[A025]: claim `within` needs `Clock::now()`")), "{needs:?}\n{}", print(&p));
+    // mc's break reads `Clock::now()`: a need too, not a block.
+    assert!(needs.iter().any(|f| f.starts_with("finding[A024]: claim `within` is false")), "{needs:?}");
+    assert!(p.blocked.is_empty(), "{:?}", p.blocked);
 }

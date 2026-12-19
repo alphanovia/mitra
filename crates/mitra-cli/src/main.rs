@@ -397,14 +397,22 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         };
         let tied = view.model.iter().filter(|i| i.tied).map(|i| i.path.to_string()).collect();
         let mut plan = mitra_lang::plan::plan(&model, &tied);
-        // The prove stage: what Mitra's own kernel decides of each claim.
-        let (agreed, _) = agree::agree(&model, &settings.agree);
+        // The gates, before anything is written (the user's V1-V2,
+        // 2026-12-19): check's agree and Mitra's own kernel (prove), the
+        // model checker, then search. A contradiction blocks; what is not
+        // decided is tested on the code.
+        let (agreed, findings) = agree::agree(&model, &settings.agree);
         mitra_lang::plan::prove(&model, &mut plan, &agreed);
+        mitra_lang::plan::gate(&mut plan, &findings);
+        let mut search = settings.search.clone();
+        search.budget = settings.agree.budget;
+        mitra_lang::plan::checked(&mut plan, &mitra_lang::search::mc(&model, &search, None));
+        mitra_lang::plan::checked(&mut plan, &mitra_lang::search::search(&model, &search, true));
         if let Some(dir) = &given.out {
             return emit_out(&model, &plan, &view, &root, &settings.generate, given.target.as_ref(), dir);
         }
         out!("{}", mitra_lang::plan::print(&plan).trim_end());
-        return Ok(match plan.refused.is_empty() {
+        return Ok(match plan.refused.is_empty() && plan.blocked.is_empty() {
             true => ExitCode::SUCCESS,
             false => ExitCode::from(1),
         });
@@ -1131,11 +1139,12 @@ fn emit_out(
         None => {}
     }
     let refused: Vec<&Error> = plan.refused.iter().chain(&in_programs).chain(&emitted.refused).collect();
-    if !refused.is_empty() {
+    if !refused.is_empty() || !plan.blocked.is_empty() {
         for e in &refused {
             out!("{e}\n");
         }
-        out!("generate: {} refused, nothing written", refused.len());
+        findings_out(&plan.blocked);
+        out!("generate: {} refused, {} blocked (the model contradicts itself), nothing written", refused.len(), plan.blocked.len());
         return Ok(ExitCode::from(1));
     }
     if depends.contains_key(&name) {

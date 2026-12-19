@@ -76,6 +76,10 @@ pub struct Outcome {
     /// The paths read, and those the promises ruled out.
     pub paths: usize,
     pub excluded: usize,
+    /// Whether every path that breaks the claim read a result of a
+    /// function with no body: the break may be one its promises rule out,
+    /// once stated (`mitra generate` tests it on the code, and asks).
+    pub through_opaque: bool,
 }
 
 /// What a reading found.
@@ -191,6 +195,7 @@ pub fn mc(model: &Model, settings: &Settings, only: Option<&str>) -> Report {
                         verdict: Verdict::Unknown { why: why.clone() },
                         paths: 0,
                         excluded: 0,
+                        through_opaque: false,
                     })),
                 }
                 continue;
@@ -451,6 +456,7 @@ fn check_claims(
             verdict,
             paths,
             excluded,
+            through_opaque: !fails.is_empty() && fails.iter().all(|p| !explored.givens(p).is_empty()),
         });
     }
 }
@@ -931,6 +937,7 @@ pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
                         },
                         paths: 0,
                         excluded: 0,
+                        through_opaque: false,
                     });
                 }
             }
@@ -950,6 +957,7 @@ pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
             },
             paths,
             excluded: 0,
+            through_opaque: failed > 0,
         });
     }
     report

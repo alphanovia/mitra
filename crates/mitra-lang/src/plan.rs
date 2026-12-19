@@ -30,7 +30,7 @@
 //! function to generate is always a test of the code generated for it.
 
 use crate::agree::{Agreed, Agreement};
-use crate::catalogue::{Error, G001, G002, G003};
+use crate::catalogue::{Code, Error, Finding, A001, A002, A003, A004, A005, A006, A013, A017, A018, A023, A024, A025, G001, G002, G003};
 use crate::expression::Expression;
 use crate::holes::{hole_of, is_hole};
 use crate::model::{Kind, Model, Part, Path};
@@ -86,10 +86,23 @@ pub enum Proof {
     Proven { assuming: Vec<String> },
     /// False at some input: the body breaks it.
     Refuted { why: String },
+    /// True on every path the model checker read, all of them (no sample,
+    /// no budget cut), the claims of the opaque callees assumed: `mc`.
+    Checked { paths: usize },
     /// Not decided by the kernel, or of a function to generate: a test
     /// of the code, why.
     ToTest { why: String },
 }
+
+/// What a gate finds that stops the writing (the user's V1, 2026-12-19):
+/// the model contradicts itself. A body breaks a claim (A001) or an
+/// example (A002), an example breaks a claim (A003), claims no value
+/// keeps (A004), a contract's law (A005), an example the model does not
+/// give (A006), a loop that never ends (A013), an example a callee's
+/// claims refuse (A017), a given breaking its function's claim (A018), a
+/// route broken (A023), a symbolic run breaking a claim (A024). What is
+/// only undecided is no block: it is tested on the code.
+pub const BLOCKING: [Code; 11] = [A001, A002, A003, A004, A005, A006, A013, A017, A018, A023, A024];
 
 /// The whole plan: the entries (a program each), each step in the model's order, and what
 /// refuses it.
@@ -98,6 +111,11 @@ pub struct Plan {
     pub entries: Vec<String>,
     pub steps: Vec<Step>,
     pub refused: Vec<Error>,
+    /// What check, mc and search found that stops the writing.
+    pub blocked: Vec<Finding>,
+    /// What search found a claim needs of opaque results that no claim
+    /// states (A025): a test on the callees' code, and an ask.
+    pub needs: Vec<Finding>,
 }
 
 /// The plan of `model`: `tied` holds the paths of its functions a tie
@@ -203,6 +221,7 @@ pub fn prove(model: &Model, plan: &mut Plan, agreed: &[Agreed]) {
                     }
                 }
                 Way::Generate => Proof::ToTest { why: "a claim of generated code".to_string() },
+                Way::Link => Proof::ToTest { why: "a claim of the user's code".to_string() },
                 _ => continue,
             };
             if let Proof::Refuted { why } = &proof {
@@ -212,6 +231,53 @@ pub fn prove(model: &Model, plan: &mut Plan, agreed: &[Agreed]) {
             step.claims.push((c.name.clone(), proof));
         }
     }
+}
+
+/// The gates' findings (check's agree, mc, search) on `plan`: a
+/// contradiction blocks the writing; a need of search (A025) is a test.
+pub fn gate(plan: &mut Plan, findings: &[Finding]) {
+    for f in findings {
+        let list = match f.code {
+            c if BLOCKING.contains(&c) => &mut plan.blocked,
+            A025 => &mut plan.needs,
+            _ => continue,
+        };
+        if !list.contains(f) {
+            list.push(f.clone());
+        }
+    }
+}
+
+/// The model checker's (or search's) verdicts on `plan`: a claim left to
+/// test that holds on every path, all read, is checked; a path that
+/// breaks one blocks (A024, through `gate`), unless every such path read
+/// a result of a function with no body: then it is a need.
+pub fn checked(plan: &mut Plan, report: &crate::search::Report) {
+    let mut findings = report.findings.clone();
+    for o in &report.outcomes {
+        // A break on a path that read an opaque result is a promise the
+        // callee does not state yet: a need, tested on its code (V2).
+        if o.verdict == crate::search::Verdict::Fails && o.through_opaque {
+            let claim = format!("claim `{}` ", o.claim);
+            for f in findings.iter().filter(|f| f.code == A024 && f.at == o.at && f.message.starts_with(&claim)) {
+                if !plan.needs.contains(f) {
+                    plan.needs.push(f.clone());
+                }
+            }
+            findings.retain(|f| !(f.code == A024 && f.at == o.at && f.message.starts_with(&claim)));
+        }
+        if o.verdict != crate::search::Verdict::Holds {
+            continue;
+        }
+        let path = o.at.to_string();
+        let Some(step) = plan.steps.iter_mut().find(|s| s.path == path && s.way == Way::Compile) else { continue };
+        for (name, proof) in &mut step.claims {
+            if *name == o.claim && matches!(proof, Proof::ToTest { .. }) {
+                *proof = Proof::Checked { paths: o.paths };
+            }
+        }
+    }
+    gate(plan, &findings);
 }
 
 /// What a function to generate is generated against: its claims, its
@@ -297,6 +363,7 @@ pub fn print(plan: &Plan) -> String {
                     Proof::Proven { assuming } if assuming.is_empty() => format!("{n} proven"),
                     Proof::Proven { assuming } => format!("{n} proven assuming {}", assuming.join(", ")),
                     Proof::Refuted { .. } => format!("{n} refuted"),
+                    Proof::Checked { paths } => format!("{n} checked on {paths} paths"),
                     Proof::ToTest { .. } => format!("{n} to test"),
                 })
                 .collect();
@@ -307,15 +374,22 @@ pub fn print(plan: &Plan) -> String {
     for e in &plan.refused {
         text.push_str(&format!("\n{e}\n"));
     }
+    for f in &plan.blocked {
+        text.push_str(&format!("\n{f}\n"));
+    }
+    for f in &plan.needs {
+        text.push_str(&format!("\n{f}\n= note: tested on the code of the functions it reads\n"));
+    }
     let count = |w: Way| plan.steps.iter().filter(|s| s.way == w).count();
     let proofs: Vec<&Proof> = plan.steps.iter().flat_map(|s| s.claims.iter().map(|(_, p)| p)).collect();
     if !proofs.is_empty() {
         let proven = proofs.iter().filter(|p| matches!(p, Proof::Proven { .. })).count();
         let assuming = proofs.iter().filter(|p| matches!(p, Proof::Proven { assuming } if !assuming.is_empty())).count();
         let refuted = proofs.iter().filter(|p| matches!(p, Proof::Refuted { .. })).count();
+        let checked = proofs.iter().filter(|p| matches!(p, Proof::Checked { .. })).count();
         let tests = proofs.iter().filter(|p| matches!(p, Proof::ToTest { .. })).count();
         text.push_str(&format!(
-            "\nprove: {} claims, {proven} proven ({assuming} assuming the claims of what they call), {refuted} refuted, {tests} to test on the code\n",
+            "\nprove: {} claims, {proven} proven ({assuming} assuming the claims of what they call), {checked} checked on every path (mc), {refuted} refuted, {tests} to test on the code\n",
             proofs.len()
         ));
     }
@@ -326,13 +400,15 @@ pub fn print(plan: &Plan) -> String {
         _ => format!("entries {}", shown.join(", ")),
     };
     text.push_str(&format!(
-        "\nplan: {entry}; {} compile, {} generate, {} link, {} world, {} test; {} refused\n",
+        "\nplan: {entry}; {} compile, {} generate, {} link, {} world, {} test; {} needs to test; {} refused, {} blocked\n",
         count(Way::Compile),
         count(Way::Generate),
         count(Way::Link),
         count(Way::World),
         count(Way::Test),
-        plan.refused.len()
+        plan.needs.len(),
+        plan.refused.len(),
+        plan.blocked.len()
     ));
     text
 }
