@@ -113,7 +113,7 @@ fn what_mitra_does_not_take_is_p015_where_it_is() {
 "
     );
     let out = fails("[check]\npoints = 3\n");
-    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic`, `test`, `generate`, `project`, `text` and `dependencies`"), "{out}");
+    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic`, `test`, `generate`, `project`, `text`, `dependencies` and `checkers`"), "{out}");
     assert!(out.contains("mitra.toml:1:2"), "{out}");
     let out = fails("points = 3\n");
     assert!(out.contains("no section `points`"), "{out}");
@@ -231,4 +231,18 @@ fn dependencies_list_the_crates_the_code_may_use() {
     assert!(fails("[dependencies]\ntokio = { use = \"mandatory\" }\n").contains("`tokio` is mandatory, and names no version"));
     assert!(fails("[dependencies]\naxum = { version = \"0.7\", features = [\"ws\"] }\n").contains("no key `features` for a dependency"));
     assert!(fails("[dependencies]\naxum = 7\n").contains("`axum` is a version"));
+}
+
+/// `[checkers.<name>]`: a command and the tied files it judges (gap 35).
+#[test]
+fn a_checker_is_a_command_and_its_files() {
+    let s = mitra_store::settings::read("[checkers.compose]\ncommand = [\"sh\", \"c.sh\", \"{file}\"]\nfiles = [\"*.yaml\"]\n").unwrap();
+    assert_eq!(s.checkers.len(), 1);
+    assert_eq!(s.checkers[0].name, "compose");
+    assert_eq!(s.checkers[0].command, ["sh", "c.sh", "{file}"]);
+    assert_eq!(s.checkers[0].files, ["*.yaml"]);
+    let out = fails("[checkers.compose]\ncommand = [\"sh\"]\n");
+    assert!(out.contains("`[checkers.compose]` has `command`"), "{out}");
+    let out = fails("[checkers.compose]\ncommand = [\"sh\"]\nfiles = [\"*\"]\nrun = 1\n");
+    assert!(out.contains("no setting `run` in `[checkers.compose]`"), "{out}");
 }

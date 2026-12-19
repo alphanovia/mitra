@@ -309,10 +309,10 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         let Some(ensure) = index.prop_at(&s.prop) else {
             continue;
         };
-        let name = s.by.trim_start_matches("test:");
-        let ran = Prop::Named(format!("the test `{name}` passed"));
+        let who = supporter(&s.by);
+        let ran = Prop::Named(format!("{who} passed"));
         given.take(ran.clone(), s.passed, 1, &s.by, Source::Support(i));
-        let shows = Prop::Named(format!("the test `{name}` shows {}", s.prop));
+        let shows = Prop::Named(format!("{who} shows {}", s.prop));
         let review = ledger.reviews.iter().enumerate().find(|(j, r)| {
             r.from.is_none()
                 && r.prop == s.prop
@@ -324,18 +324,22 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
             None => given.take(shows.clone(), true, 1, SHOWS, Source::Shows),
         }
         given.write(
-            format!("{}, shown by the test `{name}`", s.prop),
+            format!("{}, shown by {who}", s.prop),
             vec![ran.clone(), shows.clone()],
             ensure.clone(),
         );
         given.write(
-            format!("{}, against the test `{name}`, failed", s.prop),
+            format!("{}, against {who}, failed", s.prop),
             vec![Prop::Not(Box::new(ran)), shows],
             Prop::Not(Box::new(ensure)),
         );
         if !s.passed {
+            let kind = match s.by.starts_with("checker:") {
+                true => "checker",
+                false => "test",
+            };
             let message = format!(
-                "the test `{name}`, tied to `{}`, failed: it counts against it, assuming the test shows what it is tied to",
+                "{who}, tied to `{}`, failed: it counts against it, assuming the {kind} shows what it is tied to",
                 s.prop
             );
             given.finding(X015, &s.prop, message);
@@ -814,13 +818,17 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
                 answered += 1;
                 continue;
             }
-            let name = s.by.trim_start_matches("test:");
+            let who = supporter(&s.by);
+            let why = match s.by.starts_with("checker:") {
+                true => "as it says",
+                false => "as its comment ties it",
+            };
             asks.push(Ask {
                 code: X012,
                 at: at.clone(),
                 from: None,
                 message: format!(
-                    "Mitra assumes the test `{name}` shows `{at}`, as its comment ties it, with no review: what rests on it is assumed; review that it does"
+                    "Mitra assumes {who} shows `{at}`, {why}, with no review: what rests on it is assumed; review that it does"
                 ),
                 line: format!("review {at} holds by \"human:<name>\" seeing \"{}\";", s.by),
                 blocking: false,
@@ -2151,5 +2159,14 @@ impl Judge {
         let o = self.apply(judgement::Op::Cases { q: q.clone() }, cases)?;
         self.alike.extend(alike);
         Some(o)
+    }
+}
+
+/// Who shows an ensure, in words: `the test `name``, or `the checker
+/// `name`` (a command that reads a file that is no Rust, gap 35).
+fn supporter(by: &str) -> String {
+    match by.strip_prefix("checker:") {
+        Some(name) => format!("the checker `{name}`"),
+        None => format!("the test `{}`", by.trim_start_matches("test:")),
     }
 }

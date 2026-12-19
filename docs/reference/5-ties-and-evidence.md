@@ -271,6 +271,68 @@ the same answer is one row. The same call with two answers, a retry
 that fails then works, is R016: answers in turn are not read yet, and
 the run is refused rather than read in part.
 
+## Files that are no Rust: checkers
+
+A tie in the store can point at any file: a compose file, a page, a
+schema. Its place is the file from the root, then **names inside it**,
+never lines, so that it survives an edit above it: a YAML key path, an
+element's id, a table's name. From
+[examples/deploy/evidence.mitra](../../examples/deploy/evidence.mitra):
+
+```text
+tie Deploy::Webapp at "deploy/local/compose.yaml/services/webapp";
+```
+
+Mitra never reads such a file. A **checker** does: a command, in
+`mitra.toml`, that knows the file's kind. `files` says which tied files
+it judges, as `.gitignore` lines:
+
+```toml
+[checkers.compose]
+command = ["python3", "checks/compose.py", "{file}", "{place}", "{item}"]
+files = ["*.yaml", "*.yml"]
+```
+
+For each tie whose file it judges, `explain`, `asks` and `blame` run it
+at the root (not with `--no-test`), with `{file}` the file
+(`deploy/local/compose.yaml`), `{place}` the names inside it
+(`services/webapp`, empty for the whole file) and `{item}` the model's
+item (`Deploy::Webapp`). The file is the longest start of the place
+that is a file. It prints what it saw, a line each, as tests print rows;
+its other lines are its own:
+
+```text
+mitra: row Deploy::Webapp::port () -> 8080
+mitra: holds Deploy::Webapp::restarts
+mitra: fails Deploy::Webapp::restarts restart is `no`
+mitra: missing no key `webapp` in deploy/local/compose.yaml
+```
+
+- A **row** names a function of the tied item, or of a part in it: a
+  measurement, by the voice `checker:compose`, and the function is tied
+  where the item is. The model's claims are read on it as on any
+  measured value: a port of 80 contradicts `claim user_port: p >= 1024`.
+- **holds** and **fails** name an ensure of the item: each counts as a
+  test tied to it does (`// mitra: supports`), and a failure is loud
+  (X015). That the checker shows the ensure is assumed until a review
+  says so, `seeing "checker:compose"` (X012). A checker measures; it is
+  never a reviewer (V007).
+- **missing** says the place inside the file is not there: R015, with
+  the checker's reason. No file at the place is R015 as well.
+
+Explain says what each checker saw, and why an ensure failed:
+
+```text
+ran checker `compose` on deploy/local/compose.yaml/services/webapp: 2 rows, 1 hold, 0 fail
+```
+
+A checker that does not start, fails having said nothing, or says
+nothing of its tie is R017. A line about another item than its tie's is
+R007; a `mitra:` line it cannot read, R001. A tie to a place no checker
+judges stays an actor's to check. The example's checker,
+[checks/compose.py](../../examples/deploy/checks/compose.py), is about
+fifty lines of Python.
+
 ## The store: evidence by hand
 
 Not all evidence comes from tests. A store is a file of measurements,

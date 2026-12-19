@@ -24,7 +24,7 @@ mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --cl
   when it has a `Cargo.toml`, and in the crate of each `--code` folder
   outside it (the nearest folder up with a `Cargo.toml`), read the outputs
   as one report, and say where it ran and how many tests passed.
-- `--no-test`: run no tests and read no report.
+- `--no-test`: run no tests, read no report, and run no checker.
 - `--store FILE`: measurements, reviews and ties written by hand.
 - `--points N`: the most points `check` tries per comparison (default 64).
 
@@ -544,6 +544,9 @@ unicode = "18.0.0"     # the grapheme decoder's own; another is refused
 axum = "0.7"           # allowed (the default), at this version
 tokio = { version = "1", use = "mandatory" }   # in the build, and the code written must use it
 openssl = { use = "refused" }                  # never in the build, at any depth
+[checkers.compose]     # a command that judges tied files that are no Rust (chapter 5)
+command = ["python3", "checks/compose.py", "{file}", "{place}", "{item}"]
+files = ["*.yaml", "*.yml"]   # the tied files it judges, lines as .gitignore writes them
 ```
 
 A crate `[dependencies]` does not list is refused.

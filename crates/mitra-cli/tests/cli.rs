@@ -802,3 +802,52 @@ fn m008_says_which_require_to_write() {
     assert!(out.contains("help: `stone` requires it as `light`: write `light`"), "{out}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A store tie to a file that is no Rust is judged by the checker whose
+/// `files` match it (gap 35): its rows are measurements and its verdicts
+/// count like a test tied to the ensure, by `checker:<name>`; a place it
+/// does not find, or a checker that says nothing, is loud.
+#[test]
+fn a_checker_judges_a_tied_file() {
+    let dir = std::env::temp_dir().join(format!("mitra-cli-checker-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("deploy")).unwrap();
+    std::fs::write(
+        dir.join("mitra.toml"),
+        "[checkers.compose]\ncommand = [\"sh\", \"check.sh\", \"{file}\", \"{place}\", \"{item}\"]\nfiles = [\"*.yaml\"]\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("deploy/compose.yaml"), "services:\n  webapp:\n    ports: [\"80:80\"]\n").unwrap();
+    // It finds `services/webapp` only, and judges the port too low.
+    std::fs::write(
+        dir.join("check.sh"),
+        "if [ \"$2\" != services/webapp ]; then echo \"mitra: missing no key $2\"; exit 0; fi\n\
+         echo \"mitra: row $3::port () -> 80\"\n\
+         echo \"mitra: fails $3::restarts no restart key\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("m.mitra"),
+        "subject Deploy {\n    subject Webapp {\n        fn port() -> p: integer where {\n            claim user_port: p >= 1024;\n        }\n        ensure restarts: \"the app comes back on its own\";\n    }\n    subject Worker {\n        fn up() -> b: bool;\n    }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("evidence.mitra"),
+        "tie Deploy::Webapp at \"deploy/compose.yaml/services/webapp\";\ntie Deploy::Worker at \"deploy/compose.yaml/services/worker\";\n",
+    )
+    .unwrap();
+    let (_, out) = mitra_in(&dir, &["explain", "m.mitra", "--store", "evidence.mitra"]);
+    assert!(out.contains("ran checker `compose` on deploy/compose.yaml/services/webapp: 1 rows, 0 hold, 1 fail"), "{out}");
+    assert!(out.contains("  fails Deploy::Webapp::restarts: no restart key"), "{out}");
+    assert!(out.contains("contradicted Deploy::Webapp::port::user_port at ()"), "{out}");
+    assert!(out.contains("finding[X015]: the checker `compose`, tied to `Deploy::Webapp::restarts`, failed"), "{out}");
+    assert!(out.contains("finding[R015]: `Deploy::Worker` is tied to `deploy/compose.yaml/services/worker`, and the checker `compose` finds nothing there: no key services/worker"), "{out}");
+    // A checker that says nothing of its tie.
+    std::fs::write(dir.join("check.sh"), "echo checking\n").unwrap();
+    let (_, out) = mitra_in(&dir, &["explain", "m.mitra", "--store", "evidence.mitra"]);
+    assert!(out.contains("finding[R017]: the checker `compose` on `deploy/compose.yaml/services/webapp` said nothing of `Deploy::Webapp`"), "{out}");
+    // `--no-test` runs no checker.
+    let (_, out) = mitra_in(&dir, &["explain", "m.mitra", "--store", "evidence.mitra", "--no-test"]);
+    assert!(!out.contains("checker"), "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

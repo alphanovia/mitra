@@ -216,7 +216,7 @@ fn the_tie_voice_is_mitras_own_and_weighs_as_a_link() {
     };
     let errors = evidence::check(&m, &l);
     assert_eq!(errors.len(), 1, "{errors:?}");
-    assert_eq!(errors[0].message, "`human:ana` is no test: `test:name`");
+    assert_eq!(errors[0].message, "`human:ana` is no test nor checker: `test:name`, `checker:name`");
 }
 
 /// A review of an ensure seeing a test that failed: the reviewer said

@@ -1,0 +1,4 @@
+# The compose file is no Rust: the checker `compose` reads it.
+[checkers.compose]
+command = ["python3", "checks/compose.py", "{file}", "{place}", "{item}"]
+files = ["*.yaml", "*.yml"]

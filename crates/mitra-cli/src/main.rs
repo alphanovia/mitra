@@ -709,6 +709,21 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             return Ok(ExitCode::from(1));
         }
     };
+    // Each store tie to a file that is no Rust, judged by the checker
+    // whose `files` match it (gap 35).
+    let (mut ties, mut ledger, mut reader_findings) = (ties, ledger, reader_findings);
+    if !given.no_test && !settings.checkers.is_empty() {
+        if let Some((name, text)) = store {
+            let (more, found) = run_checkers(&model, &root, &settings.checkers, name, text);
+            for line in more {
+                out!("{line}");
+            }
+            ledger.measurements.extend(found.measurements);
+            ledger.supports.extend(found.supports);
+            reader_findings.extend(found.findings);
+            ties.extend(found.ties);
+        }
+    }
     // A row at types the model never calls a generic at: the function
     // made at them (finding 46 E19).
     mitra_lang::generic::make_measured(&mut model, &ledger.measurements);
@@ -719,7 +734,6 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         };
         out!("{why}: the tests in the code that measure ran in no report, and measured nothing\n");
     }
-    let mut reader_findings = reader_findings;
     if let Some(text) = &report {
         let mut first = reader::stopped(&report_name, text);
         first.extend(reader::unread(&report_name, text));
@@ -1757,6 +1771,98 @@ fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<String>> {
             })
             .collect(),
     )
+}
+
+/// Runs each checker on each store tie whose file it judges: the lines
+/// to print (what ran, and why an ensure failed), and what they saw.
+fn run_checkers(
+    model: &Model,
+    root: &Path,
+    checkers: &[mitra_store::settings::Checker],
+    store: &str,
+    text: &str,
+) -> (Vec<String>, mitra_rust_reader::checked::Checked) {
+    use mitra_lang::catalogue::{R015, R017};
+    use mitra_lang::store::finding;
+    let (mut lines, mut all) = (vec![], mitra_rust_reader::checked::Checked::default());
+    let Ok((ties, _)) = mitra_lang::store::store_ties(store, text, model) else {
+        return (lines, all);
+    };
+    for (tie, line) in ties {
+        let path = &tie.at.path;
+        let place = path.join("/");
+        // The file: the longest start of the place that is a file.
+        let file = (1..=path.len()).rev().find(|k| root.join(path[..*k].join("/")).is_file());
+        let judges = |c: &&mitra_store::settings::Checker, f: &str| mitra_store::project::matches(&c.files, f);
+        let Some(k) = file else {
+            // No file: an actor's place, unless a checker would judge it.
+            let starts: Vec<String> = (1..=path.len()).map(|k| path[..k].join("/")).collect();
+            if let Some(c) = checkers.iter().find(|c| starts.iter().any(|f| judges(c, f))) {
+                let message = format!("`{}` is tied to `{place}`, and there is no file there for the checker `{}`", tie.item, c.name);
+                all.findings.push(finding(R015, store, line, message));
+            }
+            continue;
+        };
+        let file = path[..k].join("/");
+        if file.ends_with(".rs") {
+            continue;
+        }
+        let inside = path[k..].join("/");
+        for c in checkers.iter().filter(|c| judges(c, &file)) {
+            let words: Vec<String> = c
+                .command
+                .iter()
+                .map(|w| w.replace("{file}", &file).replace("{place}", &inside).replace("{item}", &tie.item.to_string()))
+                .collect();
+            let ran = std::process::Command::new(&words[0]).args(&words[1..]).current_dir(root).output();
+            let said = match ran {
+                Err(e) => Err(format!("`{}` did not start: {e}", words.join(" "))),
+                Ok(o) => {
+                    let out = String::from_utf8_lossy(&o.stdout).to_string();
+                    let spoke = out.lines().any(|l| l.trim().starts_with("mitra: "));
+                    match o.status.success() || spoke {
+                        true => Ok(out),
+                        false => {
+                            let err = String::from_utf8_lossy(&o.stderr);
+                            let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+                            Err(format!("`{}` failed ({}) and said nothing: {last}", words.join(" "), o.status))
+                        }
+                    }
+                }
+            };
+            let out = match said {
+                Ok(out) => out,
+                Err(why) => {
+                    let message = format!("the checker `{}` on `{place}` said nothing of `{}`: {why}", c.name, tie.item);
+                    all.findings.push(finding(R017, store, line, message));
+                    continue;
+                }
+            };
+            let got = mitra_rust_reader::checked::checked(model, &c.name, &tie, &out, store, line);
+            let holds = got.supports.iter().filter(|s| s.passed).count();
+            lines.push(format!(
+                "ran checker `{}` on {place}: {} rows, {holds} hold, {} fail",
+                c.name,
+                got.measurements.len(),
+                got.supports.len() - holds
+            ));
+            for (at, why) in &got.reasons {
+                lines.push(match why.is_empty() {
+                    true => format!("  fails {at}"),
+                    false => format!("  fails {at}: {why}"),
+                });
+            }
+            all.measurements.extend(got.measurements);
+            all.supports.extend(got.supports);
+            all.reasons.extend(got.reasons);
+            all.findings.extend(got.findings);
+            all.ties.extend(got.ties);
+        }
+    }
+    if !lines.is_empty() {
+        lines.push(String::new());
+    }
+    (lines, all)
 }
 
 /// Where `[test] command` runs: the root when it is a crate, then the

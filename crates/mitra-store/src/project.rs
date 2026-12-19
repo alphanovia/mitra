@@ -83,6 +83,13 @@ pub fn project(root: &Path, model: &Path, exclude: &[String]) -> Project {
     Project { files, data, model }
 }
 
+/// `rel`, a path from the root, is matched by one of `lines`, each
+/// read as a line of `.gitignore` is (a checker's `files`).
+pub fn matches(lines: &[String], rel: &str) -> bool {
+    let name = rel.rsplit('/').next().unwrap_or(rel);
+    ignored(lines.iter().map(String::as_str)).iter().any(|p| p.ignores(rel, name))
+}
+
 /// A line of `.gitignore`, as far as Mitra reads one: a name (`target`),
 /// a path from the root (`/build`, `docs/out`), each with `*` for any
 /// letters; a trailing `/` is dropped. Negation (`!`) and `**` are not

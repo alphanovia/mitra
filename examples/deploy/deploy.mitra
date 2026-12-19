@@ -1,0 +1,18 @@
+// How the product runs on one machine: a web app behind a published
+// port. Its truth is a compose file, not code, so Mitra does not read it:
+// the store ties each service to its place in the file, and a checker,
+// a command that reads YAML, says what the file gives.
+subject Deploy {
+    // The web app: what users reach.
+    subject Webapp {
+        // The port the host publishes for the app.
+        fn port() -> p: integer where {
+            claim user_port: 1024 <= p && p <= 65535;
+        }
+        // How many copies of the app run.
+        fn replicas() -> n: integer where {
+            claim some: n >= 1;
+        }
+        ensure restarts: "the app comes back on its own after it stops";
+    }
+}

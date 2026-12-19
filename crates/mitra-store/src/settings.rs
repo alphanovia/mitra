@@ -49,6 +49,9 @@
 //! axum = "0.7"            # allowed, within this version
 //! tokio = { version = "1", use = "mandatory" }   # must be used
 //! openssl = { use = "refused" }                  # never, at any depth
+//! [checkers.deploy]       # a command that judges tied files that are no Rust
+//! command = ["python3", "checks/deploy.py", "{file}", "{place}", "{item}"]
+//! files = ["*.yaml", "*.yml"]   # which tied files, as .gitignore lines
 //! ```
 //!
 //! Nothing given is left unread: a section, a key or a value Mitra does
@@ -81,6 +84,21 @@ pub struct Settings {
     /// `[dependencies]`: the crates generated code may use. One not
     /// listed is refused.
     pub dependencies: Vec<Dependency>,
+    /// `[checkers.<name>]`: the commands that judge files that are no
+    /// Rust, each tied file its `files` match (gap 35).
+    pub checkers: Vec<Checker>,
+}
+
+/// A command that reads a file Mitra does not, tied to an item by the
+/// store, and prints what it saw in rows (gap 35, 2026-12-19). `{file}`,
+/// `{place}` and `{item}` in its words are the tie's file, the names
+/// inside it, and the model's item.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Checker {
+    pub name: String,
+    pub command: Vec<String>,
+    /// The tied files it judges, as `.gitignore` lines.
+    pub files: Vec<String>,
 }
 
 /// A crate of `[dependencies]` (the user's, 2026-12-19): allowed (the
@@ -184,6 +202,8 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("text", &["unicode"]),
     // Its keys are the crates' names.
     ("dependencies", &[]),
+    // Its keys are the checkers' names.
+    ("checkers", &[]),
 ];
 
 type Result<T> = std::result::Result<T, ParseError>;
@@ -221,6 +241,12 @@ pub fn read(text: &str) -> Result<Settings> {
                 format!("`{section_name}` is a section: `[{section_name}]`"),
             ));
         };
+        if *section_name == "checkers" {
+            for (key, value) in entries {
+                s.checkers.push(checker(key, value, &fail)?);
+            }
+            continue;
+        }
         if *section_name == "dependencies" {
             for (key, value) in entries {
                 s.dependencies.push(dependency(key, value, &fail)?);
@@ -412,6 +438,50 @@ pub fn read(text: &str) -> Result<Settings> {
     s.explain.points = s.agree.points;
     s.parse.depth = depth.unwrap_or(2 * s.agree.budget.depth);
     Ok(s)
+}
+
+/// One checker of `[checkers]`: `[checkers.deploy]`, its `command` and
+/// `files`, each a list of texts.
+fn checker(
+    key: &Spanned<std::borrow::Cow<'_, str>>,
+    value: &Spanned<DeValue<'_>>,
+    fail: &impl Fn(Range<usize>, String) -> ParseError,
+) -> Result<Checker> {
+    let name = key.get_ref().to_string();
+    let shape = format!(
+        "`[checkers.{name}]` has `command`, the program and its arguments, and `files`, the tied files it judges as `.gitignore` lines: `command = [\"python3\", \"check.py\", \"{{file}}\"]`, `files = [\"*.yaml\"]`"
+    );
+    let DeValue::Table(entries) = value.get_ref() else {
+        return Err(fail(value.span(), shape));
+    };
+    let texts = |v: &Spanned<DeValue<'_>>| match v.get_ref() {
+        DeValue::Array(words) => words
+            .iter()
+            .map(|w| match w.get_ref() {
+                DeValue::String(w) if !w.trim().is_empty() => Some(w.to_string()),
+                _ => None,
+            })
+            .collect::<Option<Vec<String>>>()
+            .filter(|w| !w.is_empty()),
+        _ => None,
+    };
+    let (mut command, mut files) = (None, None);
+    for (k, v) in entries {
+        match k.get_ref().as_ref() {
+            "command" => command = Some(texts(v).ok_or_else(|| fail(v.span(), shape.clone()))?),
+            "files" => files = Some(texts(v).ok_or_else(|| fail(v.span(), shape.clone()))?),
+            other => {
+                return Err(fail(
+                    k.span(),
+                    format!("no setting `{other}` in `[checkers.{name}]`: it has `command` and `files`"),
+                ))
+            }
+        }
+    }
+    match (command, files) {
+        (Some(command), Some(files)) => Ok(Checker { name, command, files }),
+        _ => Err(fail(key.span(), shape)),
+    }
 }
 
 /// One crate of `[dependencies]`: `name = "0.7"`, or `name = { version

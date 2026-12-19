@@ -147,7 +147,7 @@ pub(crate) fn port<'m>(index: &Index<'m>, p: &Path) -> Option<Port<'m>> {
 
 /// The kinds of voice: `human:name`, `agent:…`, `machine:tool`,
 /// `test:name`.
-pub const KINDS: [&str; 4] = ["human", "agent", "machine", "test"];
+pub const KINDS: [&str; 5] = ["human", "agent", "machine", "test", "checker"];
 
 /// What is wrong with a voice the ledger gives, if anything: none, one
 /// not of a kind, or one of Mitra's own (`model`, `machine:mitra-check`,
@@ -174,7 +174,7 @@ fn voice_error(by: &str) -> Option<String> {
         .split_once(':')
         .filter(|(k, name)| KINDS.contains(k) && !name.is_empty());
     kind.is_none().then(|| {
-        format!("`{by}` is no voice: `human:name`, `agent:name`, `machine:tool` or `test:name`")
+        format!("`{by}` is no voice: `human:name`, `agent:name`, `machine:tool`, `test:name` or `checker:name`")
     })
 }
 
@@ -314,11 +314,11 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
                 ),
             });
         }
-        if !s.by.starts_with("test:") || voice_error(&s.by).is_some() {
+        if !(s.by.starts_with("test:") || s.by.starts_with("checker:")) || voice_error(&s.by).is_some() {
             errors.push(Error {
                 code: V007,
                 at,
-                message: format!("`{}` is no test: `test:name`", s.by),
+                message: format!("`{}` is no test nor checker: `test:name`, `checker:name`", s.by),
             });
         }
     }
@@ -353,9 +353,13 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
         }
         if let Some(message) = voice_error(&r.by) {
             errors.push(error(V007, message));
-        } else if r.by.starts_with("test:") {
+        } else if r.by.starts_with("test:") || r.by.starts_with("checker:") {
+            let what = match r.by.starts_with("test:") {
+                true => "a test",
+                false => "a checker",
+            };
             let message = format!(
-                "`{}` is a test, and a test is no reviewer: it measures; write who reviewed, `seeing \"{}\"`",
+                "`{}` is {what}, and {what} is no reviewer: it measures; write who reviewed, `seeing \"{}\"`",
                 r.by, r.by
             );
             errors.push(error(V007, message));
