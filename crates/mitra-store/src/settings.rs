@@ -43,6 +43,8 @@
 //! command = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]
 //! [project]               # .mitra files under the root not read, as .gitignore lines
 //! exclude = ["experiments", "/old/*.mitra"]
+//! [text]                  # the Unicode version `s.decoded()` reads letters by
+//! unicode = "18.0.0"      # only the decoder's own is taken
 //! ```
 //!
 //! Nothing given is left unread: a section, a key or a value Mitra does
@@ -145,6 +147,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("test", &["command"]),
     ("generate", &["name", "library"]),
     ("project", &["exclude"]),
+    ("text", &["unicode"]),
 ];
 
 type Result<T> = std::result::Result<T, ParseError>;
@@ -311,6 +314,27 @@ pub fn read(text: &str) -> Result<Settings> {
                             ),
                         )
                     })?;
+                }
+                // The Unicode version the model's texts are read by: the
+                // grapheme decoder's, `s.decoded()`. Another is refused, as
+                // Mitra reads letters by one version only.
+                ("text", _) => {
+                    let (a, b, c) = mitra_lang::simulation::UNICODE;
+                    let ours = format!("{a}.{b}.{c}");
+                    let given = match value.get_ref() {
+                        DeValue::String(v) => Some(v.to_string()),
+                        _ => None,
+                    };
+                    let same = given.as_deref().is_some_and(|v| ours == v || ours.strip_suffix(".0") == Some(v));
+                    if !same {
+                        return Err(fail(
+                            value.span(),
+                            format!(
+                                "`text.unicode` names the Unicode version letters are read by, and Mitra's grapheme decoder follows {ours}: write `\"{ours}\"`, not `{}`",
+                                shown(value)
+                            ),
+                        ));
+                    }
                 }
                 ("generate", "library") => {
                     let ways = [("rlib", Library::Rust), ("staticlib", Library::Static), ("cdylib", Library::Dynamic)];

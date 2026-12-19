@@ -2505,10 +2505,7 @@ impl Mistyped<'_> {
             Op::StartsWith => {
                 "`a.starts_with(b)` takes two sequences of one type, or two texts".to_string()
             }
-            Op::Decoded if matches!(takes.first(), Some(Type::Encoded(_))) => {
-                "`.decoded()` on a text `[~char]` gives its letters, and waits for the grapheme decoder: not built yet".to_string()
-            }
-            Op::Decoded => "`.decoded()` reads a sequence".to_string(),
+            Op::Decoded => "`.decoded()` reads a text `[~char]`, giving its letters as a `[char]`, or a sequence".to_string(),
             Op::Fold => match takes.get(1) {
                 Some(start) => format!(
                     "`xs.fold(start) {{ x -> next }}` reads a sequence `xs`, and its block gives the next values of what it carries, of the types `{}`, in place",

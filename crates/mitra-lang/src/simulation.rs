@@ -561,6 +561,10 @@ impl Type {
     }
 }
 
+/// The Unicode version of the grapheme decoder, `s.decoded()`: a project
+/// that names another in `[text] unicode` is refused (P015).
+pub const UNICODE: (u64, u64, u64) = unicode_segmentation::UNICODE_VERSION;
+
 /// An exact value. Its order is only for keeping values in sets: it
 /// is not the order of numbers between kinds.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -1825,6 +1829,7 @@ impl Standard for Simulation {
             (Op::Join, [a @ (Type::Seq(_) | Type::Encoded(_)), b]) if a == b => a.clone(),
             (Op::StartsWith, [Type::Seq(_) | Type::Encoded(_), _]) if takes[0] == takes[1] => Truth,
             (Op::Decoded, [a @ Type::Seq(_)]) => a.clone(),
+            (Op::Decoded, [Type::Encoded(c)]) if **c == Type::Char => Type::Seq(Box::new(Type::Char)),
             (Op::Fold, [Type::Seq(_), start, next]) if next_fits(start, next) => start.clone(),
             (Op::Until, [start, Truth, next]) if next_fits(start, next) => start.clone(),
             (Op::Less | Op::AtMost, [a, b]) if ordered(a) && a == b => Truth,
@@ -2718,6 +2723,12 @@ impl Exact {
                 }
             }
             (Op::Decoded, [v @ Value::Seq(..)]) => v.clone(),
+            // A text's letters: its graphemes, by Unicode's rules (UAX
+            // #29, `UNICODE` its version; the user's go, 2026-12-19).
+            (Op::Decoded, [Value::Text(s)]) => {
+                use unicode_segmentation::UnicodeSegmentation;
+                Value::Seq(Type::Char, s.graphemes(true).map(|g| Value::Char(g.to_string())).collect())
+            }
             (Op::Less, [Value::Text(a), Value::Text(b)] | [Value::Char(a), Value::Char(b)]) => {
                 Truth(a.as_bytes() < b.as_bytes())
             }
@@ -4638,6 +4649,26 @@ impl Ranges {
                 },
             },
             (Op::Decoded, [s @ Span::Seq(..)]) => (*s).clone(),
+            // A text known: its letters, each known; else any letters,
+            // no more than its bytes.
+            (Op::Decoded, [Span::Text(length, known)]) => match known {
+                Some(s) => {
+                    let exact = Exact::default().apply(op, &[Ok(Value::Text(s.clone()))])?;
+                    Bounds::exactly(&exact).span
+                }
+                None => {
+                    let high = match &**length {
+                        Span::Number(_, _, high) => high.clone(),
+                        _ => None,
+                    };
+                    Span::Seq(
+                        Type::Char,
+                        Box::new(Span::Number(Numbers::Int, Some(Rational::integer(BigInt::from(0))), high)),
+                        Box::new(Span::Char(None)),
+                        vec![],
+                    )
+                }
+            },
             _ => return Err(Fault::Stuck),
         };
         Ok(Bounds { span, may_fault })

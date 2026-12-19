@@ -405,13 +405,24 @@ A `char` is one grapheme, as Swift's `Character`, not a code point as
 Rust's `char`: `'é'` written as e and an accent mark is one char, and
 so is `'👨‍👩‍👧'`; `'ab'` is refused (P029). Two chars are equal when
 their bytes are (no normalising), and `<` orders them by their bytes.
+`s.decoded()` gives a text's letters, its graphemes by Unicode's rules
+(UAX #29, the version `[text] unicode` names), as a `[char]`: a loop
+goes over it, never over the text itself, whose `len` and `s[i]` are in
+bytes. `"\r\n"` is one letter, so it is not `'\n'`.
 Texts and chars take Rust's escapes: `\n`, `\r`, `\t`, `\0`, `\\`, `\'`,
 `\"` and `\u{e9}`. `generate` writes a char as Rust's `char`, and refuses
-one of several code points (G004).
+one of several code points (G004); `s.decoded()` in generated code
+panics on such a letter, never cuts it.
 
 ```mitra
     fn is_end(c: char) -> e: bool { c == '\n' } where {
         examples { ('\n') -> true, ('é') -> false, ('\u{1F600}') -> false }
+    }
+
+    fn lines(s: [~char]) -> n: integer {
+        s.decoded().fold(n: 0) { c -> if is_end(c) { n + 1 } else { n } }
+    } where {
+        examples { ("a\nb\n") -> 2, ("é\n") -> 1, ("a\r\nb") -> 0 }
     }
 ```
 

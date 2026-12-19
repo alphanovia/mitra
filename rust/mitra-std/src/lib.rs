@@ -8,6 +8,39 @@ use std::io::{Read, Write};
 pub use num_bigint::BigInt;
 pub use num_rational::BigRational;
 
+/// `xs.decoded()`: a sequence, itself; a text, its letters, each one
+/// grapheme by Unicode's rules (UAX #29), as the model reads them.
+/// Mitra's `char` is a grapheme and Rust's a code point: a grapheme of
+/// several code points (`"e\u{301}"`, `"\r\n"`) has no Rust `char`, and
+/// is a panic here, never cut to its first.
+pub trait Decoded {
+    type Letters;
+    fn decoded(self) -> Self::Letters;
+}
+
+impl Decoded for String {
+    type Letters = Vec<char>;
+    fn decoded(self) -> Vec<char> {
+        use unicode_segmentation::UnicodeSegmentation;
+        self.graphemes(true)
+            .map(|g| {
+                let mut points = g.chars();
+                match (points.next(), points.next()) {
+                    (Some(c), None) => c,
+                    _ => panic!("the letter {g:?} is several code points, and Rust's `char` holds one"),
+                }
+            })
+            .collect()
+    }
+}
+
+impl<T> Decoded for Vec<T> {
+    type Letters = Vec<T>;
+    fn decoded(self) -> Vec<T> {
+        self
+    }
+}
+
 /// How a program ends (std/process.mitra).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Exit {

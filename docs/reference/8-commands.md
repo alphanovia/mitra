@@ -512,6 +512,8 @@ name = "wc"            # its name; the project's folder when not said
 library = "rlib"       # its library: "rlib", or also "staticlib" or "cdylib"
 [project]              # what of the root's .mitra files is not read
 exclude = []           # lines as .gitignore writes them: ["experiments", "/old/*.mitra"]
+[text]                 # the Unicode version `s.decoded()` reads letters by
+unicode = "18.0.0"     # the grapheme decoder's own; another is refused
 ```
 
 A count is a whole number, a weight is written with its point (`2.0`),

@@ -980,7 +980,9 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
         Op::As(Some(m)) => format!("{}::try_from({}).expect(\"a value past the range of {}\")", machine(m), a(cx, 0), machine(m)),
         Op::Narrow(m) => format!("{}::try_from({}).expect(\"a value past the range of {}\")", machine(m), a(cx, 0), machine(m)),
         Op::Within => cx.no("`within`"),
-        Op::Decoded => cx.no("`.decoded()`"),
+        // A text's graphemes, each a Rust `char` (the user's 3, 2026-12-19):
+        // mitra-std panics on one of several code points, never cuts it.
+        Op::Decoded => format!("mitra_std::Decoded::decoded({})", a(cx, 0)),
         Op::All => cx.no("`(lo..hi).all(…)`"),
         Op::Generic(..) | Op::FnRef(..) | Op::CallInput(..) => cx.no("a function as a value"),
         Op::Hole(_) => cx.no("a `_` not settled"),

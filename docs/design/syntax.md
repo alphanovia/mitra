@@ -236,9 +236,9 @@ past the bytes it has no value. `a == b` is the same bytes, `a < b` and
 `a <= b` compare byte by byte, which is the order of the letters' code
 points. `a ++ b` joins and `a.starts_with(b)` reads a prefix, on two
 texts or on two sequences of one type. `s.decoded()` gives the letters
-as a `[char]`; on text it waits for the grapheme decoder, and today it
-is check's error (M005, with a note); on a sequence `[T]` it is the
-sequence itself. *Gain*: a name, a title, a path are said as text, with
+as a `[char]`, graphemes by UAX #29 (built 2026-12-19, its Unicode
+version `[text] unicode`); on a sequence `[T]` it is the sequence
+itself. *Gain*: a name, a title, a path are said as text, with
 the length a test sees; the model writes no `String` of its own. *Cost*:
 no letter or byte is written yet (`'é'` later), no `type String =
 [~char];`, no decoder (UAX #29, its Unicode version a setting), no

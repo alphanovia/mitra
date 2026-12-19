@@ -51,6 +51,13 @@ subject Shapes {
         examples { ('\n') -> true, ('é') -> false, ('\u{1F600}') -> false }
     }
 
+    // A text's letters, its graphemes: `"\r\n"` is one, not `'\n'`.
+    fn lines(s: [~char]) -> n: integer {
+        s.decoded().fold(n: 0) { c -> if is_end(c) { n + 1 } else { n } }
+    } where {
+        examples { ("a\nb\n") -> 2, ("é\n") -> 1, ("a\r\nb") -> 0 }
+    }
+
     // A loop over a sequence: `fold` carries one value, given back bare.
     fn total(xs: [integer]) -> t: integer { xs.fold(sum: 0) { x -> sum + x } } where {
         examples { ([1, 2, 3]) -> 6, ([]) -> 0 }

@@ -70,3 +70,30 @@ fn an_escape_is_one_rust_writes() {
     let said = parse(&text("\\u41")).unwrap_err().to_string();
     assert!(said.contains("write `\\u{…}`"), "{said}");
 }
+
+/// `s.decoded()`: a text's letters, its graphemes (the user's go,
+/// 2026-12-19); a loop goes over them. `"\r\n"` is one letter.
+#[test]
+fn a_text_is_decoded_into_its_graphemes() {
+    let text = r#"subject Count {
+    fn lines(s: [~char]) -> n: integer {
+        s.decoded().fold(n: 0) { c -> if c == '\n' { n + 1 } else { n } }
+    } where {
+        examples { ("") -> 0, ("a\nb\n") -> 2, ("é\n👨‍👩‍👧\n") -> 2, ("a\r\nb") -> 0 }
+    }
+    fn letters(s: [~char]) -> n: integer { s.decoded().len() } where {
+        examples { ("e\u{301}") -> 1, ("abc") -> 3, ("👨‍👩‍👧") -> 1 }
+    }
+    fn first(s: [~char]) -> c: char { s.decoded()[0] } where {
+        examples { ("e\u{301}x") -> 'e\u{301}' }
+    }
+}
+"#;
+    let model = parse(text).unwrap();
+    assert_eq!(check(&model), vec![]);
+    let (agreed, _) = agree(&model, &Settings::default());
+    assert!(agreed.len() >= 3);
+    for a in &agreed {
+        assert!(matches!(a.agreement, Agreement::Holds), "{} {}: {:?}", a.at, a.against, a.agreement);
+    }
+}

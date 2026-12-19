@@ -132,14 +132,10 @@ fn every_text_starts_with_the_empty_one() {
 }
 
 #[test]
-fn decoding_text_waits_for_the_decoder() {
+fn decoding_text_gives_its_letters() {
+    // Its graphemes (built 2026-12-19; more in tests/char_literals.rs).
     let text = "subject s { fn f(s: [~char]) -> n: integer { s.decoded().len() } }";
-    let out = errors(text);
-    assert!(
-        out.iter()
-            .any(|e| e.contains("waits for the grapheme decoder")),
-        "{out:?}"
-    );
+    assert_eq!(errors(text), Vec::<String>::new());
     // A plain sequence decodes to itself.
     let text =
         "subject s { fn f(xs: [integer]) -> b: bool { xs.decoded() == xs } where { claim c: b; } }";

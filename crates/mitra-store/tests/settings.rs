@@ -113,7 +113,7 @@ fn what_mitra_does_not_take_is_p015_where_it_is() {
 "
     );
     let out = fails("[check]\npoints = 3\n");
-    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic`, `test`, `generate` and `project`"), "{out}");
+    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic`, `test`, `generate`, `project` and `text`"), "{out}");
     assert!(out.contains("mitra.toml:1:2"), "{out}");
     let out = fails("points = 3\n");
     assert!(out.contains("no section `points`"), "{out}");
@@ -203,6 +203,13 @@ fn generate_names_the_crate_and_its_library() {
     assert_eq!(Settings::default().generate.library.crate_type(), "rlib");
     assert!(fails("[generate]\nlibrary = \"dll\"\n").contains("`generate.library` takes `\"rlib\"`, `\"staticlib\"` or `\"cdylib\"`, not `\"dll\"`"));
     assert!(fails("[generate]\nname = \"1 tool\"\n").contains("`generate.name` is a crate's name"));
+}
+
+#[test]
+fn the_unicode_version_is_the_decoders() {
+    let (a, b, c) = mitra_lang::simulation::UNICODE;
+    assert!(read(&format!("[text]\nunicode = \"{a}.{b}.{c}\"\n")).is_ok());
+    assert!(fails("[text]\nunicode = \"9.0.0\"\n").contains("Mitra's grapheme decoder follows"));
 }
 
 #[test]
