@@ -184,4 +184,4 @@ example, and the fix. The letter says which step found it.
 - [G004](G004.md): a form the Rust emitter does not write yet
 - [G005](G005.md): a function tied to a program's code, which no other program can call
 - [G006](G006.md): the crate written does not build where no agent writes
-- [G007](G007.md): your code linked to a function breaks the function's fact or claim
+- [G007](G007.md): your code linked to a function breaks the function's fact, claim or body

@@ -450,6 +450,13 @@ The tests call your code as it is written: what a function takes is
 read from its signature where the tie points, `&str` or `&[T]` lent,
 `&mut T` lent a copy to change, the rest given. A function not found
 there is said (`note: the code of ... is not found`), its inputs given.
+A function the model gives a body, tied to your code, is compiled from
+the body, and your code must give what the body gives: a test reads
+both at points of what it takes (lists among them with two records
+alike but for their last field, so that which one a body keeps shows):
+`linked  Backlog::effort: your code keeps its 1 facts and 0 claims, and
+gives what the model's body gives`. Your code need not be written as
+the body is; it must agree with it.
 A test that fails is a disagreement between the code and the model: the
 run is refused (G007), exit 1.
 

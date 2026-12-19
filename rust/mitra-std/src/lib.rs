@@ -215,3 +215,33 @@ impl<T> Items for Vec<T> {
 pub fn items<S: Items>(s: S) -> S::Iter {
     s.items()
 }
+
+/// What a fold goes through, lent where it is: a sequence's values, each
+/// by reference; text's bytes. A list is walked, never copied whole.
+pub trait Walk {
+    type Item<'a>
+    where
+        Self: 'a;
+    fn walk(&self) -> impl Iterator<Item = Self::Item<'_>>;
+}
+
+impl Walk for String {
+    type Item<'a> = u8;
+    fn walk(&self) -> impl Iterator<Item = u8> {
+        self.bytes()
+    }
+}
+
+impl<T> Walk for Vec<T> {
+    type Item<'a>
+        = &'a T
+    where
+        T: 'a;
+    fn walk(&self) -> impl Iterator<Item = &T> {
+        self.iter()
+    }
+}
+
+pub fn walk<S: Walk>(s: &S) -> impl Iterator<Item = S::Item<'_>> {
+    s.walk()
+}

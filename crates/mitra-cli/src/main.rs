@@ -1511,16 +1511,23 @@ fn emit_out(
         for l in emitted.links.iter().filter(|l| !l.facts.is_empty()) {
             let broken: Vec<&(String, String)> = failed.iter().filter(|(n, _)| l.facts.iter().any(|(m, _, _)| m == n)).collect();
             let claims = l.facts.iter().filter(|(_, _, s)| s.starts_with("claim ")).count();
+            let body = l.facts.iter().any(|(_, _, s)| s.starts_with("the body"));
             match broken.is_empty() {
+                true if body => out!(
+                    "linked  {}: your code keeps its {} facts and {claims} claims, and gives what the model's body gives",
+                    l.path,
+                    l.facts.len() - claims - 1
+                ),
                 true => out!("linked  {}: your code keeps its {} facts and {claims} claims", l.path, l.facts.len() - claims),
                 false => {
                     for (name, why) in broken {
                         let shown = l.facts.iter().find(|(m, _, _)| m == name).map(|(_, _, s)| s.as_str()).unwrap_or("");
-                        let what = match shown.starts_with("claim ") {
-                            true => shown.to_string(),
-                            false => format!("fact {shown}"),
+                        let what = match (shown.starts_with("claim "), shown.starts_with("the body")) {
+                            (true, _) => format!("its {shown}"),
+                            (_, true) => shown.to_string(),
+                            _ => format!("its fact {shown}"),
                         };
-                        out!("\nerror[{}]: your code for `{}` breaks its {what}: fix the code, or the model\n{}", mitra_lang::catalogue::G007, l.path, why);
+                        out!("\nerror[{}]: your code for `{}` breaks {what}: fix the code, or the model\n{}", mitra_lang::catalogue::G007, l.path, why);
                     }
                 }
             }

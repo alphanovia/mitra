@@ -554,7 +554,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(G004, "a form the Rust emitter does not write yet"),
     entry(G005, "a function tied to a program's code, which no other program can call"),
     entry(G006, "the crate written does not build where no agent writes"),
-    entry(G007, "your code linked to a function breaks the function's fact or claim"),
+    entry(G007, "your code linked to a function breaks the function's fact, claim or body"),
 ];
 
 /// The entry of `code`, `None` when the catalogue has none.

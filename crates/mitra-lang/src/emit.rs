@@ -506,7 +506,24 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
     // name: it is to generate, not to call (the call would be itself).
     let found = cx.links.contains_key(path) || cx.borrows.contains_key(path);
     let code = match (way, &f.body) {
-        (Way::Compile, Some(b)) => ex(cx, b),
+        (Way::Compile, Some(b)) => {
+            // A body the model gives, and code of the user's tied to it:
+            // the body is compiled, and the user's code must give what it
+            // gives (ouivibe's 32: a choice the body makes that no claim
+            // states, a tie-break, is the code's too).
+            let found = cx.links.contains_key(path) || cx.borrows.contains_key(path);
+            if found && cx.linked(path).is_some() && f.params.is_empty() {
+                let part = path.rsplit_once("::").map(|(p, _)| p).unwrap_or("");
+                let id = task_id(path);
+                let (mut facts, mut untested) = fact_tests(cx, f, part, &name, &id);
+                match body_test(cx, f, part, &name, &id) {
+                    Ok(t) => facts.push(t),
+                    Err(why) => untested.push(why),
+                }
+                cx.checks.push(Task { path: path.to_string(), id, facts, untested, ..Task::default() });
+            }
+            ex(cx, b)
+        }
         _ if !found && cx.linked(path).is_some() => {
             let why = format!("its part's code has no `{}`", strip_instance(&f.name));
             task(cx, f, path, &name, &generics, &gives, why, todo)
@@ -668,6 +685,54 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
     (facts, untested)
 }
 
+/// The test that the user's code tied to a function with a body gives
+/// what the body gives, at points of what it takes: the body is the
+/// model's answer, the code need not be written alike, but must agree.
+fn body_test(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> Result<(String, String, String), String> {
+    let inputs: Option<Vec<Vec<crate::simulation::Value>>> = f.takes.iter().map(|(_, t)| points(t, 2)).collect();
+    let Some(inputs) = inputs.filter(|i| i.iter().all(|p| !p.is_empty())) else {
+        return Err("its body: a type it takes has no points written yet".to_string());
+    };
+    let before = cx.refused.len();
+    let mut rows = vec![];
+    for row in product(&inputs, 64) {
+        let items: Option<Vec<String>> = row.iter().map(|v| value(cx, v)).collect();
+        if let Some(items) = items {
+            rows.push(match items.len() {
+                1 => format!("({},)", items[0]),
+                _ => format!("({})", items.join(", ")),
+            });
+        }
+    }
+    if cx.refused.len() > before || rows.is_empty() {
+        cx.refused.truncate(before);
+        return Err("its body: a value it takes the Rust emitter does not write yet".to_string());
+    }
+    let names: Vec<String> = f.takes.iter().map(|(n, _)| if n == "self" { "this".to_string() } else { ident(n) }).collect();
+    let pattern = match names.len() {
+        1 => format!("({},)", names[0]),
+        _ => format!("({})", names.join(", ")),
+    };
+    let owned: Vec<String> = names.iter().map(|n| format!("{n}.clone()")).collect();
+    let yours = test_call(cx, f, part, name, owned.clone());
+    // The model's: the library's function; on a type of the user's, the
+    // method of its `{Part}Model` trait.
+    let rust = cx.name(part);
+    let lent: Vec<String> = f.takes.iter().zip(&owned).map(|((n, _), o)| if n == "self" { format!("&{o}") } else { o.clone() }).collect();
+    let model = match cx.linked(part).is_some() && f.takes.iter().any(|(n, _)| n == "self") {
+        true => format!("<{rust} as {rust}Model>::{name}({})", lent.join(", ")),
+        false => format!("{rust}::{name}({})", lent.join(", ")),
+    };
+    let shown: Vec<String> = f.takes.iter().map(|(n, _)| format!("{n} = {{:?}}")).collect();
+    let code = format!(
+        "for {pattern} in vec![{}] {{\n            assert_eq!({yours}, {model}, \"the body of the model at {} (left: your code; right: the model's body)\", {});\n        }}",
+        rows.join(", "),
+        shown.join(", "),
+        names.join(", ")
+    );
+    Ok((format!("{id}__body"), code, "the body of the model".to_string()))
+}
+
 /// Points of a type to read a claim at, as agree tries them: the edges
 /// and a few within; `depth` bounds what holds others.
 fn points(t: &Type, depth: usize) -> Option<Vec<crate::simulation::Value>> {
@@ -696,6 +761,17 @@ fn points(t: &Type, depth: usize) -> Option<Vec<crate::simulation::Value>> {
             }
             if items.len() >= 2 {
                 out.push(V::Seq((**inner).clone(), vec![items[0].clone(), items[items.len() - 1].clone()]));
+            }
+            // Two records alike in their first field, else not: which one a
+            // body keeps (the first, the last) shows.
+            if let (Some(V::Record(r, first)), Type::Record(rt)) = (items.first(), &**inner) {
+                let other = rt.fields.last().and_then(|(_, t)| points(t, depth.saturating_sub(2))).and_then(|vs| vs.into_iter().find(|v| Some(v) != first.last()));
+                if let (Some(other), true) = (other, first.len() >= 2) {
+                    let mut twin = first.clone();
+                    let last = twin.len() - 1;
+                    twin[last] = other;
+                    out.push(V::Seq((**inner).clone(), vec![items[0].clone(), V::Record(r.clone(), twin)]));
+                }
             }
             out
         }
@@ -887,7 +963,12 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
             let fields: Vec<String> = r.fields.iter().enumerate().map(|(k, (n, _))| format!("{}: {}", ident(n), a(cx, k))).collect();
             format!("{} {{ {} }}", cx.name(&r.name), fields.join(", "))
         }
-        Op::Field(n) => format!("({}).{}", a(cx, 0), ident(n)),
+        // A field of a name read in place, only the field copied (ouivibe's
+        // 31: not the whole record).
+        Op::Field(n) => match args.first().and_then(|x| place(&x.body)) {
+            Some(at) => format!("{at}.{}.clone()", ident(n)),
+            None => format!("({}).{}", a(cx, 0), ident(n)),
+        },
         Op::Let => {
             let value = a(cx, 0);
             let Some(b) = args.get(1) else { return cx.no("a `let` with no body") };
@@ -945,22 +1026,63 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
                 false => format!("vec![{}]", items.join(", ")),
             }
         }
-        Op::Len => format!("BigInt::from(({}).len())", a(cx, 0)),
+        Op::Len => match args.first().and_then(|x| place(&x.body)) {
+            Some(at) => format!("BigInt::from({at}.len())"),
+            None => format!("BigInt::from(({}).len())", a(cx, 0)),
+        },
         Op::Index => format!("at(&{}, &{})", a(cx, 0), a(cx, 1)),
         Op::Text(s) => format!("String::from({s:?})"),
         Op::Char(c) => char_literal(cx, c),
         Op::Join => format!("join({}, {})", a(cx, 0), a(cx, 1)),
-        Op::StartsWith => format!("({}).starts_with(&{})", a(cx, 0), a(cx, 1)),
+        Op::StartsWith => match args.first().and_then(|x| place(&x.body)) {
+            Some(at) => format!("{at}.starts_with(&{})", a(cx, 1)),
+            None => format!("({}).starts_with(&{})", a(cx, 0), a(cx, 1)),
+        },
         Op::EndsWith => format!("({}).ends_with(&{})", a(cx, 0), a(cx, 1)),
         // `String::contains` takes a pattern: a `&str`.
         Op::Contains => format!("({}).contains({}.as_str())", a(cx, 0), a(cx, 1)),
         Op::Fold => {
-            let xs = a(cx, 0);
+            // A list a name holds is walked where it is, each item lent
+            // (every use of a name copies what it uses), not copied whole.
+            let xs = match args.first().and_then(|x| place(&x.body)) {
+                Some(at) => format!("walk(&{at})"),
+                None => format!("items({})", a(cx, 0)),
+            };
             let init = a(cx, 1);
             let Some(b) = args.get(2) else { return cx.no("a fold with no body") };
             let Some((x, carried)) = b.binds.split_first() else { return cx.no("a fold binding nothing") };
+            // `found || p`, `ok && p` (`any`, `all`): once decided, no other
+            // item changes it, and `p` is not run on them: the walk stops.
+            if let ([c], Expression::Apply(op @ (Op::Or | Op::And), two)) = (carried, &b.body) {
+                if let (Some(Expression::Name(held)), Some(p)) = (two.first().map(|a| &a.body), two.get(1)) {
+                    if held == c && !mentions(&p.body, c) {
+                        let (way, joined) = match op {
+                            Op::Or => ("any", "||"),
+                            _ => ("all", "&&"),
+                        };
+                        return format!("({init} {joined} {xs}.{way}(|{}| {}))", ident(x), ex(cx, &p.body));
+                    }
+                }
+            }
+            // `match found { Some(_) => found, None => … }` (a first match):
+            // once found, kept; the walk stops.
+            let stops = match (carried, &b.body) {
+                ([c], Expression::Apply(Op::Match(en), arms)) if en.name == "Option" => {
+                    let some = en.variants.iter().position(|(v, _)| v == "Some").map(|k| k + 1);
+                    let kept = |arm: &Arg<Op>| match &arm.body {
+                        Expression::Name(n) => n == c,
+                        Expression::Apply(Op::Variant(e, _), inner) if e.name == "Option" => {
+                            matches!((inner.first().map(|i| &i.body), arm.binds.first()), (Some(Expression::Name(n)), Some(b)) if n == b)
+                        }
+                        _ => false,
+                    };
+                    matches!(arms.first().map(|a| &a.body), Some(Expression::Name(n)) if n == c) && some.and_then(|k| arms.get(k)).is_some_and(kept)
+                }
+                _ => false,
+            };
             let pattern = carried_pattern(cx, args.get(1), carried);
-            format!("{{ let mut carried = {init}; for {} in items({xs}) {{ let {pattern} = carried; carried = From::from({}); }} carried }}", ident(x), ex(cx, &b.body))
+            let stop = if stops { "if carried.is_some() { break; } " } else { "" };
+            format!("{{ let mut carried = {init}; for {} in {xs} {{ {stop}let {pattern} = carried; carried = From::from({}); }} carried }}", ident(x), ex(cx, &b.body))
         }
         Op::Until => {
             let init = a(cx, 0);
@@ -990,6 +1112,25 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
     }
 }
 
+/// A name, or a field of one, as a Rust place: read where it is, not
+/// copied (`self.items`, `b.tickets`).
+fn place(e: &Expression<Op>) -> Option<String> {
+    match e {
+        Expression::Name(n) if n == "self" => Some("self".to_string()),
+        Expression::Name(n) => Some(ident(n)),
+        Expression::Apply(Op::Field(f), args) if args.len() == 1 => place(&args[0].body).map(|at| format!("{at}.{}", ident(f))),
+        _ => None,
+    }
+}
+
+/// Whether `e` reads the name `n`.
+fn mentions(e: &Expression<Op>, n: &str) -> bool {
+    match e {
+        Expression::Name(m) => m == n,
+        Expression::Apply(_, args) => args.iter().any(|a| !a.binds.iter().any(|b| b == n) && mentions(&a.body, n)),
+    }
+}
+
 /// How a fold or `until` names what it carries: one name, a tuple, or a
 /// labelled tuple's fields.
 fn carried_pattern(cx: &mut Cx, init: Option<&Arg<Op>>, names: &[String]) -> String {
@@ -1014,11 +1155,24 @@ fn carried_pattern(cx: &mut Cx, init: Option<&Arg<Op>>, names: &[String]) -> Str
 /// part's function.
 fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
     let items: Vec<String> = (0..args.len()).map(|k| arg(cx, args, k)).collect();
+    // What a name holds, lent where it is rather than copied to be lent
+    // (ouivibe's 31): `&self.items`, not `&self.items.clone()`.
+    let places: Vec<Option<String>> = args.iter().map(|a| place(&a.body)).collect();
+    let in_place = |items: Vec<String>| -> Vec<String> {
+        items
+            .into_iter()
+            .zip(&places)
+            .map(|(i, p)| match p {
+                Some(at) if i.starts_with('&') && !i.starts_with("&mut") => format!("&{at}"),
+                _ => i,
+            })
+            .collect()
+    };
     if let Some((_, c, m)) = crate::generic::method_of(path) {
         // A method of the user's trait: lent what the trait takes by
         // reference, as a function of the user's code is.
-        let items = lent(cx, &format!("{c}::{m}"), items);
-        return method(m, &items);
+        let items = in_place(lent(cx, &format!("{c}::{m}"), items));
+        return method(m, &receiver(items, &places));
     }
     let path = strip_instance(path);
     let Some((part, name)) = path.rsplit_once("::") else { return cx.no("a call of no part's function") };
@@ -1026,12 +1180,17 @@ fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
     // takes by reference.
     if cx.borrows.contains_key(path) {
         if let Some(code) = cx.linked(path) {
-            let items = lent(cx, path, items);
+            let items = in_place(lent(cx, path, items));
             let called = format!("{code}({})", items.join(", "));
             return labelled_from(cx, path, called);
         }
     }
     if cx.methods.contains(path) {
+        // A method the library writes takes `&self`: its receiver lent.
+        let mut items = items;
+        if let (Some(first), Some(Some(at))) = (items.first_mut(), places.first()) {
+            *first = at.clone();
+        }
         return method(name, &items);
     }
     let _ = cx.model;
@@ -1065,6 +1224,16 @@ fn lent(cx: &Cx, path: &str, items: Vec<String>) -> Vec<String> {
             _ => i,
         })
         .collect()
+}
+
+/// The receiver of a method of the user's trait: lent where it is.
+fn receiver(mut items: Vec<String>, places: &[Option<String>]) -> Vec<String> {
+    if let (Some(first), Some(Some(at))) = (items.first_mut(), places.first()) {
+        if first.starts_with('&') && !first.starts_with("&mut") {
+            *first = at.clone();
+        }
+    }
+    items
 }
 
 fn method(m: &str, items: &[String]) -> String {

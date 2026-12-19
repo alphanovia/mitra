@@ -428,6 +428,126 @@ fn the_crates_mitra_toml_lists_hold_the_code_written() {
     assert!(std::fs::read_to_string(project.join("gen/generate.lock")).unwrap().contains("Cargo.toml Cargo.toml "));
 }
 
+/// What the library writes reads values where they are (ouivibe's 31):
+/// a field without copying its record, a list walked without copying
+/// it, a method's receiver lent, and `any`, `all` and a first match stop
+/// at the answer. It builds, and its facts hold.
+#[test]
+fn the_code_written_reads_in_place_and_stops_early() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("backlog");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        project.join("backlog.mitra"),
+        "subject Backlog {
+    record { items: [Intent] }
+
+    subject Intent {
+        record { id: i64, effort: i64 }
+    }
+
+    // Whether an intent of this id is in the backlog.
+    fn has(self, id: i64) -> h: bool { self.items.any { x -> x.id == id } }
+
+    // Whether every intent takes some effort.
+    fn costed(self) -> c: bool { self.items.all { x -> x.effort > 0 } }
+
+    // The first intent of this id.
+    fn find(self, id: i64) -> f: Option<Intent> {
+        self.items.fold(found: None) { x ->
+            match found {
+                Some(_f) => found,
+                None => if x.id == id { Some(x) } else { None },
+            }
+        }
+    }
+
+    // The effort of the first intent of this id, 0 when none.
+    fn effort_of(self, id: i64) -> e: i64 {
+        match self.find(id) { Some(x) => x.effort, None => 0 }
+    } where {
+        fact (Backlog { items: [Intent { id: 1, effort: 3 }, Intent { id: 1, effort: 5 }] }, 1) -> 3;
+        fact (Backlog { items: [] }, 1) -> 0;
+    }
+
+    fn main(args: [[~char]]) -> exit: Exit {
+        let b = Backlog { items: [Intent { id: 1, effort: 3 }] };
+        if has(b, 1) && costed(b) { Exit::Success } else { Exit::Failure(1) }
+    }
+}
+",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "backlog.mitra", "--out", "gen"]).output().unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    assert!(lib.contains("(false || walk(&self.items).any(|x| (x.id.clone() == id.clone())))"), "{lib}");
+    assert!(lib.contains("(true && walk(&self.items).all(|x| "), "{lib}");
+    assert!(lib.contains("for x in walk(&self.items) { if carried.is_some() { break; } "), "{lib}");
+    assert!(lib.contains("match (self).find(id.clone())"), "{lib}");
+    assert!(lib.contains("x.effort.clone()"), "{lib}");
+    assert!(!lib.contains("self.clone()"), "{lib}");
+    let run = Command::new("cargo").current_dir(project.join("gen")).args(["test", "--quiet"]).output().unwrap();
+    assert!(run.status.success(), "{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+    let run = Command::new("cargo").current_dir(project.join("gen")).args(["run", "--quiet"]).output().unwrap();
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+}
+
+/// Code tied to a function the model gives a body must give what the
+/// body gives (ouivibe's 32): a tie-break the body decides, and no claim
+/// states, is tested on the code, at lists of two records alike but for
+/// their last field.
+#[test]
+fn tied_code_gives_what_the_body_gives() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("tie-break");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(project.join("hand")).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        project.join("backlog.mitra"),
+        "subject Backlog {
+    subject Intent {
+        record { id: i64, effort: i64 }
+    }
+
+    // The effort of the last intent of this id, 0 when none.
+    fn effort(items: [Intent], id: i64) -> e: i64 {
+        items.fold(e: 0) { x -> if x.id == id { x.effort } else { e } }
+    } where {
+        fact ([Intent { id: 1, effort: 3 }], 1) -> 3;
+    }
+
+    fn main(args: [[~char]]) -> exit: Exit {
+        if effort([Intent { id: 1, effort: 3 }], 1) == 3 { Exit::Success } else { Exit::Failure(1) }
+    }
+}
+",
+    )
+    .unwrap();
+    let hand = |keeps: &str| {
+        format!(
+            "// mitra: implements Backlog::Intent\n#[derive(Clone, Debug, PartialEq)]\npub struct Intent {{\n    pub id: i64,\n    pub effort: i64,\n}}\n\n// mitra: implements Backlog::effort\npub fn effort(items: &[Intent], id: i64) -> i64 {{\n    items.iter(){keeps}.find(|x| x.id == id).map_or(0, |x| x.effort)\n}}\n"
+        )
+    };
+    let generate = || {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "backlog.mitra", "--code", "hand", "--out", "gen"]).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    // The last match, as the body: it agrees.
+    std::fs::write(project.join("hand/backlog.rs"), hand(".rev()")).unwrap();
+    let (code, text) = generate();
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("linked  Backlog::effort: your code keeps its 1 facts and 0 claims, and gives what the model's body gives"), "{text}");
+    // The first match: the facts hold, the body does not.
+    std::fs::write(project.join("hand/backlog.rs"), hand("")).unwrap();
+    let (code, text) = generate();
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("error[G007]: your code for `Backlog::effort` breaks the body of the model"), "{text}");
+    assert!(text.contains("left: your code; right: the model's body"), "{text}");
+}
+
 #[test]
 fn a_form_the_emitter_does_not_write_is_refused_and_nothing_is_written() {
     let dir = std::env::temp_dir().join(format!("mitra-emit-{}", std::process::id()));
@@ -644,10 +764,11 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
     assert!(lib.contains("pub use net::Exit as Exit;"), "{lib}");
     let bin = std::fs::read_to_string(project.join("app/src/bin/net-app.rs")).unwrap();
     assert!(bin.contains("net_app::Exit::Failure(code) => std::process::ExitCode::from(code)"), "{bin}");
-    assert!(lib.contains("net::Internet::post(&net.clone(), &String::from(\"hi\"))"), "{lib}");
+    // A name lent where it is, not copied to be lent.
+    assert!(lib.contains("net::Internet::post(&net, &String::from(\"hi\"))"), "{lib}");
     assert!(lib.contains("assert_eq!(net::named(&String::from(\"a\")), true"), "{lib}");
     // A method of the user's trait on a value bound by it: lent too.
-    assert!(lib.contains("(&net.clone()).post(&String::from(\"ping\"))"), "{lib}");
+    assert!(lib.contains("(net).post(&String::from(\"ping\"))"), "{lib}");
     let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
     let built = Command::new("cargo").current_dir(project.join("app")).env("CARGO_TARGET_DIR", &target).args(["build", "--quiet"]).output().unwrap();
     assert!(built.status.success(), "{}\n{lib}", String::from_utf8_lossy(&built.stderr));
