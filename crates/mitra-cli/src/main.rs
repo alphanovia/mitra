@@ -453,6 +453,26 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         for tie in &view.ties {
             let item = tie.item.to_string();
             let Some(part) = model.parts.iter().find(|p| p.name == item && !p.records.is_empty()) else { continue };
+            // A record whose fields the model states, tied to a struct
+            // that keeps them private: the crate can neither make nor
+            // read one (G011).
+            let fields: Vec<&str> = part.records[0].fields.iter().flatten().map(|(n, _)| n.as_str()).filter(|n| *n != mitra_lang::model::REST).collect();
+            let file = tie.at.path.iter().position(|p| p.ends_with(".rs")).map(|k| tie.at.path[..=k].join("/"));
+            let text = file.as_ref().and_then(|f| code.iter().find(|(n, _)| n == f)).map(|(_, t)| t.as_str());
+            let name = tie.at.path.last().map(String::as_str).unwrap_or("");
+            let hidden = text.map(|t| private_fields(t, name, &fields)).unwrap_or_default();
+            if !hidden.is_empty() {
+                refusing += 1;
+                let at = mitra_lang::model::Path::to(&item.split("::").collect::<Vec<_>>());
+                let message = format!(
+                    "`{}` is tied to `{}`, whose fields {} your code keeps private: the crate can neither make nor read one; make them `pub`, or leave them out of the model's record (`..`) and reach them through functions",
+                    part.name,
+                    tie.at.path.join("/"),
+                    hidden.iter().map(|f| format!("`{f}`")).collect::<Vec<_>>().join(", ")
+                );
+                out!("{}\n", Error { code: mitra_lang::catalogue::G011, at, message });
+                continue;
+            }
             let traits = view.code.iter().any(|(c, _)| c.kind == "trait" && c.at.path == tie.at.path);
             if traits {
                 refusing += 1;
@@ -1424,7 +1444,12 @@ fn emit_out(
             say(format!("takes {} inputs, and the model's function {}", inputs.len(), f.takes.len()));
             continue;
         }
-        for ((n, t), code) in f.takes.iter().zip(inputs) {
+        for (k, ((n, t), code)) in f.takes.iter().zip(inputs).enumerate() {
+            // A method of your code taking first what the model's function
+            // takes first: called as a function (`Failure::message(f)`).
+            if k == 0 && n != "self" && code.ends_with("self") {
+                continue;
+            }
             if (n == "self") != code.ends_with("self") {
                 say(match n == "self" {
                     true => "takes no `self`, and the model's function does".to_string(),
@@ -1448,12 +1473,17 @@ fn emit_out(
     // A type to write that your code already has, untied: the code you
     // link uses yours, so the crate's own would not be it. Said, with
     // the tie to write (as `mitra ties --missing` says it).
+    // A type the crate writes itself, from the model, is the same.
     let (missing, _) = mitra_rust_reader::ties::missing(view);
-    for t in emitted.tasks.iter().filter(|t| t.record) {
-        if let Some(m) = missing.iter().find(|m| m.item == t.path) {
-            for (file, line, what) in &m.at {
-                out!("note: `{}` is a type to write, and your code has `{what}` ({file}:{line}): tie it, `// mitra: implements {}` above it, so that the crate uses yours", t.path, t.path);
-            }
+    let written = |p: &str| model.parts.iter().any(|q| q.name == p && (!q.records.is_empty() || !q.enums.is_empty()) && !q.file.as_deref().is_some_and(|f| f.starts_with("std/")));
+    let tasks: std::collections::BTreeSet<&str> = emitted.tasks.iter().filter(|t| t.record).map(|t| t.path.as_str()).collect();
+    for m in missing.iter().filter(|m| tasks.contains(m.item.as_str()) || written(&m.item)) {
+        let what = match tasks.contains(m.item.as_str()) {
+            true => "a type to write",
+            false => "a type the crate writes from the model",
+        };
+        for (file, line, code) in &m.at {
+            out!("note: `{}` is {what}, and your code has `{code}` ({file}:{line}): tie it, `// mitra: implements {}` above it, so that the crate uses yours", m.item, m.item);
         }
     }
     let folder = std::fs::canonicalize(root).ok().and_then(|r| r.file_name().map(|n| n.to_string_lossy().to_string()));
@@ -1837,6 +1867,31 @@ fn library_of(file: &Path) -> Option<Code> {
 /// Which inputs of the function at `item` in Rust `text` (`["Speech",
 /// "bytes"]`: the `fn bytes` after `impl Speech`) are references (`&str`,
 /// `&[T]`, `&self`). None when the function is not found.
+/// The fields of `struct name { … }` in `text`, of those given, that are
+/// not `pub`.
+fn private_fields(text: &str, name: &str, fields: &[&str]) -> Vec<String> {
+    let Some(at) = text.match_indices(&format!("struct {name}")).map(|(k, _)| k).find(|k| {
+        let rest = text[k + 7 + name.len()..].trim_start();
+        rest.starts_with('{') || rest.starts_with('<')
+    }) else {
+        return vec![];
+    };
+    let Some(open) = text[at..].find('{').map(|k| at + k) else { return vec![] };
+    let Some(close) = text[open..].find("\n}").map(|k| open + k) else { return vec![] };
+    let body = &text[open + 1..close];
+    let mut hidden = vec![];
+    for line in body.lines().map(str::trim).filter(|l| !l.starts_with("//") && !l.starts_with('#')) {
+        let Some((field, _)) = line.split_once(':') else { continue };
+        let field = field.trim();
+        let public = field.starts_with("pub");
+        let field = field.rsplit(' ').next().unwrap_or(field);
+        if !public && fields.contains(&field) {
+            hidden.push(field.to_string());
+        }
+    }
+    hidden
+}
+
 fn code_signature(text: &str, item: &[&str]) -> Option<(Vec<String>, String)> {
     let (name, owner) = match item {
         [] => return None,

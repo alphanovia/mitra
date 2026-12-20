@@ -197,7 +197,7 @@ fn dogfood_state_claims_everywhere() {
 
 // ---------------------------------------------- settings, their defaults
 
-// mitra: measures agree::agree_defaults () -> agree::Settings { points: 64, splits: 4, budget: Budget { steps: 100000, depth: 1000 }, length: 3, height: 3 }
+// mitra: measures agree::agree_defaults () -> agree::Settings { points: 64, splits: 4, budget: Budget { steps: 100000, depth: 1000 }, length: 3, height: 3, .. }
 #[test]
 fn dogfood_agree_defaults() {
     let s = mitra_lang::agree::Settings::default();
@@ -211,11 +211,12 @@ fn dogfood_parse_defaults() {
     assert_eq!(mitra_lang::parse::Settings::default().depth, 2000);
 }
 
-// mitra: measures explain::explain_defaults () -> explain::Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64 }
+// mitra: measures explain::explain_defaults () -> explain::Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64, runs: true, asks: 20, agree: agree::Settings { points: 64, splits: 4, budget: Budget { steps: 100000, depth: 1000 }, length: 3, height: 3, .. }, e2e_blocking: false }
 #[test]
 fn dogfood_explain_defaults() {
     let s = mitra_lang::explain::Settings::default();
     assert_eq!((s.rounds, s.cases, s.rests, s.points), (64, 1024, 1024, 64));
+    assert_eq!((s.runs, s.asks, s.e2e_blocking, s.agree.clone()), (true, 20, false, mitra_lang::agree::Settings::default()));
     assert_eq!((s.budget.steps, s.budget.depth), (100_000, 1_000));
 }
 

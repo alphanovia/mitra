@@ -1,5 +1,6 @@
 //! semver: bumps a semantic version. The spec is `semver.mitra`.
 
+// mitra: implements Semver::Level
 /// A level to bump.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -8,6 +9,7 @@ pub enum Level {
     Patch,
 }
 
+// mitra: implements Semver::Failure
 /// Why the tool fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
@@ -39,6 +41,7 @@ impl Failure {
 /// A version `MAJOR.MINOR.PATCH[-PRE]`. The fields are private so that
 /// every `Version` renders to a text `parse` reads back: a pre-release is
 /// never empty and never holds `+`.
+// mitra: implements Semver::Version
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
     major: u64,

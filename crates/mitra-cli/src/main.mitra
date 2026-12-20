@@ -39,6 +39,11 @@ subject cli {
     ensure answers: "check, explain and blame each answer their question; the exit code is 1 on a malformed model, evidence or mitra.toml, 2 on a wrong command line or a file it names that cannot be read, 101 on a fault of Mitra itself, else 0"
         from (checked, agreed, explained, blamed, numbered, parsed, set);
     ensure exits: "the command line ends with one of the exit codes Mitra documents: 0, 1, 2, 3 or 101" from (run::codes, usage);
+    // Mitra on the repository's real projects, its own model among them
+    // (generate.mitra, dogfood.mitra).
+    require generated: Generate::real;
+    require own: Dogfood::own;
+    ensure real: "Mitra checks, explains and generates the repository's real projects, its own model among them, as far as each is known to go" from (generated, own);
 
     // The program's entry: the command line in, how it ended out. Its
     // streams and files are the system's.

@@ -1,0 +1,27 @@
+// Mitra's own model (crates/mitra-cli/src/main.mitra), the dogfood, read
+// by Mitra beside Mitra's code: the evaluation of Mitra as a whole. Its
+// generate row is in Generate's (generate.mitra); here, check and
+// explain. Explain runs no test here (`--no-test`): the tests are what
+// runs it. tests/real.rs plays it, live, on a copy of the repository.
+
+subject Dogfood {
+
+    // What `mitra check` refuses (its errors).
+    fn errors(p: Project) -> n: i64;
+    // What `mitra explain` says is contradicted: in the system, and in
+    // the model.
+    fn contradicted(p: Project) -> n: i64;
+    fn contradicted_in_model(p: Project) -> n: i64;
+
+    ensure own: "Mitra's own model is well formed, nothing of Mitra's code contradicts it, and in the model only what is known to be: `reader::nothing_dropped`, which a review says fails" from (own);
+
+    evals own {
+        live Repository;
+        test holds {
+            when let p = Repository::project("mitra");
+            then Dogfood::errors(p) == 0;
+            then Dogfood::contradicted(p) == 0;
+            then Dogfood::contradicted_in_model(p) == 1;
+        }
+    }
+}

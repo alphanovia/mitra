@@ -1,0 +1,57 @@
+// `mitra generate`: from a model, and the code tied to it, the crate the
+// model describes. A function with a body is compiled, one tied to your
+// code is called where it is, the rest are tasks an agent writes; and
+// `--continue` checks what the agent wrote before it reaches the crate
+// (docs/reference/8-commands.md).
+//
+// Its evaluation is the real projects of this repository, Mitra's own
+// model among them: each is run through generate as it stands, and where
+// it ends is its row. A push that makes one end elsewhere contradicts
+// the ensure, so each row moves only on purpose, with the change that
+// moves it. tests/real.rs plays them, live, on copies of the projects.
+
+// A project of the repository: its model, its code and its evidence, on
+// disk. Opaque: the folder is the system's.
+subject record Project { .. }
+
+// Where a run of generate ends, by its exit code.
+subject enum Ending {
+    Written,            // 0: every function written, and checked
+    Refused([[~char]]), // 1: refused before writing, by these codes, in order
+    TasksLeft(i64)      // 3: this many functions left for an agent to write
+}
+
+// The repository, as it is on disk now.
+environment Repository {
+    fn project(name: [~char]) -> p: Project;
+}
+
+subject Generate {
+    fn generate(p: Project) -> e: Ending;
+
+    ensure real: "generate takes each real project of the repository, Mitra's own model among them, exactly as far as it is known to go: written, refused by the codes its row lists, or with the number of tasks its row says left" from (real);
+
+    evals real {
+        live Repository;
+        test ends for (name: [~char], ending: Ending) in [
+            ("wc", Ending::TasksLeft(1)),
+            ("deploy", Ending::Written),
+            ("product", Ending::TasksLeft(3)),
+            // `Version`'s fields are private in its code.
+            ("semver", Ending::Refused(["G011"])),
+            // `Codec::encode` and `decode` say nothing of what they give.
+            ("tickets", Ending::Refused(["G002"])),
+            // `Cli::send` takes the server's address, which the model
+            // leaves to the network.
+            ("assistant", Ending::Refused(["G009"])),
+            // A harness is a value of a trait (`Rc<dyn Coder>`).
+            ("factory", Ending::Refused(["G010"])),
+            // `Judgement::binds` takes a `usize` where the model has an
+            // `integer`; functions as values.
+            ("mitra", Ending::Refused(["G009", "G004"]))
+        ] {
+            when let e = Generate::generate(Repository::project(name));
+            then e == ending;
+        }
+    }
+}

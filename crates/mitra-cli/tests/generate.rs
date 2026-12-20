@@ -51,9 +51,14 @@ fn wc() {
     planned(&["examples/wc/wc.mitra"], "Wc::main");
 }
 
+/// semver keeps `Version`'s fields private, so that every version renders
+/// to a text parse reads back: the crate could neither make nor read one
+/// (G011), before anything is planned.
 #[test]
 fn semver() {
-    planned(&["examples/semver/semver.mitra", "--code", "examples/semver/src"], "Semver::main");
+    let (code, text) = plan(&["examples/semver/semver.mitra", "--code", "examples/semver/src"]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("error[G011]: `Semver::Version` is tied to `src/lib.rs/Version`, whose fields `major`, `minor`, `patch`, `pre` your code keeps private"), "{text}");
 }
 
 #[test]

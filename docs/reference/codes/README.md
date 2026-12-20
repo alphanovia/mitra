@@ -189,3 +189,4 @@ example, and the fix. The letter says which step found it.
 - [G008](G008.md): the code written fails a test of an evals block, on the world the block plays
 - [G009](G009.md): your code linked to a function takes or gives other than the model's function
 - [G010](G010.md): a record of the model tied to a trait of your code
+- [G011](G011.md): a record of the model tied to a struct whose fields your code keeps private

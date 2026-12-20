@@ -460,7 +460,7 @@ model, not them.
 | exit | means |
 |------|-------|
 | 0 | every function is written and accepted (or none is to generate) |
-| 1 | refused: the model (G001-G004, a gate), the crate where no agent writes (G006, once no task is left to write), your linked code against the model (G007), the code against an evals test (G008); `--continue` with no run before for this `DIR` |
+| 1 | refused: the model (G001-G004, a gate), the crate where no agent writes (G006, once no task is left to write), your code against the model (G007, G009-G011), the code against an evals test (G008); `--continue` with no run before for this `DIR` |
 | 2 | a wrong command line |
 | 3 | tasks left: write them, then run the `continue` command |
 
@@ -481,6 +481,20 @@ gives what the model's body gives`. Your code need not be written as
 the body is; it must agree with it.
 A test that fails is a disagreement between the code and the model: the
 run is refused (G007), exit 1.
+
+**Your code against the model, before anything is written.** The code
+the crate will call is read first. A function of yours it calls (tied,
+with a body in the model or none) must take what the model's takes: as
+many inputs, `self` where the model has `self` (a method of yours may
+take first what the model's function takes first: it is called as
+`Failure::message(f)`), and each number of the same kind (`integer`
+is no `i64`, `i64` no `BigInt`), else G009. A record or an enum tied to
+your type must have its shape (R011, R012, as explain says); one tied to
+a trait is G010 (a value of any type implementing it has no form yet);
+one whose stated fields your struct keeps private is G011. Each refuses,
+exit 1, nothing written: it is a disagreement of yours, not a fault of
+the emitter. A type the crate writes from the model that your code has
+untied is said in a note, with the tie to write.
 
 **The world, played in tests.** A fact with givens, and each test of an
 `evals` block, is a Rust test on a played world (`mitra_std::world`):
