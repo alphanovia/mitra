@@ -32,7 +32,7 @@ subject EndToEndEvaluation {
             then match r { Err(x) => x.cycles == 0, Ok(_d) => false };
         }
         // The run delivered a branch, stopped as `stop` after `cycles`.
-        context delivered(stop: Stop, cycles: integer) {
+        context delivered(stop: Stop, cycles: i64) {
             then match r { Ok(d) => d.report.stop == stop, Err(_x) => false };
             then match r { Ok(d) => d.report.cycles == cycles, Err(_x) => false };
         }
@@ -57,7 +57,7 @@ subject EndToEndEvaluation {
                   Build::size(#model, #tree) -> 30,
                   Factory::message(Role::Intuition, _) -> #message,
                   Git::commit(_, #tip, #message) -> Ok(#tip2),
-                  Factory::line(Role::Intuition, _, _, _, 30) -> #line,
+                  Factory::line(_, Role::Intuition, _, _, _, 30) -> #line,
                   Factory::noted(#log, #line) -> #line,
                   Git::diff(#model, #model) -> #change,
                   Mitra::lost(#model, #model) -> [];

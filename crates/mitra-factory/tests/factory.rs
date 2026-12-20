@@ -184,9 +184,10 @@ fn tokens_pass_the_budget_by_one_session_at_most() {
 #[test]
 fn a_cycle_is_counted_and_one_that_changed_nothing_stalls() {
     let after = |tip: &str| Run { cycles: 7, ..state(tip) };
-    let same = counted(2, &Revision("t".into()), 1, after("t"));
+    let before = Run { cycles: 2, stall: 1, ..state("t") };
+    let same = counted(&before, after("t"));
     assert_eq!((same.cycles, same.stall), (3, 2));
-    let moved = counted(2, &Revision("t".into()), 1, after("u"));
+    let moved = counted(&before, after("u"));
     assert_eq!((moved.cycles, moved.stall), (3, 0));
 }
 

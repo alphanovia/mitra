@@ -47,7 +47,7 @@ environment Build {
     // the factory itself.
     fn run(t: Tree) -> r: Tests;
     // The code and model's size: their lines, blank lines and comments aside.
-    fn size(m: Model, t: Tree) -> n: integer;
+    fn size(m: Model, t: Tree) -> n: i64;
 
     ensure tested: "the factory builds the code, checks its format, lints and warnings, and runs its tests itself";
 }

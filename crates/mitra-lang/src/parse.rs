@@ -1007,6 +1007,12 @@ pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
                 false => Value::Record(r, vs),
             }
         }
+        // Known in part (`Tests { run: 3, .. }`): each field it knows, as
+        // a whole record's.
+        (Value::Partial(r, vs), Type::Record(w)) if r.name == w.name && vs.len() == w.fields.len() => {
+            let vs = vs.into_iter().zip(&w.fields).map(|(v, (_, t))| v.map(|v| settle_value(v, t))).collect();
+            Value::Partial(r, vs)
+        }
         (Value::Seq(t, holds), Type::Seq(w)) => {
             let holds: Vec<Value> = holds.into_iter().map(|v| settle_value(v, w)).collect();
             // Whole literals of a machine type: the sequence is of it.

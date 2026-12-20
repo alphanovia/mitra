@@ -34,12 +34,16 @@ fn opaque_lines(root: &std::path::Path, project: &std::path::Path) {
 
 #[test]
 fn mitra_itself() {
-    planned(&["crates/mitra-cli/src/main.mitra", "--code", "crates", "--code", "rust", "--store", "evidence.mitra"], "cli::main");
+    planned(&["crates/mitra-cli/src/main.mitra", "--code", "crates/mitra-lang", "--code", "crates/mitra-store", "--code", "crates/mitra-cli", "--code", "rust", "--store", "evidence.mitra"], "cli::main");
 }
 
+/// The factory's harnesses are values of a trait (`Rc<dyn Coder>`),
+/// which Mitra has no form for yet: G010, before anything is planned.
 #[test]
 fn the_factory() {
-    planned(&["crates/mitra-factory/src/factory.mitra", "--code", "crates/mitra-factory"], "Factory::main");
+    let (code, text) = plan(&["crates/mitra-factory/src/factory.mitra", "--code", "crates/mitra-factory"]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("error[G010]: `Coder` is a record of the model, and your code's `src/world.rs/Coder` is a trait"), "{text}");
 }
 
 #[test]
@@ -81,11 +85,14 @@ fn code_tied_in_a_program_is_written_by_generate() {
         .unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
     let _ = std::fs::remove_dir_all(&work);
-    assert_eq!(out.status.code(), Some(3), "{text}");
+    // The assistant's code sends to an address its model leaves to the
+    // network (`Cli::send`): a disagreement of the assistant's, said
+    // before anything is written (G009), after the program ties.
+    assert_eq!(out.status.code(), Some(1), "{text}");
     for f in ["Server::serve", "Cli::chat"] {
         assert!(text.contains(&format!("note: `{f}` is tied to `src/bin/")), "{f}: {text}");
-        assert!(text.contains(&format!("task    {f}: to write")), "{f}: {text}");
     }
+    assert!(text.contains("error[G009]: your code for `Cli::send` at `src/cli.rs/Cli/send` takes 3 inputs, and the model's function 2"), "{text}");
     assert!(!text.contains("`Server::admits` is tied"), "{text}");
 }
 
@@ -956,4 +963,37 @@ fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
             false => _ = std::fs::copy(e.path(), to.join(&name)).unwrap(),
         }
     }
+}
+
+/// Your code that disagrees with the model is yours to settle, said
+/// before anything is written: a function tied with another number of
+/// inputs or a number of another kind (G009), a record tied to a trait
+/// (G010).
+#[test]
+fn code_that_disagrees_with_the_model_refuses_as_yours() {
+    let project = std::env::temp_dir().join(format!("mitra-disagree-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(project.join("Cargo.toml"), "[package]\nname = \"tied\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+    let generate = |model: &str, code: &str| {
+        std::fs::write(project.join("m.mitra"), model).unwrap();
+        std::fs::write(project.join("src/lib.rs"), code).unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "m.mitra", "--code", ".", "--out", "out"]).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    let model = "subject Count {\n    fn more(n: i64) -> m: i64;\n}\n";
+    let (code, text) = generate(model, "// mitra: implements Count::more\npub fn more(n: i64, by: i64) -> i64 { n + by }\n");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("error[G009]: your code for `Count::more` at `src/lib.rs/more` takes 2 inputs, and the model's function 1"), "{text}");
+    let model = "subject Count {\n    fn more(n: integer) -> m: integer;\n}\n";
+    let (code, text) = generate(model, "// mitra: implements Count::more\npub fn more(n: i64) -> i64 { n + 1 }\n");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("takes `n` as `i64`, and the model's `integer` is any whole number"), "{text}");
+    let model = "environment Coder {\n    record { .. }\n    fn work(self) -> n: i64;\n}\n";
+    let (code, text) = generate(model, "// mitra: implements Coder\npub trait Coder {\n    // mitra: implements Coder::work\n    fn work(&self) -> i64;\n}\n");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("error[G010]: `Coder` is a record of the model, and your code's `src/lib.rs/Coder` is a trait"), "{text}");
+    assert!(!project.join("out").exists(), "nothing written");
+    let _ = std::fs::remove_dir_all(&project);
 }

@@ -280,3 +280,13 @@ fn whole_numbers_take_the_machine_type_in_tuples_and_variants() {
     let (_, findings) = mitra_lang::agree::agree(&model, &Default::default());
     assert!(findings.is_empty(), "{findings:?}");
 }
+
+/// A record known in part, `Tests { run: 3, .. }`, holds its whole
+/// numbers as the machine type of its fields, as a whole record does
+/// (the factory's rows on `i64`, 2026-12-20).
+#[test]
+fn whole_numbers_take_the_machine_type_in_records_known_in_part() {
+    let text = "subject record Tests { run: i64, failed: i64, .. }\nsubject P {\n    fn ok(t: Tests) -> b: bool { t.failed == 0 } where {\n        examples { (Tests { run: 3, failed: 0, .. }) -> true, (Tests { run: 3, failed: 1, .. }) -> false }\n    }\n}";
+    let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(check(&model), vec![]);
+}

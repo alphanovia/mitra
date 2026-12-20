@@ -57,14 +57,14 @@ subject record Request { model: Model, ask: Prompt, at: Revision, output: Locati
 // is a failed test. `lint`: the static checks that failed (the format,
 // the lints, the compiler's warnings). Beside these, the run's whole
 // output, for Mitra.
-subject record Tests { run: integer, failed: integer, lint: integer, said: Log, .. }
+subject record Tests { run: i64, failed: i64, lint: i64, said: Log, .. }
 // Mitra's verdicts, one for each thing it judges: an ensure, a require,
 // a claim, a rule, a link and a tie. `contradicted` counts the
 // system's contradictions and the model's own (a claim its runs break).
 // `unmeasured`: the end-to-end examples of the model's outer parts that
 // no measured run of the built program gave. `said`: every ask, as
 // `mitra asks` lists them by kind (explain shows only the first ones).
-subject record Tally { explained: integer, assumed: integer, contradicted: integer, unsupported: integer, unmeasured: integer, said: Log }
+subject record Tally { explained: i64, assumed: i64, contradicted: i64, unsupported: i64, unmeasured: i64, said: Log }
 // One promise of a model, as written.
 subject record Promise { .. }
 // Git's diff: between two models, or what a session changed.
@@ -78,10 +78,13 @@ subject record Focus { .. }
 // Text the factory and the agents leave: summaries, logs.
 subject record Log { .. }
 subject record Brief { .. }
-// What a session or a run cost: never below zero.
+// What a session or a run cost: never below zero, and far below what an
+// `i64` holds (a run spends less than a million billion tokens, and
+// lasts less than a million years), so that adding two never overflows.
 subject Spent {
-    record { tokens: integer, seconds: integer } where {
+    record { tokens: i64, seconds: i64 } where {
         claim counted: self.tokens >= 0 && self.seconds >= 0;
+        claim bounded: self.tokens < 1000000000000000 && self.seconds < 1000000000000000;
     }
 }
 // What a session leaves: the model and code in the folder; from
@@ -96,7 +99,7 @@ subject record Fault { said: Log, spent: Spent }
 
 // The budget, from the settings: never below zero.
 subject Budget {
-    record { cycles: integer, tokens: integer, seconds: integer, stall: integer } where {
+    record { cycles: i64, tokens: i64, seconds: i64, stall: i64 } where {
         claim counted: self.cycles >= 0 && self.tokens >= 0 && self.seconds >= 0 && self.stall >= 0;
     }
 }
@@ -114,12 +117,17 @@ subject enum Stop {
 // last search changed, for the compression after it. `size`: the code
 // and model's lines, measured and logged, never a gate. `stop`: set once
 // the run is over.
+// A run counts its cycles, and the cycles in a row that changed
+// nothing, from zero, far below what an `i64` holds: a run's budget is
+// a few cycles, so one more never overflows.
 subject Run {
     record {
         model: Model, tree: Tree, tip: Revision,
-        tests: Tests, tally: Tally, size: integer,
-        cycles: integer, stall: integer, spent: Spent,
+        tests: Tests, tally: Tally, size: i64,
+        cycles: i64, stall: i64, spent: Spent,
         focus: Focus, last: Diff, stop: Option<Stop>, log: Log
+    } where {
+        claim bounded: self.cycles >= 0 && self.cycles < 1000000000 && self.stall >= 0 && self.stall < 1000000000;
     }
 }
 
@@ -129,7 +137,7 @@ subject Run {
 // per session: its role, cost, tests, verdicts, size, and the agent's
 // summary).
 subject record Report {
-    stop: Stop, cycles: integer, spent: Spent, tests: Tests, tally: Tally,
+    stop: Stop, cycles: i64, spent: Spent, tests: Tests, tally: Tally,
     input: Model, output: Model, change: Diff, lost: [Promise], log: Log
 }
 subject record Delivery { branch: Branch, report: Report }

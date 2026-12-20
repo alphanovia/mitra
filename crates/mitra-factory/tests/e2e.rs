@@ -530,10 +530,9 @@ fn print_done(w: &World, q: &Request, x: &Session) -> Log {
     let w0 = print_start(w, q);
     let m = message(Role::Intuition, x);
     given("Factory::message", &["Intuition".into(), session(n, x)], n.of(&m));
-    // The model's `line` takes no cycle; the code's does (a divergence).
     let l = line(0, Role::Intuition, x, &w.tree, &w.tree_tally, w.tree_size);
     n.name(&l, "line");
-    given("Factory::line", &["Intuition".into(), session(n, x), tests(n, &w.tree), tally(n, &w.tree_tally), w.tree_size.to_string()], n.of(&l));
+    given("Factory::line", &["0".into(), "Intuition".into(), session(n, x), tests(n, &w.tree), tally(n, &w.tree_tally), w.tree_size.to_string()], n.of(&l));
     // An empty log noted with a line is that line: the same value, so
     // the same name (the model's rows say `-> #line`).
     let l2 = noted(w0.log.clone(), l.clone());

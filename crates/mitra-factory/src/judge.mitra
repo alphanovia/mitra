@@ -31,7 +31,7 @@ subject Judge {
 
     // Whether the budget stops the run before another session. A session
     // is not cut short: tokens and time may go past by one session.
-    fn over(b: Budget, cycles: integer, stall: integer, s: Spent) -> o: Option<Stop> {
+    fn over(b: Budget, cycles: i64, stall: i64, s: Spent) -> o: Option<Stop> {
         if stall >= b.stall { Option::Some(Stop::Stalled) }
         else { if cycles >= b.cycles || s.tokens >= b.tokens || s.seconds >= b.seconds { Option::Some(Stop::OutOfBudget) } else { Option::None } }
     } where {

@@ -106,11 +106,10 @@ impl Factory {
         if let Some(s) = Judge::over(self.budget, w.cycles, w.stall, w.spent) {
             return ended(w, s);
         }
-        let (cycles, tip, stall) = (w.cycles, w.tip.clone(), w.stall);
-        let i = self.session(q, Role::Intuition, w);
+        let i = self.session(q, Role::Intuition, w.clone());
         let s = if i.stop.is_some() { i } else { self.session(q, Role::Search, i) };
         let c = if s.stop.is_some() { s } else { self.session(q, Role::Compress, s) };
-        counted(cycles, &tip, stall, c)
+        counted(&w, c)
     }
 
     // mitra: implements Factory::session
@@ -194,10 +193,10 @@ impl Factory {
 }
 
 // mitra: implements Factory::counted
-/// A cycle that started, counted: from the run before it (its cycles,
-/// tip and stall) and after its sessions `c`.
-pub fn counted(cycles: i64, tip: &Revision, stall: i64, c: Run) -> Run {
-    Run { cycles: cycles + 1, stall: if c.tip == *tip { stall + 1 } else { 0 }, ..c }
+/// A cycle that started, counted: from the run before it `w` and after
+/// its sessions `c`.
+pub fn counted(w: &Run, c: Run) -> Run {
+    Run { cycles: w.cycles + 1, stall: if c.tip == w.tip { w.stall + 1 } else { 0 }, ..c }
 }
 
 // mitra: implements Factory::verdict

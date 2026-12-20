@@ -3,9 +3,10 @@
 // `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
 
 subject settings {
-    // The settings of every layer, each its part's: as Rust has them.
+    // The settings of every layer, each its part's: as Rust has them;
+    // the project's, the generated crate's and the checkers' not modelled yet.
     subject record Settings {
-        parse: parse::Settings, agree: agree::Settings, explain: explain::Settings, numbers: numbers::Settings, blame: blame::Settings, test: Test, search: Search, arithmetic: Arithmetic
+        parse: parse::Settings, agree: agree::Settings, explain: explain::Settings, numbers: numbers::Settings, blame: blame::Settings, test: Test, search: Search, arithmetic: Arithmetic, ..
     }
     // `mitra mc` and `mitra search`'s (dry run): the symbolic run's and
     // the budget not modelled yet.

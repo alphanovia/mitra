@@ -491,7 +491,7 @@ fn params(ps: &[(String, crate::simulation::Bound)]) -> String {
     }
 }
 
-fn strip_instance(name: &str) -> &str {
+pub fn strip_instance(name: &str) -> &str {
     name.split('<').next().unwrap_or(name)
 }
 

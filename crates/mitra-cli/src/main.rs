@@ -436,6 +436,39 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 return Ok(ExitCode::from(1));
             }
         };
+        // Each tied record and enum against its Rust type, as explain
+        // reads it: the code linked uses that type, so a field of
+        // another type, or on one side only, refuses (R011, R012). A
+        // form Mitra cannot write (R013) is said, and refuses nothing:
+        // the crate uses your type, it does not write it.
+        let (_, shaped) = mitra_rust_reader::shape::shapes(&model, &view.ties, &code);
+        let refusing = shaped.iter().filter(|f| f.code != mitra_lang::catalogue::R013).count();
+        for f in &shaped {
+            out!("{f}\n");
+        }
+        // A record of the model tied to a trait: a value of the model's
+        // type is, in your code, any value of a type that implements it
+        // (`Rc<dyn Coder>`), which Mitra has no form for yet (G010).
+        let mut refusing = refusing;
+        for tie in &view.ties {
+            let item = tie.item.to_string();
+            let Some(part) = model.parts.iter().find(|p| p.name == item && !p.records.is_empty()) else { continue };
+            let traits = view.code.iter().any(|(c, _)| c.kind == "trait" && c.at.path == tie.at.path);
+            if traits {
+                refusing += 1;
+                let at = mitra_lang::model::Path::to(&item.split("::").collect::<Vec<_>>());
+                let message = format!(
+                    "`{}` is a record of the model, and your code's `{}` is a trait: a value of it is, in your code, a value of any type that implements it, which Mitra has no form for yet; tie the record to a struct or enum",
+                    part.name,
+                    tie.at.path.join("/")
+                );
+                out!("{}\n", Error { code: mitra_lang::catalogue::G010, at, message });
+            }
+        }
+        if refusing > 0 {
+            out!("generate: {refusing} refused (your types and the model's disagree), nothing written");
+            return Ok(ExitCode::from(1));
+        }
         let tied = view.model.iter().filter(|i| i.tied).map(|i| i.path.to_string()).collect();
         let mut plan = mitra_lang::plan::plan(&model, &tied);
         // The gates, before anything is written (the user's V1-V2,
@@ -1335,6 +1368,8 @@ fn emit_out(
     }
     // Which inputs each linked function's code takes by reference.
     let mut borrows = BTreeMap::new();
+    // And its signature, held to the model's below.
+    let mut signatures: BTreeMap<String, ((Vec<String>, String), String)> = BTreeMap::new();
     // A function linked through the part it is in, tied whole, is that
     // code's own function of its name.
     let mut places = ties.clone();
@@ -1359,8 +1394,50 @@ fn emit_out(
         let segs: Vec<&str> = place.split('/').collect();
         let Some(k) = segs.iter().position(|s| s.ends_with(".rs")) else { continue };
         let Ok(text) = std::fs::read_to_string(root.join(segs[..=k].join("/"))) else { continue };
+        if let Some(sig) = code_signature(&text, &segs[k + 1..]) {
+            signatures.insert(item.clone(), (sig, place.clone()));
+        }
         if let Some(lent) = lent_inputs(&text, &segs[k + 1..]) {
             borrows.insert(item.clone(), lent);
+        }
+    }
+    // Your code linked to a function, held to the model's signature:
+    // other inputs, or a number of another kind, is a disagreement of
+    // yours to settle, said as such (not a fault of the emitter's later).
+    // (A function with a body, tied, that the crate calls where it is, is
+    // your code too.)
+    let mut disagree: Vec<Error> = vec![];
+    let called = |s: &&mitra_lang::plan::Step| matches!(s.way, mitra_lang::plan::Way::Link | mitra_lang::plan::Way::World) || borrows.contains_key(&s.path);
+    for step in plan.steps.iter().filter(called) {
+        let (Some(((inputs, gives), place)), Some((part, name))) = (signatures.get(&step.path), step.path.rsplit_once("::")) else { continue };
+        let Some(f) = model.parts.iter().find(|p| p.name == part).and_then(|p| p.functions.iter().find(|f| mitra_lang::emit::strip_instance(&f.name) == name)) else { continue };
+        if !f.params.is_empty() {
+            continue;
+        }
+        let at = mitra_lang::model::Path::to(&step.path.split("::").collect::<Vec<_>>());
+        let mut say = |what: String| disagree.push(Error { code: mitra_lang::catalogue::G009, at: at.clone(), message: match what.contains(": write") {
+            // The way to agree is said already.
+            true => format!("your code for `{}` at `{place}` {what}", step.path),
+            false => format!("your code for `{}` at `{place}` {what}: change the code or the model so that they agree", step.path),
+        } });
+        if inputs.len() != f.takes.len() {
+            say(format!("takes {} inputs, and the model's function {}", inputs.len(), f.takes.len()));
+            continue;
+        }
+        for ((n, t), code) in f.takes.iter().zip(inputs) {
+            if (n == "self") != code.ends_with("self") {
+                say(match n == "self" {
+                    true => "takes no `self`, and the model's function does".to_string(),
+                    false => format!("takes `{code}` where the model's function takes `{n}`"),
+                });
+                break;
+            }
+            if let Some(why) = numbers_differ(t, code) {
+                say(format!("takes `{n}` as `{code}`, {why}"));
+            }
+        }
+        if let Some(why) = numbers_differ(&f.gives.1, gives) {
+            say(format!("gives `{gives}`, {why}"));
         }
     }
     let emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &root.display().to_string());
@@ -1419,7 +1496,7 @@ fn emit_out(
         Some(None) => programs.clear(),
         None => {}
     }
-    let refused: Vec<&Error> = plan.refused.iter().chain(&emitted.refused).collect();
+    let refused: Vec<&Error> = plan.refused.iter().chain(&disagree).chain(&emitted.refused).collect();
     if !refused.is_empty() || !plan.blocked.is_empty() {
         for e in &refused {
             out!("{e}\n");
@@ -1760,7 +1837,7 @@ fn library_of(file: &Path) -> Option<Code> {
 /// Which inputs of the function at `item` in Rust `text` (`["Speech",
 /// "bytes"]`: the `fn bytes` after `impl Speech`) are references (`&str`,
 /// `&[T]`, `&self`). None when the function is not found.
-fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<String>> {
+fn code_signature(text: &str, item: &[&str]) -> Option<(Vec<String>, String)> {
     let (name, owner) = match item {
         [] => return None,
         [.., owner, name] => (*name, Some(*owner)),
@@ -1785,10 +1862,14 @@ fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<String>> {
     let open = at + text[at..].find('(')?;
     let mut depth = 0;
     let mut inputs = vec![String::new()];
-    for c in text[open + 1..].chars() {
+    let mut close = text.len();
+    for (k, c) in text[open + 1..].char_indices() {
         match c {
             '(' | '<' | '[' => depth += 1,
-            ')' if depth == 0 => break,
+            ')' if depth == 0 => {
+                close = open + 1 + k;
+                break;
+            }
             // The `>` of `->` (`impl Fn(u8) -> bool`) closes nothing.
             '>' if inputs.last().is_some_and(|l| l.ends_with('-')) => {}
             ')' | '>' | ']' => depth -= 1,
@@ -1807,16 +1888,69 @@ fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<String>> {
     if owner.is_none() && inputs.first().is_some_and(|i| i.trim().ends_with("self")) {
         return None;
     }
-    Some(
+    // What it gives: after `->`, up to its body, its `where` or its `;`.
+    let after = text.get(close + 1..).unwrap_or("");
+    let gives = match after.trim_start().strip_prefix("->") {
+        Some(g) => {
+            let end = [g.find('{'), g.find(" where"), g.find(';')].into_iter().flatten().min().unwrap_or(g.len());
+            g[..end].trim().to_string()
+        }
+        None => "()".to_string(),
+    };
+    Some((
         inputs
             .iter()
             .map(|i| i.trim())
             .filter(|i| !i.is_empty())
-            .map(|i| {
-                let t = match i.ends_with("self") {
-                    true => i,
-                    false => i.split_once(':').map_or("", |(_, t)| t.trim_start()),
-                };
+            .map(|i| match i.ends_with("self") {
+                true => i.to_string(),
+                false => i.split_once(':').map_or("", |(_, t)| t.trim_start()).to_string(),
+            })
+            .collect(),
+        gives,
+    ))
+}
+
+/// Whether the model's type and the code's are numbers of other kinds,
+/// and how: the model's `integer` is any whole number (`BigInt` in
+/// Rust), a machine integer (`i64`) holds its range, `bool` is neither.
+fn numbers_differ(model: &mitra_lang::simulation::Type, code: &str) -> Option<String> {
+    use mitra_lang::simulation::Type;
+    const MACHINES: [&str; 12] = ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize"];
+    let code = code.trim_start_matches('&').trim_start_matches("mut ").trim();
+    let modelled = match model {
+        Type::Int => "integer".to_string(),
+        Type::Machine(_) | Type::Truth => mitra_lang::print::type_(model),
+        _ => return None,
+    };
+    fn kind(t: &str) -> Option<&str> {
+        match t {
+            "integer" | "BigInt" => Some("integer"),
+            "bool" => Some("bool"),
+            t if MACHINES.contains(&t) => Some(t),
+            _ => None,
+        }
+    }
+    let (Some(m), Some(c)) = (kind(&modelled), kind(code)) else { return None };
+    (m != c).then(|| match m {
+        "integer" => format!("and the model's `integer` is any whole number, which `{code}` is not: write `{code}` in the model, or `BigInt` in the code"),
+        _ => format!("and the model's is `{modelled}`"),
+    })
+}
+
+/// Each input's type as the code's function writes it (`&self`, `&str`).
+fn code_inputs(text: &str, item: &[&str]) -> Option<Vec<String>> {
+    code_signature(text, item).map(|(i, _)| i)
+}
+
+/// How the code's function takes each input, read from its signature:
+/// "" given, "&" lent, "&mut " lent to change.
+fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<String>> {
+    Some(
+        code_inputs(text, item)?
+            .iter()
+            .map(|t| {
+                let t = t.as_str();
                 // `&'a mut T`, `&mut self`: lent to change; `&T`: lent.
                 let t = t.strip_prefix('&').map(|r| match r.strip_prefix('\'') {
                     Some(life) => life.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_').trim_start(),

@@ -338,8 +338,10 @@ fn compare(
     said: &mut impl FnMut(mitra_lang::catalogue::Code, String),
 ) {
     match (declared, shape) {
+        // (A record that states no field, `{ .. }`, is any struct.)
         (Declared::Record(fields, _), Shape::Struct(code))
-            if positional(fields.iter().map(|(n, _)| n.as_str())) != positional(code.iter().map(|(n, _)| n.as_str())) =>
+            if fields.iter().any(|(n, _)| n != mitra_lang::model::REST)
+                && positional(fields.iter().map(|(n, _)| n.as_str())) != positional(code.iter().map(|(n, _)| n.as_str())) =>
         {
             let (model, code) = match positional(fields.iter().map(|(n, _)| n.as_str())) {
                 true => ("holds its values in order", "names its fields"),
@@ -582,9 +584,19 @@ fn held<'e>(e: &'e mitra_lang::simulation::Enum, v: &str) -> Option<&'e Type> {
 
 /// `source` with its `//` comments blanked, lines kept.
 fn without_comments(source: &str) -> String {
+    // `// …` first, so that a `/*` a line comment holds (`"/old/*.mitra"`
+    // in a doc) opens nothing.
+    let source = source
+        .lines()
+        .map(|l| match l.find("//") {
+            Some(k) if !l[..k].contains('"') => &l[..k],
+            _ => l,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     // `/* … */`, its lines kept.
     let mut plain = String::new();
-    let mut rest = source;
+    let mut rest = source.as_str();
     while let Some(k) = rest.find("/*") {
         plain.push_str(&rest[..k]);
         let end = rest[k..].find("*/").map_or(rest.len(), |e| k + e + 2);
@@ -593,13 +605,6 @@ fn without_comments(source: &str) -> String {
     }
     plain.push_str(rest);
     plain
-        .lines()
-        .map(|l| match l.find("//") {
-            Some(k) if !l[..k].contains('"') => &l[..k],
-            _ => l,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// `#[…]` attributes taken out.

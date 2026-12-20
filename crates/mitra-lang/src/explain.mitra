@@ -6,7 +6,7 @@ subject record Explanation;
 
 subject explain {
     // The settings, as Rust has them: `explain::Settings`.
-    subject record Settings { rounds: integer, cases: integer, rests: integer, budget: Budget, points: integer }
+    subject record Settings { rounds: integer, cases: integer, rests: integer, budget: Budget, points: integer, runs: bool, asks: integer, agree: agree::Settings, e2e_blocking: bool }
     require in_part: simulation::known_in_part;
     require checked: check::sound;
     // What a measurement saw an opaque function give is read first.
@@ -17,7 +17,7 @@ subject explain {
     require linked: evidence::links;
 
     fn explain_defaults() -> s: Settings {
-        Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64 }
+        Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64, runs: true, asks: 20, agree: agree::agree_defaults(), e2e_blocking: false }
     }
     ensure drift: "a value measured outside the range of its type is a taking against the function at that point, by its ties, and X011 says which value; a failed test there takes nothing" from (fits);
     ensure no_points: "an all or an any over a set its condition leaves with no point is given nothing from its points, and X013 says so: never explained by no evidence";
