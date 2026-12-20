@@ -478,7 +478,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                     let (_, line, file) = (at.next()?, at.next()?.parse().ok()?, at.next()?);
                     Some((path.clone(), mitra_lang::emit::task_id(path), file.to_string(), line))
                 })
-                .filter(|(path, ..)| plan.steps.iter().any(|st| st.path == *path && st.way == mitra_lang::plan::Way::Generate))
+                // (a linked one may be a task too: its code in a program,
+                // or no function of its name in its part's code)
+                .filter(|(path, ..)| plan.steps.iter().any(|st| st.path == *path && matches!(st.way, mitra_lang::plan::Way::Generate | mitra_lang::plan::Way::Link)))
                 .collect();
             let mut texts: BTreeMap<String, String> = project.files.iter().filter(|(n, _)| !n.starts_with("std/")).cloned().collect();
             texts.insert(shown.clone(), source.clone());
@@ -1298,7 +1300,7 @@ fn emit_out(
     outcomes: &BTreeMap<String, bodies::Outcome>,
     again: &str,
 ) -> Result<ExitCode, String> {
-    let ties: BTreeMap<String, String> = view.ties.iter().map(|t| (t.item.to_string(), t.at.path.join("/"))).collect();
+    let mut ties: BTreeMap<String, String> = view.ties.iter().map(|t| (t.item.to_string(), t.at.path.join("/"))).collect();
     // Tied code in a library crate is that crate's: the program depends
     // on it and calls it there.
     let mut crates = BTreeMap::new();
@@ -1313,17 +1315,23 @@ fn emit_out(
                 crates.insert(file, module);
                 depends.insert(package, dir);
             }
-            // A body compiled is written, not called: its tie is no link.
-            Code::Program if plan.steps.iter().any(|st| st.path == *item && st.way != mitra_lang::plan::Way::Link) => {}
-            Code::Program => in_programs.push(Error {
-                code: mitra_lang::catalogue::G005,
-                at: mitra_lang::model::Path::to(&item.split("::").collect::<Vec<_>>()),
-                message: format!(
-                    "`{item}` is tied to `{place}`, a program's own code, which the programs written cannot call: move it into the crate's library (`src/lib.rs` and its modules)"
-                ),
-            }),
+            // A program's own code cannot be called by another program:
+            // generate writes the function (the user's target,
+            // 2026-12-19: generate writes all the program uses; a program
+            // written by hand beside it is a stopgap). A body compiled is
+            // written anyway: its tie is no link, said of no one.
+            Code::Program => {
+                let compiled = plan.steps.iter().any(|st| st.path == *item && st.way != mitra_lang::plan::Way::Link);
+                in_programs.push((item.clone(), place.clone(), compiled));
+            }
             Code::Loose => {}
         }
+    }
+    for (item, place, compiled) in &in_programs {
+        if !compiled {
+            out!("note: `{item}` is tied to `{place}`, a program's own code, which no other program can call: generate writes it");
+        }
+        ties.remove(item);
     }
     // Which inputs each linked function's code takes by reference.
     let mut borrows = BTreeMap::new();
@@ -1355,20 +1363,32 @@ fn emit_out(
             borrows.insert(item.clone(), lent);
         }
     }
-    // A linked function whose `fn` was not found where its tie says:
-    // what it takes is not read, and its inputs are given as they are.
-    // Said, not guessed silently.
-    for step in plan.steps.iter().filter(|s| matches!(s.way, mitra_lang::plan::Way::Link | mitra_lang::plan::Way::World)) {
-        if let (Some(place), false) = (places.get(&step.path), borrows.contains_key(&step.path)) {
-            out!(
-                "note: the code of `{}` is not found at `{place}`, so what it takes by reference is not read: its inputs are given owned. Tie the function where its `fn` is written",
-                step.path
-            );
+    let emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &root.display().to_string());
+    // A function tied to code that is to generate all the same: why.
+    for t in emitted.tasks.iter().filter(|t| !t.why.is_empty()) {
+        out!("note: `{}` is tied to your code, and is to generate: {}", t.path, t.why);
+    }
+    // A type to write that your code already has, untied: the code you
+    // link uses yours, so the crate's own would not be it. Said, with
+    // the tie to write (as `mitra ties --missing` says it).
+    let (missing, _) = mitra_rust_reader::ties::missing(view);
+    for t in emitted.tasks.iter().filter(|t| t.record) {
+        if let Some(m) = missing.iter().find(|m| m.item == t.path) {
+            for (file, line, what) in &m.at {
+                out!("note: `{}` is a type to write, and your code has `{what}` ({file}:{line}): tie it, `// mitra: implements {}` above it, so that the crate uses yours", t.path, t.path);
+            }
         }
     }
-    let emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &root.display().to_string());
     let folder = std::fs::canonicalize(root).ok().and_then(|r| r.file_name().map(|n| n.to_string_lossy().to_string()));
-    let name = settings.name.clone().or(folder).unwrap_or_else(|| "program".to_string());
+    // Not named: the root's folder, or, when that is the crate its tied
+    // code is in, that name with `-generated`.
+    let name = settings.name.clone().unwrap_or_else(|| {
+        let folder = folder.unwrap_or_else(|| "program".to_string());
+        match depends.contains_key(&folder) {
+            true => format!("{folder}-generated"),
+            false => folder,
+        }
+    });
     let library = name.replace('-', "_");
     // Each program: its name and the call of its `main`.
     let mut programs: Vec<(String, String, String)> = emitted
@@ -1399,7 +1419,7 @@ fn emit_out(
         Some(None) => programs.clear(),
         None => {}
     }
-    let refused: Vec<&Error> = plan.refused.iter().chain(&in_programs).chain(&emitted.refused).collect();
+    let refused: Vec<&Error> = plan.refused.iter().chain(&emitted.refused).collect();
     if !refused.is_empty() || !plan.blocked.is_empty() {
         for e in &refused {
             out!("{e}\n");
@@ -1781,6 +1801,11 @@ fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<String>> {
         if let Some(last) = inputs.last_mut() {
             last.push(c);
         }
+    }
+    // A free function asked, a method found (`fn probe(&self, …)` in an
+    // impl): not it, the free function is not there.
+    if owner.is_none() && inputs.first().is_some_and(|i| i.trim().ends_with("self")) {
+        return None;
     }
     Some(
         inputs

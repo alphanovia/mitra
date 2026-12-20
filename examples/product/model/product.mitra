@@ -1,0 +1,105 @@
+// product: a small product whose model and code hold the shapes a real
+// one has together (tied records with methods, a macro's enum, records
+// with `..`, the world as a trait), so that `mitra generate` is tried on
+// all of them at once.
+
+// The network, as the product reaches it.
+contract Network {
+    fn post(self, url: [~char], body: [~char]) -> r: Result<[~char], [~char]>;
+}
+
+// The real network.
+environment Internet {
+    record { }
+    impl Network {
+        fn post(self, url: [~char], body: [~char]) -> r: Result<[~char], [~char]>;
+    }
+}
+
+// A web hook's checking: a signature is fresh while it is no older than
+// the window, and never from the future; a time before 1970 is none.
+subject Hooks {
+    record { window: i64 }
+    fn fresh(self, now: i64, at: i64) -> ok: bool {
+        at >= 0 && now >= at && now - at <= self.window
+    } where {
+        fact (Hooks { window: 10 }, 15, 10) -> true;
+        fact (Hooks { window: 10 }, 5, 10) -> false;
+    }
+}
+
+// One thing asked of the product.
+subject record Intent { id: i64, effort: i64 }
+
+// What is asked, in order.
+subject Backlog {
+    record { items: [Intent] }
+    // The intent of this id, the first one.
+    fn find(self, id: i64) -> i: Option<Intent> where {
+        fact (Backlog { items: [Intent { id: 1, effort: 3 }] }, 1) -> Option::Some(Intent { id: 1, effort: 3 });
+        fact (Backlog { items: [] }, 1) -> Option::None;
+    }
+    // Each intent's id, after the prefix.
+    fn named(self, prefix: [~char]) -> ns: [[~char]];
+}
+
+// What the product earns by its level: a Copy enum, passed as a value.
+subject Gate {
+    record { earned: i64 }
+    fn earn(self, level: Level, n: i64) -> g: Gate {
+        match level { Level::Low => Gate { earned: self.earned }, Level::High => Gate { earned: n } }
+    } where {
+        claim never_less: level == Level::Low || g.earned == n;
+    }
+    fn earned_twice(self, level: Level) -> g: Gate { self.earn(level, 1).earn(level, 2) }
+}
+
+// The product: how it greets, sizes a text, and talks to the world.
+subject Product {
+    // The line it shows for a backlog of `n` intents. To generate.
+    fn banner(n: i64) -> t: [~char] where {
+        fact (0) -> "nothing asked\n";
+        fact (1) -> "1 asked\n";
+        fact (3) -> "3 asked\n";
+    }
+    // A text's size, as the model reads it.
+    fn size(t: Text) -> n: i64 { t.size }
+
+    // Tells the world, on any network.
+    fn tell<N: Network>(net: N, what: [~char]) -> ok: bool {
+        match net.post("https://example.org/hook", what) { Ok(_r) => true, Err(_e) => false }
+    }
+
+    fn main(_args: [[~char]]) -> exit: Exit {
+        let b = Backlog { items: [Intent { id: 1, effort: 3 }] };
+        let g = Gate { earned: 0 }.earned_twice(Level::High).earn(Level::Low, 9);
+        let h = Hooks { window: 10 };
+        if b.find(1) != Option::None && g.earned == 2 && h.fresh(15, 10) && banner(1) == "1 asked\n" { Exit::Success } else { Exit::Failure(1) }
+    }
+
+    evals told {
+        stub Internet;
+        test tells {
+            given Internet::post(_, _, "hi") -> Ok("done");
+            when let ok = tell(Internet {}, "hi");
+            then ok;
+            then once Internet::post(_, _, "hi");
+        }
+        test lost {
+            given Internet::post(_, _, "hi") -> Err("down");
+            when let ok = tell(Internet {}, "hi");
+            then !ok;
+        }
+    }
+}
+
+// How the product runs: its truth is a compose file, which a checker
+// reads (mitra.toml `[checkers.compose]`).
+subject Deploy {
+    subject Webapp {
+        // The port the host publishes.
+        fn port() -> p: i64 where {
+            claim user_port: 1024 <= p && p <= 65535;
+        }
+    }
+}

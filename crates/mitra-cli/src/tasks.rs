@@ -142,10 +142,11 @@ fn stub(t: &Task, slice: Option<&Slice>) -> String {
              #[allow(unused_imports)]\n\
              use mitra_std::*;\n\n\
              #[derive(Clone, Debug, PartialEq)]\n\
-             {sig} {{\n    // {MARK} `{path}` is to be generated\")\n}}\n",
+             {sig} {{\n{fields}    // {MARK} `{path}` is to be generated\")\n}}\n",
             path = t.path,
             id = t.id,
             sig = t.signature,
+            fields = t.untested.iter().map(|f| format!("    {f},\n")).collect::<String>(),
         );
     }
     let asked = match slice {
@@ -1020,7 +1021,7 @@ fn task_text(
 fn record_text(t: &Task, code_file: &Path, errors: &[String], attempts: u32, stale: bool, again: &str, crates: &Crates) -> String {
     let mut s = format!("# Write the type `{}`\n\n", t.path);
     s.push_str(&format!(
-        "The model leaves the fields of `{}` open (`record;`): what it holds is the code's choice, a connection or a client for an environment. Write it as Rust, in `{}`: keep its name, and give it `Clone`, `Debug` and `PartialEq` (the library's values need them: derive them, or write them by hand for a field that has none). Use the crate's types (`src/lib.rs`, written by Mitra: read it, do not change it).\n\nThe functions of the model that make it or read it are tasks too: what they must do says what it must hold.\n\nChange no other file. When it is written, run:\n\n    {again}\n\n",
+        "The model leaves the fields of `{}` open (`record;`, or `..` after those it states): what it holds is the code's choice, a connection or a client for an environment. Write it as Rust, in `{}`: keep its name, and give it `Clone`, `Debug` and `PartialEq` (the library's values need them: derive them, or write them by hand for a field that has none). Use the crate's types (`src/lib.rs`, written by Mitra: read it, do not change it).\n\nThe functions of the model that make it or read it are tasks too: what they must do says what it must hold.\n\nChange no other file. When it is written, run:\n\n    {again}\n\n",
         t.path,
         code_file.display()
     ));
@@ -1028,6 +1029,13 @@ fn record_text(t: &Task, code_file: &Path, errors: &[String], attempts: u32, sta
         s.push_str("The model of this type changed since its last task: this task is the new one. Code already written is checked against it.\n\n");
     }
     s.push_str(&format!("## The type\n\n```rust\n{} {{ … }}\n```\n\n", t.signature));
+    if !t.untested.is_empty() {
+        s.push_str("The model states these fields (`record { …, .. }`): the type holds each, public, as written here; the rest is yours.\n\n");
+        for f in &t.untested {
+            s.push_str(&format!("- `{f}`\n"));
+        }
+        s.push('\n');
+    }
     s.push_str(&crates_text(crates));
     s.push_str("## How it is checked\n\nThe crate must build with it: nothing else of the model reads its fields.\n\n");
     if !errors.is_empty() {

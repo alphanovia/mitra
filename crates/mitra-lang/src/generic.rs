@@ -443,7 +443,7 @@ fn learn(open: &Type, actual: &Type, learnt: &mut BTreeMap<String, Type>) {
 }
 
 /// `t` names a type parameter, at any depth.
-fn holds_param(t: &Type) -> bool {
+pub fn holds_param(t: &Type) -> bool {
     match t {
         Type::Param { .. } => true,
         Type::Record(r) => r.args.iter().any(holds_param) || r.fields.iter().any(|(_, t)| holds_param(t)),

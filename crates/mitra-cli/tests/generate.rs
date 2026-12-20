@@ -63,11 +63,16 @@ fn the_assistant_is_planned_with_nothing_refused() {
 }
 
 /// The assistant's two programs run code of its own crate's programs
-/// (`src/bin/`), which a program written cannot call: refused, said.
+/// (`src/bin/`), which no other program can call: generate writes them
+/// (the user's target, 2026-12-19), said in a note. A body tied there is
+/// compiled, said of no one.
 #[test]
-fn code_tied_in_a_program_is_refused() {
+fn code_tied_in_a_program_is_written_by_generate() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("assistant-generated");
+    let _ = std::fs::remove_dir_all(&dir);
+    let work = std::path::PathBuf::from(root).join("examples/assistant/.mitra");
+    let _ = std::fs::remove_dir_all(&work);
     let out = Command::new(env!("CARGO_BIN_EXE_mitra"))
         .current_dir(root)
         .args(["generate", "examples/assistant/src/system.mitra", "--code", "examples/assistant/src", "--store", "examples/assistant/evidence.mitra", "--out"])
@@ -75,13 +80,13 @@ fn code_tied_in_a_program_is_refused() {
         .output()
         .unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
-    assert_eq!(out.status.code(), Some(1), "{text}");
+    let _ = std::fs::remove_dir_all(&work);
+    assert_eq!(out.status.code(), Some(3), "{text}");
     for f in ["Server::serve", "Cli::chat"] {
-        assert!(text.contains(&format!("error[G005]: `{f}` is tied to `src/bin/")), "{f}: {text}");
+        assert!(text.contains(&format!("note: `{f}` is tied to `src/bin/")), "{f}: {text}");
+        assert!(text.contains(&format!("task    {f}: to write")), "{f}: {text}");
     }
-    // A body tied in a program is compiled, not called: no G005.
     assert!(!text.contains("`Server::admits` is tied"), "{text}");
-    assert!(!dir.exists());
 }
 
 /// A model of two programs on one library, as Cargo builds them: every
@@ -890,4 +895,65 @@ fn evals_run_on_the_code_written_with_their_world_stubbed() {
     assert_eq!(code, Some(1), "{text}");
     assert!(text.contains("error[G008]: the code written fails the evals test `Wc::two_lines` (two_lines row 1)"), "{text}");
     assert!(text.contains("no given answers the call Terminal::write"), "{text}");
+}
+
+/// examples/product: the shapes a real product holds together (a macro's
+/// enum tied, tied records with linked methods and a body tested against
+/// them, a Copy enum passed by value, records with `..`, the world as a
+/// trait, a function a checker judges in a compose file), run through
+/// the whole loop: generate, answer the tasks, `--continue`, the program
+/// built and run.
+#[test]
+fn the_product_goes_through_the_whole_loop() {
+    let root = std::fs::canonicalize(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).unwrap();
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("product");
+    let _ = std::fs::remove_dir_all(&project);
+    copy_dir(&root.join("examples/product"), &project);
+    let generate = |extra: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra"))
+            .current_dir(&project)
+            .args(["generate", "model/product.mitra", "--code", "src", "--store", "evidence/deploy.store", "--out", "gen"])
+            .args(extra)
+            .output()
+            .unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap() + &String::from_utf8(o.stderr).unwrap())
+    };
+    let (code, text) = generate(&[]);
+    assert_eq!(code, Some(3), "{text}");
+    // The port is the compose file's: no task, no note of code not found.
+    assert!(!text.contains("Deploy::Webapp::port"), "{text}");
+    for t in ["Product::banner", "Text", "Model"] {
+        assert!(text.contains(&format!("task    {t}: to write")), "{t}: {text}");
+    }
+    let work = project.join(".mitra/generate/crate/src/generated");
+    let put = |id: &str, code: &str| std::fs::write(work.join(format!("{id}.rs")), format!("#[allow(unused_imports)]\nuse crate::*;\n\n{code}\n")).unwrap();
+    put("product__banner", "// why: formatting is Rust's\npub fn banner(n: i64) -> String {\n    if n == 0 { String::from(\"nothing asked\\n\") } else { format!(\"{n} asked\\n\") }\n}");
+    put("text", "#[derive(Clone, Debug, PartialEq)]\npub struct Text {\n    pub size: i64,\n    pub body: String,\n}");
+    put("model", "#[derive(Clone, Debug, PartialEq)]\npub struct Model {\n    pub path: String,\n}");
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("locked  Product::banner: its code builds and keeps its 3 facts"), "{text}");
+    assert!(text.contains("linked  Hooks::fresh: your code keeps its 2 facts and 0 claims, and gives what the model's body gives"), "{text}");
+    assert!(text.contains("linked  Backlog::find: your code keeps its 2 facts"), "{text}");
+    // The world tied to your code is not stood in for yet: said.
+    assert!(text.contains("note: the evals test `Product::tells` is not run on the code: tells row 1: it stubs `Internet`, tied to your code"), "{text}");
+    let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
+    let built = Command::new("cargo").current_dir(project.join("gen")).env("CARGO_TARGET_DIR", &target).args(["build", "--quiet"]).output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    assert_eq!(Command::new(target.join("debug/product")).status().unwrap().code(), Some(0));
+}
+
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let name = e.file_name();
+        if name == ".mitra" || name == "target" || name == "gen" {
+            continue;
+        }
+        match e.file_type().unwrap().is_dir() {
+            true => copy_dir(&e.path(), &to.join(&name)),
+            false => _ = std::fs::copy(e.path(), to.join(&name)).unwrap(),
+        }
+    }
 }

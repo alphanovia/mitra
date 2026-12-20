@@ -39,10 +39,12 @@ pub struct Tree {
 }
 
 /// A commit, by its hash.
+// mitra: implements Revision
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Revision(pub String);
 
 /// The branch the output goes to.
+// mitra: implements Location
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Location(pub String);
 
@@ -67,6 +69,7 @@ pub struct Branch {
 }
 
 /// Text for an agent.
+// mitra: implements Prompt
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Prompt(pub String);
 
@@ -112,10 +115,12 @@ pub struct Tally {
 }
 
 /// One promise of a model, as written (whitespace and comments aside).
+// mitra: implements Promise
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Promise(pub String);
 
 /// Git's diff, as text.
+// mitra: implements Diff
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Diff(pub String);
 
@@ -129,10 +134,12 @@ pub enum Role {
 }
 
 /// Where Intuition says to look next.
+// mitra: implements Focus
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Focus(pub String);
 
 /// Lines of text.
+// mitra: implements Log
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Log(pub Vec<String>);
 
@@ -146,6 +153,7 @@ impl Log {
 }
 
 /// What a session is told.
+// mitra: implements Brief
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Brief(pub String);
 

@@ -183,7 +183,7 @@ example, and the fix. The letter says which step found it.
 - [G002](G002.md): a function to generate that nothing says what it gives
 - [G003](G003.md): a body to compile that breaks its claim
 - [G004](G004.md): a form the Rust emitter does not write yet
-- [G005](G005.md): a function tied to a program's code, which no other program can call
+- [G005](G005.md): a function tied to a program's code, which no other program can call (retired)
 - [G006](G006.md): the crate written does not build where no agent writes
 - [G007](G007.md): your code linked to a function breaks the function's fact, claim or body
 - [G008](G008.md): the code written fails a test of an evals block, on the world the block plays

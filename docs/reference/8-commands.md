@@ -292,6 +292,9 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
 - The crate takes the name of the project's folder, or `[generate]
   name` in `mitra.toml`. A program is named after its part's path
   (`Cli` is `cli`); with one `main`, after the crate.
+- The crate written is named by `[generate] name`; else after the
+  root's folder, with `-generated` when that is the name of the crate
+  your tied code is in.
 - The library is a Rust one (`rlib`); `[generate] library =
   "staticlib"` or `"cdylib"` makes it a static or dynamic one too.
 - A part is a struct, a contract a trait, a body a Rust function that
@@ -303,7 +306,8 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
 - A linked function, record or enum is the user's own code: through its
   crate when the code is in a crate's library (the crate written
   depends on it), else taken in where it is (`#[path]`). Code of a
-  program (`src/main.rs`, `src/bin/`) cannot be called: G005.
+  program (`src/main.rs`, `src/bin/`) cannot be called by another
+  program: generate writes it, a task, and says so in a note.
 - The user's code is called as it is written: what it takes by
   reference (`&str`, `&[T]`, `&self`) is lent, and a plain tuple it
   gives is the model's labelled one. The model's own functions of a
@@ -323,8 +327,17 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
 - A function linked through its part's tie whose code has no function
   of its name is to generate, and said.
 - A function to generate is a task (below).
-- A record whose fields the model leaves open (`record;`) is a type to
-  write, a task too: the agent writes the struct (with `Clone`, `Debug`,
+- A function, or its part, tied to a file that is no Rust (a checker's,
+  `deploy/compose.yaml`) is neither compiled nor generated: what it
+  gives is the file's, judged by its checker; a compiled body that calls
+  it is refused (G004).
+- A function whose tie points to no function Mitra can call as the
+  model's (a method `fn run(&self, …)` where the model's `run` takes no
+  `self`, or nothing read) is to generate, said in a note.
+- A record whose fields the model leaves open (`record;`, or `..` after
+  those it states, which the type then holds, public) is a type to
+  write, a task too; when your code has an untied type of its name, a
+  note gives the tie to write so that yours is used: the agent writes the struct (with `Clone`, `Debug`,
   `PartialEq`), the library takes it in (`pub use generated::ID::Name`).
   An environment's functions tied to no code are tasks as any other.
 - A form the emitter does not write yet is refused (G004), and nothing
@@ -447,7 +460,7 @@ model, not them.
 | exit | means |
 |------|-------|
 | 0 | every function is written and accepted (or none is to generate) |
-| 1 | refused: the model (G001-G005, a gate), the crate where no agent writes (G006, once no task is left to write), your linked code against the model (G007), the code against an evals test (G008); `--continue` with no run before for this `DIR` |
+| 1 | refused: the model (G001-G004, a gate), the crate where no agent writes (G006, once no task is left to write), your linked code against the model (G007), the code against an evals test (G008); `--continue` with no run before for this `DIR` |
 | 2 | a wrong command line |
 | 3 | tasks left: write them, then run the `continue` command |
 

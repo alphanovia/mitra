@@ -555,7 +555,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(G002, "a function to generate that nothing says what it gives"),
     entry(G003, "a body to compile that breaks its claim"),
     entry(G004, "a form the Rust emitter does not write yet"),
-    entry(G005, "a function tied to a program's code, which no other program can call"),
+    retired(G005, "a function tied to a program's code, which no other program can call"),
     entry(G006, "the crate written does not build where no agent writes"),
     entry(G007, "your code linked to a function breaks the function's fact, claim or body"),
     entry(G008, "the code written fails a test of an evals block, on the world the block plays"),

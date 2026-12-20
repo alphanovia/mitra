@@ -4020,6 +4020,21 @@ impl<'c> Parser<'c> {
     // ------------------------------------------------ simulation expressions
 
     /// The type of `e` in `env`: on the first reading, any.
+    /// The type of `e` as far as its shape tells it where its parts do
+    /// not all type here: a record made is of its record, whatever its
+    /// fields hold (`B { items: [] }`, `Gate { n: 0 }` with `n` an
+    /// `i64`); a call gives what its function gives (`g.earn(l, 1)`).
+    fn shape_of(&self, env: &Env, e: &E) -> Option<Type> {
+        self.type_in(env, e).or_else(|| match e {
+            Expression::Apply(Op::Make(r), _) if !r.name.is_empty() => Some(Type::Record(r.clone())),
+            Expression::Apply(Op::Call(path, _), _) => {
+                let gives = self.context?.simulation.calls.get(path.as_str())?.gives.clone();
+                (!crate::generic::holds_param(&gives)).then_some(gives)
+            }
+            _ => None,
+        })
+    }
+
     fn type_in(&self, env: &Env, e: &E) -> Option<Type> {
         self.context?;
         let mut inputs = BTreeMap::new();
@@ -4184,10 +4199,7 @@ impl<'c> Parser<'c> {
             let a = self.machine_literals(env, a);
             // A record made is of its record, whatever its fields hold
             // (`B { items: [] }`, an empty list's type untold).
-            let t = self.type_in(env, &a).or_else(|| match &a {
-                Expression::Apply(Op::Make(r), _) if !r.name.is_empty() => Some(Type::Record(r.clone())),
-                _ => None,
-            });
+            let t = self.shape_of(env, &a);
             env.push((x.clone(), t));
             let b = self.block(env);
             env.pop();
@@ -4456,7 +4468,7 @@ impl<'c> Parser<'c> {
                     e = apply(Op::Call(format!("?::{name}"), site_of(at)), args);
                     continue;
                 };
-                let of = self.type_in(env, &args[0].clone());
+                let of = self.shape_of(env, &args[0].clone());
                 let path = match &of {
                     Some(Type::Record(r)) => Some(format!("{}::{name}", r.name)),
                     // A value of a parameter a contract bounds: the

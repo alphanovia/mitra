@@ -1,0 +1,11 @@
+// The words the product's model shares. Some records state only part of
+// what they hold (`..`): the rest is the code's to choose.
+
+// How far the product may act on its own.
+subject enum Level { Low, High }
+
+// A text the product handles: its size is all the model reads.
+subject record Text { size: i64, .. }
+
+// A model the product reads, of which the model says nothing.
+subject record Model { .. }

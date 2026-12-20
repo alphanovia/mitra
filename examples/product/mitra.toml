@@ -1,0 +1,7 @@
+# product: the shapes a real product's model and code hold together, so
+# that `mitra generate` is tested on them at once (the generate thread,
+# 2026-12-20). The code in src/ is the product's own, tied to the model.
+
+[checkers.compose]
+command = ["python3", "checks/compose.py", "{file}", "{place}", "{item}"]
+files = ["*.yaml", "*.yml"]

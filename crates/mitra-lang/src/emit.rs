@@ -61,7 +61,8 @@ pub struct Task {
     /// Its facts as Rust tests: each test's name, its body, and the fact
     /// as the model writes it.
     pub facts: Vec<(String, String, String)>,
-    /// Its facts not written as tests, each with why.
+    /// Its facts not written as tests, each with why. Of a type to
+    /// write, the fields the model states it holds (`pub a: T`).
     pub untested: Vec<String>,
     /// A type to write, not a function: a record whose fields the model
     /// leaves open. Its signature is `pub struct Name`.
@@ -85,6 +86,10 @@ struct Cx<'a> {
     checks: Vec<Task>,
     /// The tests of the evals blocks, as Rust tests on a played world.
     evals: Vec<Task>,
+    /// The items tied to a file that is no Rust (`deploy/compose.yaml`),
+    /// which a checker judges (ouivibe's 41): what they give is the
+    /// file's, neither compiled nor generated.
+    judged: BTreeSet<String>,
     /// Which inputs each function the library writes takes lent: a list,
     /// a text, a record (ouivibe's 31: a caller lends, never copies).
     lends: BTreeMap<String, Vec<bool>>,
@@ -107,6 +112,12 @@ impl Cx<'_> {
 
     /// The Rust path of the code a tie names for the item at `path`: its
     /// own tie, or that of a part around it tied whole.
+    /// Whether `path`, or a part around it, is tied to a file a checker
+    /// judges.
+    fn is_judged(&self, path: &str) -> bool {
+        self.judged.contains(path) || path.rsplit_once("::").is_some_and(|(part, _)| self.is_judged(part))
+    }
+
     fn linked(&self, path: &str) -> Option<String> {
         if let Some((module, item)) = self.links.get(path) {
             return Some(join_path(&[module, item]));
@@ -172,6 +183,15 @@ pub fn emit(
             }
         }
     }
+    // Items tied to a file that is no Rust: a checker's.
+    let judged: BTreeSet<String> = ties
+        .iter()
+        .filter(|(_, place)| {
+            let segs: Vec<&str> = place.split('/').collect();
+            !segs.iter().any(|s| s.ends_with(".rs")) && segs.iter().any(|s| s.contains('.') && !s.starts_with('.'))
+        })
+        .map(|(item, _)| item.clone())
+        .collect();
     // Modules of the code ties name.
     let mut modules: BTreeMap<String, String> = BTreeMap::new();
     let mut links = BTreeMap::new();
@@ -202,7 +222,7 @@ pub fn emit(
             }
         }
     }
-    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], evals: vec![], lends };
+    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], evals: vec![], lends, judged };
     let mut out = String::new();
     let mut todo: Vec<Task> = vec![];
     let mut body = String::new();
@@ -260,18 +280,24 @@ pub fn emit(
             // environment's connection, a client) is a task: whoever
             // writes the code writes its type (the user's target,
             // 2026-12-19: generate writes all the program uses).
-            let Some(fields) = &r.fields else {
+            // So is one with `..` (ouivibe's 42): the fields it states, the
+            // type must hold, public; the rest is the code's.
+            let open = r.fields.as_ref().is_none_or(|fs| fs.iter().any(|(n, _)| n == crate::model::REST));
+            if open {
                 cx.at = r.name.clone();
                 if !r.params.is_empty() {
-                    cx.no("a generic opaque record");
+                    cx.no("a generic opaque record, or one with `..`");
                     continue;
                 }
                 let rust = cx.name(&r.name);
                 let id = task_id(&r.name);
+                let stated: Vec<String> =
+                    r.fields.iter().flatten().filter(|(n, _)| n != crate::model::REST).map(|(n, t)| format!("pub {}: {}", ident(n), ty(&mut cx, t))).collect();
                 body.push_str(&format!("pub use generated::{id}::{rust};\n\n"));
-                todo.push(Task { path: r.name.clone(), id, record: true, signature: format!("pub struct {rust}"), ..Task::default() });
+                todo.push(Task { path: r.name.clone(), id, record: true, signature: format!("pub struct {rust}"), untested: stated, ..Task::default() });
                 continue;
-            };
+            }
+            let Some(fields) = &r.fields else { continue };
             let params = params(&r.params);
             let fields: Vec<String> = fields
                 .iter()
@@ -335,6 +361,9 @@ pub fn emit(
                 let f = model.generics.written(&path).unwrap_or(f);
                 cx.at = path.clone();
                 evals_test(&mut cx, part, f, &path, &mut tests_impl, &mut todo);
+                continue;
+            }
+            if cx.is_judged(&path) {
                 continue;
             }
             let f = model.generics.written(&path).unwrap_or(f);
@@ -579,7 +608,11 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
     let args: Vec<String> = lent(cx, path, given).into_iter().map(|a| a.replace("&__lent__", "").replace("__lent__", "")).collect();
     // Linked through its part, but the part's code has no function of its
     // name: it is to generate, not to call (the call would be itself).
-    let found = cx.links.contains_key(path) || cx.borrows.contains_key(path);
+    // Found: its code read where the tie points, a function to call.
+    // A tie to a method where the model has none (`fn run(&self, …)` in
+    // a trait's impl for a model's `run(tree)`), or to nothing that is
+    // read, calls nothing: the function is to generate.
+    let found = cx.borrows.contains_key(path);
     let code = match (way, &f.body) {
         (Way::Compile, Some(b)) => {
             // A body the model gives, and code of the user's tied to it:
@@ -600,7 +633,10 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
             ex(cx, b)
         }
         _ if !found && cx.linked(path).is_some() => {
-            let why = format!("its part's code has no `{}`", strip_instance(&f.name));
+            let why = match cx.links.contains_key(path) {
+                true => format!("its tie points to no function Mitra can call as the model's `{}` (a method where the model has none, or nothing read)", strip_instance(&f.name)),
+                false => format!("its part's code has no `{}`", strip_instance(&f.name)),
+            };
             task(cx, f, path, &name, &generics, &gives, why, todo)
         }
         _ => match cx.linked(path) {
@@ -902,6 +938,11 @@ fn world_test(cx: &mut Cx, e: &crate::model::Example, worlds: &[(String, crate::
             "assert!(mitra_std::world::calls::<({})>({f:?}, |a| {fits}) {op} {n}, \"then {kind} {n} {f}(…): the count is not so\");",
             types.iter().map(|t| format!("{t},")).collect::<String>(),
         ));
+    }
+    // An environment tied to your code runs your code, which does not
+    // ask the world: not stood in for yet, said rather than failed.
+    if let Some(env) = played.iter().find(|p| cx.linked(p).is_some()) {
+        return Err(format!("it stubs `{env}`, tied to your code, which does not ask the played world: a stand-in for it is not written yet"));
     }
     let played: Vec<String> = played.iter().map(|p| format!("{p:?}")).collect();
     Ok(format!("let _world = mitra_std::world::play(&[{}]);\n        {}", played.join(", "), lines.join("\n        ")))
@@ -1434,6 +1475,9 @@ fn carried_pattern(cx: &mut Cx, init: Option<&Arg<Op>>, names: &[String]) -> Str
 /// `self` (or is a contract's method on a bounded value), else the
 /// part's function.
 fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
+    if cx.is_judged(path) {
+        return cx.no(&format!("a call of `{path}`, tied to a file that is no Rust, which a checker judges and no Rust code can call"));
+    }
     let items: Vec<String> = (0..args.len()).map(|k| arg(cx, args, k)).collect();
     // What a name holds, lent where it is rather than copied to be lent
     // (ouivibe's 31): `&self.items`, not `&self.items.clone()`.
