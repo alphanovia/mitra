@@ -1527,7 +1527,14 @@ fn emit_out(
         None => {}
     }
     let refused: Vec<&Error> = plan.refused.iter().chain(&disagree).chain(&emitted.refused).collect();
-    if !refused.is_empty() || !plan.blocked.is_empty() {
+    // EXPERIMENT (self-generate, not for main): MITRA_FORCE writes despite refusals.
+    let forced = std::env::var("MITRA_FORCE").is_ok();
+    if forced && !refused.is_empty() {
+        for e in &refused {
+            out!("forced past: {e}\n");
+        }
+    }
+    if !forced && (!refused.is_empty() || !plan.blocked.is_empty()) {
         for e in &refused {
             out!("{e}\n");
         }
