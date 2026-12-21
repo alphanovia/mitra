@@ -108,3 +108,24 @@ subject s {
 }",
     );
 }
+
+// Finding 46 E28 (2026-12-21): a type parameter named like a model's
+// enum, `Op` and `enum Op`, made the function at the enum be the one
+// checked at the parameter's stand-in, whose three values hold no fourth
+// variant: no value at `Op::S`.
+
+#[test]
+fn a_parameter_named_like_an_enum_is_not_its_stand_in() {
+    holds(
+        "subject enum E<Op> { N([~char]), Ap(Op, [E<Op>]) }
+subject enum Op { P, Q, R, S }
+subject s {
+    fn same<Op>(e: E<Op>) -> r: E<Op> {
+        match e { N(_n) => e, Ap(o, args) => E::Ap(o, args) }
+    }
+    fn at(e: E<Op>) -> r: E<Op> { same(e) } where {
+        examples { (E::Ap(Op::S, [])) -> E::Ap(Op::S, []), (E::Ap(Op::P, [])) -> E::Ap(Op::P, []) }
+    }
+}",
+    );
+}

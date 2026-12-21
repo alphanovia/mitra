@@ -199,9 +199,12 @@ pub struct Enum {
     pub fields: Shared<Vec<String>>,
 }
 
+// Known by its name and arguments, and whether it is the stand-in of a
+// type parameter: a parameter `Op` and a model's enum `Op` are two
+// types (finding 46 E28).
 impl PartialEq for Enum {
     fn eq(&self, other: &Enum) -> bool {
-        self.name == other.name && self.args == other.args
+        self.name == other.name && self.args == other.args && self.stands_in() == other.stands_in()
     }
 }
 
@@ -215,7 +218,7 @@ impl PartialOrd for Enum {
 
 impl Ord for Enum {
     fn cmp(&self, other: &Enum) -> std::cmp::Ordering {
-        (&self.name, &self.args).cmp(&(&other.name, &other.args))
+        (&self.name, &self.args, self.stands_in()).cmp(&(&other.name, &other.args, other.stands_in()))
     }
 }
 
@@ -223,10 +226,18 @@ impl std::hash::Hash for Enum {
     fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
         self.name.hash(h);
         self.args.hash(h);
+        self.stands_in().hash(h);
     }
 }
 
 impl Enum {
+    /// The stand-in of a type parameter (`generic::stand_in`): its
+    /// variants are the parameter's name with `₁`, `₂`, `₃`.
+    pub fn stands_in(&self) -> bool {
+        self.variants.len() == crate::generic::STAND_INS
+            && self.variants.iter().all(|(n, holds)| holds.is_empty() && n.ends_with(['₁', '₂', '₃']))
+    }
+
     /// Cut where it holds itself: no variant written here; read it from
     /// the enum of that name around it.
     pub fn cut(&self) -> bool {

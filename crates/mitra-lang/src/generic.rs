@@ -108,9 +108,28 @@ impl Tables {
 pub fn instance_name(name: &str, types: &[Type]) -> String {
     let shown: Vec<String> = types
         .iter()
-        .map(|t| crate::print::type_(t).replace("::", "."))
+        .map(|t| crate::print::type_(&marked(t)).replace("::", "."))
         .collect();
     format!("{name}<{}>", shown.join(", "))
+}
+
+/// `t`, each stand-in in it named with a `'`, `Op'`: a function made at
+/// a parameter's stand-in is not the one made at a model's type of the
+/// parameter's name (finding 46 E28).
+fn marked(t: &Type) -> Type {
+    match t {
+        Type::Enum(e) if e.stands_in() => Type::Enum(Enum { name: format!("{}'", e.name), ..e.clone() }),
+        Type::Enum(e) => Type::Enum(Enum { args: e.args.iter().map(marked).collect(), ..e.clone() }),
+        Type::Record(r) => Type::Record(crate::simulation::Record {
+            name: r.name.clone(),
+            args: r.args.iter().map(marked).collect(),
+            fields: r.fields.iter().map(|(n, t)| (n.clone(), marked(t))).collect(),
+        }),
+        Type::Seq(t) => Type::Seq(Box::new(marked(t))),
+        Type::Encoded(t) => Type::Encoded(Box::new(marked(t))),
+        Type::Fn(ts, g) => Type::Fn(ts.iter().map(marked).collect(), Box::new(marked(g))),
+        other => other.clone(),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
