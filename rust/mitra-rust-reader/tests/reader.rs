@@ -726,3 +726,16 @@ successes:
     assert_eq!(found.len(), 2, "{found:?}");
     assert!(found[0].world.0.is_empty(), "{:?}", found[0]);
 }
+
+/// Finding 21: R006 says where a row and its function part.
+#[test]
+fn a_row_not_of_its_function_says_why() {
+    let model = parse("subject calc {\n    fn div(a: integer, b: integer) -> q: integer;\n}").unwrap();
+    let ties = vec![Tie { item: path("calc::div"), at: Location::at(&["src/lib.rs", "div"]) }];
+    let report = "running 1 test\ntest t ... ok\n\nsuccesses:\n\n---- t stdout ----\nmitra: row div (6, true) -> 3\nmitra: row div (6) -> 3\nmitra: row div (6, 2) -> false\n\nsuccesses:\n    t\n";
+    let (_, findings) = mitra_rust_reader::reader::rows(&model, &ties, "report", report);
+    let found: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
+    assert!(found[0].contains("the row's `b`, true, is bool"), "{found:?}");
+    assert!(found[1].contains("the row gives 1 inputs, the function takes 2"), "{found:?}");
+    assert!(found[2].contains("what the row gives, false, is bool"), "{found:?}");
+}
