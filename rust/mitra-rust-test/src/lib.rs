@@ -41,6 +41,13 @@ macro_rules! shown_by_display {
 }
 shown_by_display!(bool, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
 
+/// `()`, what a call that gives nothing gives (finding 45 Y10).
+impl Observe for () {
+    fn observe(&self) -> String {
+        "()".to_string()
+    }
+}
+
 impl Observe for char {
     fn observe(&self) -> String {
         format!("{self:?}")

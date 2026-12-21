@@ -49,6 +49,8 @@ mod geo {
 fn values_are_written_as_mitra_writes_them() {
     assert_eq!(Point { x: 1, y: -2 }.observe(), "Point { x: 1, y: -2 }");
     assert_eq!(Shape::Dot.observe(), "Shape::Dot");
+    // Finding 45 Y10: a call that gives nothing gives `()`.
+    assert_eq!(().observe(), "()");
     let line = Shape::Line(Point { x: 0, y: 0 }, Point { x: 1, y: 1 });
     assert_eq!(
         line.observe(),

@@ -379,7 +379,7 @@ fn random() -> u64 {
 /// Ahead::mark.
 pub fn mark(c: Call) {
     with(|w| w.ahead.push(c.clone()));
-    gave!(Ahead::mark(c), Done);
+    gave!(Ahead::mark(c), ());
 }
 /// Ahead::marked.
 pub fn marked() -> Vec<Call> {
@@ -389,15 +389,7 @@ pub fn marked() -> Vec<Call> {
 /// Ahead::clear.
 pub fn clear() {
     with(|w| w.ahead.clear());
-    gave!(Ahead::clear(), Done);
-}
-/// `()` as a row writes it: the mitra crate has no Observe for `()`
-/// (finding Y10), and a foreign trait can't be given to it here.
-struct Done;
-impl mitra::Observe for Done {
-    fn observe(&self) -> String {
-        "()".to_string()
-    }
+    gave!(Ahead::clear(), ());
 }
 /// A crash right after this tool runs (H13 tests).
 pub fn crash_after(tool: &str) {
