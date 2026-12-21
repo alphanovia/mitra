@@ -481,7 +481,10 @@ there, not for every value.
 
 A comparison **holds** when Mitra shows it for every input: by bounds,
 or by trying every point when there are few enough (64 by default,
-`--points N`). Otherwise a claim is **unknown** (A007): Mitra tried, found
+`--points N`). The points tried are the examples first, then each
+example made one step smaller (a sequence with one value fewer, a tree
+in place of the tree that holds it), which keeps the names an example
+joins, then small values of each input. Otherwise a claim is **unknown** (A007): Mitra tried, found
 nothing wrong, and could not cover every input. That is not an error.
 It says where evidence is needed.
 

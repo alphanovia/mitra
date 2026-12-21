@@ -1746,6 +1746,24 @@ impl<'m> Reading<'m> {
                 points.push(point.clone());
             }
         }
+        // Then the examples made one step smaller, one input at a time:
+        // a part of a tree in its place, one value fewer in a sequence.
+        // Each keeps the names the example joins, where values drawn
+        // apart rarely meet (a binding around the very name substituted,
+        // finding 53). At most half the points, the rest drawn below.
+        let near = points.len() + n / 2;
+        for point in first {
+            for (k, (_, v)) in point.iter().enumerate() {
+                for smaller in shrinks(v) {
+                    let mut p = point.clone();
+                    p[k].1 = smaller;
+                    let values = p.iter().map(|(_, v)| v.clone()).collect();
+                    if points.len() < near.min(n) && seen.insert(values) {
+                        points.push(p);
+                    }
+                }
+            }
+        }
         let constants = self.constants(e);
         let domains = self.domains.borrow();
         // In a range, every number when they all fit in `n` together,
@@ -3733,6 +3751,75 @@ fn taken(e: &Expression<Op>, test: &Expression<Op>, branch: usize) -> Expression
             })
             .collect(),
     )
+}
+
+/// The values one step smaller than `v`, of its type: a sequence with
+/// one value fewer, a tree replaced by a tree it holds (the nearest, at
+/// any depth), or one part of it made one step smaller. Texts and
+/// numbers are kept: they are what ties the inputs of an example.
+fn shrinks(v: &Value) -> Vec<Value> {
+    // The nearest trees of enum `name` under `v`, not `v` itself.
+    fn inner(v: &Value, name: &str, out: &mut Vec<Value>) {
+        let held: Vec<&Value> = match v {
+            Value::Seq(_, xs) | Value::Variant(_, _, xs) | Value::Record(_, xs) => xs.iter().collect(),
+            Value::Partial(_, xs) => xs.iter().flatten().collect(),
+            _ => vec![],
+        };
+        for x in held {
+            match x {
+                Value::Variant(e, ..) if e.name == name => {
+                    if !out.contains(x) {
+                        out.push(x.clone());
+                    }
+                }
+                _ => inner(x, name, out),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    match v {
+        Value::Seq(t, xs) => {
+            for i in 0..xs.len() {
+                let mut ys = xs.clone();
+                ys.remove(i);
+                out.push(Value::Seq(t.clone(), ys));
+            }
+            for (i, x) in xs.iter().enumerate() {
+                for y in shrinks(x) {
+                    let mut ys = xs.clone();
+                    ys[i] = y;
+                    out.push(Value::Seq(t.clone(), ys));
+                }
+            }
+        }
+        Value::Variant(e, i, held) => {
+            inner(v, &e.name, &mut out);
+            for (k, x) in held.iter().enumerate() {
+                for y in shrinks(x) {
+                    let mut ys = held.clone();
+                    ys[k] = y;
+                    out.push(Value::Variant(e.clone(), *i, ys));
+                }
+            }
+        }
+        Value::Record(r, fields) => {
+            for (k, x) in fields.iter().enumerate() {
+                for y in shrinks(x) {
+                    let mut ys = fields.clone();
+                    ys[k] = y;
+                    out.push(Value::Record(r.clone(), ys));
+                }
+            }
+        }
+        _ => {}
+    }
+    let mut each = Vec::new();
+    for v in out {
+        if !each.contains(&v) {
+            each.push(v);
+        }
+    }
+    each
 }
 
 /// Each value of type `t` in `v`, `v` itself first, at any depth.

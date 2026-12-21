@@ -864,3 +864,19 @@ fn options_may_come_before_the_model() {
     assert_eq!(code, 0, "{out}");
     assert!(out.starts_with("usage:") && out.contains("--step "), "{out}");
 }
+
+// Finding 53: a capture bug planted in `substitute` (a binding kept, not
+// renamed) is refuted, at an example made one step smaller.
+#[test]
+fn a_capture_bug_in_substitute_is_refuted() {
+    let dir = std::env::temp_dir().join(format!("mitra-cli-capture-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = include_str!("../../mitra-lang/src/expression.mitra");
+    assert!(source.contains("let zs = renames(l, a);"));
+    std::fs::write(dir.join("mitra.toml"), "").unwrap();
+    let model = dir.join("expression.mitra");
+    std::fs::write(&model, source.replace("let zs = renames(l, a);", "let zs = a.binds;")).unwrap();
+    let (_, out) = mitra(&["check", model.to_str().unwrap()]);
+    assert!(out.contains("finding[A001]: the body breaks claim `free_names`"), "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
