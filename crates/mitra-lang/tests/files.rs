@@ -297,3 +297,32 @@ subject S {
     assert_eq!(names, ["std", "S", "Option"]);
     assert_eq!(parse(&print(&m)).unwrap(), m);
 }
+
+// Finding 37: a local part and a `use` of one name, `from` elsewhere:
+// P017 at the `use`, naming where the local one is (Rust's E0255).
+#[test]
+fn a_local_part_and_a_use_of_its_name_is_p017() {
+    let model = "subject enum Option { Nothing, Some(integer) }
+subject calc {
+    use Option from \"std\";
+    fn f(x: integer) -> r: Option<integer> { Option::Some(x) }
+}";
+    let at = Project { files: vec![], data: vec![], model: Some("calc.mitra".to_string()) };
+    let e = load(model, &at, &Default::default()).unwrap_err();
+    assert_eq!(e.error.code.to_string(), "P017");
+    assert!(e.error.message.contains("this model, calc.mitra"), "{}", e.error.message);
+    assert_eq!((e.error.at.line, e.error.at.column), (3, 9));
+    assert!(e.error.message.contains("one is declared in this model"), "{}", e.error.message);
+    assert!(e.error.message.contains("line 1"), "{}", e.error.message);
+    assert!(e.error.message.contains("help: rename the local part, or drop the `use`"), "{}", e.error.message);
+    // In another file of the project, that file is named.
+    let model = "subject calc {
+    use Option from \"std\";
+    fn f(x: integer) -> r: Option<integer> { Option::Some(x) }
+    fn g(x: integer) -> r: Maybe { Maybe::Yes }
+}";
+    let maybe = "subject enum Maybe { Yes }\nsubject enum Option { Nothing }";
+    let e = project(model, &[("mine/maybe.mitra", maybe)]).unwrap_err();
+    assert_eq!(e.error.code.to_string(), "P017");
+    assert!(e.error.message.contains("mine/maybe.mitra, line 2"), "{}", e.error.message);
+}

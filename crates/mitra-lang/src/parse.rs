@@ -7061,6 +7061,15 @@ fn named_by(path: &str, from: &str) -> bool {
     !want.is_empty() && (file.ends_with(&want) || folder.ends_with(&want))
 }
 
+/// `, line N` where `tokens` declare the part `name`, or nothing.
+fn declared_in_line(tokens: &[(Tok, Pos)], name: &str) -> String {
+    tokens
+        .windows(2)
+        .find(|w| matches!((&w[0].0, &w[1].0), (Tok::Word(k), Tok::Word(n))
+            if n == name && ["subject", "environment", "record", "enum", "part"].contains(&k.as_str())))
+        .map_or(String::new(), |w| format!(", line {}", w[1].1.line))
+}
+
 /// The folder of a path from the root.
 fn folder_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(f, _)| f)
@@ -7341,6 +7350,8 @@ fn files(
         source: String,
         tokens: Vec<(Tok, Pos)>,
         first: Model,
+        // Each `use P from "f";` it writes: the part, the files, where.
+        from: Vec<(String, String, Pos)>,
     }
     let failed = |name: &Option<String>, source: &str, error: ParseError| Loaded {
         file: name.clone().unwrap_or_default(),
@@ -7386,11 +7397,17 @@ fn files(
                 reads.push((n, None, at));
             }
         }
+        let from_uses = reads
+            .iter()
+            .filter(|(p, f, _)| f.is_some() && written.contains(p))
+            .map(|(p, f, at)| (p.clone(), f.clone().unwrap_or_default(), *at))
+            .collect();
         done.push(File {
             name: name.clone(),
             source: text.clone(),
             tokens,
             first,
+            from: from_uses,
         });
         for (part, from, at) in reads {
             let ok = |path: &Option<String>| match (&from, path.as_ref().or(model_path.as_ref())) {
@@ -7473,6 +7490,33 @@ fn files(
                     );
                     return Err(failed(&name, &text, error(P014, at, message)));
                 }
+            }
+        }
+    }
+    // A `use P from "f";` where a file `f` does not name declares a part
+    // `P` too, the model's own among them: two parts of one name, and
+    // nothing hides another (finding 37, Rust's E0255).
+    let path_of = |n: &Option<String>| n.clone().or(model_path.clone()).unwrap_or_default();
+    for f in &done {
+        for (part, from, at) in &f.from {
+            // A file with no path known (no project) is not told apart.
+            let other = done.iter().find(|g| {
+                (g.name.is_some() || model_path.is_some())
+                    && !named_by(&path_of(&g.name), from) && g.first.parts.iter().any(|p| p.name == *part)
+            });
+            if let Some(g) = other {
+                let place = match g.name.is_none() {
+                    true => match &model_path {
+                        Some(p) => format!("this model, {p}"),
+                        None => "this model".to_string(),
+                    },
+                    false => path_of(&g.name),
+                };
+                let line = declared_in_line(&g.tokens, part);
+                let message = format!(
+                    "`use {part} from \"{from}\"` names a second part `{part}`: one is declared in {place}{line}; nothing hides another\n  = help: rename the local part, or drop the `use`"
+                );
+                return Err(failed(&f.name, &f.source, error(P017, *at, message)));
             }
         }
     }
