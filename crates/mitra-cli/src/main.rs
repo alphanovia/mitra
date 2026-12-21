@@ -79,9 +79,9 @@ const USAGE: &str = "usage:
   --report   the output of `cargo test`, read instead of running it
   --no-test  run no `cargo test`, read no report
   --store    measurements, reviews and ties written by hand
-  --points  the most points agree tries per comparison (default 64)
+  --points   the most points agree tries per comparison (default 64)
   --fn       mc, trace: only this function, by its path
-  --steps    mc: a function `step(s, e) -> s`, run over free events
+  --step     mc: a function `step(s, e) -> s`, run over free events
   --init     mc: the function that gives the first state
   --keep-givens  search: read the examples' `given`s, free only the rest
   --all      ties: count the code's private items too, not only `pub` ones
@@ -157,10 +157,10 @@ fn arguments(args: &[String]) -> Result<Given, String> {
     if !["check", "explain", "asks", "blame", "mc", "search", "trace", "ties", "generate"].contains(&command.as_str()) {
         return Err(format!("`{command}` is no command"));
     }
-    let model = PathBuf::from(it.next().ok_or("no model")?);
+    let mut model: Option<PathBuf> = None;
     let mut given = Given {
         command,
-        model,
+        model: PathBuf::new(),
         code: vec![],
         report: None,
         store: None,
@@ -180,6 +180,13 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         target: None,
     };
     while let Some(flag) = it.next() {
+        // The model, before its options or after them (finding 33).
+        if !flag.starts_with("--") {
+            if model.replace(PathBuf::from(flag)).is_some() {
+                return Err(format!("`{flag}` is a second model: a command reads one"));
+            }
+            continue;
+        }
         if flag == "--depth" && given.command == "mc" {
             let v = it.next().ok_or("`--depth` needs a number of steps")?;
             let n = v.parse::<usize>().ok().filter(|n| *n >= 1).ok_or(format!("`--depth` takes a number of steps, 1 or more, not `{v}`"))?;
@@ -288,6 +295,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             _ => once(&mut given.store)?,
         }
     }
+    given.model = model.ok_or("no model")?;
     if given.command != "check" && given.points.is_some() {
         return Err("`--points` is for `check`: only it compares".to_string());
     }
@@ -327,6 +335,10 @@ fn arguments(args: &[String]) -> Result<Given, String> {
 
 // mitra: implements cli::run
 fn run(args: &[String]) -> Result<ExitCode, String> {
+    if matches!(args.first().map(String::as_str), Some("--help" | "-h" | "help")) {
+        out!("{USAGE}");
+        return Ok(ExitCode::SUCCESS);
+    }
     let given = arguments(args)?;
     let source = read(&given.model)?;
     let shown = given.model.display().to_string();

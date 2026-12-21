@@ -851,3 +851,16 @@ fn a_checker_judges_a_tied_file() {
     assert!(!out.contains("checker"), "{out}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+// Finding 33 (2026-12-21): options before the model, as after it; help.
+#[test]
+fn options_may_come_before_the_model() {
+    let (code, out) = mitra(&["check", "--points", "9", "examples/div/model.mitra"]);
+    assert_eq!(code, 0, "{out}");
+    let (code, out) = mitra(&["check", "examples/div/model.mitra", "examples/div/model.mitra"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("a second model"), "{out}");
+    let (code, out) = mitra(&["--help"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.starts_with("usage:") && out.contains("--step "), "{out}");
+}

@@ -13,7 +13,8 @@ mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --cl
 ```
 
 - `MODEL`: a `.mitra` file of the project. Paths in ties
-  (`src/lib.rs/div`) are read from the project's root.
+  (`src/lib.rs/div`) are read from the project's root. Options may come
+  before it or after it. `mitra --help` prints the usage.
 - `--code DIR`: Rust code to read for ties and measuring tests. Give it
   more than once for several folders. Code outside the root is named
   from it with `..`: `--code ../server` reads `../server/src/lib.rs`, and
