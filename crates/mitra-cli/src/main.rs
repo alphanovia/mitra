@@ -1446,7 +1446,8 @@ fn emit_out(
     // (A function with a body, tied, that the crate calls where it is, is
     // your code too.)
     let mut disagree: Vec<Error> = vec![];
-    let called = |s: &&mitra_lang::plan::Step| matches!(s.way, mitra_lang::plan::Way::Link | mitra_lang::plan::Way::World) || borrows.contains_key(&s.path);
+    // (A test of an evals block tied to a test of yours is never called.)
+    let called = |s: &&mitra_lang::plan::Step| matches!(s.way, mitra_lang::plan::Way::Link | mitra_lang::plan::Way::World) || (s.way != mitra_lang::plan::Way::Test && borrows.contains_key(&s.path));
     for step in plan.steps.iter().filter(called) {
         let (Some(((inputs, gives), place)), Some((part, name))) = (signatures.get(&step.path), step.path.rsplit_once("::")) else { continue };
         let Some(f) = model.parts.iter().find(|p| p.name == part).and_then(|p| p.functions.iter().find(|f| mitra_lang::emit::strip_instance(&f.name) == name)) else { continue };

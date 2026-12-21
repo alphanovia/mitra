@@ -1002,3 +1002,33 @@ fn code_that_disagrees_with_the_model_refuses_as_yours() {
     assert!(!project.join("out").exists(), "nothing written");
     let _ = std::fs::remove_dir_all(&project);
 }
+
+/// An evals test tied to a test of your code (in its `#[cfg(test)]`
+/// module) is that block's system side: your `cargo test` runs it, and
+/// the crate written never calls it, which it could not see (ouivibe's
+/// 43). The crate runs the block's test from the model instead.
+#[test]
+fn an_evals_test_tied_to_a_test_of_yours_is_not_called() {
+    let project = std::env::temp_dir().join(format!("mitra-evals-tied-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(project.join("Cargo.toml"), "[package]\nname = \"twice\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+    std::fs::write(
+        project.join("m.mitra"),
+        "subject Twice {\n    fn double(x: integer) -> y: integer { x + x }\n    evals doubled {\n        test four {\n            when let y = Twice::double(2);\n            then y == 4;\n        }\n    }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        project.join("src/lib.rs"),
+        "pub fn double(x: i64) -> i64 {\n    x + x\n}\n\n#[cfg(test)]\nmod tests {\n    // mitra: implements Twice::four\n    #[test]\n    fn four() {\n        assert_eq!(super::double(2), 4);\n    }\n}\n",
+    )
+    .unwrap();
+    let out = project.join("out");
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "m.mitra", "--code", ".", "--out"]).arg(&out).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    let lib = std::fs::read_to_string(out.join("src/lib.rs")).unwrap();
+    assert!(!lib.contains("tests::four"), "{lib}");
+    let _ = std::fs::remove_dir_all(&project);
+}

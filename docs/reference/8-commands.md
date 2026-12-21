@@ -510,7 +510,10 @@ evals tests run on the whole crate once every function is written:
 `evals   Wc::two_lines: its 1 rows hold on the code written, on the
 world its block plays`, or G008, exit 1. A test that replays a
 recording or plays live, or a row with a value not written in Rust yet,
-is said in a note.
+is said in a note. A test of an evals block tied to a test of your code (`//
+mitra: implements Timer::five` in its `#[cfg(test)]` module) is the
+block's system side: your own `cargo test` runs it and explain reads its
+rows. The crate never calls it; it runs the block's test from the model.
 
 **The crates the code may use.** `[dependencies]` of mitra.toml lists
 them (below): allowed, mandatory or refused; one not listed is refused.

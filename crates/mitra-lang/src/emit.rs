@@ -620,7 +620,12 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
             // gives (ouivibe's 32: a choice the body makes that no claim
             // states, a tie-break, is the code's too).
             let found = cx.links.contains_key(path) || cx.borrows.contains_key(path);
-            if found && cx.linked(path).is_some() && f.params.is_empty() {
+            // A test of an evals block tied to a test of your code: that
+            // test is the block's system side, run by your code's own
+            // `cargo test` (its rows read by explain), never called from
+            // the crate (ouivibe's 43): no function of the crate's.
+            let a_test = path.rsplit_once("::").is_some_and(|(p, t)| cx.model.parts.iter().any(|q| q.name == p && q.tests.iter().any(|x| x == t)));
+            if found && !a_test && cx.linked(path).is_some() && f.params.is_empty() {
                 let part = path.rsplit_once("::").map(|(p, _)| p).unwrap_or("");
                 let id = task_id(path);
                 let (mut facts, mut untested) = fact_tests(cx, f, part, &name, &id);
