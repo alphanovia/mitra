@@ -337,3 +337,21 @@ fn an_empty_list_in_a_tuple_start_is_told_by_the_turn() {
     let (_, found) = agree(&m, &Settings::default());
     assert!(found.is_empty(), "{found:?}");
 }
+
+#[test]
+fn a_let_not_told_yet_is_told_by_where_it_is_used() {
+    let text = "subject enum Ex<Op> { Name([~char]), Ap(Op, [Ex<Op>]) }
+subject s {
+    fn names<Op>(o: Op, zs: [[~char]]) -> r: Ex<Op> {
+        let ns = zs.fold(ns: []) { z -> ns ++ [Ex::Name(z)] };
+        Ex::Ap(o, ns)
+    }
+    fn at(zs: [[~char]]) -> r: Ex<integer> { names(1, zs) } where { examples { ([\"a\"]) -> Ex::Ap(1, [Ex::Name(\"a\")]) } }
+    fn count(xs: [integer]) -> r: integer { let ys = xs.fold(ys: []) { x -> ys ++ [x] }; ys.len() + size(ys) } where { examples { ([1, 2]) -> 4 } }
+    fn size(xs: [integer]) -> r: integer { xs.len() }
+}";
+    let m = parse(text).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(check(&m), vec![]);
+    let (_, found) = agree(&m, &Settings::default());
+    assert!(found.is_empty(), "{found:?}");
+}

@@ -338,6 +338,15 @@ tell all of it, `Some([])`, is told by what a turn gives, as in Rust:
     } where {
 ```
 
+When neither the start nor a turn tells it, a `let` holding the loop is
+told by where its name is used next, as in Rust: below, `ns` is a list
+of `Ex<Op>` because `Ex::Ap` holds one there.
+
+```text
+    let ns = zs.fold(ns: []) { z -> ns ++ [Ex::Name(z)] };
+    Ex::Ap(o, ns)
+```
+
 Carrying more, they are a tuple with labels, and the block gives the
 next tuple in the same order:
 

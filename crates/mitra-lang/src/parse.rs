@@ -3226,6 +3226,87 @@ impl<'c> Parser<'c> {
     /// what it reads aside: `Some(before ++ [x])` is `Option<[integer]>`
     /// for an `x` of `integer`, whatever `before` is. For a loop whose
     /// start does not tell its type, `Some([])`.
+    /// The type the name `x` is wanted at where `e`, wanted as `want`,
+    /// uses it: an argument of a call, a field of a record or variant
+    /// written, a side of `==` or `++`, what a block or a branch gives.
+    /// The first such place with no hole (finding 46 E12).
+    fn wanted_for(&self, x: &str, e: &E, want: Option<&Type>, env: &mut Env) -> Option<Type> {
+        let want = want.filter(|w| !holed(w));
+        let Expression::Apply(op, args) = e else {
+            return match e {
+                Expression::Name(n) if n == x => want.cloned(),
+                _ => None,
+            };
+        };
+        // Each argument with the type it is wanted at.
+        let mut wants: Vec<Option<Type>> = vec![None; args.len()];
+        match op {
+            Op::Call(f, _) => {
+                if let Some(callee) = self.context.and_then(|c| c.simulation.calls.get(f)) {
+                    for (k, (_, t)) in callee.takes.iter().enumerate() {
+                        if k < wants.len() {
+                            wants[k] = Some(t.clone());
+                        }
+                    }
+                }
+            }
+            Op::Make(r) => {
+                let r = match want {
+                    Some(Type::Record(w)) if w.name == r.name && w.fields.len() == r.fields.len() => w.clone(),
+                    _ => r.clone(),
+                };
+                for (k, (_, t)) in r.fields.iter().enumerate() {
+                    if k < wants.len() {
+                        wants[k] = Some(t.clone());
+                    }
+                }
+            }
+            Op::Variant(en, i) => {
+                let en = match want {
+                    Some(Type::Enum(w)) if w.name == en.name && w.variants.len() == en.variants.len() => w.clone(),
+                    _ => en.clone(),
+                };
+                let ts = en.variants.get(*i).map(|(_, ts)| ts.clone()).unwrap_or_default();
+                for (k, t) in ts.into_iter().enumerate() {
+                    if k < wants.len() {
+                        wants[k] = Some(t);
+                    }
+                }
+            }
+            Op::Equal | Op::Join if args.len() == 2 => {
+                let other = |k: usize| self.told_type(env, &args[k].body);
+                wants[0] = other(1).or_else(|| (*op == Op::Join).then(|| want.cloned()).flatten());
+                wants[1] = other(0).or_else(|| (*op == Op::Join).then(|| want.cloned()).flatten());
+            }
+            Op::If if args.len() == 3 => {
+                wants[0] = Some(Type::Truth);
+                wants[1] = want.cloned();
+                wants[2] = want.cloned();
+            }
+            Op::Match(_) => {
+                for w in wants.iter_mut().skip(1) {
+                    *w = want.cloned();
+                }
+            }
+            Op::Let if args.len() == 2 => wants[1] = want.cloned(),
+            _ => {}
+        }
+        for (a, w) in args.iter().zip(wants) {
+            // A name bound again here hides `x`.
+            if a.binds.iter().any(|b| b == x) {
+                continue;
+            }
+            let depth = env.len();
+            env.extend(a.binds.iter().map(|b| (b.clone(), None)));
+            let found = self.wanted_for(x, &a.body, w.as_ref(), env);
+            env.truncate(depth);
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+
     /// The type of `e` with what is not told yet left as holes: a loop
     /// carries its start's, a tuple its items'.
     fn told_open(&self, env: &Env, e: &E) -> Option<Type> {
@@ -5732,10 +5813,23 @@ impl<'c> Parser<'c> {
                 let (Some(a), Some(b)) = (it.next(), it.next()) else {
                     return Expression::Apply(Op::Let, vec![]);
                 };
-                let a = Arg {
+                let mut a = Arg {
                     binds: a.binds,
                     body: self.settle(a.body, None, env),
                 };
+                // A value not told yet, `let ns = zs.fold(ns: []) { … }`:
+                // told by where its name is used below (finding 46 E12).
+                if untold_in(&a.body).is_some() || typed(self, env, &a.body).is_none() {
+                    if let [x] = b.binds.as_slice() {
+                        let depth = env.len();
+                        env.push((x.clone(), None));
+                        let used = self.wanted_for(x, &b.body, want, env);
+                        env.truncate(depth);
+                        if let Some(w) = used {
+                            a.body = self.settle(a.body, Some(&w), env);
+                        }
+                    }
+                }
                 let t = typed(self, env, &a.body);
                 let depth = env.len();
                 env.extend(b.binds.iter().cloned().map(|x| (x, t.clone())));
