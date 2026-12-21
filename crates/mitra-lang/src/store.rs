@@ -221,8 +221,24 @@ pub fn measured(
     let row = print::print_row(takes, gives);
     if !fits {
         let types: Vec<String> = f.takes.iter().map(|(_, t)| print::type_(t)).collect();
+        // Why: the first place the row and the function part (finding 21).
+        let why = match takes.len() == f.takes.len() {
+            false => format!("the row gives {} inputs, the function takes {}", takes.len(), f.takes.len()),
+            true => match takes.iter().zip(&f.takes).find(|(v, (_, t))| crate::parse::type_of(v) != *t) {
+                Some((v, (n, _))) => format!(
+                    "the row's `{n}`, {}, is {}",
+                    print::value(v),
+                    print::type_(&crate::parse::type_of(v))
+                ),
+                None => format!(
+                    "what the row gives, {}, is {}",
+                    print::value(gives),
+                    print::type_(&crate::parse::type_of(gives))
+                ),
+            },
+        };
         let message = format!(
-            "`{row}` is not of `{at}`, which takes ({}) and gives {}",
+            "`{row}` is not of `{at}`, which takes ({}) and gives {}: {why}",
             types.join(", "),
             print::type_(&f.gives.1)
         );
