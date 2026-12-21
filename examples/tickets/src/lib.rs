@@ -92,7 +92,7 @@ impl Disk {
         Ok(Disk { file, ends_clean: true })
     }
 
-    // mitra: implements Disk::read
+    // mitra: implements Tickets::Disk::read
     /// Every line of the log; a last line with no newline is given as it is
     /// (the codec reads a cut one as `Line::Cut`).
     pub fn read(&mut self) -> std::io::Result<Vec<String>> {
@@ -111,7 +111,7 @@ impl Disk {
         Ok(lines)
     }
 
-    // mitra: implements Disk::append
+    // mitra: implements Tickets::Disk::append
     /// Append one line and flush it to the disk; true only once it is there.
     pub fn append(&mut self, line: &str) -> bool {
         let mut text = String::new();
@@ -178,7 +178,7 @@ fn number(t: &str) -> Option<i64> {
 }
 
 impl Codec {
-    // mitra: implements Codec::encode
+    // mitra: implements Tickets::Codec::encode
     pub fn encode(e: &Event) -> String {
         match e {
             Event::Added(id, t) => format!("added {} {}{}", id, escape(t), END),
@@ -186,7 +186,7 @@ impl Codec {
         }
     }
 
-    // mitra: implements Codec::decode
+    // mitra: implements Tickets::Codec::decode
     pub fn decode(t: &str) -> Line {
         Codec::event(t).map_or(Line::Cut, Line::Whole)
     }
@@ -206,7 +206,7 @@ impl Codec {
         }
     }
 
-    // mitra: implements Codec::reads
+    // mitra: implements Tickets::Codec::reads
     /// A line reads back as its event; any cut of it reads as Cut.
     pub fn reads(e: &Event, cut: &str) -> bool {
         let line = Codec::encode(e);
@@ -229,7 +229,7 @@ impl Board {
         Board { tickets: Vec::new(), next: 1 }
     }
 
-    // mitra: implements Board::apply
+    // mitra: implements Tickets::Board::apply
     pub fn apply(&self, e: &Event) -> Board {
         match e {
             Event::Added(id, t) => match id.checked_add(1) {
@@ -254,7 +254,7 @@ impl Board {
         }
     }
 
-    // mitra: implements Board::replay
+    // mitra: implements Tickets::Board::replay
     pub fn replay(lines: &[Line]) -> Board {
         lines.iter().fold(Board::empty(), |b, l| match l {
             Line::Whole(e) => b.apply(e),
@@ -262,12 +262,12 @@ impl Board {
         })
     }
 
-    // mitra: implements Board::is_done
+    // mitra: implements Tickets::Board::is_done
     pub fn is_done(&self, id: i64) -> bool {
         self.tickets.iter().any(|t| t.id == id && t.done)
     }
 
-    // mitra: implements Board::has
+    // mitra: implements Tickets::Board::has
     pub fn has(&self, id: i64) -> bool {
         self.tickets.iter().any(|t| t.id == id)
     }
@@ -283,7 +283,7 @@ fn id_arg(t: &str) -> Option<i64> {
 }
 
 impl Cli {
-    // mitra: implements Cli::read
+    // mitra: implements Tickets::Cli::read
     /// The arguments after the program's name.
     pub fn read(args: &[String]) -> Command {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -296,7 +296,7 @@ impl Cli {
         }
     }
 
-    // mitra: implements Cli::plan
+    // mitra: implements Tickets::Cli::plan
     pub fn plan(c: &Command, b: &Board) -> Step {
         match c {
             Command::Add(t) => {
@@ -327,7 +327,7 @@ impl Cli {
         }
     }
 
-    // mitra: implements Cli::answer
+    // mitra: implements Tickets::Cli::answer
     /// Acknowledge a change only once the disk has it.
     pub fn answer(s: &Step, written: bool) -> Outcome {
         match s {

@@ -620,6 +620,9 @@ pub fn rows(
                 continue;
             }
         };
+        // The call the row measures, given by the world it is of too
+        // (`Llm::inference` behind a fake): it is the row, not its world.
+        let world: Vec<String> = world.into_iter().filter(|g| *g != format!("{rust}{values}")).collect();
         let text = match (world.is_empty(), split_row(values)) {
             (false, Some((inputs, output))) => format!(
                 "measure given {} when {item}{inputs} then {output} by \"test:{test}\";",
@@ -1043,6 +1046,15 @@ pub fn ledger(
         let (read, mut more) = read_store_seeing(file, source, model, &ties, Some(&runs))?;
         // Its ties of nothing are said above, once.
         more.retain(|f| f.code != R015);
+        // A test a review saw is used: no R004 for it (finding 42).
+        let seen: BTreeSet<String> = read
+            .reviews
+            .iter()
+            .flat_map(|r| r.seeing.iter())
+            .filter_map(|s| s.strip_prefix("test:"))
+            .map(|name| format!("the test `{name}` measures nothing the reader knows"))
+            .collect();
+        findings.retain(|f| !(f.code == R004 && seen.contains(&f.message)));
         ledger.measurements.extend(read.measurements);
         ledger.reviews.extend(read.reviews);
         ledger.supports.extend(read.supports);

@@ -144,7 +144,7 @@ fn ends() {
         ("deploy", Ending::Written),
         ("product", Ending::TasksLeft(3)),
         ("semver", Ending::Refused(vec!["G011".into()])),
-        ("tickets", Ending::Refused(vec!["G002".into()])),
+        ("tickets", Ending::Refused(vec!["G009".into()])),
         ("assistant", Ending::Refused(vec!["G009".into()])),
         ("factory", Ending::Refused(vec!["G010".into()])),
         ("mitra", Ending::Refused(vec!["G009".into(), "G004".into()])),

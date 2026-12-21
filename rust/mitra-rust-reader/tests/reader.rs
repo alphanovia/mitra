@@ -693,3 +693,36 @@ tie calc::div at \"lab/bench\";
         );
     }
 }
+
+/// Found sweeping the examples (2026-12-21): the call a row measures,
+/// given by its own world too, is the row, not its world (it was
+/// V001 "given twice"); a tuple printed with no labels is of a function
+/// whose output has labels, by place (it was R006).
+#[test]
+fn a_row_given_by_its_own_world_and_a_tuple_without_labels() {
+    let model = parse(
+        "subject llm {\n    fn inference(x: integer) -> a: integer;\n    fn pair(x: integer) -> r: (s: integer, t: bool);\n}",
+    )
+    .unwrap();
+    let ties = vec![
+        Tie { item: path("llm::inference"), at: Location::at(&["src/lib.rs", "inference"]) },
+        Tie { item: path("llm::pair"), at: Location::at(&["src/lib.rs", "pair"]) },
+    ];
+    let report = "running 1 test
+test tests::one ... ok
+
+successes:
+
+---- tests::one stdout ----
+mitra: given inference (3) -> 4
+mitra: row inference (3) -> 4
+mitra: row pair (1) -> (1, true)
+
+successes:
+    tests::one
+";
+    let (found, findings) = mitra_rust_reader::reader::rows(&model, &ties, "report", report);
+    assert_eq!(findings.len(), 0, "{findings:?}");
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found[0].world.0.is_empty(), "{:?}", found[0]);
+}

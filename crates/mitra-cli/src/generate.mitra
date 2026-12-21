@@ -39,8 +39,10 @@ subject Generate {
             ("product", Ending::TasksLeft(3)),
             // `Version`'s fields are private in its code.
             ("semver", Ending::Refused(["G011"])),
-            // `Codec::encode` and `decode` say nothing of what they give.
-            ("tickets", Ending::Refused(["G002"])),
+            // Its code's ties read again (paths under `Tickets`): `Disk`'s
+            // functions take more inputs than the model's, and `Board`
+            // takes `i64` ids where the model has `integer`.
+            ("tickets", Ending::Refused(["G009"])),
             // `Cli::send` takes the server's address, which the model
             // leaves to the network.
             ("assistant", Ending::Refused(["G009"])),

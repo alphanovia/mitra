@@ -173,19 +173,19 @@ mod tests {
 
     // ---- Version::bump
 
-    // mitra: measures Version::bump (Version { major: 1, minor: 4, patch: 2, pre: None }, Level::Minor) -> Version { major: 1, minor: 5, patch: 0, pre: None }
+    // mitra: measures Semver::Version::bump (Semver::Version { major: 1, minor: 4, patch: 2, pre: None }, Semver::Level::Minor) -> Semver::Version { major: 1, minor: 5, patch: 0, pre: None }
     #[test]
     fn bump_minor() {
         assert_eq!(v(1, 4, 2, None).bump(Level::Minor), Some(v(1, 5, 0, None)));
     }
 
-    // mitra: measures Version::bump (Version { major: 1, minor: 4, patch: 2, pre: Some("rc.1") }, Level::Major) -> Version { major: 2, minor: 0, patch: 0, pre: None }
+    // mitra: measures Semver::Version::bump (Semver::Version { major: 1, minor: 4, patch: 2, pre: Some("rc.1") }, Semver::Level::Major) -> Semver::Version { major: 2, minor: 0, patch: 0, pre: None }
     #[test]
     fn bump_major_drops_pre() {
         assert_eq!(v(1, 4, 2, Some("rc.1")).bump(Level::Major), Some(v(2, 0, 0, None)));
     }
 
-    // mitra: measures Version::bump (Version { major: 0, minor: 9, patch: 9, pre: None }, Level::Patch) -> Version { major: 0, minor: 9, patch: 10, pre: None }
+    // mitra: measures Semver::Version::bump (Semver::Version { major: 0, minor: 9, patch: 9, pre: None }, Semver::Level::Patch) -> Semver::Version { major: 0, minor: 9, patch: 10, pre: None }
     #[test]
     fn bump_patch() {
         assert_eq!(v(0, 9, 9, None).bump(Level::Patch), Some(v(0, 9, 10, None)));
@@ -223,73 +223,73 @@ mod tests {
 
     // ---- Version::parse
 
-    // mitra: measures Version::parse ("1.4.2") -> Ok(Version { major: 1, minor: 4, patch: 2, pre: None })
+    // mitra: measures Semver::Version::parse ("1.4.2") -> Ok(Semver::Version { major: 1, minor: 4, patch: 2, pre: None })
     #[test]
     fn parse_plain() {
         assert_eq!(Version::parse("1.4.2"), Ok(v(1, 4, 2, None)));
     }
 
-    // mitra: measures Version::parse ("1.4.10") -> Ok(Version { major: 1, minor: 4, patch: 10, pre: None })
+    // mitra: measures Semver::Version::parse ("1.4.10") -> Ok(Semver::Version { major: 1, minor: 4, patch: 10, pre: None })
     #[test]
     fn parse_two_digits() {
         assert_eq!(Version::parse("1.4.10"), Ok(v(1, 4, 10, None)));
     }
 
-    // mitra: measures Version::parse ("0.0.0") -> Ok(Version { major: 0, minor: 0, patch: 0, pre: None })
+    // mitra: measures Semver::Version::parse ("0.0.0") -> Ok(Semver::Version { major: 0, minor: 0, patch: 0, pre: None })
     #[test]
     fn parse_zeros() {
         assert_eq!(Version::parse("0.0.0"), Ok(v(0, 0, 0, None)));
     }
 
-    // mitra: measures Version::parse ("1.4.2-rc.1") -> Ok(Version { major: 1, minor: 4, patch: 2, pre: Some("rc.1") })
+    // mitra: measures Semver::Version::parse ("1.4.2-rc.1") -> Ok(Semver::Version { major: 1, minor: 4, patch: 2, pre: Some("rc.1") })
     #[test]
     fn parse_pre() {
         assert_eq!(Version::parse("1.4.2-rc.1"), Ok(v(1, 4, 2, Some("rc.1"))));
     }
 
-    // mitra: measures Version::parse ("") -> Err(Failure::BadVersion)
+    // mitra: measures Semver::Version::parse ("") -> Err(Semver::Failure::BadVersion)
     #[test]
     fn parse_empty() {
         assert_eq!(Version::parse(""), Err(Failure::BadVersion));
     }
 
-    // mitra: measures Version::parse ("1.4") -> Err(Failure::BadVersion)
+    // mitra: measures Semver::Version::parse ("1.4") -> Err(Semver::Failure::BadVersion)
     #[test]
     fn parse_two_parts() {
         assert_eq!(Version::parse("1.4"), Err(Failure::BadVersion));
     }
 
-    // mitra: measures Version::parse ("1.4.2.0") -> Err(Failure::BadVersion)
+    // mitra: measures Semver::Version::parse ("1.4.2.0") -> Err(Semver::Failure::BadVersion)
     #[test]
     fn parse_four_parts() {
         assert_eq!(Version::parse("1.4.2.0"), Err(Failure::BadVersion));
     }
 
-    // mitra: measures Version::parse ("01.4.2") -> Err(Failure::BadVersion)
+    // mitra: measures Semver::Version::parse ("01.4.2") -> Err(Semver::Failure::BadVersion)
     #[test]
     fn parse_leading_zero() {
         assert_eq!(Version::parse("01.4.2"), Err(Failure::BadVersion));
     }
 
-    // mitra: measures Version::parse ("1.x.2") -> Err(Failure::BadVersion)
+    // mitra: measures Semver::Version::parse ("1.x.2") -> Err(Semver::Failure::BadVersion)
     #[test]
     fn parse_letter() {
         assert_eq!(Version::parse("1.x.2"), Err(Failure::BadVersion));
     }
 
-    // mitra: measures Version::parse ("-1.4.2") -> Err(Failure::BadVersion)
+    // mitra: measures Semver::Version::parse ("-1.4.2") -> Err(Semver::Failure::BadVersion)
     #[test]
     fn parse_sign() {
         assert_eq!(Version::parse("-1.4.2"), Err(Failure::BadVersion));
     }
 
-    // mitra: measures Version::parse ("1.4.2-") -> Err(Failure::BadVersion)
+    // mitra: measures Semver::Version::parse ("1.4.2-") -> Err(Semver::Failure::BadVersion)
     #[test]
     fn parse_empty_pre() {
         assert_eq!(Version::parse("1.4.2-"), Err(Failure::BadVersion));
     }
 
-    // mitra: measures Version::parse ("1.4.2+build") -> Err(Failure::BadVersion)
+    // mitra: measures Semver::Version::parse ("1.4.2+build") -> Err(Semver::Failure::BadVersion)
     #[test]
     fn parse_build() {
         assert_eq!(Version::parse("1.4.2+build"), Err(Failure::BadVersion));
@@ -305,13 +305,13 @@ mod tests {
 
     // ---- Version::render
 
-    // mitra: measures Version::render (Version { major: 1, minor: 5, patch: 0, pre: None }) -> "1.5.0"
+    // mitra: measures Semver::Version::render (Semver::Version { major: 1, minor: 5, patch: 0, pre: None }) -> "1.5.0"
     #[test]
     fn render_plain() {
         assert_eq!(v(1, 5, 0, None).render(), "1.5.0");
     }
 
-    // mitra: measures Version::render (Version { major: 1, minor: 2, patch: 3, pre: Some("rc.1") }) -> "1.2.3-rc.1"
+    // mitra: measures Semver::Version::render (Semver::Version { major: 1, minor: 2, patch: 3, pre: Some("rc.1") }) -> "1.2.3-rc.1"
     #[test]
     fn render_pre() {
         assert_eq!(v(1, 2, 3, Some("rc.1")).render(), "1.2.3-rc.1");
@@ -327,13 +327,13 @@ mod tests {
 
     // ---- Cli::level
 
-    // mitra: measures Cli::level ("minor") -> Ok(Level::Minor)
+    // mitra: measures Semver::Cli::level ("minor") -> Ok(Semver::Level::Minor)
     #[test]
     fn level_minor() {
         assert_eq!(level("minor"), Ok(Level::Minor));
     }
 
-    // mitra: measures Cli::level ("Minor") -> Err(Failure::UnknownLevel)
+    // mitra: measures Semver::Cli::level ("Minor") -> Err(Semver::Failure::UnknownLevel)
     #[test]
     fn level_case_matters() {
         assert_eq!(level("Minor"), Err(Failure::UnknownLevel));
@@ -341,19 +341,19 @@ mod tests {
 
     // ---- Cli::run
 
-    // mitra: measures Cli::run (["bump", "minor", "1.4.2"]) -> Ok("1.5.0")
+    // mitra: measures Semver::Cli::run (["bump", "minor", "1.4.2"]) -> Ok("1.5.0")
     #[test]
     fn run_minor() {
         assert_eq!(run(&["bump", "minor", "1.4.2"]), Ok("1.5.0".to_string()));
     }
 
-    // mitra: measures Cli::run (["bump", "major", "1.4.2-rc.1"]) -> Ok("2.0.0")
+    // mitra: measures Semver::Cli::run (["bump", "major", "1.4.2-rc.1"]) -> Ok("2.0.0")
     #[test]
     fn run_major_pre() {
         assert_eq!(run(&["bump", "major", "1.4.2-rc.1"]), Ok("2.0.0".to_string()));
     }
 
-    // mitra: measures Cli::run (["bump", "patch", "1.4.9"]) -> Ok("1.4.10")
+    // mitra: measures Semver::Cli::run (["bump", "patch", "1.4.9"]) -> Ok("1.4.10")
     #[test]
     fn run_patch() {
         assert_eq!(run(&["bump", "patch", "1.4.9"]), Ok("1.4.10".to_string()));
@@ -370,31 +370,31 @@ mod tests {
         assert_eq!(run(&["bump", "minor", "1.4.2", "1.4.2"]), Err(Failure::Usage));
     }
 
-    // mitra: measures Cli::run (["bump", "minor"]) -> Err(Failure::Usage)
+    // mitra: measures Semver::Cli::run (["bump", "minor"]) -> Err(Semver::Failure::Usage)
     #[test]
     fn run_too_few() {
         assert_eq!(run(&["bump", "minor"]), Err(Failure::Usage));
     }
 
-    // mitra: measures Cli::run (["grow", "minor", "1.4.2"]) -> Err(Failure::Usage)
+    // mitra: measures Semver::Cli::run (["grow", "minor", "1.4.2"]) -> Err(Semver::Failure::Usage)
     #[test]
     fn run_not_bump() {
         assert_eq!(run(&["grow", "minor", "1.4.2"]), Err(Failure::Usage));
     }
 
-    // mitra: measures Cli::run (["bump", "huge", "1.4.2"]) -> Err(Failure::UnknownLevel)
+    // mitra: measures Semver::Cli::run (["bump", "huge", "1.4.2"]) -> Err(Semver::Failure::UnknownLevel)
     #[test]
     fn run_unknown_level() {
         assert_eq!(run(&["bump", "huge", "1.4.2"]), Err(Failure::UnknownLevel));
     }
 
-    // mitra: measures Cli::run (["bump", "huge", "1.4"]) -> Err(Failure::UnknownLevel)
+    // mitra: measures Semver::Cli::run (["bump", "huge", "1.4"]) -> Err(Semver::Failure::UnknownLevel)
     #[test]
     fn run_level_before_version() {
         assert_eq!(run(&["bump", "huge", "1.4"]), Err(Failure::UnknownLevel));
     }
 
-    // mitra: measures Cli::run (["bump", "minor", "1.4"]) -> Err(Failure::BadVersion)
+    // mitra: measures Semver::Cli::run (["bump", "minor", "1.4"]) -> Err(Semver::Failure::BadVersion)
     #[test]
     fn run_bad_version() {
         assert_eq!(run(&["bump", "minor", "1.4"]), Err(Failure::BadVersion));

@@ -6,13 +6,13 @@ fn semver(args: &[&str]) -> (String, Option<i32>) {
     (String::from_utf8(out.stdout).unwrap(), out.status.code())
 }
 
-// mitra: measures Cli::run (["bump", "minor", "1.4.2"]) -> Ok("1.5.0")
+// mitra: measures Semver::Cli::run (["bump", "minor", "1.4.2"]) -> Ok("1.5.0")
 #[test]
 fn prints_bumped_version() {
     assert_eq!(semver(&["bump", "minor", "1.4.2"]), ("1.5.0\n".to_string(), Some(0)));
 }
 
-// mitra: measures Cli::run (["bump", "minor"]) -> Err(Failure::Usage)
+// mitra: measures Semver::Cli::run (["bump", "minor"]) -> Err(Semver::Failure::Usage)
 #[test]
 fn usage_prints_nothing_and_fails() {
     let (out, code) = semver(&["bump", "minor"]);
@@ -20,7 +20,7 @@ fn usage_prints_nothing_and_fails() {
     assert_ne!(code, Some(0));
 }
 
-// mitra: measures Cli::run (["bump", "minor", "1.4"]) -> Err(Failure::BadVersion)
+// mitra: measures Semver::Cli::run (["bump", "minor", "1.4"]) -> Err(Semver::Failure::BadVersion)
 #[test]
 fn bad_version_prints_nothing_and_fails() {
     let (out, code) = semver(&["bump", "minor", "1.4"]);

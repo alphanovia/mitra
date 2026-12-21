@@ -1004,6 +1004,12 @@ pub(crate) fn settle_value(v: Value, want: &Type) -> Value {
                 .collect();
             match (holed(&Type::Record(r.clone())) && !holed(want)) || machine_args(&r.args, &w.args) {
                 true => Value::Record(w.clone(), vs),
+                // A tuple printed with no labels, `(s, r)`, where one with
+                // labels goes, `(store: S, reply: R)`: by place.
+                false if r.name.is_empty() && r.fields.iter().zip(w.fields.iter()).any(|((a, _), (b, _))| a != b) => {
+                    let fields = w.fields.iter().zip(r.fields.iter()).map(|((n, _), (_, t))| (n.clone(), t.clone())).collect();
+                    Value::Record(simulation::Record { fields, ..r }, vs)
+                }
                 false => Value::Record(r, vs),
             }
         }
