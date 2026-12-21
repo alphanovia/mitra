@@ -199,18 +199,28 @@ subject Judgement {
     impl Standard {
         type Type = judgement::Type;
         type Op = judgement::Op;
+        // Role: the names a proof step binds: none, but a quantifier's
+        // step binds the point it reads.
         fn binds(self, op: judgement::Op, i: integer, before: [judgement::Type]) -> ts: [judgement::Type]
            ;
+        // Role: the proof checker of one rule: the proposition a rule
+        // concludes from the propositions its premises prove, none when the
+        // rule does not apply to them.
         fn gives(self, op: judgement::Op, takes: [judgement::Type]) -> t: Option<judgement::Type>
            ;
     }
     impl Reading {
         type Value = judgement::Value;
         type Failure = judgement::Never;
+        // Role: whether what is believed is of that proposition.
         fn has_type(self, v: judgement::Value, t: judgement::Type) -> b: bool
            ;
+        // Role: runs one rule on what is believed of its premises: a taking
+        // gives its rest, ponens, tollens, quantified and reductio as their
+        // functions above.
         fn apply(self, op: judgement::Op, args: [Result<judgement::Value, Fault<judgement::Never>>]) -> r: Result<judgement::Value, Fault<judgement::Never>>
            ;
+        // Role: a quantifier's step run at each point of its set.
         fn bind(self, op: judgement::Op, args: [Result<judgement::Value, Fault<judgement::Never>>], runs: [Result<judgement::Value, Fault<judgement::Never>>]) -> r: Result<judgement::Value, Fault<judgement::Never>>
            ;
     }

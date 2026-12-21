@@ -14,7 +14,19 @@ subject settings {
     // `[model]`: what the model's arithmetic does, `Arithmetic` of simulation.
     // The program run, and its arguments.
     subject record Test { command: [[~char]] }
-    fn read(text: [~char]) -> s: Settings;
+    // Role: reads a project's mitra.toml (TOML) into the settings of each
+    // layer, starting from their defaults; Mitra's own spellings of keys
+    // and values are pinned by the claims below.
+    fn read(text: [~char]) -> s: Settings where {
+        claim empty_defaults: text != "" || (s.parse.depth == 2000 && s.agree == agree::agree_defaults() && s.explain == explain::explain_defaults() && s.blame == blame::blame_defaults() && s.test.command == ["cargo", "test", "--no-fail-fast", "--", "--show-output"] && s.search.shown == 3 && s.search.steps == 3 && s.search.reach == 64 && s.arithmetic == Arithmetic { overflow: Overflow::Fail, division: Division::TowardZero });
+        claim numbers_defaults: text != "" || (s.numbers.base_rate == 0.5 && s.numbers.prior_weight == 2.0 && s.numbers.checker == 1000.0 && s.numbers.link == 0.5);
+        claim budget_both: text != "[budget]\nsteps = 5\ndepth = 10\n" || (s.agree.budget == Budget { steps: 5, depth: 10 } && s.explain.budget == Budget { steps: 5, depth: 10 } && s.parse.depth == 20);
+        claim e2e: text != "[explain]\ne2e = \"blocking\"\n" || s.explain.e2e_blocking;
+        claim symbolic: text != "[symbolic]\nshown = 2\ndepth = 4\nreach = 5\n" || (s.search.shown == 2 && s.search.steps == 4 && s.search.reach == 5);
+        claim model: text != "[model]\noverflow = \"wrap\"\ndivision = \"floor\"\n" || s.arithmetic == Arithmetic { overflow: Overflow::Wrap, division: Division::Floor };
+        claim test: text != "[test]\ncommand = [\"make\", \"test\"]\n" || s.test.command == ["make", "test"];
+        claim weights: text != "[numbers]\nbase_rate = 0.25\nlink = 0.1\n" || (s.numbers.base_rate == 0.25 && s.numbers.link == 0.1);
+    }
     ensure sections: "mitra.toml gives each layer's settings a section by the code's names, one `[budget]` for agree and explain, parse's depth twice budget's when not said, `[test] command` what explain runs with no report; an empty file changes nothing";
     ensure nothing_unread: "a section, a key or a value Mitra does not take is P015 where it is: a count a whole number, a weight written with its point, no number made another";
 }

@@ -93,6 +93,9 @@ subject simulation {
         from (exact_numbers, trees);
     // Whether a value lies in bounds: the code's `lies_in`, opaque here
     // as `Value` and `Bounds` are (tied in the store).
+    // Role: the membership test of abstract interpretation: a value of the
+    // same shape as the bounds, each part within its part; a fault lies only
+    // in bounds that say the run may fault.
     fn lies(v: Result<Value, Fault<simulation::Undefined>>, b: Result<simulation::Bounds, Fault<simulation::Undefined>>) -> l: bool;
     // Values in bounds: name by name, in order, each value in its
     // bounds. Only the model reads it, with no code of its own: what the
@@ -199,8 +202,14 @@ subject Simulation {
     impl Standard {
         type Type = simulation::Type;
         type Op = simulation::Op;
+        // Role: the types the names an operation's argument i binds stand
+        // for, from its earlier arguments' types (only `let`, a fold or an all
+        // bind names).
         fn binds(self, op: simulation::Op, i: integer, before: [simulation::Type]) -> ts: [simulation::Type]
            ;
+        // Role: the type checker of one operation: the type it gives from
+        // its arguments' types, none when they don't fit it; a call by the
+        // signature of the function it names in the library.
         fn gives(self, op: simulation::Op, takes: [simulation::Type]) -> t: Option<simulation::Type>
            ;
     }
@@ -225,10 +234,17 @@ subject Exact {
     impl Reading {
         type Value = Value;
         type Failure = simulation::Undefined;
+        // Role: whether a value is of a type (a machine integer also within
+        // its range).
         fn has_type(self, v: Value, t: simulation::Type) -> b: bool
            ;
+        // Role: the interpreter of one operation of the model's language on
+        // its arguments' outcomes, exactly, with the faults simulation's
+        // ensures name; a call runs the function's body, else its given or rows.
         fn apply(self, op: simulation::Op, args: [Result<Value, Fault<simulation::Undefined>>]) -> r: Result<Value, Fault<simulation::Undefined>>
            ;
+        // Role: an operation with an argument that binds names (`let`, fold,
+        // until, all): runs that argument at the values of its names.
         fn bind(self, op: simulation::Op, args: [Result<Value, Fault<simulation::Undefined>>], runs: [Result<Value, Fault<simulation::Undefined>>]) -> r: Result<Value, Fault<simulation::Undefined>>
            ;
     }
@@ -253,10 +269,15 @@ subject Ranges {
     impl Reading {
         type Value = simulation::Bounds;
         type Failure = simulation::Undefined;
+        // Role: whether bounds are of a type.
         fn has_type(self, v: simulation::Bounds, t: simulation::Type) -> b: bool
            ;
+        // Role: interval arithmetic of one operation: bounds that hold every
+        // value Exact gives at values within the arguments' bounds.
         fn apply(self, op: simulation::Op, args: [Result<simulation::Bounds, Fault<simulation::Undefined>>]) -> r: Result<simulation::Bounds, Fault<simulation::Undefined>>
            ;
+        // Role: as Exact's bind, on bounds; a loop's bounds are joined over
+        // its turns until they stop growing.
         fn bind(self, op: simulation::Op, args: [Result<simulation::Bounds, Fault<simulation::Undefined>>], runs: [Result<simulation::Bounds, Fault<simulation::Undefined>>]) -> r: Result<simulation::Bounds, Fault<simulation::Undefined>>
            ;
     }

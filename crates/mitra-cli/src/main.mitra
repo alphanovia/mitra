@@ -51,10 +51,16 @@ subject cli {
 
     // The command line on any streams and files: what each command
     // prints, and how it ends (main.rs).
+    // Role: reads the command and its flags, reads the model's project
+    // from its files, runs that command of Mitra's layers on it, and prints
+    // the answer on the output; a wrong command line prints the usage.
     fn run<S: Stdio, F: Fs>(io: S, files: F, args: [[~char]]) -> exit: Exit where {
         claim codes: match exit { Exit::Success => true, Exit::Failure(c) => c == 1 || c == 2 || c == 3 || c == 101 };
         fact no_command: (Terminal {}, Disk {}, []) -> Exit::Failure(2);
         fact unknown: (Terminal {}, Disk {}, ["frobnicate", "m.mitra"]) -> Exit::Failure(2);
+        fact no_model: (Terminal {}, Disk {}, ["check"]) -> Exit::Failure(2);
+        fact flag_without_value: (Terminal {}, Disk {}, ["check", "m.mitra", "--points"]) -> Exit::Failure(2);
+        claim usage_exits_two: args.len() != 0 || exit == Exit::Failure(2);
     }
 
     evals usage {

@@ -27,6 +27,8 @@ environment Repository {
 }
 
 subject Generate {
+    // Role: `mitra generate --out` on the project's model, as the command
+    // line runs it, and how it ended.
     fn generate(p: Project) -> e: Ending;
 
     ensure real: "generate takes each real project of the repository, Mitra's own model among them, exactly as far as it is known to go: written, refused by the codes its row lists, or with the number of tasks its row says left" from (real);

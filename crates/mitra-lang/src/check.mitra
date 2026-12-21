@@ -8,6 +8,9 @@ subject record Errors;
 subject check {
     require codes: catalogue::never_reused;
 
+    // Role: the static checker: every error of the language's rules in a
+    // parsed model (names resolved, types agreed, recursion, ranges,
+    // examples), in the order found; none on a well-formed model.
     fn check(m: Model) -> errors: Errors;
     ensure sound: "a model check gives no error for has every path resolved, every type agreed, no support cycle, every proof checked by type and by one run, and one value for each function at each point of its examples"
         from (codes, one_value);

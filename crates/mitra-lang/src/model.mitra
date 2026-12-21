@@ -55,8 +55,18 @@ subject model {
     }
     claim itself: all a: Location { within(a, a) };
 
-    fn props(m: Model) -> ps: [(Path, Prop)];
-    fn leaves(m: Model) -> ls: [(Path, Prop)];
+    // Role: every proposition the model names (claims, ensures, requires,
+    // rules, links, ties), each once with its path.
+    fn props(m: Model) -> ps: [(Path, Prop)] where {
+        claim ties_named: m.ties.all { t -> ps.any { p -> p.0 == t.item } };
+    }
+    // Role: the propositions nothing in the model concludes.
+    fn leaves(m: Model) -> ls: [(Path, Prop)] where {
+        claim ties_leaves: m.ties.all { t -> ls.any { l -> l.0 == t.item } };
+        claim among_props: ls.all { l -> props(m).any { p -> p == l } };
+    }
+    // Role: how far each record and function is specified, read from what
+    // is written.
     fn levels(m: Model) -> ls: [(Path, Level)];
 
     ensure named: "props gives every proposition the model names, and only those";

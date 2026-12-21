@@ -6,7 +6,8 @@
 
 subject Dogfood {
 
-    // What `mitra check` refuses (its errors).
+    // Role: each runs that command of Mitra on the project's model and
+    // counts. What `mitra check` refuses (its errors).
     fn errors(p: Project) -> n: i64;
     // What `mitra explain` says is contradicted: in the system, and in
     // the model.
