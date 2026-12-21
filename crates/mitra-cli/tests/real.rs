@@ -78,6 +78,20 @@ fn project(name: &str) -> Project {
         "semver" => ("examples/semver", vec!["semver.mitra", "--code", ".", "--store", "evidence.mitra"]),
         "tickets" => ("examples/tickets", vec!["tickets.mitra", "--code", ".", "--store", "evidence.mitra"]),
         "assistant" => ("examples/assistant", vec!["src/system.mitra", "--code", "src", "--store", "evidence.mitra"]),
+        "linked" => ("examples/linked", vec!["model.mitra", "--code", "."]),
+        // linked, with a bug planted in your code: `earn` gives a level
+        // after 10 clean changes, where the model's body asks 20.
+        "linked, its earn changed" => {
+            let folder = root.join("examples/linked-planted");
+            if !folder.exists() {
+                copy_dir(&root.join("examples/linked"), &folder);
+                let lib = folder.join("src/lib.rs");
+                let code = std::fs::read_to_string(&lib).unwrap();
+                assert!(code.contains("clean >= 20"), "{code}");
+                std::fs::write(&lib, code.replace("clean >= 20", "clean >= 10")).unwrap();
+            }
+            ("examples/linked-planted", vec!["model.mitra", "--code", "."])
+        }
         "factory" => ("crates/mitra-factory", vec!["src/factory.mitra", "--code", "."]),
         // Mitra's own crates, not the factory's: it is a project of its
         // own, whose ties name its own model's parts.
@@ -139,8 +153,10 @@ fn generate(p: &Project) -> Ending {
 /// is asserted, so that a failure says every row.
 #[test]
 fn ends() {
-    let rows: [(&str, Ending); 8] = [
+    let rows: [(&str, Ending); 10] = [
         ("wc", Ending::TasksLeft(1)),
+        ("linked", Ending::Written),
+        ("linked, its earn changed", Ending::Refused(vec!["G007".into()])),
         ("deploy", Ending::Written),
         ("product", Ending::TasksLeft(3)),
         ("semver", Ending::Refused(vec!["G011".into()])),
@@ -153,8 +169,9 @@ fn ends() {
     for (name, want) in rows {
         let got = generate(&project(name));
         // The world the row ran in: the project, and what generate gave.
-        println!("mitra: given Repository::project ({name:?}) -> #{name}");
-        println!("mitra: given Generate::generate (#{name}) -> {}", got.row());
+        let id: String = name.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+        println!("mitra: given Repository::project ({name:?}) -> #{id}");
+        println!("mitra: given Generate::generate (#{id}) -> {}", got.row());
         println!("mitra: row Generate::ends ({name:?}, {}) -> {}", want.row(), got == want);
         if got != want {
             wrong.push(format!("{name}: generate ended {}, its row says {}", got.row(), want.row()));

@@ -1,0 +1,29 @@
+// Linked: your code, tied to a model whose functions have bodies. The
+// crate `mitra generate` writes calls your code, and tests that it gives
+// what each body gives, at points of what it takes.
+//
+// The shapes are a real product's (ouivibe's gap 38): `Gate` is your
+// struct, with an inherent function of the same name as the model's
+// (`earn`, with no `self`), and a method (`allows`, with `self`). The
+// test of `earn` must run the model's body, not your `earn` a second
+// time: Rust would pick your inherent function first.
+
+// How far an agent may act alone: 0, 1 or 2.
+subject record Autonomy { n: i64 }
+
+subject Gate {
+    record { max_assumed: i64, autonomy: Autonomy }
+
+    // Trust is earned one level at a time, and lost at once.
+    fn earn(level: Autonomy, clean: i64, reverted: bool) -> l: Autonomy {
+        if reverted { Autonomy { n: 0 } } else if clean >= 20 && level.n < 2 { Autonomy { n: level.n + 1 } } else { level }
+    } where {
+        claim revert_resets: !reverted || l.n == 0;
+        claim one_step: l.n == level.n || l.n == 0 || l.n == level.n + 1;
+    }
+
+    // Whether a change with this many assumed findings may go alone.
+    fn allows(self, assumed: i64) -> a: bool {
+        self.autonomy.n > 0 && assumed <= self.max_assumed
+    }
+}

@@ -35,6 +35,13 @@ subject Generate {
         live Repository;
         test ends for (name: [~char], ending: Ending) in [
             ("wc", Ending::TasksLeft(1)),
+            // Your code tied to bodies, as a real product ties it: your
+            // `Gate::earn` beside the model's (ouivibe's 38).
+            ("linked", Ending::Written),
+            // The same with a bug planted in your `earn` (10 clean changes
+            // where the body asks 20): the test of the body must see it,
+            // so it must run the model's body, not your code twice.
+            ("linked, its earn changed", Ending::Refused(["G007"])),
             ("deploy", Ending::Written),
             ("product", Ending::TasksLeft(3)),
             // `Version`'s fields are private in its code.

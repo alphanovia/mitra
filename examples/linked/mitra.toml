@@ -1,0 +1,5 @@
+# linked: your code tied to a model whose functions have bodies, in the
+# shapes a real product holds them (ouivibe's gap 38, 2026-12-21).
+# `mitra generate` calls your code where it is, and tests it against
+# each body: tests/real.rs also runs it with your `earn` changed, which
+# the body test must refuse (G007).

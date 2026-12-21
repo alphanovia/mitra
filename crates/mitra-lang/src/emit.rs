@@ -1040,11 +1040,14 @@ fn body_test(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> Res
     let owned: Vec<String> = names.iter().map(|n| format!("{n}.clone()")).collect();
     let yours = test_call(cx, f, part, name, owned.clone());
     // The model's: the library's function; on a type of the user's, the
-    // method of its `{Part}Model` trait.
+    // function of its `{Part}Model` trait, named through the trait, with
+    // `self` or without: `Gate::earn` would be the user's own inherent
+    // `earn`, which Rust picks before a trait's, and the test would hold
+    // your code against itself (ouivibe's 38).
     let rust = cx.name(part);
     let lent: Vec<String> = f.takes.iter().zip(&owned).map(|((n, _), o)| if n == "self" { format!("&{o}") } else { o.clone() }).collect();
     let lent = lends_to(cx, &format!("{part}::{}", strip_instance(&f.name)), lent, &[]);
-    let model = match cx.linked(part).is_some() && f.takes.iter().any(|(n, _)| n == "self") {
+    let model = match cx.linked(part).is_some() {
         true => format!("<{rust} as {rust}Model>::{name}({})", lent.join(", ")),
         false => format!("{rust}::{name}({})", lent.join(", ")),
     };
