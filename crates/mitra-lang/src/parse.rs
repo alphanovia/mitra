@@ -3220,6 +3220,15 @@ impl<'c> Parser<'c> {
     /// what it reads aside: `Some(before ++ [x])` is `Option<[integer]>`
     /// for an `x` of `integer`, whatever `before` is. For a loop whose
     /// start does not tell its type, `Some([])`.
+    /// The type of `e` with what is not told yet left as holes: a loop
+    /// carries its start's, a tuple its items'.
+    fn told_open(&self, env: &Env, e: &E) -> Option<Type> {
+        match e {
+            Expression::Apply(Op::Fold, args) if args.len() == 3 => self.told_open(env, &args[1].body),
+            Expression::Apply(Op::Make(r), _) if r.name.is_empty() => Some(Type::Record(r.clone())),
+            _ => self.told_type(env, e).or_else(|| shape(e)),
+        }
+    }
     fn told_type(&self, env: &Env, e: &E) -> Option<Type> {
         if let Some(t) = self.type_in(env, e).filter(|t| !holed(t)) {
             return Some(t);
@@ -3268,6 +3277,24 @@ impl<'c> Parser<'c> {
                 args.get(1).and_then(|b| with(b, &value.into_iter().collect::<Vec<_>>()))
             }
             Op::Join => args.iter().find_map(within),
+            // A tuple: each item told by itself, or by the tuple's type
+            // where that has no hole (finding 39 R).
+            Op::Make(r) if r.name.is_empty() => {
+                let fields: Option<Vec<(String, Type)>> = r
+                    .fields
+                    .iter()
+                    .zip(args)
+                    .map(|((n, t), a)| {
+                        let told = match holed(t) {
+                            true => within(a),
+                            false => Some(t.clone()),
+                        };
+                        told.map(|t| (n.clone(), t))
+                    })
+                    .collect();
+                let told = Type::Record(simulation::Record { fields: fields?.into_iter().collect(), ..r.clone() });
+                Some(told).filter(|t| !holed(t))
+            }
             Op::Seq(_) => args.iter().find_map(within).map(|t| Type::Seq(Box::new(t))),
             Op::Variant(e, i) => {
                 let open = self.context?.enums.get(&e.name)?;
@@ -5856,6 +5883,31 @@ impl<'c> Parser<'c> {
             }
             // A loop: what it starts from, then its blocks, with the
             // names they bind typed.
+            // `t.1` where a `[]` of the tuple `t` has no type yet: the
+            // field is of the type wanted (finding 39 R).
+            Op::Field(name) if args.len() == 1 && want.is_some_and(|w| !holed(w)) => {
+                let inner = &args[0].body;
+                let open = self.type_in(env, inner).or_else(|| self.told_open(env, inner));
+                let place = |r: &simulation::Record| r.field(&name).map(|(i, t)| (i, holed(t)));
+                let wanted = match open {
+                    Some(Type::Record(r)) if r.name.is_empty() && place(&r).is_some_and(|(_, h)| h) => {
+                        let at = place(&r).expect("a field").0;
+                        let fields: simulation::Shared<(String, Type)> = r
+                            .fields
+                            .iter()
+                            .enumerate()
+                            .map(|(i, (n, t))| match i == at {
+                                true => (n.clone(), want.cloned().expect("some")),
+                                false => (n.clone(), t.clone()),
+                            })
+                            .collect();
+                        Some(Type::Record(simulation::Record { fields, ..r }))
+                    }
+                    _ => None,
+                };
+                let args = each(self, args, &[wanted], env);
+                Expression::Apply(Op::Field(name), args)
+            }
             Op::Fold | Op::Until => {
                 let first = match op {
                     Op::Fold => 2,
@@ -5866,7 +5918,7 @@ impl<'c> Parser<'c> {
                 let args = each(self, args, &[None, want.cloned()], env);
                 let before: Vec<Type> = args
                     .iter()
-                    .map(|a| typed(self, env, &a.body).or_else(|| shape(&a.body)).unwrap_or_else(|| hole("T")))
+                    .map(|a| typed(self, env, &a.body).or_else(|| self.told_open(env, &a.body)).unwrap_or_else(|| hole("T")))
                     .collect();
                 let mut settled = args;
                 for (k, b) in blocks.into_iter().enumerate() {
@@ -5893,6 +5945,17 @@ impl<'c> Parser<'c> {
                         _ => None,
                     };
                     env.truncate(depth);
+                    // A turn's tuple tells a start with labels, `(n: 0,
+                    // seen: [])`, by place.
+                    let turn = match (turn, before.get(1)) {
+                        (Some(Type::Record(t)), Some(Type::Record(s)))
+                            if t.name.is_empty() && s.name.is_empty() && t.fields.len() == s.fields.len() =>
+                        {
+                            let fields = s.fields.iter().zip(t.fields.iter()).map(|((n, _), (_, u))| (n.clone(), u.clone())).collect();
+                            Some(Type::Record(simulation::Record { fields, ..t }))
+                        }
+                        (turn, _) => turn,
+                    };
                     if let Some(t) = turn.filter(|t| before.get(1).is_some_and(|s| t.told_as(s))) {
                         let start = settled.pop().map(|a| a.body);
                         let xs = settled.pop().map(|a| a.body);
@@ -6375,7 +6438,9 @@ impl<'c> Parser<'c> {
         // now, so that what reads the tuple's type tells it.
         let items: Vec<E> = items.into_iter().map(|e| self.machine_literals(env, e)).collect();
         for (i, e) in items.iter().enumerate() {
-            match self.type_or_any(env, e) {
+            // `[]` or `None`, whose type where the tuple goes tells
+            // (finding 39 R): its shape, settled later.
+            match self.type_or_any(env, e).or_else(|| self.told_type(env, e)).or_else(|| shape(e)) {
                 Some(t) => types.push(t),
                 None => {
                     let message = format!(
@@ -6441,6 +6506,13 @@ impl<'c> Parser<'c> {
     /// The types of the names a loop's labels bind: on the first reading,
     /// none known.
     fn carried_types(&self, env: &Env, start: &E, labels: usize) -> Vec<Option<Type>> {
+        // `(n: 0, seen: [])`: each label of the type its value has, told
+        // or not yet (finding 39 R).
+        if let Expression::Apply(Op::Make(r), _) = start {
+            if labels > 1 && r.name.is_empty() && r.fields.len() == labels && holed(&Type::Record(r.clone())) {
+                return r.fields.iter().map(|(_, t)| Some(t.clone())).collect();
+            }
+        }
         match self.type_in(env, start) {
             Some(t) => {
                 let ts = simulation::carried(&t);

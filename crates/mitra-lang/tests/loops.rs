@@ -320,3 +320,20 @@ fn bounds_of_a_loop_cover_what_it_gives() {
         }
     }
 }
+
+// Finding 39 R (2026-12-21): a `[]` or `None` in a tuple a loop starts
+// from is told by what a turn gives, by the result's type, or by the
+// field read from the loop.
+#[test]
+fn an_empty_list_in_a_tuple_start_is_told_by_the_turn() {
+    let text = "subject s {
+    fn c(xs: [integer]) -> r: (integer, [integer]) { xs.fold(acc: (0, [])) { x -> (acc.0 + x, acc.1 ++ [x]) } } where { examples { ([1, 2]) -> (3, [1, 2]) } }
+    fn e(xs: [integer]) -> r: [integer] { xs.fold(acc: (0, [])) { x -> (acc.0 + x, acc.1) }.1 } where { examples { ([1, 2]) -> [] } }
+    fn last(xs: [integer]) -> r: (integer, Option<integer>) { xs.fold(acc: (0, None)) { x -> (acc.0 + 1, Some(x)) } } where { examples { ([1, 2]) -> (2, Some(2)) } }
+    fn two(xs: [integer]) -> r: integer { xs.fold((n: 0, seen: [])) { x -> (n + 1, seen ++ [x]) }.n } where { examples { ([1, 2]) -> 2 } }
+}";
+    let m = parse(text).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(check(&m), vec![]);
+    let (_, found) = agree(&m, &Settings::default());
+    assert!(found.is_empty(), "{found:?}");
+}
