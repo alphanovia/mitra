@@ -105,3 +105,20 @@ fn the_ladder_climbs_with_end_to_end_runs() {
     let ladder = Ladder::of(&e, 0, Some((3, 1)));
     assert!(ladder.to_string().ends_with("(stands on clean; next: tested)"), "{ladder}");
 }
+
+// The user's choice (2026-12-21, finding 45 J2): a tied test ignored is
+// shown, counts neither way, and the ladder stops before `tested`.
+// mitra: supports explain::ladder
+#[test]
+fn an_ignored_tied_test_keeps_the_ladder_below_tested() {
+    let m = model();
+    let e = explain(&m, &ledger(vec![signed(5, 1)]), &Settings::default());
+    let ladder = Ladder::of(&e, 0, Some((3, 0))).ignoring(1);
+    assert!(
+        ladder.to_string().starts_with("ladder: clean, tested: 1 tied test ignored, consistent"),
+        "{ladder}"
+    );
+    assert!(ladder.to_string().ends_with("(stands on clean; next: tested)"), "{ladder}");
+    let ladder = Ladder::of(&e, 0, Some((3, 0))).ignoring(2);
+    assert!(ladder.to_string().contains("tested: 2 tied tests ignored"), "{ladder}");
+}

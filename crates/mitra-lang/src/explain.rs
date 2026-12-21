@@ -672,6 +672,10 @@ pub struct Ladder {
     pub refused: usize,
     /// The tests that ran, and those that failed; none when none ran.
     pub tests: Option<(usize, usize)>,
+    /// Tests tied to the model (rows or `supports`) that were ignored:
+    /// they show nothing either way, and the rung waits on them (the
+    /// user's choice, 2026-12-21, finding 45 J2).
+    pub ignored: usize,
     /// Contradictions: of the system, of the model.
     pub contradicted: (usize, usize),
     /// End to end examples measured and agreeing, of all.
@@ -698,11 +702,16 @@ impl Ladder {
         Ladder {
             refused,
             tests,
+            ignored: 0,
             contradicted: (system, model),
             e2e: (e.e2e.iter().filter(|(_, m)| *m).count(), e.e2e.len()),
             cases: sum,
             reviewed: e.reviewed,
         }
+    }
+    /// With `n` tied tests ignored.
+    pub fn ignoring(self, n: usize) -> Ladder {
+        Ladder { ignored: n, ..self }
     }
     /// Each rung, said, and whether it is complete.
     pub fn rungs(&self) -> Vec<(String, bool)> {
@@ -714,6 +723,7 @@ impl Ladder {
             },
             match self.tests {
                 None => ("tested: no test ran".to_string(), false),
+                Some((_, 0)) if self.ignored > 0 => (format!("tested: {}", ignored(self.ignored)), false),
                 Some((_, 0)) => ("tested".to_string(), true),
                 Some((_, f)) => (format!("tested: {f} failed"), false),
             },
@@ -725,6 +735,14 @@ impl Ladder {
             count("cases", self.cases),
             count("reviewed", self.reviewed),
         ]
+    }
+}
+
+/// `1 tied test ignored`, `2 tied tests ignored`.
+pub fn ignored(n: usize) -> String {
+    match n {
+        1 => "1 tied test ignored".to_string(),
+        n => format!("{n} tied tests ignored"),
     }
 }
 

@@ -462,7 +462,7 @@ ladder: clean, tested, consistent, e2e 3/5, cases 12/15, reviewed 27/54 (stands 
 | Rung | Complete when |
 |---|---|
 | clean | no evidence refused |
-| tested | tests ran, and none failed |
+| tested | tests ran, none failed, and no test tied to the model was ignored |
 | consistent | nothing contradicted, in the system or in the model column |
 | e2e m/n | every end to end example of the model was run on the system, agreeing |
 | cases m/n | every case of every proved claim was measured, agreeing |
@@ -472,6 +472,11 @@ A rung counts only once those below it are complete: the line says what
 the evidence stands on and the next rung. End to end comes before
 cases: a system run whole first, then every branch. The ladder is a
 count: it changes no verdict and no number.
+
+A test tied to the model (a `measures` row or a `supports` comment) that
+`cargo test` ignored showed nothing: it counts neither for nor against,
+R005 names it, the summary line ends with `1 tied test ignored`, and the
+ladder reads `tested: 1 tied test ignored` until it runs.
 
 **Which column a review counts in.** A review that names a test
 (`seeing "test:…"`), a tie (a review of a tied item), or a link (`from`)

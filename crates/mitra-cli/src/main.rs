@@ -830,9 +830,12 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ledger.reviews.len(),
         model.ties.len()
     );
-    let ladder = explain::Ladder::of(&e, refused.len(), tests.filter(|(n, _)| *n > 0));
+    // Tied tests that were ignored: shown, counted neither way (the
+    // user's choice, 2026-12-21).
+    let ignored = reader_findings.iter().filter(|f| f.code == R005 && f.message.contains("was ignored")).count();
+    let ladder = explain::Ladder::of(&e, refused.len(), tests.filter(|(n, _)| *n > 0)).ignoring(ignored);
     match given.command.as_str() {
-        "explain" => explain_out(&e, &n, read_findings),
+        "explain" => explain_out(&e, &n, read_findings, ignored),
         "asks" => asks_out(&e, read_findings),
         _ => blame_out(&model, &ledger, &e, &n, &settings.blame),
     }
@@ -993,7 +996,7 @@ fn rest_summary(rest: Option<&std::collections::BTreeSet<Taking>>) -> (u64, Vec<
 }
 
 /// Question 2.
-fn explain_out(e: &Explanation, n: &Numbers, read: usize) {
+fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
     let (mut explained, mut contradicted, mut unsupported) = (0, 0, 0);
     let (mut assumed_n, mut waiting) = (0, 0);
     for v in &e.verdicts {
@@ -1116,8 +1119,12 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize) {
         out!("{a}\n");
     }
     model_out(e);
+    let ignored = match ignored {
+        0 => String::new(),
+        k => format!("; {}", explain::ignored(k)),
+    };
     out!(
-        "explain: {} propositions, {explained} explained, {assumed_n} assumed ({waiting} waiting on a review), {contradicted} contradicted, {unsupported} unsupported; {} findings, {} hints, {} reviews asked",
+        "explain: {} propositions, {explained} explained, {assumed_n} assumed ({waiting} waiting on a review), {contradicted} contradicted, {unsupported} unsupported; {} findings, {} hints, {} reviews asked{ignored}",
         e.verdicts.len(),
         // Of explain and of reading the code and the report, both
         // printed above (finding 58 B).
