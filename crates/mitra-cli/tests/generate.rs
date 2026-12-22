@@ -323,22 +323,38 @@ fn an_agent_writes_the_tasks_and_continue_checks_them() {
     std::fs::remove_dir_all(project.join(".mitra")).unwrap();
     let (code, text) = generate(&[]);
     assert_eq!(code, Some(0), "{text}");
-    // The model of `lines` changes, and its code still keeps it: checked
-    // again, accepted again, no task.
+    // The model of `lines` changes, and its code still keeps it: a task
+    // again all the same, its code kept, until it is read against the new
+    // model (ouivibe's 50: a tighter comment asks it too).
+    let reopened = "// mitra generate: the model of this function changed: read its task again, then take this line out\n";
+    let take_out = || {
+        let file = project.join(".mitra/generate/crate/src/generated/wc__lines.rs");
+        let code = std::fs::read_to_string(&file).unwrap();
+        assert!(code.starts_with(reopened), "{code}");
+        std::fs::write(&file, code.replacen(reopened, "", 1)).unwrap();
+    };
     let model = std::fs::read_to_string(project.join("wc.mitra")).unwrap();
     std::fs::write(project.join("wc.mitra"), model.replace("fact (\"a\\n\\nb\\n\") -> 3;", "fact (\"a\\n\\nb\\n\") -> 3;\n        fact (\"\\n\") -> 1;")).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("task    Wc::lines: its model changed, its code kept: read it against the task"), "{text}");
+    assert!(text.contains("locked  Wc::shown"), "{text}");
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/wc__lines.md")).unwrap();
+    assert!(task.contains("The model of this function changed since its code was accepted"), "{task}");
+    take_out();
     let (code, text) = generate(&["--continue"]);
     assert_eq!(code, Some(0), "{text}");
     assert!(text.contains("locked  Wc::lines: its code builds and keeps its 9 facts and 1 claims"), "{text}");
     // It changes so that the code breaks it: a task, the code in place.
     let model = std::fs::read_to_string(project.join("wc.mitra")).unwrap();
     std::fs::write(project.join("wc.mitra"), model.replace("fact (\"\\n\") -> 1;", "fact (\"\\n\") -> 2;")).unwrap();
+    assert_eq!(generate(&["--continue"]).0, Some(3));
+    take_out();
     let (code, text) = generate(&["--continue"]);
     assert_eq!(code, Some(3), "{text}");
     assert!(text.contains("task    Wc::lines: failed its check (1 errors, attempt 1)"), "{text}");
     assert!(text.contains("locked  Wc::shown"), "{text}");
     let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/wc__lines.md")).unwrap();
-    assert!(task.contains("The model of this function changed"), "{task}");
     assert!(task.contains("fact (\"\\n\") -> 2 does not hold"), "{task}");
 }
 

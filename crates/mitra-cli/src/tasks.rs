@@ -99,8 +99,13 @@ fn squeezed(text: &str) -> String {
 
 /// The file still holds Mitra's `todo!`: nothing written yet.
 fn pending(text: &str) -> bool {
-    squeezed(text).contains(&squeezed(MARK))
+    squeezed(text).contains(&squeezed(MARK)) || text.starts_with(REOPENED)
 }
+
+/// The first line of code written before its function's model changed:
+/// the function is a task again until whoever writes it has read the
+/// new model and taken the line out (ouivibe's gap 50).
+const REOPENED: &str = "// mitra generate: the model of this function changed: read its task again, then take this line out";
 
 /// FNV-1a, 64 bits: the same on every machine and every Rust.
 pub fn hash(text: &str) -> u64 {
@@ -394,6 +399,7 @@ pub fn run(
     for t in tasks {
         let h = slice_hash(t);
         let kept = state.entry(t.id.clone()).or_default();
+        let first_here = kept.slice == 0;
         if kept.slice != 0 && kept.slice != h {
             stale.push(t.id.clone());
         }
@@ -422,6 +428,21 @@ pub fn run(
                 write(&file, &text)?;
                 text
             }
+        };
+        // Code accepted against another model: a task again, its code
+        // kept, until it is read against this one (a change that keeps
+        // it building may still ask other code: a tighter comment).
+        let was_other = accepted.as_ref().is_some_and(|a| a.slice != h) && (first_here || stale.contains(&t.id));
+        let text = match was_other && !bodies.contains_key(&t.id) && !pending(&text) {
+            true => {
+                if !stale.contains(&t.id) {
+                    stale.push(t.id.clone());
+                }
+                let text = format!("{REOPENED}\n{text}");
+                write(&file, &text)?;
+                text
+            }
+            false => text,
         };
         match &accepted {
             // A body in Mitra is the answer: the Rust is not read.
@@ -715,7 +736,9 @@ pub fn run(
                 let was = stale.contains(&t.id);
                 let mitra_file = work.join(format!("bodies/{}.mitra", t.id));
                 write(&task_file, &task_text(t, &code_file, &mitra_file, slices.get(&t.path), &errs, kept.attempts, waits, was, again, crates))?;
+                let reopened = std::fs::read_to_string(&code_file).is_ok_and(|c| c.starts_with(REOPENED));
                 done.lines.push(match (failed, waits) {
+                    _ if reopened => format!("task    {}: its model changed, its code kept: read it against the task, {}", t.path, task_file.display()),
                     (true, _) => format!("task    {}: failed its check ({} errors, attempt {}), {}", t.path, errs.len(), kept.attempts, task_file.display()),
                     (false, true) => format!("task    {}: written, not checked yet (it calls code still to write, or the crate is Mitra's fault), {}", t.path, task_file.display()),
                     (false, false) => format!("task    {}: to write, {}", t.path, task_file.display()),
@@ -1349,7 +1372,7 @@ fn task_text(
         slice.map_or("it is what the model leaves", |s| s.reason.as_str())
     ));
     if stale {
-        s.push_str("The model of this function changed since its last task: this task is the new one. Code already written is checked against it.\n\n");
+        s.push_str(&format!("The model of this function changed since its code was accepted: this task is the new one. The code is kept: read it against the model below, change what it asks, then take out the file's first line, `{REOPENED}`.\n\n"));
     }
     if !t.why.is_empty() {
         s.push_str(&format!("Its part is tied to code of yours, but {}: it is generated here.\n\n", t.why));
@@ -1408,7 +1431,7 @@ fn override_text(t: &Task, code_file: &Path, slice: Option<&Slice>, errors: &[St
         s.push_str(&format!("It is overridden because the Rust Mitra compiles from its body fails a check of the toolchain:\n\n```\n{}\n```\n\n", t.why.trim_end()));
     }
     if stale {
-        s.push_str("The model of this function changed since it was accepted: its code is checked again against the new body, and failed.\n\n");
+        s.push_str(&format!("The model of this function changed since its code was accepted: the code is kept and held to the new body. Read it against the body below, change what it asks, then take out the file's first line, `{REOPENED}`.\n\n"));
     }
     s.push_str(&checked_by(crates.toolchain));
     s.push_str(&format!("## The signature\n\n```rust\n{}\n```\n\n", t.signature));
@@ -1456,7 +1479,7 @@ fn record_text(t: &Task, code_file: &Path, errors: &[String], attempts: u32, sta
         code_file.display()
     ));
     if stale {
-        s.push_str("The model of this type changed since its last task: this task is the new one. Code already written is checked against it.\n\n");
+        s.push_str(&format!("The model of this type changed since its code was accepted: this task is the new one. The code is kept: read it against the model below, change what it asks, then take out the file's first line, `{REOPENED}`.\n\n"));
     }
     s.push_str(&checked_by(crates.toolchain));
     s.push_str(&format!("## The type\n\n```rust\n{} {{ … }}\n```\n\n", t.signature));

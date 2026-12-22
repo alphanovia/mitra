@@ -514,7 +514,11 @@ form`: `slice` is the hash of the function's text in the model (the
 comment lines right above it, its signature, its body or `where` block
 with its claims and facts) and of the Rust signature Mitra writes for
 it; `code` is the hash of the code accepted. A change to either reopens
-that function only. What the slice does not hold, the types it uses and
+that function only. Reopened by its model, its code is kept with a
+first line `// mitra generate: the model of this function changed: read
+its task again, then take this line out`: the function is a task until
+that line is gone, even when the code still builds and keeps its facts
+(a tighter comment may ask other code). What the slice does not hold, the types it uses and
 the functions it calls, is checked anyway: every run builds the crate
 and runs every function's facts, and a function locked before that no
 longer builds or keeps its facts is a task again, its lock line gone.
