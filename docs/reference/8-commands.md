@@ -588,6 +588,7 @@ points = 64            # the most points tried per comparison, and the most valu
 splits = 4             # the most numbers bounds cut at zero
 length = 3             # the longest sequence tried as a point
 height = 3             # the tallest tree tried as a point
+inlined = 10000        # the most nodes a claim grows to as the bodies of what it calls are written in; past it, the call is kept
 [budget]               # how far one computation goes, in agree and explain
 steps = 100000
 depth = 1000

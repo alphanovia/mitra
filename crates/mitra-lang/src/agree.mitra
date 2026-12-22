@@ -4,7 +4,7 @@
 
 subject agree {
     // The settings, as Rust has them: `agree::Settings`.
-    subject record Settings { points: integer, splits: integer, budget: Budget, length: integer, height: integer, .. }
+    subject record Settings { points: integer, splits: integer, budget: Budget, length: integer, height: integer, inlined: integer, .. }
     require checked: check::sound;
     // A value of the world a row gives is read first.
     require given: simulation::given_first;
@@ -19,7 +19,7 @@ subject agree {
     // The defaults; the symbolic run's settings (`[symbolic]`) are not
     // modelled yet.
     fn agree_defaults() -> s: Settings where {
-        fact defaults: () -> Settings { points: 64, splits: 4, budget: Budget { steps: 100000, depth: 1000 }, length: 3, height: 3, .. };
+        fact defaults: () -> Settings { points: 64, splits: 4, budget: Budget { steps: 100000, depth: 1000 }, length: 3, height: 3, inlined: 10000, .. };
     }
     require parametric: generic::checked_once;
     require functions: higher::checked_opaque;
@@ -54,5 +54,9 @@ subject agree {
     ensure opaque_read: "a claim over values that hold an opaque record is decided where it needs nothing of that record: which case a value is, how long a sequence is; two values of an opaque record are never surely equal nor surely different";
     // Shown by tests/model_column.rs (B', 2026-12-05).
     ensure steps_read: "the claims of a step function hold of every state its steps reach from its start, read over every sequence of free events a few steps deep, and a claim broken at some step is said with the events";
+    // Shown by tests/cli.rs (the user's go, 2026-12-22): one row of
+    // `expression::eval` made a copy of it whose claims, the bodies of
+    // what they call written in, outgrew memory.
+    ensure inlining: "agree writes the bodies of the functions a claim calls in place of the calls, a few calls deep, an argument read more than once bound once by a let, and keeps the call where the claim would grow past `Settings::inlined` nodes, so a claim never outgrows memory";
     ensure givens_kept: "a value a row gives a function with no body keeps that function's claims, and agree says which claim a given breaks";
 }

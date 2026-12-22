@@ -13,6 +13,7 @@
 //! splits = 4
 //! length = 3
 //! height = 3
+//! inlined = 10000
 //! [budget]                # agree's and explain's
 //! steps = 100000
 //! depth = 1000
@@ -239,7 +240,7 @@ impl Library {
 const SECTIONS: &[(&str, &[&str])] = &[
     ("model", &["overflow", "division"]),
     ("parse", &["depth"]),
-    ("agree", &["points", "splits", "length", "height"]),
+    ("agree", &["points", "splits", "length", "height", "inlined"]),
     ("budget", &["steps", "depth"]),
     ("explain", &["rounds", "cases", "rests", "runs", "asks", "e2e", "strength"]),
     (
@@ -341,6 +342,7 @@ pub fn read(text: &str) -> Result<Settings> {
                 ("agree", "splits") => s.agree.splits = count(0)?,
                 ("agree", "length") => s.agree.length = count(0)?,
                 ("agree", "height") => s.agree.height = count(0)?,
+                ("agree", "inlined") => s.agree.inlined = count(1)?,
                 ("symbolic", "runs") => s.search.symbolic.runs = count(1)?,
                 ("symbolic", "length") => s.search.symbolic.samples.length = count(0)?,
                 ("symbolic", "shown") => s.search.shown = count(1)?,

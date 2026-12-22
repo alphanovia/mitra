@@ -884,3 +884,22 @@ fn a_capture_bug_in_substitute_is_refuted() {
     assert!(out.contains("finding[A001]: the body breaks claim `free_names`"), "{out}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// One measured row of `expression::eval` on Counting makes a copy of it
+/// at those types; agree then wrote the bodies its claims call into each
+/// other, each argument at each read, until memory ran out (the dogfood
+/// explain, 2026-12-22). Bound once and under a budget, it ends.
+// mitra: supports agree::inlining
+#[test]
+fn a_claim_never_outgrows_memory_as_its_calls_are_written_in() {
+    let row = r#"mitra: row expression::eval (Counting { }, Expression::Apply(Op::Pair, [Arg { binds: [], body: Expression::Apply(Op::Zero, []) }, Arg { binds: [], body: Expression::Name("n") }, Arg { binds: ["n", "x'"], body: Expression::Apply(Op::Pair, [Arg { binds: [], body: Expression::Apply(Op::IfZero, [Arg { binds: [], body: Expression::Apply(Op::Zero, []) }, Arg { binds: [], body: Expression::Name("x") }, Arg { binds: [], body: Expression::Name("x'") }]) }, Arg { binds: [], body: Expression::Apply(Op::Zero, []) }, Arg { binds: ["x'", "n"], body: Expression::Apply(Op::IfZero, [Arg { binds: [], body: Expression::Apply(Op::Zero, []) }, Arg { binds: [], body: Expression::Name("n") }, Arg { binds: [], body: Expression::Apply(Op::Zero, []) }]) }]) }]), [("n", Result::Ok(0))]) -> Result::Ok(0)"#;
+    let report = format!(
+        "running 1 test\ntest rows_of_check_and_eval ... ok\n\nsuccesses:\n\n---- rows_of_check_and_eval stdout ----\n{row}\n\nsuccesses:\n    rows_of_check_and_eval\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n"
+    );
+    let file = std::env::temp_dir().join(format!("mitra-inlining-{}.txt", std::process::id()));
+    std::fs::write(&file, report).unwrap();
+    let report = file.to_str().unwrap();
+    let (_, out) = mitra(&["explain", "crates/mitra-cli/src/main.mitra", "--code", "crates/mitra-lang", "--store", "evidence.mitra", "--report", report]);
+    let _ = std::fs::remove_file(&file);
+    assert!(out.contains("\nexplain: "), "{out}");
+}

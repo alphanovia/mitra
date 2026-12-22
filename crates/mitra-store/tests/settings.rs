@@ -115,7 +115,7 @@ fn parse_depth_follows_the_budget_when_not_said() {
 fn what_mitra_does_not_take_is_p015_where_it_is() {
     assert_eq!(
         fails("[agree]\npoints = 64\npionts = 3\n"),
-        "error[P015]: no setting `pionts` in `[agree]`: it has `points`, `splits`, `length` and `height`
+        "error[P015]: no setting `pionts` in `[agree]`: it has `points`, `splits`, `length`, `height` and `inlined`
  --> mitra.toml:3:1
   |
 3 | pionts = 3

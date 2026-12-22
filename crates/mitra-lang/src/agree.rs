@@ -50,6 +50,10 @@ pub struct Settings {
     /// The tallest tree tried as a point: a tree in itself at most this
     /// many levels deep (trees, the user's go 12:33).
     pub height: usize,
+    /// The most nodes a claim may grow to as agree writes the bodies of
+    /// the functions it calls in place of the calls: past it, the call is
+    /// kept, read by the claims of what it calls.
+    pub inlined: usize,
     /// How a step function's claims are read over its steps (`steps
     /// from`): `[symbolic]`'s settings, as `mitra mc` reads them.
     pub symbolic: crate::search::Settings,
@@ -75,6 +79,7 @@ impl Default for Settings {
             budget: Budget::default(),
             length: 3,
             height: 3,
+            inlined: 10_000,
             symbolic: crate::search::Settings::default(),
         }
     }
@@ -2221,19 +2226,38 @@ impl<'m> Reading<'m> {
             return Expression::Apply(op.clone(), args);
         };
         // Each input first renamed apart, then given its argument: no
-        // argument is caught by another input's name.
+        // argument is caught by another input's name. An argument read
+        // more than once, and more than a name or a constant, is bound
+        // once by a `let` rather than written at each read: written at
+        // each, the claim doubles at each level of calls.
         let mut written = body.clone();
         for (i, (p, _)) in g.takes.iter().enumerate() {
             let apart = Expression::Name(format!("{p}#in{depth}#{i}"));
             written = crate::expression::substitute(&written, p, &apart);
         }
+        let mut bound = vec![];
         for (i, ((p, _), a)) in g.takes.iter().zip(&args).enumerate() {
-            written = crate::expression::substitute(&written, &format!("{p}#in{depth}#{i}"), &a.body);
+            let apart = format!("{p}#in{depth}#{i}");
+            let small = matches!(&a.body, Expression::Name(_)) || matches!(&a.body, Expression::Apply(_, xs) if xs.is_empty());
+            match small || reads(&written, &apart) <= 1 {
+                true => written = crate::expression::substitute(&written, &apart, &a.body),
+                false => bound.push((apart, a.body.clone())),
+            }
+        }
+        for (apart, value) in bound.into_iter().rev() {
+            written = Expression::Apply(Op::Let, vec![plain(value), Arg { binds: vec![apart], body: written }]);
+        }
+        if size(&written) > self.settings.inlined {
+            return Expression::Apply(op.clone(), args);
         }
         let Op::Call(f, _) = op else { unreachable!("a callee is called") };
         let mut on = on.to_vec();
         on.push(f.as_str());
-        self.inlined_in(&written, depth + 1, &on)
+        let inlined = self.inlined_in(&written, depth + 1, &on);
+        match size(&inlined) > self.settings.inlined {
+            true => Expression::Apply(op.clone(), args),
+            false => inlined,
+        }
     }
 
     /// Each claim of a function with no body a value given for it breaks
@@ -3685,4 +3709,22 @@ pub(crate) fn drawn_at_row(e: &Expression<Op>, values: &mut BTreeMap<String, Val
         whole = Expression::Apply(Op::And, vec![plain(body), plain(whole)]);
     }
     Some(whole)
+}
+
+/// How many nodes `e` has.
+fn size(e: &Expression<Op>) -> usize {
+    match e {
+        Expression::Apply(_, args) => 1 + args.iter().map(|a| size(&a.body)).sum::<usize>(),
+        _ => 1,
+    }
+}
+
+/// How many times the name `x` is read in `e` (names made apart are
+/// never bound again inside).
+fn reads(e: &Expression<Op>, x: &str) -> usize {
+    match e {
+        Expression::Name(n) => usize::from(n == x),
+        Expression::Apply(_, args) => args.iter().map(|a| reads(&a.body, x)).sum(),
+        _ => 0,
+    }
 }
