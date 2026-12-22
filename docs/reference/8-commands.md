@@ -330,6 +330,9 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   and `mitra explain --code DIR` read the generated crate as the system.
   Your linked code keeps its own ties. Generate itself reads no tie from
   a file it wrote (its first line `// Written by \`mitra generate\``).
+- On a type of your code, a method of the model is called through its
+  trait (`<Gate as GateModel>::open(self)`): an inherent method of yours
+  of the same name, which Rust picks first, is never called in its place.
 - `DIR/Cargo.toml` names each crate on a path (mitra-std, the crate
   your tied code is in) by its path from `DIR`, and `generate.lock`
   locks it by its text without those paths: the crate written and its

@@ -34,6 +34,12 @@ subject Gate {
         if self.autonomy.n > 0 { Some(self.autonomy) } else { None }
     }
 
+    // Whether its agents may go alone at all, and whether it holds them
+    // all back. Your `Gate` has an `open` of its own, no tie: the
+    // model's is called through `GateModel` (ouivibe's 51).
+    fn open(self) -> o: bool { self.autonomy.n > 0 }
+    fn shut(self) -> s: bool { !self.open() }
+
     // Whether a change with this many assumed findings may go alone.
     fn allows(self, assumed: i64) -> a: bool {
         self.autonomy.n > 0 && assumed <= self.max_assumed

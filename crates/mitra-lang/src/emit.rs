@@ -2557,6 +2557,26 @@ fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
     // A list, a text, a record: lent to the library's own functions.
     let items = lends_to(cx, path, items, &places);
     if cx.methods.contains(path) {
+        // On a type of your code, the model's method is its trait's,
+        // named through it: an inherent method of yours of that name is
+        // what Rust picks first (ouivibe's 51).
+        let model_part = cx.model.parts.iter().find(|p| p.name == part);
+        if let Some(p) = model_part.filter(|p| cx.linked(part).is_some() && p.records.iter().any(|r| r.name == p.name)) {
+            let rust = cx.name(part);
+            let whose = match p.implements.iter().find(|i| i.functions.iter().any(|f| strip_instance(f) == name)) {
+                Some(i) => cx.name(&i.contract),
+                None => format!("{rust}Model"),
+            };
+            let mut items = items;
+            if let Some(first) = items.first_mut() {
+                *first = match places.first() {
+                    Some(Some(p)) => p.borrowed(),
+                    _ if first.starts_with('&') => first.clone(),
+                    _ => format!("&{first}"),
+                };
+            }
+            return format!("<{rust} as {whose}>::{}({})", ident(name), items.join(", "));
+        }
         // A method the library writes takes `&self`: its receiver lent.
         let mut items = items;
         if let (Some(first), Some(Some(p))) = (items.first_mut(), places.first()) {

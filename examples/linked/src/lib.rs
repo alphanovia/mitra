@@ -36,6 +36,12 @@ impl Gate {
         (self.autonomy.n > 0).then_some(&self.autonomy)
     }
 
+    /// Whether the door numbered `door` is open: a helper of yours, not
+    /// the model's `open`.
+    pub fn open(&self, door: i64) -> bool {
+        door < self.max_assumed
+    }
+
     // mitra: implements Gate::allows
     pub fn allows(&self, assumed: i64) -> bool {
         self.autonomy.n > 0 && assumed <= self.max_assumed
