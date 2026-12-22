@@ -1543,6 +1543,10 @@ fn equal(cx: &mut Cx, a: &Expression<Op>, b: &Expression<Op>, negated: bool) -> 
                 let way = if negated { "is_some" } else { "is_none" };
                 return r(format!("{}.{way}()", it.text), POST);
             }
+            // `t == ""`, `xs == []`: `is_empty()` (clippy's
+            // `comparison_to_empty`).
+            Expression::Apply(Op::Text(s), _) if s.is_empty() => return empty(cx, y, negated),
+            Expression::Apply(Op::Seq(_), items) if items.is_empty() => return empty(cx, y, negated),
             Expression::Apply(Op::Text(s), _) | Expression::Apply(Op::Char(s), _) => {
                 let it = match place(cx, y) {
                     Some(p) => r(p.at, POST),
@@ -1558,6 +1562,19 @@ fn equal(cx: &mut Cx, a: &Expression<Op>, b: &Expression<Op>, negated: bool) -> 
     let op = if negated { "!=" } else { "==" };
     let _ = not;
     R { text: format!("{} {op} {}", l.text, rr.text), prec: CMP, bare: l.bare || rr.bare }
+}
+
+/// `e == ""` or `e == []` as Rust says it: `e.is_empty()`, `!` before
+/// it when negated.
+fn empty(cx: &mut Cx, e: &Expression<Op>, negated: bool) -> R {
+    let at = match place(cx, e) {
+        Some(p) => p.at,
+        None => rx(cx, e).at(POST).text,
+    };
+    match negated {
+        true => r(format!("!{at}.is_empty()"), UNARY),
+        false => r(format!("{at}.is_empty()"), POST),
+    }
 }
 
 /// `a op b`: each side in parentheses only where it binds less than

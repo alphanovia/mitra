@@ -70,9 +70,9 @@ pub struct Step {
     pub world: Vec<String>,
     /// For a compiled body: its `_`, each generated apart.
     pub holes: Vec<String>,
-    /// For a function to generate: how many claims, facts and laws of
-    /// its contract it is generated against.
-    pub against: (usize, usize, usize),
+    /// For a function to generate: how many claims, facts, laws of its
+    /// contract and tests of evals blocks it is generated against.
+    pub against: (usize, usize, usize, usize),
     /// Its claims, by name, and what the prove stage made of each
     /// (empty until `prove`).
     pub claims: Vec<(String, Proof)>,
@@ -140,7 +140,7 @@ pub fn plan(model: &Model, tied: &BTreeSet<String>) -> Plan {
             if f.name == crate::check::MAIN && part.kind == Kind::Subject {
                 out.entries.push(path.clone());
             }
-            let mut step = Step { path: path.clone(), way: Way::Compile, world: vec![], holes: vec![], against: (0, 0, 0), claims: vec![] };
+            let mut step = Step { path: path.clone(), way: Way::Compile, world: vec![], holes: vec![], against: (0, 0, 0, 0), claims: vec![] };
             if part.kind == Kind::Environment {
                 step.way = Way::World;
             } else if part.tests.contains(&f.name) {
@@ -182,9 +182,9 @@ pub fn plan(model: &Model, tied: &BTreeSet<String>) -> Plan {
             } else {
                 step.way = Way::Generate;
                 step.against = against(model, part, &f.name);
-                if step.against == (0, 0, 0) {
+                if step.against == (0, 0, 0, 0) {
                     let message = format!(
-                        "`{path}` is to be generated, and nothing says what it gives: no claim, no fact, no law of a contract; give it one, or tie it to code"
+                        "`{path}` is to be generated, and nothing says what it gives: no claim, no fact, no law of a contract, no test of an evals block calls it; give it one, or tie it to code"
                     );
                     out.refused.push(Error { code: G002, at: at(&path), message });
                 }
@@ -283,12 +283,12 @@ pub fn checked(plan: &mut Plan, report: &crate::search::Report) {
 /// What a function to generate is generated against: its claims, its
 /// facts, and the laws of the contracts it fulfils. A `_` is generated
 /// against those of the function it is a `_` of.
-fn against(model: &Model, part: &Part, name: &str) -> (usize, usize, usize) {
+fn against(model: &Model, part: &Part, name: &str) -> (usize, usize, usize, usize) {
     let own = match hole_of(&format!("{}::{name}", part.name)) {
         Some(h) => h.rsplit_once("::").map_or(name.to_string(), |(_, f)| f.to_string()),
         None => name.to_string(),
     };
-    let Some(f) = part.functions.iter().find(|f| f.name == own) else { return (0, 0, 0) };
+    let Some(f) = part.functions.iter().find(|f| f.name == own) else { return (0, 0, 0, 0) };
     let laws = part
         .implements
         .iter()
@@ -296,7 +296,24 @@ fn against(model: &Model, part: &Part, name: &str) -> (usize, usize, usize) {
         .filter_map(|i| model.contracts.iter().find(|c| c.name == i.contract))
         .map(|c| c.claims.len())
         .sum();
-    (f.claims.len(), f.facts.len(), laws)
+    // The tests of evals blocks that call it: each a scenario its code
+    // must pass (the coordinator's SG31: 60 of them said nothing before).
+    let path = format!("{}::{own}", part.name);
+    let mut tests = 0;
+    for p in &model.parts {
+        for t in p.functions.iter().filter(|t| p.tests.contains(&t.name)) {
+            let mut calls = false;
+            if let Some(body) = &t.body {
+                walk(body, &mut |e| {
+                    if let Expression::Apply(Op::Call(g, _), _) = e {
+                        calls |= crate::emit::strip_instance(g) == path;
+                    }
+                });
+            }
+            tests += usize::from(calls);
+        }
+    }
+    (f.claims.len(), f.facts.len(), laws, tests)
 }
 
 /// `g` as a call of the world: a function of an environment, or a
@@ -345,8 +362,8 @@ pub fn print(plan: &Plan) -> String {
                 }
             }
             Way::Generate => {
-                let (c, f, l) = s.against;
-                why.push(format!("against {c} claims, {f} facts, {l} laws"));
+                let (c, f, l, t) = s.against;
+                why.push(format!("against {c} claims, {f} facts, {l} laws, {t} evals tests"));
             }
             Way::Link => why.push("tied to code".to_string()),
             Way::World => why.push("an environment".to_string()),

@@ -255,7 +255,7 @@ How each function of the model becomes code, by its shape alone.
 compile   Wc::main          the entry; world: Terminal
 compile   Wc::run           world: Stdio::read_all, Stdio::write, Stdio::write_error
 compile   Wc::lines         claims: counted to test
-generate  Wc::shown         against 0 claims, 4 facts, 0 laws
+generate  Wc::shown         against 0 claims, 4 facts, 0 laws, 0 evals tests
 test      Wc::two_lines     a test of an evals block
 
 prove: 1 claims, 0 proven (0 assuming the claims of what they call), 0 refuted, 1 to test on the code
@@ -268,8 +268,9 @@ plan: entry `Wc::main`; 2 compile, 2 generate, 0 link, 0 world, 3 test; 0 refuse
   the outside world: the environments it calls or picks, and the
   contracts that bound what it is given.
 - **generate**: an opaque function no tie names, or a `_`; its code is
-  generated and judged against its claims, its facts and the laws of the
-  contracts it fulfils. With none of these it is refused (G002).
+  generated and judged against its claims, its facts, the laws of the
+  contracts it fulfils and the tests of evals blocks that call it. With
+  none of these it is refused (G002).
 - **link**: an opaque function a tie names (`--code`, `--store`): the
   code is the user's own.
 - **world**: a function of an environment.

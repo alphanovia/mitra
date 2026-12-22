@@ -1,0 +1,5 @@
+# evals-only: functions to generate that only evals tests, or a claim on
+# an empty text, say what they give (the self-generate rerun's SG31,
+# 2026-12-22). `mitra generate` must task both: an evals test counts as
+# what a function is generated against (no G002), and the claim's test
+# is written as clippy asks (`!text.is_empty()`, no G012).

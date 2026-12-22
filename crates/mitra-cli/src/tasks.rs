@@ -250,7 +250,8 @@ pub fn run(
     let mut lock = read_lock(dir);
     let mods: String = tasks.iter().map(|t| format!("pub mod {};\n", t.id)).collect();
     let mods = format!("// Written by `mitra generate`: the functions to generate, a file each.\n{mods}");
-    let mods = formatted(dir, crates.toolchain, &mods).unwrap_or(mods);
+    std::fs::create_dir_all(work).map_err(|e| format!("cannot write {}: {e}", work.display()))?;
+    let mods = formatted(work, crates.toolchain, &mods).unwrap_or(mods);
     write(&dir.join("src/generated/mod.rs"), &mods)?;
     // The bodies in Mitra accepted: kept in the crate written, locked.
     let mut done = Done { locked: 0, pending: 0, failed: 0, broken: None, faults: vec![], held: 0, cargo: vec![], checks: vec![], yours: vec![], lines: vec![] };
@@ -295,7 +296,7 @@ pub fn run(
         .iter()
         .map(|t| {
             let text = stub(t, slices.get(&t.path));
-            (t.id.clone(), formatted(dir, crates.toolchain, &text).unwrap_or(text))
+            (t.id.clone(), formatted(work, crates.toolchain, &text).unwrap_or(text))
         })
         .collect();
     write(&work.parent().unwrap_or(work).join(".gitignore"), "# Mitra's work folder (`mitra generate`): never committed.\n*\n")?;

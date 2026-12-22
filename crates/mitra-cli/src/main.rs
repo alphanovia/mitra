@@ -1636,7 +1636,9 @@ fn emit_out(
     // The Rust Mitra writes, formatted as the toolchain formats: the
     // checks hold it as they hold the agents' code.
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot write {}: {e}", dir.display()))?;
-    let format = |text: &str| tasks::formatted(dir, toolchain, text);
+    // Formatted where the work crate is checked (under the root), so the
+    // formatter reads the configuration `cargo fmt --check` reads there.
+    let format = |text: &str| tasks::formatted(root, toolchain, text);
     let rust = format(&emitted.rust)?;
     let mut crates = vec![dir.to_path_buf()];
     if !emitted.tasks.is_empty() || !outcomes.is_empty() {

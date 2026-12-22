@@ -28,7 +28,7 @@ fn wc_compiles_its_bodies_and_generates_its_opaque_functions() {
         "compile   Wc::main          the entry; world: Terminal
 compile   Wc::run           world: Stdio::read_all, Stdio::write, Stdio::write_error
 compile   Wc::lines         
-generate  Wc::shown         against 0 claims, 4 facts, 0 laws
+generate  Wc::shown         against 0 claims, 4 facts, 0 laws, 0 evals tests
 test      Wc::two_lines     a test of an evals block
 test      Wc::nothing_in    a test of an evals block
 test      Wc::cannot_print  a test of an evals block
@@ -52,7 +52,7 @@ fn a_hole_is_generated_against_its_function() {
     let p = planned(text, &[]);
     assert_eq!(ways(&p), [("P::f".to_string(), Way::Compile), ("P::f._1".to_string(), Way::Generate)]);
     assert_eq!(p.steps[0].holes, ["P::f._1"]);
-    assert_eq!(p.steps[1].against, (1, 1, 0));
+    assert_eq!(p.steps[1].against, (1, 1, 0, 0));
     assert!(p.refused.is_empty());
 }
 
@@ -61,7 +61,7 @@ fn the_world_and_contract_laws() {
     let text = "contract Pos { fn v(self) -> n: integer; claim pos(x: Self): Pos::v(x) >= 0; }\nenvironment E { fn g() -> y: integer; }\nsubject P {\n    record { k: integer }\n    impl Pos { fn v(self) -> n: integer; }\n    fn h(x: integer) -> y: integer { E::g() + x }\n}";
     let p = planned(text, &[]);
     assert_eq!(ways(&p), [("E::g".to_string(), Way::World), ("P::v".to_string(), Way::Generate), ("P::h".to_string(), Way::Compile)]);
-    assert_eq!(p.steps[1].against, (0, 0, 1));
+    assert_eq!(p.steps[1].against, (0, 0, 1, 0));
     assert_eq!(p.steps[2].world, ["E::g"]);
     assert!(p.entries.is_empty());
 }
@@ -72,8 +72,16 @@ fn nothing_to_generate_against_is_refused() {
     let refused: Vec<String> = p.refused.iter().map(|e| e.to_string()).collect();
     assert_eq!(
         refused,
-        ["error[G002]: `P::f` is to be generated, and nothing says what it gives: no claim, no fact, no law of a contract; give it one, or tie it to code\n --> P::f"]
+        ["error[G002]: `P::f` is to be generated, and nothing says what it gives: no claim, no fact, no law of a contract, no test of an evals block calls it; give it one, or tie it to code\n --> P::f"]
     );
+}
+
+#[test]
+fn the_tests_of_evals_blocks_that_call_it_count() {
+    let text = "subject P {\n    fn f(x: integer) -> y: integer;\n    evals e {\n        test one {\n            when let y = P::f(1);\n            then y == 2;\n        }\n    }\n}";
+    let p = planned(text, &[]);
+    assert!(p.refused.is_empty(), "{:?}", p.refused.iter().map(|e| e.to_string()).collect::<Vec<_>>());
+    assert_eq!(p.steps.iter().find(|s| s.path == "P::f").unwrap().against, (0, 0, 0, 1));
 }
 
 #[test]

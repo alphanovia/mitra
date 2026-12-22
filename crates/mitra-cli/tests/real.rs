@@ -79,6 +79,7 @@ fn project(name: &str) -> Project {
         "tickets" => ("examples/tickets", vec!["tickets.mitra", "--code", ".", "--store", "evidence.mitra"]),
         "assistant" => ("examples/assistant", vec!["src/system.mitra", "--code", "src", "--store", "evidence.mitra"]),
         "linked" => ("examples/linked", vec!["model.mitra", "--code", "."]),
+        "evals-only" => ("examples/evals-only", vec!["model.mitra"]),
         // linked, with a bug planted in your code: `earn` gives a level
         // after 10 clean changes, where the model's body asks 20.
         "linked, its earn changed" => {
@@ -165,10 +166,11 @@ fn generate(p: &Project) -> Ending {
 /// is asserted, so that a failure says every row.
 #[test]
 fn ends() {
-    let rows: [(&str, Ending); 11] = [
+    let rows: [(&str, Ending); 12] = [
         ("wc", Ending::TasksLeft(1)),
         ("wc, held to clippy's pedantic lints", Ending::Refused(vec!["G012".into()])),
         ("linked", Ending::Written),
+        ("evals-only", Ending::TasksLeft(2)),
         ("linked, its earn changed", Ending::Refused(vec!["G007".into()])),
         ("deploy", Ending::Written),
         ("product", Ending::TasksLeft(3)),
