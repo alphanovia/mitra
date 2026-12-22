@@ -45,6 +45,10 @@ subject Generate {
             // task, its body the oracle that code must agree with (the
             // user's, 2026-12-22).
             ("wc, its lines overridden", Ending::TasksLeft(2)),
+            // linked with `Gate::shut`, compiled on your `Gate`, overridden:
+            // its oracle a trait of tests, as your type takes no impl of
+            // this crate (ouivibe's 61).
+            ("linked, its shut overridden", Ending::TasksLeft(1)),
             // Rules with bodies only, compiled: the shapes of ouivibe's
             // compile report, their Rust held to clippy and fmt.
             ("rules", Ending::Written),

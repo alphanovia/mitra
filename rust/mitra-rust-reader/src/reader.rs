@@ -98,6 +98,7 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
     let mut depth: i64 = 0;
     let mut pending: Vec<(Pending, usize)> = vec![];
     let mut test = false;
+    let mut attribute = 0i64;
     let base: Vec<String> = file
         .split('/')
         .filter(|s| !s.is_empty())
@@ -116,7 +117,14 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
         if trimmed.is_empty() || trimmed.starts_with("//") {
             continue;
         }
+        // An attribute on lines of its own (`#[derive(\n    Clone,\n)]`,
+        // as rustfmt writes a long one): the rest of it, till it closes.
+        if attribute > 0 {
+            attribute += brackets(trimmed);
+            continue;
+        }
         if trimmed.starts_with("#[") {
+            attribute = brackets(trimmed).max(0);
             test |= trimmed.starts_with("#[test]") || trimmed.contains("::test]");
             cfg_test |= trimmed.starts_with("#[cfg(test)]");
             continue;
@@ -1094,4 +1102,13 @@ pub fn placed(
         findings.push(finding(R015, store, *line, message));
     }
     findings
+}
+
+/// How many `[` and `(` a line opens and does not close.
+fn brackets(line: &str) -> i64 {
+    line.chars().map(|c| match c {
+        '[' | '(' => 1,
+        ']' | ')' => -1,
+        _ => 0,
+    }).sum()
 }

@@ -351,8 +351,9 @@ fn walk(e: &Expression<Op>, f: &mut impl FnMut(&Expression<Op>)) {
 
 /// The functions whose code may be written instead of compiled from
 /// their body (`--override`): compiled, a body of their own, no `_` in
-/// it, not a test of an evals block, their part not tied to your code.
-pub fn overridable(model: &Model, plan: &Plan, tied: &BTreeSet<String>) -> Vec<String> {
+/// it, not a test of an evals block; on a part of the model or a type of
+/// your code (ouivibe's 61), never your code linked (no step compiles it).
+pub fn overridable(model: &Model, plan: &Plan) -> Vec<String> {
     plan.steps
         .iter()
         .filter(|s| s.way == Way::Compile && s.holes.is_empty())
@@ -360,7 +361,6 @@ pub fn overridable(model: &Model, plan: &Plan, tied: &BTreeSet<String>) -> Vec<S
             let Some((part, name)) = s.path.rsplit_once("::") else { return false };
             let Some(p) = model.parts.iter().find(|p| p.name == part) else { return false };
             !p.file.as_deref().is_some_and(|f| f.starts_with("std/"))
-                && !tied.iter().any(|t| *t == part || s.path == *t)
                 && p.functions.iter().any(|f| crate::emit::strip_instance(&f.name) == name && f.body.is_some() && f.params.is_empty())
         })
         .map(|s| s.path.clone())

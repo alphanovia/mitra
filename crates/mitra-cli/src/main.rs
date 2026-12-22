@@ -716,8 +716,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             };
             // The functions overridden: as DIR keeps them, changed by
             // `--override` and `--compile` (the user's, 2026-12-22).
-            let tied: BTreeSet<String> = view.model.iter().filter(|i| i.tied).map(|i| i.path.to_string()).collect();
-            let open = mitra_lang::plan::overridable(m, p, &tied);
+            let open = mitra_lang::plan::overridable(m, p);
             let mut kept = tasks::overrides(dir);
             for (asked, adding) in given.overrides.iter().map(|o| (o, true)).chain(given.compiles.iter().map(|c| (c, false))) {
                 let flag = if adding { "--override" } else { "--compile" };
@@ -731,7 +730,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                         true => "none: no function of the model is compiled from a body of its own".to_string(),
                         false => format!("{}{}", some.join(", "), if open.len() > 8 { ", …" } else { "" }),
                     };
-                    out!("error: `{flag} {asked}` names no function compiled from its body (one with a body, its part not tied to your code); those are {some}");
+                    out!("error: `{flag} {asked}` names no function compiled from its body (one with a body, not your code linked); those are {some}");
                     return Ok(ExitCode::from(2));
                 }
                 for o in matching {
@@ -2218,14 +2217,18 @@ fn derives_copy(text: &str, name: &str) -> bool {
         if !declares {
             continue;
         }
-        return lines[..k]
+        // Its attributes, one line or many (`#[derive(\n    Clone,\n    Copy,\n)]`).
+        let above: Vec<&str> = lines[..k]
             .iter()
             .rev()
             .take_while(|l| {
                 let l = l.trim();
-                l.starts_with("#[") || l.starts_with("///") || l.starts_with("//") || l.ends_with(")]") || l.ends_with(',')
+                l.starts_with("#[") || l.starts_with("///") || l.starts_with("//") || l.ends_with(")]") || l.ends_with(',') || l.ends_with('(') || (!l.is_empty() && l.chars().all(|c| c.is_alphanumeric() || c == ':' || c == '_'))
             })
-            .any(|l| l.contains("derive(") && l.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "Copy"));
+            .copied()
+            .collect();
+        let attrs: String = above.iter().rev().filter(|l| !l.trim().starts_with("//")).map(|l| l.trim()).collect::<Vec<_>>().join(" ");
+        return attrs.split("derive(").skip(1).any(|d| d.split(')').next().is_some_and(|inside| inside.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "Copy")));
     }
     // Declared by a macro of the file (`enumeration!(Level { … })`): the
     // derives its `macro_rules!` writes.

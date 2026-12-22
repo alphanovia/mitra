@@ -525,7 +525,12 @@ pub fn emit(
         // the oracles their code must agree with. Mitra's compiled code,
         // which may be what a check refused (the reason to override it):
         // the checks do not hold it, as it is no code of the product.
-        if !oracles.is_empty() {
+        if !oracles.is_empty() && foreign {
+            // On a type of your code: a trait of tests only (ouivibe's 61).
+            let sigs: String = oracles.iter().map(|(sig, _)| format!("    {sig};\n")).collect();
+            let text: String = oracles.iter().map(|it| written("", it)).collect();
+            body.push_str(&format!("/// The bodies of the model's functions overridden: what their code must give.\n#[cfg(test)]\n#[allow(non_snake_case, clippy::all, clippy::pedantic)]\npub trait {rust}Oracle {{\n{sigs}}}\n\n#[cfg(test)]\n#[allow(non_snake_case, clippy::all, clippy::pedantic)]\nimpl {rust}Oracle for {rust} {{\n{text}}}\n\n"));
+        } else if !oracles.is_empty() {
             let text: String = oracles.iter().map(|it| written("pub ", it)).collect();
             body.push_str(&format!("/// The bodies of the model's functions overridden: what their code must give.\n#[cfg(test)]\n#[allow(non_snake_case, clippy::all, clippy::pedantic)]\nimpl {rust} {{\n{text}}}\n\n"));
         }
@@ -1383,7 +1388,8 @@ fn body_test(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str, oracle
     let lent: Vec<String> = f.takes.iter().zip(&owned).map(|((n, _), o)| if n == "self" { lend(o) } else { o.clone() }).collect();
     let lent = lends_to(cx, &format!("{part}::{}", strip_instance(&f.name)), lent, &[]);
     let model = match (oracle, cx.linked(part).is_some()) {
-        (Some(oracle), _) => format!("{rust}::{oracle}({})", lent.join(", ")),
+        (Some(oracle), true) => format!("<{rust} as {rust}Oracle>::{oracle}({})", lent.join(", ")),
+        (Some(oracle), false) => format!("{rust}::{oracle}({})", lent.join(", ")),
         (None, true) => format!("<{rust} as {rust}Model>::{name}({})", lent.join(", ")),
         (None, false) => format!("{rust}::{name}({})", lent.join(", ")),
     };
@@ -1559,7 +1565,27 @@ fn test_call(cx: &mut Cx, f: &Function, part: &str, name: &str, items: Vec<Strin
     }
     let items: Vec<String> = f.takes.iter().zip(items).map(|((n, _), it)| if n == "self" { lend(&it) } else { it }).collect();
     let items = lends_to(cx, &path, items, &[]);
-    format!("{}::{name}({})", cx.name(part), items.join(", "))
+    match through(cx, part, strip_instance(&f.name)) {
+        Some(whole) => format!("{whole}({})", items.join(", ")),
+        None => format!("{}::{name}({})", cx.name(part), items.join(", ")),
+    }
+}
+
+/// A function of the model on a type of your code, named through its
+/// trait (`<Gate as GateModel>::open`): your inherent function of that
+/// name is what Rust picks first (ouivibe's 51, 61). `None` on a part of
+/// the model's own.
+fn through(cx: &Cx, part: &str, name: &str) -> Option<String> {
+    let p = cx.model.parts.iter().find(|p| p.name == part)?;
+    if cx.linked(part).is_none() || !p.records.iter().any(|r| r.name == p.name) {
+        return None;
+    }
+    let rust = cx.name(part);
+    let whose = match p.implements.iter().find(|i| i.functions.iter().any(|f| strip_instance(f) == name)) {
+        Some(i) => cx.name(&i.contract),
+        None => format!("{rust}Model"),
+    };
+    Some(format!("<{rust} as {whose}>::{}", ident(name)))
 }
 
 /// A value of a fact as Rust; `None` for what no Rust value writes (`_`,
@@ -2588,13 +2614,7 @@ fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
         // On a type of your code, the model's method is its trait's,
         // named through it: an inherent method of yours of that name is
         // what Rust picks first (ouivibe's 51).
-        let model_part = cx.model.parts.iter().find(|p| p.name == part);
-        if let Some(p) = model_part.filter(|p| cx.linked(part).is_some() && p.records.iter().any(|r| r.name == p.name)) {
-            let rust = cx.name(part);
-            let whose = match p.implements.iter().find(|i| i.functions.iter().any(|f| strip_instance(f) == name)) {
-                Some(i) => cx.name(&i.contract),
-                None => format!("{rust}Model"),
-            };
+        if let Some(whole) = through(cx, part, name) {
             let mut items = items;
             if let Some(first) = items.first_mut() {
                 *first = match places.first() {
@@ -2603,7 +2623,7 @@ fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
                     _ => format!("&{first}"),
                 };
             }
-            return format!("<{rust} as {whose}>::{}({})", ident(name), items.join(", "));
+            return format!("{whole}({})", items.join(", "));
         }
         // A method the library writes takes `&self`: its receiver lent.
         let mut items = items;

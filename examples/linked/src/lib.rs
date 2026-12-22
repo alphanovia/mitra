@@ -1,7 +1,15 @@
 //! The code tied to model.mitra: your own, written as you would.
 
 // mitra: implements Autonomy
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// (Its derives on lines of their own, as rustfmt writes a long list:
+// Mitra reads `Copy` there too, and copies it, never clones it.)
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+)]
 pub struct Autonomy {
     pub n: i64,
 }
