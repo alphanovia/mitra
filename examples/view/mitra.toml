@@ -1,0 +1,13 @@
+# view: a public view record for a secret, and serde's attributes per
+# type and field (ouivibe's 63).
+[dependencies]
+serde = "1"
+
+[generate]
+derives = ["serde::Serialize", "serde::Deserialize"]
+
+[generate.attributes]
+"Pairing::token_hash" = ["serde(skip_serializing, default)"]
+"Versioned::intent" = ["serde(flatten)"]
+"Intent" = ["derive(Default)"]
+"Intent::note" = ["serde(default)"]

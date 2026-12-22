@@ -220,6 +220,10 @@ pub struct Generate {
     /// `[generate.crates.<key>]`: crates written beside the default one,
     /// each from its own model (gap 46).
     pub crates: Vec<Crate>,
+    /// `[generate.attributes]`: Rust attributes on one type written
+    /// (`"Pairing"`) or one field (`"Pairing::token_hash"`), each without
+    /// its `#[…]`: `serde(skip_serializing)`, `derive(Default)` (gap 63).
+    pub attributes: Vec<(String, Vec<String>)>,
     /// The crate of `[generate.crates]` this run writes (`--crate`), none
     /// for the default one: set by the command, not read here.
     pub key: Option<String>,
@@ -280,7 +284,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ),
     ("blame", &["diagnoses", "tries"]),
     ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach", "order", "values"]),
-    ("generate", &["name", "library", "derives", "crates"]),
+    ("generate", &["name", "library", "derives", "crates", "attributes"]),
     ("project", &["exclude", "language"]),
     ("text", &["unicode"]),
     // Its keys are the crates' names.
@@ -493,6 +497,24 @@ pub fn read(text: &str) -> Result<Settings> {
                 ("generate", "library") => {
                     let ways = [("rlib", Library::Rust), ("staticlib", Library::Static), ("cdylib", Library::Dynamic)];
                     s.generate.library = one_of(value, &at, &ways, &fail)?
+                }
+                ("generate", "attributes") => {
+                    let shape = "`[generate.attributes]` gives a type or a field written (`\"Pairing\"`, `\"Pairing::token_hash\"`) its Rust attributes, each without `#[…]`: `\"Pairing::token_hash\" = [\"serde(skip_serializing)\"]`".to_string();
+                    let DeValue::Table(all) = value.get_ref() else { return Err(fail(value.span(), shape)) };
+                    for (key, list) in all {
+                        let attrs = match list.get_ref() {
+                            DeValue::Array(items) => items
+                                .iter()
+                                .map(|a| match a.get_ref() {
+                                    DeValue::String(a) if !a.trim().is_empty() && !a.trim_start().starts_with('#') => Some(a.trim().to_string()),
+                                    _ => None,
+                                })
+                                .collect::<Option<Vec<String>>>(),
+                            _ => None,
+                        };
+                        let attrs = attrs.ok_or_else(|| fail(list.span(), shape.clone()))?;
+                        s.generate.attributes.push((key.get_ref().to_string(), attrs));
+                    }
                 }
                 ("generate", "crates") => {
                     let shape = "`[generate.crates.<key>]` has `model` and `out`, paths from the root, and may have `name` and `library`: `model = \"model/core.mitra\"`, `out = \"gen/rules\"`".to_string();

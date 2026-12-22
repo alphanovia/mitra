@@ -20,6 +20,14 @@ use crate::plan::{Plan, Way};
 use crate::simulation::{Machine, Op, Type};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// What mitra.toml asks of the types written (`[generate]`): derives on
+/// every one, attributes on one type or field by its path.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Asked {
+    pub derives: Vec<String>,
+    pub attributes: Vec<(String, Vec<String>)>,
+}
+
 /// The Rust library, the entries of its programs, and what refuses it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Emitted {
@@ -201,10 +209,12 @@ pub fn emit(
     borrows: &BTreeMap<String, Vec<String>>,
     copies: &BTreeSet<String>,
     root: &str,
-    derives: &[String],
+    asked: &Asked,
 ) -> Emitted {
     // What mitra.toml has every type written derive besides (gap 56).
-    let more: String = derives.iter().map(|d| format!(", {d}")).collect();
+    let more: String = asked.derives.iter().map(|d| format!(", {d}")).collect();
+    // And the attributes it gives one type or field (gap 63).
+    let attrs = |path: &str| -> String { asked.attributes.iter().filter(|(p, _)| p == path).flat_map(|(_, a)| a.iter().map(|a| format!("#[{a}]\n"))).collect() };
     // Names: last segment when unique.
     let mut all: Vec<String> = vec![];
     for p in &model.parts {
@@ -409,17 +419,20 @@ pub fn emit(
                         cx.at = r.name.clone();
                         cx.no("a record with `..`")
                     }
-                    false => format!("    pub {}: {},\n", ident(n), ty(&mut cx, t)),
+                    false => {
+                        let field = attrs(&format!("{tied}::{n}")).lines().map(|l| format!("    {l}\n")).collect::<String>();
+                        format!("{field}    pub {}: {},\n", ident(n), ty(&mut cx, t))
+                    }
                 })
                 .collect();
             // A record that holds its values in order is a tuple struct;
             // it is made `Id { 0: x }`, which Rust reads as `Id(x)`.
             if crate::simulation::positional(r.fields.iter().flatten().map(|(n, _)| n.as_str())) {
                 let holds: Vec<String> = r.fields.iter().flatten().map(|(_, t)| format!("pub {}", ty(&mut cx, t))).collect();
-                body.push_str(&format!("{}{}\npub struct {}{params}({});\n\n", tie(&tied), derives(&cx, &r.name), cx.name(&r.name), holds.join(", ")));
+                body.push_str(&format!("{}{}\n{}pub struct {}{params}({});\n\n", tie(&tied), derives(&cx, &r.name), attrs(&tied), cx.name(&r.name), holds.join(", ")));
                 continue;
             }
-            body.push_str(&format!("{}{}\npub struct {}{params} {{\n{}}}\n\n", tie(&tied), derives(&cx, &r.name), cx.name(&r.name), fields.concat()));
+            body.push_str(&format!("{}{}\n{}pub struct {}{params} {{\n{}}}\n\n", tie(&tied), derives(&cx, &r.name), attrs(&tied), cx.name(&r.name), fields.concat()));
         }
         for e in &part.enums {
             own |= e.name == part.name;
@@ -450,7 +463,7 @@ pub fn emit(
                     (false, None) => variants.push_str(&format!("    {v}({}),\n", ts.join(", "))),
                 }
             }
-            body.push_str(&format!("{}{}\npub enum {}{params} {{\n{variants}}}\n\n", tie(&tied), derives(&cx, &e.name), cx.name(&e.name)));
+            body.push_str(&format!("{}{}\n{}pub enum {}{params} {{\n{variants}}}\n\n", tie(&tied), derives(&cx, &e.name), attrs(&tied), cx.name(&e.name)));
         }
         // Its functions: those a contract asks in that contract's impl.
         let in_impl: BTreeMap<&str, &str> = part.implements.iter().flat_map(|i| i.functions.iter().map(move |f| (f.as_str(), i.contract.as_str()))).collect();

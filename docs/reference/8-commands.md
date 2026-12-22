@@ -340,6 +340,14 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   your tied code is in) by its path from `DIR`, and `generate.lock`
   locks it by its text without those paths: the crate written and its
   lock read the same wherever the folder is checked out.
+- `[generate.attributes]` gives one type or one field written Rust
+  attributes: `"Versioned::intent" = ["serde(flatten)"]`,
+  `"Intent" = ["derive(Default)"]` (on that type only, as `Default` is
+  for a record and no enum). It says how the wire looks, not what the
+  system promises. A secret that must never leave the server is the
+  model's: what leaves is a view record with no field for it, made by a
+  function whose claim says where each field shown comes from
+  (examples/view). A key naming nothing the crate writes refuses (G014).
 - `[generate.crates.KEY]` adds a crate written from another model of the
   root (`model`, `out`, and `name`, `library`): `mitra generate MODEL
   --out DIR` writes the default crate, then each listed one, with the
@@ -710,6 +718,9 @@ system = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]  # explain, 
 name = "wc"            # its name; the project's folder when not said
 library = "rlib"       # its library: "rlib", or also "staticlib" or "cdylib"
 derives = []           # what every record and enum written derives too: ["serde::Serialize", "Hash"]; another crate's must be in [dependencies] (G013)
+[generate.attributes]   # Rust attributes, without `#[…]`, on one type or field written (G014 when it names none)
+"Pairing::token_hash" = ["serde(skip_serializing)"]
+"Intent" = ["derive(Default)"]
 [generate.crates.rules] # another crate, from its own model, written by the same command (`--crate rules` writes it alone)
 model = "core/rules.mitra" # its model, from the root
 out = "gen/rules"      # its folder, from the root

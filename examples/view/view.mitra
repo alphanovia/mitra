@@ -1,0 +1,22 @@
+// A secret kept out of what leaves the server (ouivibe's gap 63, the
+// user's choice: no new feature). The API never returns a `Pairing`: it
+// returns a `PairingView`, a record with no field for the secret, made by
+// `Api::shown`, whose claim says where each field it shows comes from.
+// How the JSON is written (a field flattened, defaulted, never sent) is
+// mitra.toml's `[generate.attributes]`: the wire's shape, not a promise.
+subject record Pairing { label: [~char], token_hash: [~char] }
+
+// What the API returns for a pairing: never its token's hash.
+subject record PairingView { label: [~char] }
+
+subject record Intent { goal: [~char], note: [~char] }
+subject record Versioned { version: i64, intent: Intent }
+
+subject Api {
+    fn shown(p: Pairing) -> v: PairingView {
+        PairingView { label: p.label }
+    } where {
+        fact (Pairing { label: "phone", token_hash: "h" }) -> PairingView { label: "phone" };
+        claim only_label: v.label == p.label;
+    }
+}

@@ -1183,6 +1183,33 @@ fn compiled_bodies_read_as_written_by_hand() {
     assert!(text.contains("7 compiled, 0 linked"), "{text}");
 }
 
+/// `[generate.attributes]`: Rust attributes on one type or field written
+/// (ouivibe's 63); one naming nothing written refuses (G014).
+#[test]
+fn attributes_go_on_the_type_or_field_named() {
+    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("view");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::copy(root.join("examples/view/view.mitra"), project.join("view.mitra")).unwrap();
+    let toml = std::fs::read_to_string(root.join("examples/view/mitra.toml")).unwrap();
+    std::fs::write(project.join("mitra.toml"), &toml).unwrap();
+    let run = || {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "view.mitra", "--out", "gen"]).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    let (code, text) = run();
+    assert_eq!(code, Some(0), "{text}");
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    assert!(lib.contains("    #[serde(skip_serializing, default)]\n    pub token_hash: String,"), "{lib}");
+    assert!(lib.contains("    #[serde(flatten)]\n    pub intent: Intent,"), "{lib}");
+    assert!(lib.contains("serde::Deserialize, Default)]\npub struct Intent"), "{lib}");
+    std::fs::write(project.join("mitra.toml"), toml + "\"Pairing::secret\" = [\"serde(skip)\"]\n").unwrap();
+    let (code, text) = run();
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("error[G014]: `[generate.attributes]` gives `Pairing::secret` attributes, and the crate writes no type or field `Pairing::secret`"), "{text}");
+}
+
 /// `[generate.crates.KEY]`: one command writes the default crate and
 /// each listed one, each with its own name, folder and work folder
 /// (ouivibe's 46).

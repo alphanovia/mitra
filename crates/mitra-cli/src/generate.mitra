@@ -52,6 +52,9 @@ subject Generate {
             // Rules with bodies only, compiled: the shapes of ouivibe's
             // compile report, their Rust held to clippy and fmt.
             ("rules", Ending::Written),
+            // A public view for a secret, serde's attributes per type and
+            // field in mitra.toml (ouivibe's 63).
+            ("view", Ending::Written),
             ("linked", Ending::Written),
             // Two functions to write: what one gives only tests of an evals
             // block say, the other a claim on an empty text. Both are tasked:

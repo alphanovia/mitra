@@ -715,7 +715,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                                 mitra_lang::plan::checked(&mut p, &mitra_lang::search::mc(&m, &search, None));
                                 mitra_lang::plan::checked(&mut p, &mitra_lang::search::search(&m, &search, true));
                                 let (empty, lent) = (BTreeMap::new(), BTreeMap::new());
-                                let refused = mitra_lang::emit::emit(&m, &p, &empty, &empty, &lent, &BTreeSet::new(), "", &[]).refused;
+                                let refused = mitra_lang::emit::emit(&m, &p, &empty, &empty, &lent, &BTreeSet::new(), "", &mitra_lang::emit::Asked::default()).refused;
                                 let said: Vec<(String, String)> = p
                                     .blocked
                                     .iter()
@@ -1696,7 +1696,30 @@ fn emit_out(
         out!("error[{}]: `[generate] derives` asks `{d}` of every type written, and {why}", mitra_lang::catalogue::G013);
         return Ok(ExitCode::from(1));
     }
-    let mut emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &copies, &root.display().to_string(), &settings.derives);
+    // Each attribute of mitra.toml on a type or a field the crate writes
+    // (G014 otherwise: an attribute on nothing is said, never dropped).
+    let mut types: BTreeSet<String> = BTreeSet::new();
+    for p in &model.parts {
+        for (name, fields) in p.records.iter().map(|r| (&r.name, r.fields.clone().unwrap_or_default().into_iter().map(|(n, _)| n).collect::<Vec<_>>())).chain(p.enums.iter().map(|e| (&e.name, vec![]))) {
+            let path = match *name == p.name {
+                true => p.name.clone(),
+                false => mitra_lang::model::Path::to(&[&p.name, mitra_lang::model::own(name)]).to_string(),
+            };
+            // Your type, tied: the crate uses it, and writes no attribute.
+            if ties.contains_key(&path) {
+                continue;
+            }
+            for f in fields {
+                types.insert(format!("{path}::{f}"));
+            }
+            types.insert(path);
+        }
+    }
+    if let Some((at, _)) = settings.attributes.iter().find(|(at, _)| !types.contains(at)) {
+        out!("error[{}]: `[generate.attributes]` gives `{at}` attributes, and the crate writes no type or field `{at}`: name a record or enum of the model (`Pairing`), or one of its fields (`Pairing::token_hash`)", mitra_lang::catalogue::G014);
+        return Ok(ExitCode::from(1));
+    }
+    let mut emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &copies, &root.display().to_string(), &mitra_lang::emit::Asked { derives: settings.derives.clone(), attributes: settings.attributes.clone() });
     // A function overridden because a check refused its compiled Rust:
     // what the check said, in its task.
     for t in emitted.tasks.iter_mut().filter(|t| !t.draft.is_empty()) {
