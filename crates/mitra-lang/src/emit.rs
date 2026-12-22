@@ -691,7 +691,20 @@ fn std_imports(text: &str) -> Vec<&'static str> {
             !word(before) && !word(after) && !qualified && (!call || after == Some('(') || (name == "world" && text[k..].starts_with("world::")))
         })
     };
-    let defined = |name: &str| ["pub struct ", "pub enum ", "pub trait ", "pub fn "].iter().any(|d| text.contains(&format!("{d}{name}"))) || text.contains(&format!(" as {name};"));
+    // Declared here, or taken from your code by a `use` (`pub use
+    // ouivibe::Exit;`, `{Exit, Level}`, `x as Exit`): yours, not std's
+    // (ouivibe's 62: both imported was E0252).
+    let used = |name: &str| {
+        text.lines().map(str::trim).filter(|l| l.starts_with("use ") || l.starts_with("pub use ")).any(|l| {
+            let l = l.trim_end_matches(';');
+            let last = |item: &str| item.rsplit(" as ").next().unwrap_or(item).rsplit("::").next().unwrap_or(item).trim() == name;
+            match l.split_once('{') {
+                Some((_, inside)) => inside.trim_end_matches('}').split(',').any(last),
+                None => last(l),
+            }
+        })
+    };
+    let defined = |name: &str| ["pub struct ", "pub enum ", "pub trait ", "pub fn "].iter().any(|d| text.contains(&format!("{d}{name}"))) || used(name);
     let mut out: Vec<&str> = vec![];
     out.extend(TYPES.iter().filter(|t| named(t, false) && !defined(t)));
     out.extend(FNS.iter().filter(|f| named(f, true) && !defined(f)));
@@ -2795,5 +2808,18 @@ fn method(m: &str, items: &[String]) -> String {
         Some((recv, rest)) if atom(recv) => format!("{recv}.{}({})", ident(m), rest.join(", ")),
         Some((recv, rest)) => format!("({recv}).{}({})", ident(m), rest.join(", ")),
         None => format!("{}()", ident(m)),
+    }
+}
+
+#[cfg(test)]
+mod std_imports_tests {
+    /// A std type your code stands in for, taken by `pub use`, is not
+    /// imported from mitra-std too (ouivibe's 62: E0252).
+    #[test]
+    fn a_type_taken_from_your_code_is_not_imported() {
+        let text = "pub use ouivibe::Exit;\npub use ouivibe::state::Exit as Exit2;\nimpl App {\n    pub fn main(args: &[String]) -> Exit {\n        Exit::Success\n    }\n}\n";
+        assert!(!super::std_imports(text).contains(&"Exit"), "{:?}", super::std_imports(text));
+        let text = "pub use ouivibe::{Exit, Level};\nfn f() -> Exit { Exit::Success }\n";
+        assert!(!super::std_imports(text).contains(&"Exit"), "{:?}", super::std_imports(text));
     }
 }
