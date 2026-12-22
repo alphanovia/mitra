@@ -692,6 +692,17 @@ fn split_tests(text: &str) -> (String, String) {
 /// function before `(`), a trait where its method is called; none the
 /// text itself defines.
 fn std_imports(text: &str) -> Vec<&'static str> {
+    // Code only: a name in a comment (`/// … on Disk`) or a text is no use
+    // of it (ouivibe's 54: `Disk` and `Fs` imported, unused).
+    let code: String = text
+        .lines()
+        .map(|l| match l.find("//") {
+            Some(k) if !l[..k].contains('"') => &l[..k],
+            _ => l,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let text = code.as_str();
     const TYPES: [&str; 10] = ["BigInt", "BigRational", "Exit", "IoError", "Stdio", "Fs", "Clock", "Terminal", "Disk", "SystemClock"];
     const FNS: [&str; 7] = ["exit_code", "place", "at", "join", "items", "walk", "world"];
     const TRAITS: [(&str, &str); 5] = [("Decoded", "decoded"), ("At", "at_place"), ("Joined", "joined"), ("Items", "items"), ("Walk", "walk")];
@@ -916,7 +927,7 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
         .iter()
         .enumerate()
         .map(|(k, (n, _))| match (n == "self", lent_here.get(k) == Some(&true), theirs.get(k).is_some_and(|t| t.starts_with('&'))) {
-            (true, _, _) => "self.clone()".to_string(),
+            (true, _, _) => named(cx, "self").text,
             (_, false, true) => ident(n),
             _ => named(cx, n).text,
         })
@@ -1360,6 +1371,11 @@ fn renamed_self(rust: &str) -> String {
                 continue;
             }
             quoted = c != '"';
+        } else if c == '*' && cs[k + 1..].starts_with(&['s', 'e', 'l', 'f']) && !word(k + 5) && cs.get(k + 5) != Some(&'.') && (k == 0 || !word(k - 1)) {
+            // `*self`, a `Copy` part copied out of `&self`: in a test, the
+            // part's value is owned, `this` (ouivibe's 61).
+            k += 1;
+            continue;
         } else if cs[k..].starts_with(&['s', 'e', 'l', 'f']) && !word(k + 4) && (k == 0 || !(word(k - 1) || cs[k - 1] == '#')) {
             out.push_str("this");
             k += 4;
@@ -1861,7 +1877,12 @@ fn is_block(code: &str) -> bool {
 /// reference (`to_owned`: `&str` to `String`), any other cloned.
 fn named(cx: &Cx, n: &str) -> R {
     if n == "self" {
-        return r("self.clone()".to_string(), POST);
+        // A part whose value is `Copy`: copied out of `&self`, not cloned
+        // (ouivibe's 61 and 58: clippy's clone_on_copy).
+        return match self_copied(cx) {
+            true => r("*self".to_string(), UNARY),
+            false => r("self.clone()".to_string(), POST),
+        };
     }
     let id = ident(n);
     if cx.scope.iter().rposition(|(m, _, _)| m == n).is_some_and(|k| cx.moved.contains(&k)) {
@@ -1873,6 +1894,12 @@ fn named(cx: &Cx, n: &str) -> R {
         Some((_, true)) => r(format!("{id}.to_owned()"), POST),
         _ => r(format!("{id}.clone()"), POST),
     }
+}
+
+/// Whether `self`, in the function being written, is a value of a part
+/// whose type is `Copy`.
+fn self_copied(cx: &Cx) -> bool {
+    cx.at.rsplit_once("::").is_some_and(|(part, _)| cx.copies.contains(part))
 }
 
 /// An operand compared where it is: a place read in place (lent: what
@@ -2153,6 +2180,24 @@ fn rx(cx: &mut Cx, e: &Expression<Op>) -> R {
                 return r(cx.no("a record made in part (`..`)"), POST);
             }
             let labels: Vec<String> = rec.fields.iter().map(|(n, _)| n.clone()).collect();
+            // `R { a: x, ..f(y) }`: the fields read from one value that is
+            // not a place are Rust's update form, the value made once, not
+            // once per field (ouivibe's 59).
+            let from = |k: usize| match args.get(k).map(|x| &x.body) {
+                Some(Expression::Apply(Op::Field(f), b)) if b.len() == 1 && labels.get(k) == Some(f) && place(cx, &b[0].body).is_none() => Some(b[0].body.clone()),
+                _ => None,
+            };
+            let base = (0..args.len()).find_map(from);
+            if let Some(base) = base.filter(|b| (0..args.len()).filter(|k| from(*k).as_ref() == Some(b)).count() > 1) {
+                let stated: Vec<usize> = (0..args.len()).filter(|k| from(*k).as_ref() != Some(&base)).collect();
+                let made = rx(cx, &base).text;
+                if stated.is_empty() {
+                    return r(made, POST);
+                }
+                let labels: Vec<String> = stated.iter().map(|k| labels[*k].clone()).collect();
+                let items: Vec<String> = stated.iter().map(|k| a(cx, *k)).collect();
+                return R { text: format!("{} {{ {}, ..{made} }}", cx.name(&rec.name), fields_made(&labels, &items)), prec: POST, bare: true };
+            }
             let items: Vec<String> = (0..args.len()).map(|k| a(cx, k)).collect();
             R { text: format!("{} {{ {} }}", cx.name(&rec.name), fields_made(&labels, &items)), prec: POST, bare: true }
         }
@@ -2726,8 +2771,11 @@ fn lend_to(kind: &str, i: &str) -> String {
 /// for `x.to_owned()` (lent already), `"…"` for a literal text, `&[…]`
 /// for a literal list, else `&` and the value.
 fn lend(i: &str) -> String {
-    if i == "self.clone()" {
+    if i == "self.clone()" || i == "*self" {
         return "self".to_string();
+    }
+    if let Some(name) = i.strip_prefix('*').filter(|n| simple(n)) {
+        return name.to_string();
     }
     if let Some(name) = i.strip_suffix(".clone()").filter(|n| simple(n)) {
         return format!("&{name}");
@@ -2754,6 +2802,14 @@ fn owned(i: &str) -> String {
         false if atom(i) => format!("{i}.clone()"),
         false => format!("({i}).clone()"),
     }
+}
+
+/// A record made in place, perhaps lent: `R { a: 1 }`, `&m::R { .. }`.
+/// Called on, it is put in brackets: Rust refuses a struct literal
+/// bare in the condition of an `if` (ouivibe's 59).
+fn made(i: &str) -> bool {
+    let rest = i.trim_start_matches('&').trim_start_matches(|c: char| c.is_alphanumeric() || c == '_' || c == ':');
+    rest.len() < i.trim_start_matches('&').len() && rest.starts_with(" {") && rest.ends_with('}')
 }
 
 /// A name or a field of one: `x`, `self.items`.
@@ -2818,7 +2874,7 @@ fn receiver(mut items: Vec<String>, places: &[Option<Place>]) -> Vec<String> {
 
 fn method(m: &str, items: &[String]) -> String {
     match items.split_first() {
-        Some((recv, rest)) if atom(recv) => format!("{recv}.{}({})", ident(m), rest.join(", ")),
+        Some((recv, rest)) if atom(recv) && !made(recv) => format!("{recv}.{}({})", ident(m), rest.join(", ")),
         Some((recv, rest)) => format!("({recv}).{}({})", ident(m), rest.join(", ")),
         None => format!("{}()", ident(m)),
     }
@@ -2834,5 +2890,8 @@ mod std_imports_tests {
         assert!(!super::std_imports(text).contains(&"Exit"), "{:?}", super::std_imports(text));
         let text = "pub use ouivibe::{Exit, Level};\nfn f() -> Exit { Exit::Success }\n";
         assert!(!super::std_imports(text).contains(&"Exit"), "{:?}", super::std_imports(text));
+        // Named in a comment only: no use (ouivibe's 54).
+        let text = "/// Reads the backlog from Disk, through Fs.\npub fn f() -> i64 {\n    1 // not Clock\n}\n";
+        assert!(super::std_imports(text).is_empty(), "{:?}", super::std_imports(text));
     }
 }

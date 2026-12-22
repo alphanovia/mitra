@@ -661,13 +661,28 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 let mut now = texts.clone();
                 let mut lines: BTreeMap<String, (String, usize, usize)> = BTreeMap::new();
                 let mut failed: Vec<(String, String)> = vec![];
-                for b in &written {
+                // From the last in each file up: a body spliced moves the
+                // lines below it, not those above, where the next goes
+                // (ouivibe's 57: each landed on another function).
+                let mut order: Vec<&bodies::Body> = written.iter().collect();
+                order.sort_by(|a, b| (&a.file, b.line).cmp(&(&b.file, a.line)));
+                let mut moved: Vec<(String, usize, i64)> = vec![];
+                for b in order {
+                    let before = now.get(&b.file).map_or(0, |t| t.lines().count()) as i64;
                     match bodies::splice(&mut now, b) {
                         Ok((from, to)) => {
                             lines.insert(b.id.clone(), (b.file.clone(), from, to));
+                            let after = now.get(&b.file).map_or(0, |t| t.lines().count()) as i64;
+                            moved.push((b.file.clone(), b.line, after - before));
                         }
                         Err(e) => failed.push((b.id.clone(), e)),
                     }
+                }
+                // Each body's lines, moved by the bodies spliced above it.
+                for (file, from, to) in lines.values_mut() {
+                    let shift: i64 = moved.iter().filter(|(f, at, _)| f == file && *at < *from).map(|(_, _, d)| d).sum();
+                    *from = (*from as i64 + shift).max(1) as usize;
+                    *to = (*to as i64 + shift).max(1) as usize;
                 }
                 if failed.is_empty() {
                     let src = now.get(&shown).cloned().unwrap_or_default();

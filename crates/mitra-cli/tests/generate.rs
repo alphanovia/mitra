@@ -646,6 +646,35 @@ fn the_users_crate_is_called_as_it_is_written() {
     std::fs::remove_dir_all(&project).ok();
 }
 
+/// Two tasks answered by bodies in Mitra of several lines each: each is
+/// written into its own function (ouivibe's 57: the second landed on
+/// another, by the line it had before the first moved it).
+#[test]
+fn bodies_of_several_lines_each_go_to_their_function() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("two-bodies");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        project.join("m.mitra"),
+        "subject Twice {\n    // Twice what it is given.\n    fn double(x: integer) -> y: integer where {\n        fact (2) -> 4;\n    }\n\n    // Thrice what it is given: as the fn above does, once more.\n    fn triple(x: integer) -> y: integer where {\n        fact (2) -> 6;\n    }\n\n    // Four times.\n    fn quad(x: integer) -> y: integer where {\n        fact (2) -> 8;\n    }\n}\n",
+    )
+    .unwrap();
+    let generate = |extra: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "m.mitra", "--out", "gen"]).args(extra).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    assert_eq!(generate(&[]).0, Some(3));
+    for (id, body) in [("twice__double", "let a = x;\n    let b = x;\n    a + b"), ("twice__triple", "let a = x;\n    let b = x + x;\n    a + b"), ("twice__quad", "let a = x + x;\n    let b = a;\n    a + b")] {
+        let file = project.join(format!(".mitra/generate/bodies/{id}.mitra"));
+        let stub = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, stub.replace("    _\n", &format!("    {body}\n"))).unwrap();
+    }
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("3 locked, 0 to write"), "{text}");
+}
+
 /// A task answered by a body in Mitra (the user's shape, 2026-12-19):
 /// checked in the work model with every check of the model, compiled
 /// when it holds, kept in the crate written (`DIR/model/ID.mitra`,
@@ -1333,4 +1362,27 @@ fn a_fold_moves_what_it_carries() {
     let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
     assert!(lib.contains("let l = carried;"), "{lib}");
     assert!(!lib.contains("l.clone()"), "{lib}");
+}
+
+/// A record made in place and called on is put in brackets (rustfmt
+/// refuses it bare in an `if`), `R { a, ..f(x) }` makes `f(x)` once,
+/// and a `Copy` part's `self` is copied, not cloned (ouivibe's 59, 61):
+/// every body compiles, clippy and rustfmt clean.
+#[test]
+fn records_made_in_place_pass_the_checks() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("made-in-place");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(project.join("m.mitra"), "subject Lease {\n    record { holder: i64, until: i64, kind: i64 }\n\n    fn free(self, at: i64) -> b: bool { Lease { holder: 0, until: self.until, kind: self.kind }.holds(at) }\n\n    fn holds(self, at: i64) -> b: bool { at < self.until }\n\n    fn same(self) -> l: Lease { self } where {\n        claim kept: l == self;\n    }\n\n    fn take(self, who: i64, at: i64) -> l: Lease {\n        if (Lease { holder: who, until: self.until, kind: self.kind }).holds(at) { Lease { holder: who, until: if at < 1000 { at + 1 } else { at }, kind: self.kind } } else { self }\n    }\n\n    fn renew(self, at: i64) -> l: Lease {\n        Lease { until: at, ..self.moved(1) }\n    }\n\n    fn moved(self, by: i64) -> l: Lease { Lease { holder: self.holder, kind: self.kind, until: if by < 1000 && self.until < 1000 && by > 0 && self.until > 0 { self.until + by } else { self.until } } }\n}\n").unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "m.mitra", "--out", "gen"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&o.stderr));
+    assert!(text.contains("0 generated"), "{text}");
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    assert!(lib.contains("..self.moved(1i64)"), "{lib}");
+    assert!(!lib.contains("self.moved(1i64).holder"), "{lib}");
+    assert_eq!(lib.replace(['\n', ' '], "").matches("kind:self.kind}).holds(at)").count(), 2, "{lib}");
+    assert!(lib.contains("*self\n"), "{lib}");
+    assert!(!lib.contains("self.clone()"), "{lib}");
 }

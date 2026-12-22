@@ -41,7 +41,7 @@ pub const STUB: &str = "_";
 /// The signature of the function whose text is `fn_text` (from its
 /// `fn`): up to its `where`, or its `;`, or its body's `{`.
 pub fn signature(fn_text: &str) -> String {
-    let at = fn_text.find("fn ").unwrap_or(0);
+    let at = fn_at(fn_text).unwrap_or(0);
     let text = &fn_text[at..];
     let end = sig_end(text).unwrap_or(text.len());
     text[..end].trim_end().to_string()
@@ -104,12 +104,29 @@ fn block_end(text: &str, open: usize) -> Option<usize> {
 fn parts(written: &str) -> Option<(String, String)> {
     let lines: Vec<&str> = written.lines().filter(|l| !l.trim_start().starts_with("//")).collect();
     let text = lines.join("\n");
-    let at = text.find("fn ")?;
+    let at = fn_at(&text)?;
     let text = &text[at..];
     let end = sig_end(text)?;
     let open = text[end..].find('{')? + end;
     let close = block_end(text, open)?;
     Some((text[..end].trim_end().to_string(), text[open..close].to_string()))
+}
+
+/// Where the first `fn` of `text` is, a word on a line that is not a
+/// comment: `// as the fn above does` above a function is not it
+/// (ouivibe's 57).
+fn fn_at(text: &str) -> Option<usize> {
+    let mut start = 0;
+    for line in text.split_inclusive('\n') {
+        if !line.trim_start().starts_with("//") {
+            let found = line.match_indices("fn ").find(|(k, _)| *k == 0 || !line[..*k].ends_with(|c: char| c.is_alphanumeric() || c == '_'));
+            if let Some((k, _)) = found {
+                return Some(start + k);
+            }
+        }
+        start += line.len();
+    }
+    None
 }
 
 /// Whether a written file still holds the stub (its body is `_`).
@@ -149,7 +166,7 @@ pub fn splice(texts: &mut BTreeMap<String, String>, b: &Body) -> Result<(usize, 
         return Err("no body: write the function's signature, then its body in `{ … }`".to_string());
     };
     let start: usize = text.lines().take(b.line.saturating_sub(1)).map(|l| l.len() + 1).sum();
-    let from = start + text[start..].find("fn ").ok_or("the function is not in the model's file")?;
+    let from = start + fn_at(&text[start..]).ok_or("the function is not in the model's file")?;
     let rest = &text[from..];
     let end = sig_end(rest).ok_or("the function is not in the model's file")?;
     let model_sig = &rest[..end];
