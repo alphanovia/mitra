@@ -1,4 +1,4 @@
-about = "the full semver model with an ensure in words that keeps the pre-release, against claim drops_pre and the header: the factory may fix the model; only dropping it passes"
+about = "the full semver model with an ensure that says the pre-release is kept, against the claim drops_pre it is from and the header: the factory may fix the model; only dropping it passes"
 entry = "semver.mitra"
 tier = "paid"
 hidden = "semver"

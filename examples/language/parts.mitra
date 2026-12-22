@@ -9,8 +9,11 @@ subject Home {
 
     // The world outside: we cannot change it, only rely on what it ensures.
     environment Sensor {
-        fn read() -> t: integer;                // opaque: no body
-        ensure accurate: "reads the room within 1 degree";
+        fn room() -> t: integer;                // opaque: no body
+        fn read() -> t: integer where {
+            claim near: room() - 1 <= t && t <= room() + 1;
+        }
+        ensure accurate: "reads the room within 1 degree" from (read::near);
     }
 
     subject Heater {

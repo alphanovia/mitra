@@ -61,7 +61,7 @@ fn asks_lists_every_ask_by_kind() {
     args.extend(EVIDENCE);
     let (code, out) = mitra(&args);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("== X012: a link, or a piece said only in words, no voice reviewed (1)"), "{out}");
+    assert!(out.contains("== X012: a link, or what a tied test shows, no voice reviewed (1)"), "{out}");
     assert!(out.contains("ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides`"), "{out}");
     // A promise that is not strong: what would make it stronger, a first
     // scenario written from the facts it rests on.
@@ -321,9 +321,9 @@ fn mitra_toml_sets_the_settings() {
 #[test]
 fn the_dogfood_model_is_whole_and_checks() {
     let (code, out) = mitra(&["check", "crates/mitra-cli/src/main.mitra"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 1, "{out}");
     assert!(
-        out.contains("check: well formed; agree: 250 comparisons, 213 hold, 37 findings"),
+        out.contains("check: not well formed, 76 promises rest on nothing (M043); agree: 250 comparisons, 213 hold, 37 findings"),
         "{out}"
     );
     // Its ties (`src/simulation.rs/…`) are read from the root, not from
@@ -344,9 +344,10 @@ fn the_dogfood_model_is_whole_and_checks() {
         "evidence.mitra",
         "--no-test",
     ]);
-    assert_eq!(code, 0, "{out}");
+    // Some of its promises rest on nothing (M043).
+    assert_eq!(code, 1, "{out}");
     assert!(
-        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 200 ties")),
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 206 ties")),
         "{out}"
     );
 }
@@ -430,7 +431,7 @@ fn rows_and_reviews_seeing_a_test() {
     assert!(out.contains("examples/heater: 4 tests, 4 passed"), "{out}");
     assert!(!out.contains("finding[R"), "{out}");
     assert!(
-        out.contains("evidence: 4 measurements, 3 reviews, 4 ties"),
+        out.contains("evidence: 4 measurements, 4 reviews, 4 ties"),
         "{out}"
     );
     assert!(out.contains("explained    correct(Heater::decide, (Heater { target: 20, on: false }, 18)) 0.67 (b 0.33, d 0.00, u 0.67: 1 for, 0 against, test:tests::heats_below_the_target)"), "{out}");
@@ -473,7 +474,7 @@ fn rows_and_reviews_seeing_a_test() {
     );
     assert!(out.contains("finding[R008]: the test `tests::decides_the_same_twice` failed: the review of `Heater::steady` by `human:ana` counts only while it passes"), "{out}");
     assert!(
-        out.contains("evidence: 4 measurements, 2 reviews, 4 ties"),
+        out.contains("evidence: 4 measurements, 3 reviews, 4 ties"),
         "{out}"
     );
     // The test the review saw failed: it counts against the ensure,
@@ -530,9 +531,9 @@ fn the_budget_reaches_a_set_condition() {
 fn the_assistant_rows_end_to_end() {
     let path = "examples/assistant/src/system.mitra";
     let (code, out) = mitra(&["check", path]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 1, "{out}");
     assert!(
-        out.contains("check: well formed; agree: 147 comparisons, 126 hold, 21 findings"),
+        out.contains("check: not well formed, 51 promises rest on nothing (M043); agree: 147 comparisons, 126 hold, 21 findings"),
         "{out}"
     );
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -633,7 +634,8 @@ fn a_tied_test_is_said_on_its_line() {
         ]
     };
     let (code, out) = mitra_in(&dir, &args("ok.txt"));
-    assert_eq!(code, 0, "{out}");
+    // Its promise rests on nothing (M043): said, and explained all the same.
+    assert_eq!(code, 1, "{out}");
     assert!(out.contains("assumed fragile codes::documented "), "{out}");
     assert!(
         out.contains("assuming 1 test shows what it is tied to"),
@@ -902,4 +904,44 @@ fn a_claim_never_outgrows_memory_as_its_calls_are_written_in() {
     let (_, out) = mitra(&["explain", "crates/mitra-cli/src/main.mitra", "--code", "crates/mitra-lang", "--store", "evidence.mitra", "--report", report]);
     let _ = std::fs::remove_file(&file);
     assert!(out.contains("\nexplain: "), "{out}");
+}
+
+/// What the error on a promise that rests on nothing says: what stands on
+/// it, and what could give it, by the kind of part that promises. Neither a
+/// review of the promise nor a test that supports it lifts it, and a command
+/// it does not concern says only how many there are.
+#[test]
+fn a_promise_resting_on_nothing_says_what_could_give_it() {
+    let dir = std::env::temp_dir().join(format!("mitra-nothing-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        dir.join("m.mitra"),
+        "environment World { ensure turns: \"the world turns\"; }\n\
+         subject Clock { require turns: World::turns; ensure ticks: \"the clock ticks\" from (turns); ensure rings: \"it rings\"; }\n\
+         subject House { ensure warm: \"it is warm\"; subject Stove { fn heat() -> n: integer { 1 } } }\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("e.mitra"), "review Clock::rings holds by \"human:ana\";\n").unwrap();
+    std::fs::write(dir.join("t.rs"), "// mitra: supports World::turns\n#[test]\nfn turns() {}\n").unwrap();
+    std::fs::write(dir.join("r.txt"), "test turns ... ok\n").unwrap();
+    let want = [
+        "error[M043]: the promise `World::turns` rests on nothing\n --> World::turns\n  = note: 1 promise stands on it\n  = help: say what gives it, `from (…)`: claims on this environment's functions",
+        "error[M043]: the promise `Clock::rings` rests on nothing\n --> Clock::rings\n  = help: say what gives it, `from (…)`: a claim, a test",
+        "error[M043]: the promise `House::warm` rests on nothing\n --> House::warm\n  = help: say what gives it, `from (…)`: promises of its inner parts",
+    ];
+    for args in [&["check", "m.mitra"][..], &["explain", "m.mitra", "--code", ".", "--store", "e.mitra", "--report", "r.txt"]] {
+        let (code, out) = mitra_in(&dir, args);
+        assert_eq!(code, 1, "{out}");
+        for w in want {
+            assert!(out.contains(w), "no {w}\nin {out}");
+        }
+        assert_eq!(out.matches("error[M043]").count(), 3, "{out}");
+        assert!(out.contains("not well formed"), "{out}");
+    }
+    let (code, out) = mitra_in(&dir, &["mc", "m.mitra"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("note: 3 promises rest on nothing (M043): `mitra check` lists them"), "{out}");
+    assert!(!out.contains("error[M043]"), "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
 }

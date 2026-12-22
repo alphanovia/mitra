@@ -16,8 +16,8 @@ fails when they drift.
 
 ```text
 environment sun {
-    fn light() -> w: rational;                                 // opaque
-    ensure shines: "at least 200 W/m² at noon";
+    fn light() -> w: rational where { claim bright: w >= 200.0; }   // opaque
+    ensure shines: "at least 200 W/m² at noon" from (light::bright);
 }
 
 subject record Drop at "src/drop.rs/Drop" { h: rational, v: rational } where {

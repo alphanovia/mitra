@@ -88,7 +88,8 @@ environment NamedEnvironment {
         claim positive: m >= 1;
     }
     fn opaque_effect(text: [~char]) -> done: ();
-    ensure reliable: "the environment answers every call";
+    ensure reliable: "the environment answers with one unit or more"
+        from (opaque_function::positive);
 }
 
 // A part of the system you build.
@@ -306,8 +307,8 @@ subject NamedPartOfTheSystem {
 // A part made of parts: an outer part holds only parts, requires,
 // ensures and end-to-end rows. A part that fulfils a contract says so.
 subject NamedOuterPart {
-    ensure measured: "every inner part is measured in whole units"
-        from (InnerPart::whole);
+    ensure measured: "every inner part measures more than it is given"
+        from (InnerPart::above);
 
     subject InnerPart {
         record { scale: integer } where {
@@ -318,12 +319,15 @@ subject NamedOuterPart {
         // takes `Unit` from there. Check reads `lighter` of them.
         impl AMeasure {
             type Unit = integer;
-            fn measure(self, u: integer) -> n: integer { u + self.scale }
+            fn measure(self, u: integer) -> n: integer { u + self.scale } where {
+                claim above: n >= u + 1;
+            }
         }
         impl AWeight {
             fn weight(self, u: integer) -> w: integer { u + self.scale - 1 }
         }
-        ensure whole: "it measures in whole units";
+        ensure above: "it measures one more than it is given, at least"
+            from (measure::above);
     }
 }
 

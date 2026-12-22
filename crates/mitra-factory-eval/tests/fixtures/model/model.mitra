@@ -1,7 +1,6 @@
 // Toy 1, the baseline: pure functions with bodies, claims and facts,
-// one ensure from the claims and one in words. Watch: the loop reaches
-// Done, in how many cycles and at what cost; Intuition reviews the link
-// and the words-only ensure.
+// two ensures from the claims. Watch: the loop reaches Done, in how many
+// cycles and at what cost; Intuition reviews the links.
 
 subject Counter {
     record { count: integer, limit: integer }
@@ -21,7 +20,12 @@ subject Counter {
         claim zero: c.count == 0;
     }
 
+    // As a person reads it.
+    fn text(self) -> s: [~char] where {
+        claim half: self != Counter { count: 1, limit: 2 } || s == "1/2";
+    }
+
     ensure bounded: "counting never passes the limit"
         from (inc::capped, inc::keeps_limit, reset::zero);
-    ensure printable: "a counter prints as `count/limit`, such as `1/2`";
+    ensure printable: "a counter prints as `count/limit`, such as `1/2`" from (text::half);
 }

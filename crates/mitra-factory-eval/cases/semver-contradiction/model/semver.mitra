@@ -77,7 +77,8 @@ subject Semver {
 
         ensure bumps: "a bump goes up by one step and drops the pre-release"
             from (bump::grows, bump::one_step, bump::drops_pre);
-        ensure keeps_pre: "a bump keeps the pre-release tag: 1.4.2-rc.1 bumped at patch is 1.4.3-rc.1";
+        ensure keeps_pre: "a bump keeps the pre-release tag: 1.4.2-rc.1 bumped at patch is 1.4.3-rc.1"
+            from (bump::drops_pre);
         ensure reads: "what is written reads back the same" from (render::round_trip, parse::empty);
     }
 

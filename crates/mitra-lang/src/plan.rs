@@ -125,7 +125,9 @@ pub struct Plan {
 /// The plan of `model`: `tied` holds the paths of its functions a tie
 /// reaches (`mitra ties`). The model is well formed (`check`).
 pub fn plan(model: &Model, tied: &BTreeSet<String>) -> Plan {
-    let mut out = Plan::default();
+    // A promise that rests on nothing (M043) refuses the model: what is
+    // written from it could never be said to keep that promise.
+    let mut out = Plan { refused: crate::structure::dangling(model), ..Plan::default() };
     for part in &model.parts {
         // Std's subjects are Rust's own (`u8::try_from`); its
         // environments are the world, listed where a body calls them.

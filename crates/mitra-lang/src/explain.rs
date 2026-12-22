@@ -849,7 +849,6 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
         }
         // A test tied to it: that it shows the sentence, until a
         // review of the ensure seeing the test says so (finding 1).
-        let mut tied = false;
         for s in ledger.supports.iter().filter(|s| &s.prop == at) {
             let seen = ledger.reviews.iter().enumerate().any(|(j, r)| {
                 r.from.is_none()
@@ -857,7 +856,6 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
                     && r.seeing.contains(&s.by)
                     && !refused.contains(&Path::to(&["reviews", &j.to_string()]))
             });
-            tied = true;
             if seen {
                 answered += 1;
                 continue;
@@ -877,23 +875,6 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
                 line: format!("review {at} holds by \"human:<name>\" seeing \"{}\" at {:?};", s.by, pins.pin_of(at, None)),
                 blocking: false,
             });
-        }
-        if let Item::Ensure(e) = item {
-            if e.from.is_empty() && !tied && reviewed.contains(&(at, &None)) {
-                answered += 1;
-            }
-            if e.from.is_empty() && !tied && !reviewed.contains(&(at, &None)) {
-                asks.push(Ask {
-                    code: X012,
-                    at: at.clone(),
-                    from: None,
-                    message: format!(
-                        "only words say `{at}`, and nothing below gives it: review it, seeing the test that shows it if one does"
-                    ),
-                    line: format!("review {at} holds by \"human:<name>\" seeing \"test:<name>\" at {:?};", pins.pin_of(at, None)),
-                    blocking: false,
-                });
-            }
         }
     }
     (asks, answered)

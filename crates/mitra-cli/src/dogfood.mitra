@@ -13,13 +13,14 @@ subject Dogfood {
     fn contradicted(p: Project) -> n: i64;
     fn contradicted_in_model(p: Project) -> n: i64;
 
-    ensure own: "Mitra's own model is well formed, nothing of Mitra's code contradicts it, and in the model only what is known to be: `reader::nothing_dropped`, which a review says fails" from (own);
+    ensure own: "what check refuses of Mitra's own model is only the promises known to rest on nothing, whose number may only go down, nothing of Mitra's code contradicts it, and in the model only what is known to be: `reader::nothing_dropped`, which a review says fails" from (own);
 
     evals own {
         live Repository;
         test holds {
             when let p = Repository::project("mitra");
-            then Dogfood::errors(p) == 0;
+            // Each a promise that rests on nothing. Down to 0, never up.
+            then Dogfood::errors(p) == 76;
             then Dogfood::contradicted(p) == 0;
             then Dogfood::contradicted_in_model(p) == 1;
         }

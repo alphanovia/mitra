@@ -1,0 +1,65 @@
+// Which promise rests on what, read from the model's links alone, with no
+// evidence. A promise with no `from` rests on nothing: it is only its
+// sentence, and no test or measurement can reach it through the model. That
+// is an error of its own kind: every name and type is right, so the rest
+// of the model still reads, and `check` and `explain` go on with it.
+//
+// An environment's promise is no exception. The world cannot be proved, but
+// what is relied on can be claimed on its functions and measured there.
+
+subject structure {
+    ensure grounded: "each promise that rests on nothing is an error, an environment's like any other, whatever is built on it, and no other promise is"
+        from (grounded_runs);
+    ensure carried: "the error says how many promises stand on it, through any number of links"
+        from (carried_runs);
+
+    evals grounded_scenarios {
+        live Mitra;
+
+        test grounded_runs for (m: [~char], want: [[~char]]) in [
+            // Of a subject; of an environment; of both.
+            ("subject a { ensure e: \"e\"; }", ["M043 a::e"]),
+            ("environment w { ensure e: \"e\"; }", ["M043 w::e"]),
+            ("environment w { ensure e: \"e\"; } subject a { ensure f: \"f\"; }", ["M043 a::f", "M043 w::e"]),
+            // From a claim, a test, a require in words, another's promise.
+            ("environment w { fn f() -> n: integer where { claim c: n > 0; } ensure e: \"e\" from (f::c); }", []),
+            ("subject a { fn f() -> n: integer { 1 } evals b { test t { when let n = a::f(); then n == 1; } } ensure e: \"e\" from (b); }", []),
+            ("subject a { require r: \"r\"; ensure e: \"e\" from (r); }", []),
+            // Used by another promise, it still rests on nothing itself.
+            ("environment w { ensure e: \"e\"; } subject a { require r: w::e; ensure f: \"f\" from (r); }", ["M043 w::e"]),
+            // Of a part in a part, and of the part around it.
+            ("subject a { ensure e: \"e\"; subject b { ensure f: \"f\"; } }", ["M043 a::e", "M043 a::b::f"])
+        ] {
+            when let got = Mitra::structure_found(m);
+            then got == want;
+        }
+    }
+
+    evals carried_scenarios {
+        live Mitra;
+
+        test carried_runs for (m: [~char], at: [~char], want: integer) in [
+            ("subject a { ensure e: \"e\"; }", "a::e", 0),
+            ("subject a { ensure e: \"e\"; ensure f: \"f\" from (e); }", "a::e", 1),
+            // Through a require of another part, then a promise of that one.
+            ("environment w { ensure e: \"e\"; } subject a { require r: w::e; ensure f: \"f\" from (r); ensure g: \"g\" from (f); }", "w::e", 2),
+            // Two ways up to one promise count once; a promise beside is not above.
+            ("subject a { ensure e: \"e\"; ensure f: \"f\" from (e); ensure g: \"g\" from (e); ensure h: \"h\" from (f, g); ensure i: \"i\"; }", "a::e", 3),
+            // One of two lists is enough.
+            ("subject a { require r: \"r\"; ensure e: \"e\"; ensure f: \"f\" from (r) | (e); }", "a::e", 1)
+        ] {
+            when let got = Mitra::structure_carries(m, at);
+            then got == want;
+        }
+    }
+}
+
+// Mitra as it is built, run on what a test writes. The model has no value
+// for it: only the code answers.
+environment Mitra {
+    // The promises that rest on nothing in the model a text writes, each
+    // its code and where it is.
+    fn structure_found(m: [~char]) -> cs: [[~char]];
+    // How many promises its error says stand on the one at `at`.
+    fn structure_carries(m: [~char], at: [~char]) -> n: integer;
+}

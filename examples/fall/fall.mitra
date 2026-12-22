@@ -3,11 +3,13 @@
 // tests/model.rs builds by hand.
 
 environment sun {
-    // How the sun gives light is not known: the function is opaque.
-    fn light() -> w: rational;
+    // How the sun gives light at noon is not known: the function is
+    // opaque. What is claimed of it is for a measurement to hold.
+    fn light() -> w: rational where {
+        claim bright: w >= 200.0;
+    }
 
-    // No list: only someone taking it holds it.
-    ensure shines: "at least 200 W/m² at noon";
+    ensure shines: "at least 200 W/m² at noon" from (light::bright);
 }
 
 subject stone {

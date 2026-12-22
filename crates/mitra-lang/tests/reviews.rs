@@ -44,9 +44,10 @@ fn asked(ledger: &Ledger) -> Vec<String> {
         .collect()
 }
 
-/// With no review, each link of an ensure and the ensure said only in
-/// words is asked for, with the line to write; a piece of one link by
-/// `from` alone. A require from an ensure is that ensure: not asked.
+/// With no review, each link of an ensure is asked for, with the line to
+/// write; a piece of one link by `from` alone. A require from an ensure is
+/// that ensure: not asked, nor is an ensure that rests on nothing, which
+/// no review gives a `from` (M043).
 #[test]
 fn explain_asks_for_each_link_no_voice_reviewed() {
     assert_eq!(
@@ -55,7 +56,6 @@ fn explain_asks_for_each_link_no_voice_reviewed() {
             r#"review calc::halves from holds by "human:<name>" at "793849";"#,
             r#"review calc::twice from (calc::half::small) holds by "human:<name>" at "2d3561";"#,
             r#"review calc::twice from (calc::light) holds by "human:<name>" at "8d2ea1";"#,
-            r#"review sun::shines holds by "human:<name>" seeing "test:<name>" at "5dffec";"#,
         ]
     );
     let m = model();
@@ -215,11 +215,6 @@ fn a_review_seeing_a_test_counts_while_it_passes() {
             format!("finding[R008]: {why}: the review of `sun::shines` by `human:ana` counts only while it passes{against}")
         );
     }
-    // Dropped, it is asked for again.
-    let (ledger, _) = read(&[]);
-    assert!(asked(&ledger)
-        .iter()
-        .any(|l| l.starts_with("review sun::shines")));
 }
 
 /// The store prints as it reads.

@@ -542,14 +542,14 @@ the test it saw.
 
 ## What explain asks you to review
 
-A link, or an ensure said only in words, is only the model's word
-until someone reviews it. `mitra explain` ends with each one no review
+A link, or what a tied test shows, is only the model's word until
+someone reviews it. `mitra explain` ends with each one no review
 answers (X012), and the line to write once you have:
 
 ```text
-ask[X012]: only words say `Heater::steady`, and nothing below gives it: review it, seeing the test that shows it if one does
+ask[X012]: Mitra takes that `Heater::decide::settled` gives `Heater::steady` as written, with no review: what rests on it is assumed; review the link
  --> Heater::steady
-  = help: once reviewed, write in the store `review Heater::steady holds by "human:<name>" seeing "test:<name>" at "d6aeaf";`
+  = help: once reviewed, write in the store `review Heater::steady from holds by "human:<name>" at "c612c9";`
 ```
 
 ```text

@@ -261,6 +261,7 @@ lists are the AND/OR refinement of goal models (KAOS).
 
 **7. What is assumed is read, never declared.** There is no `assume`. A leaf
 is a proposition nothing in the model concludes: only a taking holds it.
+*Since*: an ensure with no list, as `shines` here, is the error M043.
 *Example*: `air` (words only), `shines` (no list), `slows` (no proof),
 `lands` (a proof: the checker takes it).
 *Gain*: nothing is assumed quietly: every leaf is listed, and each is where

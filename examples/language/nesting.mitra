@@ -48,7 +48,7 @@ subject Assistant {
         impl Callable {
             fn call(self, input: [~char]) -> out: [~char];
         }
-        ensure sandboxed: "a tool call changes nothing outside its sandbox";
+        ensure described: "a tool is described by its name first" from (describe::named);
     }
 
     // The shorthand covers enums too: a data part that is one of its variants.
@@ -56,8 +56,10 @@ subject Assistant {
 
     environment Llm {
         record { name: [~char] }
-        fn inference(self, prompt: [~char]) -> r: Reply;
-        ensure answers: "the model answers every prompt within 60 s";
+        fn inference(self, prompt: [~char]) -> r: Reply where {
+            claim said: r.stop || r.text.len() > 0;
+        }
+        ensure answers: "the model answers every prompt: it says something, or that it stops" from (inference::said);
     }
 
     // A data part, the shorthand: same as `environment Reply { record { … } }`.
@@ -70,7 +72,9 @@ subject Assistant {
 // EXTENSION: the same part reopened, here or in another file.
 // Same kind, at most one record in all, no name defined twice.
 subject Assistant::Tool {
-    fn describe(self) -> d: [~char] { self.name ++ ": " ++ self.description }
+    fn describe(self) -> d: [~char] { self.name ++ ": " ++ self.description } where {
+        claim named: d.starts_with(self.name);
+    }
 }
 
 contract Callable {

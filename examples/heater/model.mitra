@@ -12,13 +12,14 @@ subject Heater {
     } where {
         claim keeps_target: h.target == self.target;
         claim on_below: h.on == (t < self.target);
+        claim settled: h.decide(t) == h;
     }
 
     // On what the room's thermometer reads now.
     fn tick(self) -> h: Heater { self.decide(temperature()) }
 
-    // Words only: no function says it, a test shows it.
-    ensure steady: "deciding twice at one temperature decides the same";
+    ensure steady: "deciding twice at one temperature decides the same"
+        from (decide::settled);
     ensure follows: "on below the target, off at or above it"
         from (decide::keeps_target, decide::on_below);
 }

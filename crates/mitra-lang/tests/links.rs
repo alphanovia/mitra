@@ -324,10 +324,8 @@ fn asks_come_by_what_a_review_lifts() {
         at("high::uses from high::named") < at("high::top from high::uses,high::needs"),
         "{order:?}"
     );
-    assert!(
-        at("high::top from high::uses,high::needs") < at("high::words"),
-        "{order:?}"
-    );
+    // No voice lifts what rests on nothing: `check` refuses it (M043).
+    assert!(!order.iter().any(|o| o == "high::words"), "{order:?}");
     // The order is by what each lifts, most first.
     let lifts = |a: &mitra_lang::catalogue::Ask| {
         let Some(from) = &a.from else { return 0 };

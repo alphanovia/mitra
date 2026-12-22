@@ -469,6 +469,13 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         out!("{} errors: the model is not well formed", errors.len());
         return Ok(ExitCode::from(1));
     }
+    // The promises that rest on nothing (M043). The model can still be
+    // read, so the command goes on; check and explain list them, generate
+    // refuses them (its plan), and the others say how many there are.
+    let dangling = mitra_lang::structure::dangling(&model);
+    if !dangling.is_empty() && !["check", "explain", "generate"].contains(&given.command.as_str()) {
+        out!("note: {}: `mitra check` lists them\n", rest_on_nothing(dangling.len()));
+    }
     if given.command == "trace" {
         let mut search = settings.search.clone();
         search.budget = settings.agree.budget;
@@ -501,7 +508,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         if let Some(n) = given.points {
             agree.points = n;
         }
-        return Ok(check_out(&model, &agree));
+        return Ok(check_out(&model, &agree, &dangling));
     }
     // Paths from the model's folder, however both are spelled.
     let whole = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
@@ -735,7 +742,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                                     .blocked
                                     .iter()
                                     .map(|f| (f.at.to_string(), f.to_string()))
-                                    .chain(p.refused.iter().chain(&refused).map(|e| (e.at.to_string(), e.to_string())))
+                                    .chain(p.refused.iter().filter(|e| e.code != mitra_lang::catalogue::M043).chain(&refused).map(|e| (e.at.to_string(), e.to_string())))
                                     .collect();
                                 for (at, text) in said {
                                     match written.iter().find(|b| bodies::of(&at, &b.path)) {
@@ -995,6 +1002,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     }
     let refused = evidence::check(&model, &ledger);
     errors_out(&refused);
+    if given.command == "explain" {
+        errors_out(&dangling);
+    }
     let e = explain::explain(&model, &ledger, &settings.explain);
     let n = Numbers::of(&e, &settings.numbers);
     out!(
@@ -1021,6 +1031,10 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     if given.command != "blame" {
         out!("{ladder}");
     }
+    if given.command == "explain" && !dangling.is_empty() {
+        out!("the model is not well formed: {}", rest_on_nothing(dangling.len()));
+        return Ok(ExitCode::from(1));
+    }
     // A blocking ask that stands: 3 (the user's C, 2026-12-06).
     let blocked = e.model.asks.iter().any(|a| a.blocking);
     Ok(match (refused.is_empty(), blocked && given.command != "blame") {
@@ -1033,6 +1047,14 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
 fn errors_out(errors: &[Error]) {
     for e in errors {
         out!("{e}\n");
+    }
+}
+
+/// How many promises rest on nothing, said.
+fn rest_on_nothing(n: usize) -> String {
+    match n {
+        1 => "1 promise rests on nothing (M043)".to_string(),
+        n => format!("{n} promises rest on nothing (M043)"),
     }
 }
 
@@ -1129,7 +1151,8 @@ fn search_out(model: &Model, settings: &mitra_lang::search::Settings, given: &Gi
     ExitCode::SUCCESS
 }
 
-fn check_out(model: &Model, settings: &agree::Settings) -> ExitCode {
+fn check_out(model: &Model, settings: &agree::Settings, dangling: &[Error]) -> ExitCode {
+    errors_out(dangling);
     let (agreed, findings) = agree::agree(model, settings);
     findings_out(&findings);
     for h in agree::hints(&agreed) {
@@ -1139,8 +1162,12 @@ fn check_out(model: &Model, settings: &agree::Settings) -> ExitCode {
         .iter()
         .filter(|a| a.agreement == agree::Agreement::Holds)
         .count();
+    let formed = match dangling.len() {
+        0 => "well formed".to_string(),
+        n => format!("not well formed, {}", rest_on_nothing(n)),
+    };
     out!(
-        "check: well formed; agree: {} comparisons, {holds} hold, {} findings",
+        "check: {formed}; agree: {} comparisons, {holds} hold, {} findings",
         agreed.len(),
         findings.len()
     );
@@ -1150,7 +1177,10 @@ fn check_out(model: &Model, settings: &agree::Settings) -> ExitCode {
     if none > 0 {
         out!("{none} of {all} promises rest on no evals, so none of them can be strong: `mitra asks` writes a first scenario for each");
     }
-    ExitCode::SUCCESS
+    match dangling.is_empty() {
+        true => ExitCode::SUCCESS,
+        false => ExitCode::from(1),
+    }
 }
 
 /// What a set of takings rests on, for a person: counts for the

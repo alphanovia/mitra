@@ -12,6 +12,7 @@ use mitra_lang::parse::{parse, parse_prop};
 use mitra_lang::print;
 use mitra_lang::simulation::{self, lies_in, Arithmetic, Bounds, Calls, Division, Exact, Numbers, Overflow, Ranges, Rational, Span, Type, Undefined, Value};
 use mitra_lang::store;
+use mitra_lang::structure::dangling;
 use std::sync::Arc;
 
 fn text(v: &Value) -> &str {
@@ -48,6 +49,22 @@ pub fn check_found(a: &[Value]) -> Value {
         Ok(m) => check(&m).iter().map(|e| format!("{} {}", e.code, e.at)).collect(),
         Err(e) => vec![e.code.to_string()],
     })
+}
+
+// mitra: implements Mitra::structure_found
+/// The promises of a model that rest on nothing, each with where it is.
+pub fn structure_found(a: &[Value]) -> Value {
+    texts(dangling(&good(text(&a[0]))).iter().map(|e| format!("{} {}", e.code, e.at)))
+}
+
+// mitra: implements Mitra::structure_carries
+/// How many promises the error on one of them says stand on it.
+pub fn structure_carries(a: &[Value]) -> Value {
+    let found = dangling(&good(text(&a[0])));
+    let one = found.iter().find(|e| e.at.to_string() == text(&a[1])).unwrap_or_else(|| panic!("no error on `{}`", text(&a[1])));
+    let note = one.message.lines().find_map(|l| l.trim().strip_prefix("= note: "));
+    let said = note.map_or(0, |n| n.split(' ').next().unwrap().parse::<i64>().unwrap());
+    Value::Int(said.into())
 }
 
 // mitra: implements Mitra::agree_found
@@ -223,4 +240,34 @@ pub fn blame_doubted(a: &[Value]) -> Value {
         });
         dropped.collect::<Vec<_>>().join(" + ")
     }))
+}
+
+// mitra: implements Mitra::ended
+/// How a command of the program ends on a model: its exit code, and
+/// whether it answered: the last line each command says its answer in, or
+/// the crate written.
+pub fn ended(a: &[Value]) -> Value {
+    static RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let run = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("mitra-ended-{}-{run}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("mitra.toml"), "").unwrap();
+    std::fs::write(dir.join("m.mitra"), text(&a[1])).unwrap();
+    let mut args = vec![text(&a[0]), "m.mitra"];
+    match args[0] {
+        "generate" => args.extend(["--out", "out"]),
+        "check" | "mc" | "search" | "trace" | "ties" => {}
+        _ => args.push("--no-test"),
+    }
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&dir).args(&args).output().unwrap();
+    let said = String::from_utf8(out.stdout).unwrap();
+    let answered = match args[0] {
+        "generate" => dir.join("out/src").exists(),
+        "check" => said.contains("; agree: "),
+        command => said.lines().any(|l| l.starts_with(&format!("{command}: "))),
+    };
+    std::fs::remove_dir_all(&dir).unwrap();
+    let exit = i64::from(out.status.code().unwrap());
+    let Type::Record(tuple) = simulation::tuple(vec![Type::Int, Type::Truth]) else { unreachable!() };
+    Value::Record(tuple, vec![Value::Int(exit.into()), Value::Truth(answered)])
 }

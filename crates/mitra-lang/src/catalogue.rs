@@ -121,6 +121,7 @@ pub const M039: Code = model(39);
 pub const M040: Code = model(40);
 pub const M041: Code = model(41);
 pub const M042: Code = model(42);
+pub const M043: Code = model(43);
 
 const fn agree(number: u16) -> Code {
     Code {
@@ -403,6 +404,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(M040, "an evals block plays a part that is no environment"),
     entry(M041, "a `main` that is not a program's entry: its shape, its part or its body"),
     entry(M042, "two `main`s that would be programs of one name"),
+    entry(M043, "a promise that rests on nothing"),
     entry(A001, "a body that breaks a claim"),
     entry(A002, "a body that disagrees with a row"),
     entry(A003, "a row that breaks a claim"),
@@ -483,7 +485,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(X011, "a measured value outside the range of its type"),
     entry(
         X012,
-        "a link, or a piece said only in words, no voice reviewed",
+        "a link, or what a tied test shows, no voice reviewed",
     ),
     entry(X013, "an all or an any over a set no point is in"),
     entry(

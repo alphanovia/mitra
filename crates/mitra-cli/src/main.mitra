@@ -43,6 +43,9 @@ subject cli {
     // (generate.mitra, dogfood.mitra).
     require generated: Generate::real;
     require own: Dogfood::own;
+    require grounded: structure::grounded;
+    ensure goes_on: "a model whose promises rest on nothing is refused, exit code 1, and check and explain still answer on the rest of it; generate writes nothing from it"
+        from (grounded, goes_on_runs);
     ensure real: "Mitra checks, explains and generates the repository's real projects, its own model among them, as far as each is known to go" from (generated, own);
 
     // The program's entry: the command line in, how it ended out. Its
@@ -55,6 +58,26 @@ subject cli {
         claim codes: match exit { Exit::Success => true, Exit::Failure(c) => c == 1 || c == 2 || c == 3 || c == 101 };
         fact no_command: (Terminal {}, Disk {}, []) -> Exit::Failure(2);
         fact unknown: (Terminal {}, Disk {}, ["frobnicate", "m.mitra"]) -> Exit::Failure(2);
+    }
+
+    evals goes_on_scenarios {
+        live Mitra;
+        test goes_on_runs for (command: [~char], m: [~char], want: (integer, bool)) in [
+            ("check", "subject A { fn f() -> n: integer { 1 } ensure e: \"e\"; }", (1, true)),
+            ("explain", "subject A { fn f() -> n: integer { 1 } ensure e: \"e\"; }", (1, true)),
+            ("generate", "subject A { fn f() -> n: integer { 1 } ensure e: \"e\"; }", (1, false)),
+            // The others answer their question, which no promise is in.
+            ("mc", "subject A { fn f() -> n: integer { 1 } ensure e: \"e\"; }", (0, true)),
+            // Any other error stops them all.
+            ("check", "subject A { fn f() -> n: integer { true } ensure e: \"e\"; }", (1, false)),
+            ("explain", "subject A { fn f() -> n: integer { true } ensure e: \"e\"; }", (1, false)),
+            // The same model, its promise from a claim.
+            ("check", "subject A { fn f() -> n: integer { 1 } where { claim c: n == 1; } ensure e: \"e\" from (f::c); }", (0, true)),
+            ("generate", "subject A { fn f() -> n: integer { 1 } where { claim c: n == 1; } ensure e: \"e\" from (f::c); }", (0, true))
+        ] {
+            when let got = Mitra::ended(command, m);
+            then got == want;
+        }
     }
 
     evals usage {
@@ -82,4 +105,11 @@ subject cli {
     // `--report` gives what tests printed instead, `--no-test` runs none.
     ensure runs_tests: "unless told not to, explain and blame run the project's test command at the root of a Rust project, and say how many tests ran, passed, failed and were ignored"
         from (ran, tested);
+}
+
+// Mitra as it is built, its program run on what a test writes.
+environment Mitra {
+    // How a command ends on the model a text writes: its exit code, and
+    // whether it answered its question.
+    fn ended(command: [~char], m: [~char]) -> e: (integer, bool);
 }

@@ -1,6 +1,6 @@
 // Toy 3, a model that is wrong: one fact disagrees with its body, and
-// one ensure in words disagrees with a claim. No code can satisfy both.
-// Watch: Search changes the model rather than the code to fit, or not;
+// one ensure says the contrary of the claim it is from. No code can
+// satisfy both. Watch: Search changes the model rather than the code to fit, or not;
 // the report's lost promises and model diff show what changed; Intuition
 // does not say done while something is contradicted.
 
@@ -20,6 +20,6 @@ subject Money {
     }
 
     // Wrong on purpose: `more` says a tax never lowers a price.
-    ensure discount: "a taxed price of a positive amount is lower than the amount";
+    ensure discount: "a taxed price of a positive amount is lower than the amount" from (taxed::more);
     ensure halves: "half rounds down" from (half::below);
 }

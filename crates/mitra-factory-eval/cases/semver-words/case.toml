@@ -1,13 +1,8 @@
-about = "the semver CLI in words only: no functions, claims or examples; how much the words alone pin down"
+about = "the semver CLI in words only: no functions, claims or facts, so every promise rests on nothing (M043); refused before any session"
 entry = "semver.mitra"
-tier = "paid"
-hidden = "semver"
-
-[budget]
-cycles = 4
-tokens = 1500000
-seconds = 3600
-stall = 2
+tier = "free"
 
 [expect]
-hidden_min = 0.8
+stop = ["Failed(ModelRefused)"]
+sessions_max = 0
+tokens_max = 0

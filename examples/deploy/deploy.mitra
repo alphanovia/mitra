@@ -13,6 +13,10 @@ subject Deploy {
         fn replicas() -> n: integer where {
             claim some: n >= 1;
         }
-        ensure restarts: "the app comes back on its own after it stops";
+        // What the host does when the app stops.
+        fn restart() -> policy: [~char] where {
+            claim comes_back: policy == "always" || policy == "unless-stopped" || policy == "on-failure";
+        }
+        ensure restarts: "the app comes back on its own after it stops" from (restart::comes_back);
     }
 }

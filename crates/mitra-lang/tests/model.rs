@@ -808,6 +808,8 @@ fn each_error_is_found() {
     // M041 and M042, a program's entry: in tests/entry.rs.
     given.push("M041".to_string());
     given.push("M042".to_string());
+    // M043, a promise that rests on nothing: the evals of `structure`.
+    given.push("M043".to_string());
     let listed = CATALOGUE
         .iter()
         .filter(|e| e.code.suit == Suit::Model && !e.retired);

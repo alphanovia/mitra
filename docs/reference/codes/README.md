@@ -79,6 +79,7 @@ example, and the fix. The letter says which step found it.
 - [M040](M040.md): an evals block plays a part that is no environment
 - [M041](M041.md): a `main` that is not a program's entry: its shape, its part or its body
 - [M042](M042.md): two `main`s that would be programs of one name
+- [M043](M043.md): a promise that rests on nothing
 
 ## A (agree): the model compared with itself (`check`)
 
@@ -160,7 +161,7 @@ example, and the fix. The letter says which step found it.
 - [X009](X009.md): a budget of steps or depth reached
 - [X010](X010.md): a value known in part, where only what is not known could tell
 - [X011](X011.md): a measured value outside the range of its type
-- [X012](X012.md): a link, or a piece said only in words, no voice reviewed
+- [X012](X012.md): a link, or what a tied test shows, no voice reviewed
 - [X013](X013.md): an all or an any over a set no point is in
 - [X014](X014.md): a measured value that breaks, or may break, its record's claims
 - [X015](X015.md): a test tied to an ensure that failed

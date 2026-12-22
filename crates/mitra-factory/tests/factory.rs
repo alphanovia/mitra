@@ -192,8 +192,6 @@ fn a_cycle_is_counted_and_one_that_changed_nothing_stalls() {
 }
 
 // mitra: supports Factory::focused
-// mitra: supports Briefing::told
-// mitra: supports Briefing::guided
 #[test]
 fn each_role_is_told_its_state_and_the_asks_guide() {
     let mut i = session(false, Says { failed: 1, unsupported: 2, ..Says::default() }, false);

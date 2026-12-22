@@ -27,10 +27,18 @@ subject Tickets {
 
     // The disk: it may fail a write, and a crash may cut the last line.
     environment Disk {
-        fn append(line: [~char]) -> ok: bool;
+        fn append(line: [~char]) -> ok: bool where {
+            claim kept: !ok || read().any { l -> l == line };
+        }
         fn read() -> lines: [[~char]];
-        ensure durable: "once append gives true, the line is read back whole, even after a crash";
-        ensure cuts_last: "a crash cuts at most the last line";
+        // What a crash leaves of the lines of the log.
+        fn crash(lines: [[~char]]) -> left: [[~char]] where {
+            claim same_length: left.len() == lines.len();
+            claim all_but_last: lines.fold((ok: true, n: 0)) { l -> (ok && (n + 1 == lines.len() || left[n] == l), n + 1) }.ok;
+        }
+        ensure durable: "once append gives true, the line is read back whole, even after a crash"
+            from (append::kept);
+        ensure cuts_last: "a crash cuts at most the last line" from (crash::same_length, crash::all_but_last);
     }
 
     // Events as lines of text. The format is the code's.

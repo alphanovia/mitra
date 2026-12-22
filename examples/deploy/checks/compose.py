@@ -47,6 +47,7 @@ def main():
         print(f"mitra: row {item}::port () -> {ports[0].split(':')[0]}")
     print(f"mitra: row {item}::replicas () -> {node.get('deploy', {}).get('replicas', 1)}")
     restart = node.get("restart", "no")
+    print(f'mitra: row {item}::restart () -> "{restart}"')
     if restart in ("always", "unless-stopped", "on-failure"):
         print(f"mitra: holds {item}::restarts")
     else:

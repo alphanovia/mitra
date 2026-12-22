@@ -74,13 +74,13 @@ subject Generate {
             // takes `i64` ids where the model has `integer`.
             ("tickets", Ending::Refused(["G009"])),
             // `Cli::send` takes the server's address, which the model
-            // leaves to the network.
-            ("assistant", Ending::Refused(["G009"])),
+            // leaves to the network. Promises of it rest on nothing.
+            ("assistant", Ending::Refused(["M043", "G009"])),
             // A harness is a value of a trait (`Rc<dyn Coder>`).
             ("factory", Ending::Refused(["G010"])),
             // `Judgement::binds` takes a `usize` where the model has an
-            // `integer`; functions as values.
-            ("mitra", Ending::Refused(["G009", "G004"]))
+            // `integer`; functions as values. Promises of it rest on nothing.
+            ("mitra", Ending::Refused(["M043", "G009", "G004"]))
         ] {
             when let e = Generate::generate(Repository::project(name));
             then e == ending;

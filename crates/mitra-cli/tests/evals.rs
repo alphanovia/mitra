@@ -115,6 +115,24 @@ fn type_explained_runs() {
     play("check::type_explained_runs", "check_found", check_found);
 }
 
+// mitra: implements structure::grounded_runs
+#[test]
+fn grounded_runs() {
+    play("structure::grounded_runs", "structure_found", structure_found);
+}
+
+// mitra: implements structure::carried_runs
+#[test]
+fn carried_runs() {
+    play("structure::carried_runs", "structure_carries", structure_carries);
+}
+
+// mitra: implements cli::goes_on_runs
+#[test]
+fn goes_on_runs() {
+    play("cli::goes_on_runs", "ended", ended);
+}
+
 // mitra: implements agree::compared_runs
 #[test]
 fn compared_runs() {

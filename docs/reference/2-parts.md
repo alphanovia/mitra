@@ -14,8 +14,10 @@ a tower, in the light of the sun:
 
 ```mitra
 environment sun {
-    fn light() -> w: rational;
-    ensure shines: "at least 200 W/m² at noon";
+    fn light() -> w: rational where {
+        claim bright: w >= 200.0;
+    }
+    ensure shines: "at least 200 W/m² at noon" from (light::bright);
 }
 ```
 
@@ -36,8 +38,18 @@ subject stone {
     ensure lands_slow: "lands slowly" from (speed::slow, drop::falls);
 ```
 
-An ensure with no `from` (like `sun::shines`) rests on nothing in the
-model: only evidence can hold it. A require in words is a hypothesis:
+Every ensure says what gives it. One with no `from` rests on nothing:
+it is only its sentence, no evidence can reach it through the model, and
+whatever is built on it stands on words. That is an error,
+[M043](codes/M043.md), which `check` and `explain` list before they go
+on with the rest.
+
+An environment is held to the same. The world cannot be proved, but what
+you rely on can be claimed on its functions, as `light::bright` is, and
+then measured by tests that call the real thing, or replay it
+([evals](#evals-scenarios-in-given-when-then)).
+
+A require in words is a hypothesis:
 what rests on it is **assumed**, and the verdict says so, so a
 hypothesis is never hidden. The `from` of an ensure is a link someone
 should review: until then, what rests on it is assumed too
@@ -72,8 +84,11 @@ subject Home {
         from (Heater::follows, Sensor::accurate);
 
     environment Sensor {
-        fn read() -> t: integer;
-        ensure accurate: "reads the room within 1 degree";
+        fn room() -> t: integer;
+        fn read() -> t: integer where {
+            claim near: room() - 1 <= t && t <= room() + 1;
+        }
+        ensure accurate: "reads the room within 1 degree" from (read::near);
     }
 ```
 

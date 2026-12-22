@@ -21,6 +21,17 @@ fn planned(args: &[&str], entry: &str) {
     assert!(last.ends_with("; 0 refused, 0 blocked"), "{last}");
 }
 
+/// Planned whole, and refused only for the promises known to rest on
+/// nothing (M043), whose number may only go down.
+fn planned_but_for_promises(args: &[&str], entries: &str, nothing: usize) {
+    let (code, text) = plan(args);
+    assert_eq!(code, 1, "{text}");
+    assert_eq!(text.matches("error[M043]").count(), nothing, "{text}");
+    let last = text.lines().last().unwrap_or("");
+    assert!(last.starts_with(&format!("plan: {entries};")), "{last}");
+    assert!(last.ends_with(&format!("; {nothing} refused, 0 blocked")), "{last}");
+}
+
 /// wc with `lines` opaque, as it was before it had a body in Mitra: two
 /// functions to generate, for the tests of the loop an agent drives.
 fn opaque_lines(root: &std::path::Path, project: &std::path::Path) {
@@ -34,7 +45,7 @@ fn opaque_lines(root: &std::path::Path, project: &std::path::Path) {
 
 #[test]
 fn mitra_itself() {
-    planned(&["crates/mitra-cli/src/main.mitra", "--code", "crates/mitra-lang", "--code", "crates/mitra-store", "--code", "crates/mitra-cli", "--code", "rust", "--store", "evidence.mitra"], "cli::main");
+    planned_but_for_promises(&["crates/mitra-cli/src/main.mitra", "--code", "crates/mitra-lang", "--code", "crates/mitra-store", "--code", "crates/mitra-cli", "--code", "rust", "--store", "evidence.mitra"], "entry `cli::main`", 76);
 }
 
 /// The factory's harnesses are values of a trait (`Rc<dyn Coder>`),
@@ -62,13 +73,9 @@ fn semver() {
 }
 
 #[test]
-fn the_assistant_is_planned_with_nothing_refused() {
+fn the_assistant_is_planned_with_no_function_refused() {
     // Two programs, the server and its command line, on one library.
-    let (code, text) = plan(&["examples/assistant/src/system.mitra", "--code", "examples/assistant/src", "--store", "examples/assistant/evidence.mitra"]);
-    assert_eq!(code, 0, "{text}");
-    let last = text.lines().last().unwrap_or("");
-    assert!(last.starts_with("plan: entries `Server::main`, `Cli::main`;"), "{last}");
-    assert!(last.ends_with("; 0 refused, 0 blocked"), "{last}");
+    planned_but_for_promises(&["examples/assistant/src/system.mitra", "--code", "examples/assistant/src", "--store", "examples/assistant/evidence.mitra"], "entries `Server::main`, `Cli::main`", 51);
 }
 
 /// The assistant's two programs run code of its own crate's programs

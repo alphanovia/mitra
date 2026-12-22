@@ -197,7 +197,6 @@ mod tests {
         assert_eq!(model_contradicted("explain: 3 propositions"), 0);
     }
 
-    // mitra: supports Mitra::judges
     #[test]
     fn the_tally_is_read_from_explains_last_line() {
         let out = "explained x\nexplain: 8 propositions, 1 explained, 2 assumed (1 waiting on a review), 3 contradicted, 2 unsupported; 0 findings\n";
@@ -206,7 +205,6 @@ mod tests {
         assert!(read("nothing").is_none());
     }
 
-    // mitra: supports Mitra::judges
     #[test]
     fn a_model_that_promises_nothing_is_refused() {
         let m = |text: &str| Model { files: [("m.mitra".to_string(), text.as_bytes().to_vec())].into(), entry: "m.mitra".into() };
@@ -218,7 +216,6 @@ mod tests {
         assert!(lost(&m(""), &m("")).is_empty());
     }
 
-    // mitra: supports Mitra::compares
     #[test]
     fn a_reworded_or_dropped_promise_is_lost() {
         let m = |text: &str| Model { files: [("m.mitra".to_string(), text.as_bytes().to_vec())].into(), entry: "m.mitra".into() };
@@ -228,7 +225,6 @@ mod tests {
         assert!(lost(&old, &old).is_empty());
     }
 
-    // mitra: supports Mitra::compares
     #[test]
     fn a_dropped_rule_is_lost() {
         let m = |text: &str| Model { files: [("m.mitra".to_string(), text.as_bytes().to_vec())].into(), entry: "m.mitra".into() };

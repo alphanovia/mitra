@@ -86,6 +86,7 @@ fn slows() -> Prop {
 fn sun() -> Part {
     let mut light = function("light", "", ("w", Type::Real));
     light.takes.clear();
+    light.claims = vec![claim("bright", apply(Op::AtMost, vec![real(200), name("w")]))];
     Part {
         inner: vec![],
         claims: vec![],
@@ -105,7 +106,7 @@ fn sun() -> Part {
         ensures: vec![Ensure {
             name: "shines".to_string(),
             prose: "at least 200 W/m² at noon".to_string(),
-            from: vec![],
+            from: vec![vec![path("sun::light::bright")]],
         }],
     }
 }
@@ -279,9 +280,11 @@ fn div_reads_checks_and_comes_back() {
 #[test]
 fn the_fall_prints_as_written() {
     let expected = r#"environment sun {
-    fn light() -> w: rational;
+    fn light() -> w: rational where {
+        claim bright: 200.0 <= w;
+    }
 
-    ensure shines: "at least 200 W/m² at noon";
+    ensure shines: "at least 200 W/m² at noon" from (light::bright);
 }
 
 subject stone {

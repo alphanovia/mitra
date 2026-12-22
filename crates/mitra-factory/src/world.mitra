@@ -18,7 +18,43 @@ environment Git {
     // The output: a branch from the request's revision to the last commit.
     fn branch(f: Folder, from: Revision, tip: Revision, to: Location) -> r: Result<Branch, Log>;
 
-    ensure writes: "the factory writes only its work folder and the output branch, which holds the request's commit then one commit per session that changed something";
+    ensure writes: "the factory writes only its work folder and the output branch, which holds the request's commit then one commit per session that changed something"
+        from (writes_runs);
+
+    evals writes_runs {
+        live Git, Samples;
+        context started {
+            let message: Log = #message;
+            when let f = Samples::folder("the counter");
+            when let q = Samples::request("the counter");
+            when let start = Git::start(f, q);
+        }
+        // A session that changed nothing makes no commit.
+        test unchanged {
+            started;
+            when let end = match start { Ok(tip) => Git::commit(f, tip, message), Err(l) => Err(l) };
+            then match start { Ok(tip) => end == Ok(tip), Err(_l) => false };
+        }
+        // One that changed a file makes one, and the repository has one
+        // branch more: the output, two commits after the request's.
+        test changed {
+            started;
+            when Samples::session(f);
+            when let end = match start { Ok(tip) => Git::commit(f, tip, message), Err(l) => Err(l) };
+            when let out = match end { Ok(tip) => Git::branch(f, q.at, tip, q.output), Err(l) => Err(l) };
+            then match start { Ok(tip) => end != Ok(tip), Err(_l) => false };
+            then match out { Ok(_b) => true, Err(_l) => false };
+            then Samples::branches(f) == ["factory/counter"];
+            then Samples::commits(f, q.at) == 2;
+        }
+        // A folder that holds something is not taken.
+        test taken {
+            when let f = Samples::folder("empty");
+            when Samples::session(f);
+            when let r = Git::start(f, Samples::request("the counter"));
+            then match r { Ok(_tip) => false, Err(_l) => true };
+        }
+    }
 }
 
 environment Mitra {
@@ -36,8 +72,44 @@ environment Mitra {
     // The promises of `old` that `new` no longer states as written.
     fn lost(old: Model, new: Model) -> ps: [Promise];
 
-    ensure judges: "Mitra gives each thing a model promises a verdict, from the code, its tests and the store, and counts the evals tests of the model that no test of the built program measured";
-    ensure compares: "Mitra lists each promise of a model that another no longer states as it does";
+    ensure judges: "Mitra gives each thing a model promises a verdict, from the code, its tests and the store, and counts the evals tests of the model that no test of the built program measured"
+        from (judges_runs);
+    ensure compares: "Mitra lists each promise of a model that another no longer states as it does"
+        from (compares_runs);
+
+    evals judges_runs {
+        live Mitra, Samples;
+        test checked for (name: [~char], passes: bool) in [
+            ("the counter", true),
+            ("nothing promised", false),
+            ("not Mitra", false),
+            ("a promise that rests on nothing", false)
+        ] {
+            when let r = Mitra::check(Samples::model(name));
+            then match r { Ok(_m) => passes, Err(_l) => !passes };
+        }
+        // With no code, no promise is held or broken, and every scenario
+        // of the model is still to measure.
+        test tallied for (name: [~char], scenarios: i64) in [("the counter", 0), ("the counter, with a scenario", 1)] {
+            let none: Tests = Tests { run: 0, failed: 0, lint: 0, said: Log { .. }, .. };
+            when let y = Mitra::explain(Samples::model(name), Samples::tree("no code"), none);
+            then y.unsupported > 0;
+            then y.contradicted == 0;
+            then y.unmeasured == scenarios;
+        }
+    }
+
+    evals compares_runs {
+        live Mitra, Samples;
+        test compared for (new: [~char], n: integer) in [
+            ("the counter", 0),
+            ("the counter, a promise reworded", 1),
+            ("nothing promised", 6)
+        ] {
+            when let ps = Mitra::lost(Samples::model("the counter"), Samples::model(new));
+            then ps.len() == n;
+        }
+    }
 }
 
 environment Build {
@@ -49,7 +121,23 @@ environment Build {
     // The code and model's size: their lines, blank lines and comments aside.
     fn size(m: Model, t: Tree) -> n: i64;
 
-    ensure tested: "the factory builds the code, checks its format, lints and warnings, and runs its tests itself";
+    ensure tested: "the factory builds the code, checks its format, lints and warnings, and runs its tests itself"
+        from (tested_runs);
+
+    evals tested_runs {
+        live Build, Samples;
+        test read for (name: [~char], run: i64, failed: i64, lint: i64) in [
+            ("one test", 1, 0, 0),
+            ("one test, not formatted", 1, 0, 1),
+            ("one test, which fails", 1, 1, 0),
+            ("does not compile", 0, 1, 0)
+        ] {
+            when let r = Build::run(Samples::tree(name));
+            then r.run == run;
+            then r.failed == failed;
+            then r.lint == lint;
+        }
+    }
 }
 
 // A coding harness: Claude Code, opencode, a command (any program: the
@@ -67,7 +155,26 @@ environment Coder {
     // harness failed.
     fn work(self, b: Brief, f: Folder) -> r: Result<Session, Fault>;
 
-    ensure works: "a session starts with no memory but its brief, the git history and the folder, and gives back its verdict and focus if asked, its summary and its cost";
+    ensure works: "a session starts with no memory but its brief, the git history and the folder, and gives back its verdict and focus if asked, its summary and its cost"
+        from (works_runs);
+
+    evals works_runs {
+        live Coder, Samples;
+        // `heard`: whether its summary is the brief it was given.
+        test answered for (name: [~char], done: bool, heard: bool) in [
+            ("says done", true, false),
+            ("says go on", false, false),
+            ("repeats its brief", false, true)
+        ] {
+            when let r = Samples::coder(name).work(Samples::brief("build it"), Samples::folder("empty"));
+            then match r { Ok(x) => x.done == done, Err(_e) => false };
+            then match r { Ok(x) => (x.summary == Samples::log("build it")) == heard, Err(_e) => false };
+        }
+        test broken {
+            when let r = Samples::coder("fails").work(Samples::brief("build it"), Samples::folder("empty"));
+            then match r { Ok(_x) => false, Err(e) => e.spent.tokens == 0 };
+        }
+    }
 }
 
 // The machine the sessions run on.
@@ -84,7 +191,20 @@ environment Machine {
     // mitra missing is the machine's fault, not the model's.
     fn probe(f: Folder, cs: [Coder]) -> r: Result<Folder, Log>;
 
-    ensure ready: "a run starts only where git, the build, the tests, mitra and each harness's shell work, and each harness runs with nothing of the user's own, on a machine kept awake until the run ends wherever something could put it to sleep";
+    ensure ready: "a run starts only where git, the build, the tests, mitra and each harness's shell work, and each harness runs with nothing of the user's own, on a machine kept awake until the run ends wherever something could put it to sleep"
+        from (ready_runs);
+
+    evals ready_runs {
+        live Machine, Samples;
+        test probed for (name: [~char], ready: bool) in [
+            ("runs what it is asked", true),
+            ("says done", false),
+            ("fails", false)
+        ] {
+            when let r = Machine::probe(Samples::folder("empty"), [Samples::coder(name)]);
+            then match r { Ok(_f) => ready, Err(_l) => !ready };
+        }
+    }
 }
 
 // What each session is told. Opaque: text.
@@ -115,6 +235,81 @@ subject Briefing {
     // Compress: what the last search changed.
     fn compress(p: Prompt, ask: Prompt, last: Diff, f: Folder, w: Run) -> b: Brief;
 
-    ensure told: "each session is told its role, the ask and the state it starts from: Intuition the whole state, Search its focus, Compress what the search changed";
-    ensure guided: "each session is told which of Mitra's asks block done and which are only advice, and to meet the blocking ones first";
+    ensure told: "each session is told its role, the ask and the state it starts from: Intuition the whole state, Search its focus, Compress what the search changed"
+        from (told_runs);
+    ensure guided: "each session is told which of Mitra's asks block done and which are only advice, and to meet the blocking ones first"
+        from (guided_runs);
+
+    // Whether the brief holds these words, as written.
+    fn says(b: Brief, words: [~char]) -> s: bool;
+
+    evals told_runs {
+        live Samples;
+        background {
+            when let p = Samples::prompt("You are careful.");
+            when let ask = Samples::prompt("Build it in Rust.");
+            when let f = Samples::folder("empty");
+            when let w = Samples::state("one test, which fails");
+        }
+        context told(b: Brief, role: [~char]) {
+            then Briefing::says(b, role) && Briefing::says(b, "You are careful.") && Briefing::says(b, "Build it in Rust.");
+            then Briefing::says(b, "Tests: 1 run, 1 failed");
+        }
+        test intuition_told {
+            when let b = Briefing::intuition(p, ask, f, w);
+            told(b, "# Your role: Intuition");
+            then Briefing::says(b, "VERDICT: done");
+        }
+        test search_told {
+            when let b = Briefing::search(p, ask, Samples::focus("the Judge"), f, w);
+            told(b, "# Your role: Search");
+            then Briefing::says(b, "the Judge");
+        }
+        test compress_told {
+            when let b = Briefing::compress(p, ask, Samples::change("+ one line"), f, w);
+            told(b, "# Your role: Compress");
+            then Briefing::says(b, "+ one line");
+        }
+    }
+
+    evals guided_runs {
+        live Samples;
+        test guided_all {
+            when let p = Samples::prompt("You are careful.");
+            when let ask = Samples::prompt("Build it in Rust.");
+            when let f = Samples::folder("empty");
+            when let w = Samples::state("one test, which fails");
+            when let i = Briefing::intuition(p, ask, f, w);
+            when let s = Briefing::search(p, ask, Samples::focus("the Judge"), f, w);
+            when let c = Briefing::compress(p, ask, Samples::change("+ one line"), f, w);
+            then [i, s, c].all { b -> Briefing::says(b, "They block done; meet them first") };
+            then [i, s, c].all { b -> Briefing::says(b, "is advice, to take once nothing blocks") };
+        }
+    }
+}
+
+// What the evaluations above are played on: small models, crates,
+// harnesses and folders the tests make, by name (tests/world.rs).
+environment Samples {
+    fn model(name: [~char]) -> m: Model;
+    fn tree(name: [~char]) -> t: Tree;
+    fn coder(name: [~char]) -> c: Coder;
+    fn folder(name: [~char]) -> f: Folder;
+    fn request(name: [~char]) -> q: Request;
+    // A run whose last build is that of the crate of this name.
+    fn state(name: [~char]) -> w: Run;
+
+    // Texts, each of the words given.
+    fn prompt(words: [~char]) -> p: Prompt;
+    fn brief(words: [~char]) -> b: Brief;
+    fn focus(words: [~char]) -> f: Focus;
+    fn change(words: [~char]) -> d: Diff;
+    fn log(words: [~char]) -> l: Log;
+
+    // A session that changes one file of the folder.
+    fn session(f: Folder) -> done: ();
+    // What the folder's repository has beside what it began with: the
+    // branches, and how many commits they hold after `at`.
+    fn branches(f: Folder) -> bs: [[~char]];
+    fn commits(f: Folder, at: Revision) -> n: i64;
 }

@@ -81,7 +81,6 @@ pub fn read(ok: bool, out: &str, err: &str) -> Tests {
 mod tests {
     use super::*;
 
-    // mitra: supports Build::tested
     #[test]
     fn a_failed_check_counts_as_lint() {
         let dir = crate::run::scratch("lint");
@@ -97,7 +96,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // mitra: supports Build::tested
     #[test]
     fn tests_are_counted_and_a_broken_build_fails() {
         let out = "running 2 tests\ntest a ... ok\ntest b ... FAILED\n\ntest result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n\nrunning 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored\n";

@@ -43,4 +43,5 @@ pub mod search;
 pub mod symbolic;
 pub mod store;
 pub mod strength;
+pub mod structure;
 pub mod tactic;

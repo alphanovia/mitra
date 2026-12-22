@@ -33,7 +33,9 @@ mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--cra
 
 Reads the model alone. First whether it is **well formed** (it parses,
 names resolve, types fit): the first problem is an error, and nothing
-else runs. Then **agree** compares what the model says twice (bodies,
+else runs. One kind of error stops nothing, as the rest still reads: a
+promise that rests on nothing ([M043](codes/M043.md)). Each is listed,
+with how many promises stand on it, and the exit code is 1. Then **agree** compares what the model says twice (bodies,
 claims, facts, evals tests, contracts) and gives findings. The claims of a step
 function (`steps from`, [chapter 3](3-functions.md#steps-from-a-start))
 are read over its steps, as `mc` reads them.
@@ -42,6 +44,16 @@ are read over its steps, as `mc` reads them.
 check: well formed; agree: 9 comparisons, 9 hold, 0 findings
 1 of 1 promises rest on no evals, so none of them can be strong: `mitra asks` writes a first scenario for each
 ```
+
+With promises that rest on nothing, the line says so instead:
+
+```text
+check: not well formed, 2 promises rest on nothing (M043); agree: 9 comparisons, 9 hold, 0 findings
+```
+
+`explain` lists them too, gives its verdicts on the rest, and ends with
+exit code 1. `generate` refuses the model. The other commands say how
+many there are, and answer their question.
 
 The closing line counts the promises (ensures) that rest on no evals
 test at all: without one, no unit test makes a promise strong
@@ -90,7 +102,7 @@ verdict, and counts the findings, which `mitra explain` shows.
 
 ```text
 mitra asks model.mitra --code src --store evidence.mitra
-== X012: a link, or a piece said only in words, no voice reviewed (1)
+== X012: a link, or what a tied test shows, no voice reviewed (1)
 
 ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides` as written, with no review: what rests on it is assumed; review the link
  --> calc::divides
@@ -758,7 +770,7 @@ A section, a key or a value Mitra does not take is
 | Code | Meaning |
 |---|---|
 | 0 | done; findings and verdicts are answers, not faults |
-| 1 | something is not well formed: the model, the evidence or `mitra.toml` |
+| 1 | something is not well formed: the model, the evidence or `mitra.toml`; `check` and `explain` still read a model whose only errors are promises that rest on nothing (M043) |
 | 2 | a wrong command line, or a file that cannot be read |
 | 3 | `explain` or `asks`: a blocking ask stands (`[explain] e2e` or `strength = "blocking"`) |
 | 101 | a fault of Mitra itself (please report it), as Rust gives for a panic |
