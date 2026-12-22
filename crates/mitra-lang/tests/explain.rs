@@ -217,6 +217,7 @@ fn reviews_are_takings() {
     let review = |p: &str, holds: bool| Review {
         from: None,
         seeing: vec!["test:read".to_string()],
+        pin: None,
         prop: path(p),
         holds,
         by: "human:ana".to_string(),

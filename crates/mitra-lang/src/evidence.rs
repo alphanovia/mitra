@@ -56,6 +56,9 @@ pub struct Review {
     pub holds: bool,
     pub by: String,
     pub seeing: Vec<String>,
+    /// What its voice read, hashed (`crate::pin`): the review counts only
+    /// while the model still says it. `None`: whatever changed since.
+    pub pin: Option<String>,
 }
 
 /// The links of the piece at `at` that a review can name, each the list

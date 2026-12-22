@@ -180,7 +180,9 @@ fn explained(source: &str, evidence: &str) -> (Model, Ledger, Explanation) {
     let (m, refused) = store::tied(&good(source), evidence).unwrap_or_else(|e| panic!("the table's store does not read: {e}\n{evidence}"));
     assert!(refused.is_empty(), "the table's store: {refused:?}");
     let (ledger, refused): (Ledger, _) = store::read_store("store", evidence, &m, &m.ties).unwrap_or_else(|e| panic!("{e}\n{evidence}"));
-    assert!(refused.is_empty(), "the table's store: {refused:?}");
+    // A review of what the model no longer says is dropped: a line may be
+    // about that (`evidence::pinned`).
+    assert!(refused.iter().all(|f| f.code == mitra_lang::catalogue::R018), "the table's store: {refused:?}");
     let e = explain(&m, &ledger, &Settings::default());
     (m, ledger, e)
 }

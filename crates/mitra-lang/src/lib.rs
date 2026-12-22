@@ -36,6 +36,7 @@ pub mod model;
 pub mod numbers;
 pub mod parse;
 pub mod plan;
+pub mod pin;
 pub mod print;
 pub mod simulation;
 pub mod search;

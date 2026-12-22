@@ -50,6 +50,7 @@ fn tie_reviewed() -> Review {
     Review {
         from: None,
         seeing: vec![],
+        pin: None,
         prop: path("calc::div"),
         holds: true,
         by: "agent:a".to_string(),

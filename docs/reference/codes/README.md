@@ -132,6 +132,7 @@ example, and the fix. The letter says which step found it.
 - [R015](R015.md): a tie to nothing
 - [R016](R016.md): a call the world answered twice, differently
 - [R017](R017.md): a checker that said nothing of its tie
+- [R018](R018.md): a review of what the model no longer says
 - [README](README.md): # Codes
 
 ## V (evidence): measurements and reviews

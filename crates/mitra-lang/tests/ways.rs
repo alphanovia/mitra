@@ -216,6 +216,7 @@ fn the_path_voice_is_mitras_own() {
             holds: true,
             by: PATH.to_string(),
             seeing: vec![],
+            pin: None,
         }],
         supports: vec![],
     };

@@ -119,6 +119,49 @@ pub fn print_row(takes: &[Value], gives: &Value) -> String {
     format!("{} -> {}", values(takes), value(gives))
 }
 
+/// What each claim, rule, function, record and enum of a model says, by
+/// its path, as `print` writes it.
+pub(crate) struct Statements(BTreeMap<String, String>);
+
+impl Statements {
+    pub(crate) fn of(model: &Model) -> Statements {
+        let items = items(model);
+        let calling = Calling::of(model);
+        let mut all: BTreeMap<String, String> = BTreeMap::new();
+        for part in &model.parts {
+            let w = Writer { part: Some(&part.name), items: &items, calling: &calling, contract: None };
+            // The first, where a name is declared twice, as the index has it.
+            let mut say = |names: &[&str], text: String| {
+                all.entry(names.join("::")).or_insert_with(|| text.trim().to_string());
+            };
+            let of = &part.name;
+            for c in &part.claims {
+                say(&[of, &c.name], w.claim(c));
+            }
+            for f in &part.functions {
+                say(&[of, &f.name], w.function(f, ""));
+                f.claims.iter().for_each(|c| say(&[of, &f.name, &c.name], w.claim(c)));
+                f.rules.iter().for_each(|r| say(&[of, &f.name, &r.name], w.rule(r)));
+            }
+            for r in &part.records {
+                let own = crate::model::own(&r.name);
+                say(&[of, own], w.record(r, "", false));
+                r.claims.iter().for_each(|c| say(&[of, own, &c.name], w.claim(c)));
+                r.rules.iter().for_each(|x| say(&[of, own, &x.name], w.rule(x)));
+            }
+            for e in &part.enums {
+                say(&[of, crate::model::own(&e.name)], enum_(e, ""));
+            }
+        }
+        Statements(all)
+    }
+
+    /// What the piece at `at` says; nothing of a part.
+    pub(crate) fn at(&self, at: &Path) -> &str {
+        self.0.get(&at.to_string()).map_or("", String::as_str)
+    }
+}
+
 /// The names of each part: its records, functions, requires and ensures.
 fn items(model: &Model) -> BTreeMap<String, BTreeSet<String>> {
     let mut items: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -600,22 +643,22 @@ impl Writer<'_> {
         s
     }
 
+    fn claim(&self, c: &crate::model::Claim) -> String {
+        let by = match (&c.induction, &c.invariant) {
+            (Some(t), _) => format!(" by induction {t}"),
+            (None, Some(crate::model::Invariant { turns: Some(n) })) => {
+                format!(" by invariant {n}")
+            }
+            (None, Some(_)) => " by invariant".to_string(),
+            (None, None) => String::new(),
+        };
+        format!("        claim {}: {}{by};\n", c.name, sim_in(&self.cx(), c.kept()))
+    }
+
     fn where_(&self, claims: &[crate::model::Claim], rules: &[Rule], rows: &[String]) -> String {
         let mut s = String::from(" where {\n");
         for c in claims {
-            let by = match (&c.induction, &c.invariant) {
-                (Some(t), _) => format!(" by induction {t}"),
-                (None, Some(crate::model::Invariant { turns: Some(n) })) => {
-                    format!(" by invariant {n}")
-                }
-                (None, Some(_)) => " by invariant".to_string(),
-                (None, None) => String::new(),
-            };
-            s.push_str(&format!(
-                "        claim {}: {}{by};\n",
-                c.name,
-                sim_in(&self.cx(), c.kept())
-            ));
+            s.push_str(&self.claim(c));
         }
         for r in rules {
             s.push_str(&self.rule(r));

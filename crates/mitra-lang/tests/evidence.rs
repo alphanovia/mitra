@@ -56,6 +56,7 @@ fn review(p: &str, by: &str) -> Review {
     Review {
         from: None,
         seeing: vec![],
+        pin: None,
         prop: path(p),
         holds: true,
         by: by.to_string(),

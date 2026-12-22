@@ -665,13 +665,13 @@ fn stronger(
             }
         }
     } else if voices.is_empty() && !from.is_empty() {
-        format!("once you read that its `from` covers its sentence, write in the store `review {at} from ({}) holds by \"human:<name>\";`", whole.join(", "))
+        format!("once you read that its `from` covers its sentence, write in the store `review {at} from ({}) holds by \"human:<name>\" at {:?};`", whole.join(", "), crate::pin::Pins::of(model).pin_of(at, Some(&from)))
     } else if !kinds.contains(&Of::Measure) {
         "measure what it rests on: a test of the code tied to a function a claim of it is of (`// mitra: implements …`)".to_string()
     } else if !kinds.contains(&Of::Proof) {
         "prove what it rests on: a claim of a function with a body that `mitra check` holds on every path, in its `from`".to_string()
     } else if voices.len() == 1 && !from.is_empty() {
-        format!("a second voice reads its `from`: `review {at} from ({}) holds by \"human:<another>\";`", whole.join(", "))
+        format!("a second voice reads its `from`: `review {at} from ({}) holds by \"human:<another>\" at {:?};`", whole.join(", "), crate::pin::Pins::of(model).pin_of(at, Some(&from)))
     } else {
         "strengthen first what it rests on, above".to_string()
     };
@@ -801,6 +801,8 @@ pub fn asks(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> Vec<Ask
 fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>, usize) {
     let mut answered = 0;
     let index = Index::of(model);
+    // Each ask ends with the pin of what is read now (`crate::pin`).
+    let pins = crate::pin::Pins::of(model);
     let reviewed: BTreeSet<(&Path, &Option<Vec<Path>>)> = ledger
         .reviews
         .iter()
@@ -841,7 +843,7 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
                 at: at.clone(),
                 from,
                 message: format!("Mitra takes {what} as written, with no review: what rests on it is assumed; review the link"),
-                line: format!("review {at} {written} holds by \"human:<name>\";"),
+                line: format!("review {at} {written} holds by \"human:<name>\" at {:?};", pins.pin_of(at, Some(list))),
                 blocking: false,
             });
         }
@@ -872,7 +874,7 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
                 message: format!(
                     "Mitra assumes {who} shows `{at}`, {why}, with no review: what rests on it is assumed; review that it does"
                 ),
-                line: format!("review {at} holds by \"human:<name>\" seeing \"{}\";", s.by),
+                line: format!("review {at} holds by \"human:<name>\" seeing \"{}\" at {:?};", s.by, pins.pin_of(at, None)),
                 blocking: false,
             });
         }
@@ -888,7 +890,7 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
                     message: format!(
                         "only words say `{at}`, and nothing below gives it: review it, seeing the test that shows it if one does"
                     ),
-                    line: format!("review {at} holds by \"human:<name>\" seeing \"test:<name>\";"),
+                    line: format!("review {at} holds by \"human:<name>\" seeing \"test:<name>\" at {:?};", pins.pin_of(at, None)),
                     blocking: false,
                 });
             }

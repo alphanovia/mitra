@@ -163,7 +163,7 @@ and the ensure is **assumed**:
 assumed      codes::documented … assuming 1 test shows what it is tied to
 ask[X012]: Mitra assumes the test `tests::every_code_has_a_page` shows `codes::documented`, as its comment ties it, with no review: what rests on it is assumed; review that it does
  --> codes::documented
-  = help: once reviewed, write in the store `review codes::documented holds by "human:<name>" seeing "test:tests::every_code_has_a_page";`
+  = help: once reviewed, write in the store `review codes::documented holds by "human:<name>" seeing "test:tests::every_code_has_a_page" at "2c48f1";`
 ```
 
 The review the ask gives, of the ensure seeing the test, lifts it: the
@@ -382,6 +382,14 @@ review calc::div::spec holds by "human:bo" seeing "test:tests::div_by_two";
   A doc test is named as the report names it, with or without its line:
   `"test:src/lib.rs - numbers::of"`.
 
+- `… at "5bad71";`, last, is the review's **pin**: a short hash of what
+  its voice read. For an ensure that is its sentence, its `from` list and
+  what each piece listed says. When one of them changes, the review no
+  longer counts, and says so (R018). `mitra explain` and `mitra asks`
+  write the pin in each line they ask for. A review with no pin counts
+  whatever changed since: explain says how many there are, and `mitra
+  asks` writes the pin of each, to add once it is read again.
+
 A **voice** says who: `human:name`, `agent:vendor/model/session`,
 `machine:tool`. Tests are `test:name`, and only measure: a review by a
 test is refused (V007). One voice reviews one statement, or one link,
@@ -541,7 +549,7 @@ answers (X012), and the line to write once you have:
 ```text
 ask[X012]: only words say `Heater::steady`, and nothing below gives it: review it, seeing the test that shows it if one does
  --> Heater::steady
-  = help: once reviewed, write in the store `review Heater::steady holds by "human:<name>" seeing "test:<name>";`
+  = help: once reviewed, write in the store `review Heater::steady holds by "human:<name>" seeing "test:<name>" at "d6aeaf";`
 ```
 
 ```text

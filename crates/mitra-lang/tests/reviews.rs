@@ -52,10 +52,10 @@ fn explain_asks_for_each_link_no_voice_reviewed() {
     assert_eq!(
         asked(&Ledger::default()),
         [
-            r#"review calc::halves from holds by "human:<name>";"#,
-            r#"review calc::twice from (calc::half::small) holds by "human:<name>";"#,
-            r#"review calc::twice from (calc::light) holds by "human:<name>";"#,
-            r#"review sun::shines holds by "human:<name>" seeing "test:<name>";"#,
+            r#"review calc::halves from holds by "human:<name>" at "793849";"#,
+            r#"review calc::twice from (calc::half::small) holds by "human:<name>" at "2d3561";"#,
+            r#"review calc::twice from (calc::light) holds by "human:<name>" at "8d2ea1";"#,
+            r#"review sun::shines holds by "human:<name>" seeing "test:<name>" at "5dffec";"#,
         ]
     );
     let m = model();
@@ -63,7 +63,7 @@ fn explain_asks_for_each_link_no_voice_reviewed() {
     let first = e.asks[0].to_string();
     assert_eq!(
         first,
-        "ask[X012]: Mitra takes that `calc::half::small` gives `calc::halves` as written, with no review: what rests on it is assumed; review the link\n --> calc::halves\n  = help: once reviewed, write in the store `review calc::halves from holds by \"human:<name>\";`"
+        "ask[X012]: Mitra takes that `calc::half::small` gives `calc::halves` as written, with no review: what rests on it is assumed; review the link\n --> calc::halves\n  = help: once reviewed, write in the store `review calc::halves from holds by \"human:<name>\" at \"793849\";`"
     );
     assert_eq!(
         e.asks[1].message,
@@ -92,7 +92,7 @@ review sun::shines holds by "human:ana" seeing "test:sunny";"#,
     assert_eq!(ledger.reviews[4].seeing, ["test:sunny"]);
     assert_eq!(
         asked(&ledger),
-        [r#"review calc::twice from (calc::half::small) holds by "human:<name>";"#]
+        [r#"review calc::twice from (calc::half::small) holds by "human:<name>" at "2d3561";"#]
     );
     assert_eq!(check_ledger(&model(), &ledger), vec![]);
 }
@@ -242,6 +242,7 @@ fn the_evidence_checks_links() {
         holds: true,
         by: "human:ana".to_string(),
         seeing: vec![],
+        pin: None,
     };
     let ledger = Ledger {
         ties: vec![],

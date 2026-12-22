@@ -319,6 +319,12 @@ fn reads_back_runs() {
     play("print::reads_back_runs", "print_written", print_written);
 }
 
+// mitra: implements evidence::pinned_runs
+#[test]
+fn pinned_runs() {
+    play("evidence::pinned_runs", "explain_says", explain_says);
+}
+
 // mitra: implements explain::verdicts_runs
 #[test]
 fn verdicts_runs() {

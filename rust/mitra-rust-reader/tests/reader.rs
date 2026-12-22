@@ -243,6 +243,7 @@ fn the_store_reads_and_comes_back() {
             Review {
                 from: None,
                 seeing: vec![],
+                pin: None,
                 prop: path("calc::div::spec"),
                 holds: true,
                 by: "human:ana".to_string()
@@ -250,6 +251,7 @@ fn the_store_reads_and_comes_back() {
             Review {
                 from: None,
                 seeing: vec![],
+                pin: None,
                 prop: path("calc::inputs"),
                 holds: false,
                 by: "human:bo".to_string()
@@ -257,6 +259,7 @@ fn the_store_reads_and_comes_back() {
             Review {
                 from: None,
                 seeing: vec![],
+                pin: None,
                 prop: path("calc::div"),
                 holds: true,
                 by: "human:ana".to_string()

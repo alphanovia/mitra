@@ -134,6 +134,7 @@ pub fn shapes(
             holds: new.is_empty(),
             by: VOICE.to_string(),
             seeing: vec![],
+            pin: None,
         });
     }
     // One voice reviews an item once: where two ties of one item were

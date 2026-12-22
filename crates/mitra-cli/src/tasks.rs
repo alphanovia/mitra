@@ -26,6 +26,7 @@
 //! accepted, 3 tasks are left (`tasks/status.json` lists them), 1 the
 //! model or the crate refuses, 2 a wrong command line.
 
+use mitra_lang::pin::hash;
 use mitra_lang::emit::Task;
 use mitra_store::settings::{Dependency, Toolchain, Usage};
 use std::collections::{BTreeMap, BTreeSet};
@@ -106,11 +107,6 @@ fn pending(text: &str) -> bool {
 /// the function is a task again until whoever writes it has read the
 /// new model and taken the line out (ouivibe's gap 50).
 const REOPENED: &str = "// mitra generate: the model of this function changed: read its task again, then take this line out";
-
-/// FNV-1a, 64 bits: the same on every machine and every Rust.
-pub fn hash(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
-}
 
 fn lines_of(path: &Path) -> Vec<Vec<String>> {
     let Ok(text) = std::fs::read_to_string(path) else { return vec![] };

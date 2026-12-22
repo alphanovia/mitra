@@ -85,7 +85,7 @@ fn a_passing_tied_test_assumes_the_ensure() {
     assert_eq!(asks.len(), 1, "{asks:?}");
     assert_eq!(
         asks[0].line,
-        "review codes::documented holds by \"human:<name>\" seeing \"test:tests::every_code_has_a_page\";"
+        "review codes::documented holds by \"human:<name>\" seeing \"test:tests::every_code_has_a_page\" at \"2c48f1\";"
     );
     assert!(asks[0]
         .message
@@ -195,6 +195,7 @@ fn the_tie_voice_is_mitras_own_and_weighs_as_a_link() {
             holds: true,
             by: voice.to_string(),
             seeing: vec![],
+            pin: None,
         }],
         ..Default::default()
     };

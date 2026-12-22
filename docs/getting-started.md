@@ -73,7 +73,7 @@ assumed      calc::inputs 0.50 (b 0.00, d 0.00, u 1.00: 0 for, 0 against, assumi
 …
 ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides` as written, with no review: what rests on it is assumed; review the link
  --> calc::divides
-  = help: once reviewed, write in the store `review calc::divides from holds by "human:<name>";`
+  = help: once reviewed, write in the store `review calc::divides from holds by "human:<name>" at "ada2ee";`
 
 explain: 17 propositions, 9 explained, 2 assumed (1 waiting on a review), 0 contradicted, 6 unsupported; 0 findings, 0 hints, 1 reviews asked
 ```

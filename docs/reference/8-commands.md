@@ -94,7 +94,7 @@ mitra asks model.mitra --code src --store evidence.mitra
 
 ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides` as written, with no review: what rests on it is assumed; review the link
  --> calc::divides
-  = help: once reviewed, write in the store `review calc::divides from holds by "human:<name>";`
+  = help: once reviewed, write in the store `review calc::divides from holds by "human:<name>" at "ada2ee";`
 
 == X023: a promise that is not strong: what would make it stronger (1)
 

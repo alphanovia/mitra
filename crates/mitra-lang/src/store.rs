@@ -7,7 +7,7 @@
 //! Nothing given is dropped quietly: what cannot be used is a
 //! `ReaderFinding`, with a code of suit `R` and where it is.
 
-use crate::catalogue::{Code, R006, R007, R008, R015, R016};
+use crate::catalogue::{Code, R006, R007, R008, R015, R016, R018};
 use crate::model::{Function, Model, Path, Tie};
 use crate::parse::{lex, type_of, ParseError, Parser, Pos};
 use crate::print;
@@ -526,6 +526,7 @@ fn read_with(
     };
     let items = items(model, ties);
     let index = crate::model::Index::of(model);
+    let mut pins: Option<crate::pin::Pins> = None;
     loop {
         let Pos { line, .. } = p.pos();
         if !printed && p.is_word("tie") {
@@ -605,6 +606,10 @@ fn read_with(
                     seeing.push(p.string()?);
                 }
             }
+            let pin = match p.eat_word("at") {
+                true => Some(p.string()?),
+                false => None,
+            };
             p.expect(";")?;
             let review = Review {
                 prop,
@@ -612,6 +617,7 @@ fn read_with(
                 holds,
                 by,
                 seeing,
+                pin,
             };
             let review = match reviewed(&index, &items, review, from) {
                 Ok(r) => r,
@@ -620,6 +626,19 @@ fn read_with(
                     continue;
                 }
             };
+            // What its voice read, as it is now (the user's pin).
+            if let Some(was) = &review.pin {
+                let now = pins.get_or_insert_with(|| crate::pin::Pins::of(model)).pin(&review);
+                if *was != now {
+                    let message = format!(
+                        "`{}` is not what `{}` reviewed at {was:?}: its words, its `from` list or a piece it is from changed since, so the review does not count; once it is read again, end the review with `at {now:?}`",
+                        review.said(),
+                        review.by
+                    );
+                    findings.push(finding(R018, file, line, message));
+                    continue;
+                }
+            }
             let said = (review.prop.clone(), review.from.is_none() && review.holds);
             match seen(review, runs) {
                 Ok(r) => ledger.reviews.push(r),
@@ -914,17 +933,20 @@ pub fn print_store(ledger: &Ledger) -> String {
         }
     }
     for r in &ledger.reviews {
-        let said = if r.holds { "holds" } else { "fails" };
-        let seeing: Vec<String> = r.seeing.iter().map(|t| format!("{t:?}")).collect();
-        let seeing = match seeing.is_empty() {
-            true => String::new(),
-            false => format!(" seeing {}", seeing.join(", ")),
-        };
-        out.push_str(&format!(
-            "review {} {said} by {:?}{seeing};\n",
-            r.said(),
-            r.by
-        ));
+        out.push_str(&print_review(r));
+        out.push('\n');
     }
     out
+}
+
+/// A review as a store writes it.
+pub fn print_review(r: &Review) -> String {
+    let said = if r.holds { "holds" } else { "fails" };
+    let seeing: Vec<String> = r.seeing.iter().map(|t| format!("{t:?}")).collect();
+    let seeing = match seeing.is_empty() {
+        true => String::new(),
+        false => format!(" seeing {}", seeing.join(", ")),
+    };
+    let pin = r.pin.as_ref().map_or(String::new(), |p| format!(" at {p:?}"));
+    format!("review {} {said} by {:?}{seeing}{pin};", r.said(), r.by)
 }

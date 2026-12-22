@@ -1008,8 +1008,14 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     let ignored = reader_findings.iter().filter(|f| f.code == R005 && f.message.contains("was ignored")).count();
     let ladder = explain::Ladder::of(&e, refused.len(), tests.filter(|(n, _)| *n > 0)).ignoring(ignored);
     match given.command.as_str() {
-        "explain" => explain_out(&e, &n, read_findings, ignored),
-        "asks" => asks_out(&e, read_findings),
+        "explain" => {
+            unpinned_out(&model, &ledger, false);
+            explain_out(&e, &n, read_findings, ignored)
+        }
+        "asks" => {
+            unpinned_out(&model, &ledger, true);
+            asks_out(&e, read_findings)
+        }
         _ => blame_out(&model, &ledger, &e, &n, &settings.blame),
     }
     if given.command != "blame" {
@@ -1411,6 +1417,31 @@ fn model_out(e: &Explanation) {
             n => format!(" ({n} not shown, `[explain] asks`: `mitra asks` lists them all)"),
         }
     );
+}
+
+/// The reviews of the store that say no pin: each counts whatever the
+/// model says now, so it is said, and `mitra asks` writes each with the
+/// pin of what it is of now. The reader reads its ties at each run.
+fn unpinned_out(model: &mitra_lang::model::Model, ledger: &evidence::Ledger, each: bool) {
+    let loose: Vec<&evidence::Review> =
+        ledger.reviews.iter().filter(|r| r.pin.is_none() && r.by != mitra_rust_reader::shape::VOICE).collect();
+    if loose.is_empty() {
+        return;
+    }
+    let of = match loose.len() {
+        1 => "1 review has no pin: it counts whatever changed since it was written".to_string(),
+        n => format!("{n} reviews have no pin: they count whatever changed since they were written"),
+    };
+    if !each {
+        out!("note: {of}; `mitra asks` writes the pin of each, to add once it is read again\n");
+        return;
+    }
+    out!("note: {of}. Read each again, then write it with its pin:\n");
+    let pins = mitra_lang::pin::Pins::of(model);
+    for r in loose {
+        out!("    {}", mitra_lang::store::print_review(&evidence::Review { pin: Some(pins.pin(r)), ..r.clone() }));
+    }
+    out!();
 }
 
 /// `mitra asks`: every ask of explain, by kind, none left out: the

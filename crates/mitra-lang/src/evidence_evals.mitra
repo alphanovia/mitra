@@ -1,0 +1,27 @@
+// Evals of the part `evidence`: small models and stores given to the code,
+// each with what it must say of them. Played on the code by
+// crates/mitra-cli/tests/evals.rs.
+
+subject evidence {
+    evals pinned_scenarios {
+        live Mitra;
+
+        test pinned_runs for (m: [~char], store: [~char], of: [~char], want: [~char]) in [
+            // The sentence as it was read, then another.
+            ("subject w { ensure said: \"a promise in words\"; }", "review w::said holds by \"human:ana\" seeing \"test:a\" at \"a451dd\";", "w::said", "explained"),
+            ("subject w { ensure said: \"another promise in words\"; }", "review w::said holds by \"human:ana\" seeing \"test:a\" at \"a451dd\";", "w::said", "unsupported"),
+            // With no pin, whatever changed.
+            ("subject w { ensure said: \"another promise in words\"; }", "review w::said holds by \"human:ana\" seeing \"test:a\";", "w::said", "explained"),
+            // A link: as it was read; its claim weaker; one more claim listed; the sentence said otherwise.
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; } ensure divides: \"div gives a / b rounded down\" from (div::least); }", "review c::div::least holds by \"human:ana\" seeing \"test:a\"; review c::divides from holds by \"human:ana\" at \"510440\";", "c::divides", "explained"),
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a + 1; } ensure divides: \"div gives a / b rounded down\" from (div::least); }", "review c::div::least holds by \"human:ana\" seeing \"test:a\"; review c::divides from holds by \"human:ana\" at \"510440\";", "c::divides", "assumed"),
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; claim more: q <= a + b; } ensure divides: \"div gives a / b rounded down\" from (div::least, div::more); }", "review c::div::least holds by \"human:ana\" seeing \"test:a\"; review c::divides from holds by \"human:ana\" at \"510440\"; review c::div::more holds by \"human:ana\" seeing \"test:a\";", "c::divides", "assumed"),
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; } ensure divides: \"div gives a / b rounded up\" from (div::least); }", "review c::div::least holds by \"human:ana\" seeing \"test:a\"; review c::divides from holds by \"human:ana\" at \"510440\";", "c::divides", "assumed"),
+            // A comment, a new line and another function change nothing of what was read.
+            ("subject c {\n    // div\n    fn other(n: integer) -> k: integer { n } fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q  <=\n a; } ensure divides: \"div gives a / b rounded down\" from (div::least); }", "review c::div::least holds by \"human:ana\" seeing \"test:a\"; review c::divides from holds by \"human:ana\" at \"510440\";", "c::divides", "explained")
+        ] {
+            when let got = Mitra::explain_says(m, store, of);
+            then got == want;
+        }
+    }
+}

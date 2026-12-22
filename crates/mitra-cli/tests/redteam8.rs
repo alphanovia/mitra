@@ -425,6 +425,7 @@ subject calc {
         reviews: vec![Review {
             from: None,
             seeing: vec!["test:a".to_string()],
+            pin: None,
             prop: path("calc::div::bounded"),
             holds: false,
             by: "human:z".to_string(),
@@ -959,6 +960,7 @@ fn seeded(seed: u64) -> Ledger {
         given.reviews.push(Review {
             from: None,
             seeing: vec![],
+            pin: None,
             prop: path("calc::div::spec"),
             holds: next() % 2 == 0,
             by: "human:r".into(),
@@ -1049,6 +1051,7 @@ fn cost_ensure_from_reviewed_claims() {
             given.reviews.push(Review {
                 from: None,
                 seeing: vec![],
+                pin: None,
                 prop: path(&format!("s::f{i}::c")),
                 holds: true,
                 by: format!("human:r{k}"),
@@ -1058,6 +1061,7 @@ fn cost_ensure_from_reviewed_claims() {
     given.reviews.push(Review {
         from: None,
         seeing: vec![],
+        pin: None,
         prop: path("s::ok"),
         holds: false,
         by: "human:z".to_string(),

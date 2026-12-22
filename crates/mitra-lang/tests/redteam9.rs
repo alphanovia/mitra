@@ -276,6 +276,7 @@ fn d9_a_voice_of_mitra_is_no_voice_of_evidence() {
             reviews: vec![Review {
                 from: None,
                 seeing: vec!["test:read".to_string()],
+                pin: None,
                 prop: path("calc::div::spec"),
                 holds: true,
                 by: by.to_string(),
@@ -463,11 +464,12 @@ subject s {
         outcome(&agreed, "s::never", "its claims together"),
         Agreement::Fails { .. }
     ));
-    assert!(matches!(
+    // An opaque `Key` is tried by a name, `#a`: `r` true keeps `c`.
+    assert_eq!(
         outcome(&agreed, "s::keys", "its claims together"),
-        Agreement::Unknown { .. }
-    ));
-    assert_eq!(codes(&findings), ["A007 at s::keys", "A004 at s::never"]);
+        Agreement::Holds
+    );
+    assert_eq!(codes(&findings), ["A004 at s::never"]);
 }
 
 /// Contract candidates: the constants of the functions a claim calls are
@@ -566,6 +568,7 @@ fn after_a_voice_is_of_a_kind() {
             reviews: vec![Review {
                 from: None,
                 seeing: vec![],
+                pin: None,
                 prop: path("calc::div::spec"),
                 holds: true,
                 by: by.to_string(),

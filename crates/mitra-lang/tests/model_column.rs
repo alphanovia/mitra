@@ -139,6 +139,7 @@ fn a_review_naming_no_test_and_no_tie_counts_for_the_model() {
         holds: true,
         by: "human:ana".to_string(),
         seeing: vec![],
+        pin: None,
     };
     let e = explain(&model(SIGN), &ledger(vec![], vec![read.clone()]), &Settings::default());
     assert_eq!(e.model_reviews, vec![0]);
@@ -147,6 +148,7 @@ fn a_review_naming_no_test_and_no_tie_counts_for_the_model() {
     // Seeing a test: of the system.
     let seeing = Review {
         seeing: vec!["test:sign_7".to_string()],
+        pin: None,
         ..read
     };
     let e = explain(&model(SIGN), &ledger(vec![], vec![seeing]), &Settings::default());

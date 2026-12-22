@@ -99,7 +99,7 @@ fn proof_measure_scenario_and_two_voices_make_a_promise_strong() {
     assert_eq!(s.kinds, [Kind::Proof, Kind::Measure, Kind::Scenario].into_iter().collect(), "{s:?}");
     assert_eq!(s.strength, Strength::Fragile);
     assert!(x023(&e, "Timer::counts").unwrap().contains(
-        "= help: once you read that its `from` covers its sentence, write in the store `review Timer::counts from (Timer::twice::even, Timer::five) holds by \"human:<name>\";`"
+        "= help: once you read that its `from` covers its sentence, write in the store `review Timer::counts from (Timer::twice::even, Timer::five) holds by \"human:<name>\" at \""
     ));
     // One voice: firm, and the next piece is a second voice.
     let one = vec![reviewed("Timer::counts", &COUNTS, "human:ann")];

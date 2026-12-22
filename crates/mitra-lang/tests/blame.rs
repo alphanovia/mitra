@@ -141,6 +141,7 @@ fn a_review_against_a_claim() {
         reviews: vec![Review {
             from: None,
             seeing: vec!["test:read".to_string()],
+            pin: None,
             prop: path("calc::div::spec"),
             holds: false,
             by: "human:ana".to_string(),
@@ -218,6 +219,7 @@ subject calc {
         reviews: vec![Review {
             from: None,
             seeing: vec!["test:read".to_string()],
+            pin: None,
             prop: path("calc::div::bounded"),
             holds: false,
             by: "human:zoe".to_string(),
