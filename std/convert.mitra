@@ -14,7 +14,9 @@ subject u8 {
     fn try_from(x: integer) -> r: Result<u8, OutOfRange> {
         if 0 <= x && x <= 255 { Ok(u8::narrow(x)) } else { Err(OutOfRange { value: x, lowest: 0, highest: 255 }) }
     } where {
-        examples { (255) -> Ok(255), (256) -> Err(OutOfRange { value: 256, lowest: 0, highest: 255 }), (-1) -> Err(OutOfRange { value: -1, lowest: 0, highest: 255 }) }
+        fact (255) -> Ok(255);
+        fact (256) -> Err(OutOfRange { value: 256, lowest: 0, highest: 255 });
+        fact (-1) -> Err(OutOfRange { value: -1, lowest: 0, highest: 255 });
     }
 }
 subject u16 {
@@ -36,7 +38,8 @@ subject i8 {
     fn try_from(x: integer) -> r: Result<i8, OutOfRange> {
         if -128 <= x && x <= 127 { Ok(i8::narrow(x)) } else { Err(OutOfRange { value: x, lowest: -128, highest: 127 }) }
     } where {
-        examples { (-128) -> Ok(-128), (128) -> Err(OutOfRange { value: 128, lowest: -128, highest: 127 }) }
+        fact (-128) -> Ok(-128);
+        fact (128) -> Err(OutOfRange { value: 128, lowest: -128, highest: 127 });
     }
 }
 subject i16 {

@@ -153,10 +153,8 @@ subject Harness {
     fn finished(got: Result<Answer, LlmFailure>) -> f: bool {
         match got { Ok(ans) => ans.calls.len() == 0, Err(_) => true }
     } where {
-        examples {
-            (Ok(Answer { text: "hi", calls: [] })) -> true,
-            (Err(LlmFailure::Unreachable)) -> true
-        }
+        fact (Ok(Answer { text: "hi", calls: [] })) -> true;
+        fact (Err(LlmFailure::Unreachable)) -> true;
     }
 
     // Every call, in order: a tool of the harness's own list, run only
@@ -172,7 +170,7 @@ subject Harness {
         } }] }
     } where {
         claim each: rs.len() == n by invariant n;
-        examples { ([], Person { role: Role::Owner }, Habits {}, [], false) -> [] }
+        fact ([], Person { role: Role::Owner }, Habits {}, [], false) -> [];
     }
     // A tool runs only once its call is written down (H13).
     fn act(t: Tool, c: Call) -> got: Result<[~char], ToolFailure> {
@@ -189,11 +187,9 @@ subject Harness {
     fn lookup(name: [~char], tools: [Tool]) -> t: Option<Tool> {
         tools.fold(t: no_tool()) { x -> if x.name == name { Option::Some(x) } else { t } }
     } where {
-        examples {
-            ("door", [Tool { name: "door", description: "opens the front door", level: Level::Irreversible }])
-                -> Option::Some(Tool { name: "door", description: "opens the front door", level: Level::Irreversible }),
-            ("door", []) -> Option::None
-        }
+        fact ("door", [Tool { name: "door", description: "opens the front door", level: Level::Irreversible }])
+                -> Option::Some(Tool { name: "door", description: "opens the front door", level: Level::Irreversible });
+        fact ("door", []) -> Option::None;
     }
     fn no_tool() -> t: Option<Tool> { Option::None }
 

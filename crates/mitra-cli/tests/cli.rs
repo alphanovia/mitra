@@ -581,7 +581,7 @@ fn a_used_function_comes_before_a_built_in() {
     .unwrap();
     std::fs::write(
         dir.join("s.mitra"),
-        "subject s {\n    use location::within;\n    fn g(a: integer) -> y: bool { within(a, a - 1) } where {\n        examples { (3) -> false }\n    }\n}\n",
+        "subject s {\n    use location::within;\n    fn g(a: integer) -> y: bool { within(a, a - 1) } where {\n        fact (3) -> false;\n    }\n}\n",
     )
     .unwrap();
     let (code, out) = mitra_in(&dir, &["check", "s.mitra"]);

@@ -67,7 +67,7 @@ subject Guard {
     // An example where it fails: answered.
     let tried = base.replace(
         "Err(_) => true } }",
-        "Err(_) => true } } where {\n        examples { given Llm::classify(1) -> Err(5) when (1) then true }\n    }",
+        "Err(_) => true } } where {\n        fact given Llm::classify(1) -> Err(5) when (1) then true;\n    }",
     );
     assert_eq!(findings(&tried), Vec::<String>::new());
     // An example where it does not fail: still said.

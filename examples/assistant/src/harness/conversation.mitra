@@ -21,10 +21,8 @@ subject Conversation {
             Turn::Results(rs) => rs.fold(m: 0) { o -> m + match o.output { Ok(s) => i64::narrow(s.len()), Err(_) => 0 } }
         } }
     } where {
-        examples {
-            (Conversation { turns: [Turn::User("hello")] }) -> 5,
-            (Conversation { turns: [Turn::User("hi"), Turn::Model(Answer { text: "ok", calls: [] }), Turn::Results([])] }) -> 4
-        }
+        fact (Conversation { turns: [Turn::User("hello")] }) -> 5;
+        fact (Conversation { turns: [Turn::User("hi"), Turn::Model(Answer { text: "ok", calls: [] }), Turn::Results([])] }) -> 4;
     }
 
     // Every tool call made in it, in order: what the journal notes.

@@ -19,7 +19,7 @@ subject calc {
     fn div(a: integer, b: integer) -> q: integer where {
         claim spec: if b == 0 { q == 0 } else { q * b <= a && a < (q + 1) * b };
         claim bounded: b == 0 || q <= a;
-        examples { (6, 2) -> 3, (7, 2) -> 3, (9, 3) -> 3, (5, 0) -> 0 }
+        fact (6, 2) -> 3; fact (7, 2) -> 3; fact (9, 3) -> 3; fact (5, 0) -> 0;
     }
 }
 "#;
@@ -35,7 +35,7 @@ subject stone {
     }
     fn square(h: rational) -> s: rational { h * h } where {
         claim small: !(h <= 20.0) || !(0.0 <= h) || s <= 400.0;
-        examples { (5.0) -> 25.0 }
+        fact (5.0) -> 25.0;
     }
     fn lit(on: bool) -> off: bool { !on } where {
         claim flips: off != on;
@@ -194,7 +194,7 @@ fn each_finding_is_given() {
     // A value written in a row that breaks its record's claims (more in
     // tests/record_claims.rs).
     let (_, found) = agree(
-        &model("subject S {\n    record { lo: integer, hi: integer } where { claim ordered: self.lo <= self.hi; }\n    fn lo(s: S) -> l: integer { s.lo } where { examples { (S { lo: 3, hi: 1 }) -> 3 } }\n}"),
+        &model("subject S {\n    record { lo: integer, hi: integer } where { claim ordered: self.lo <= self.hi; }\n    fn lo(s: S) -> l: integer { s.lo } where { fact (S { lo: 3, hi: 1 }) -> 3; }\n}"),
         &Settings::default(),
     );
     let found: Vec<String> = found.iter().map(|f| f.to_string()).collect();
@@ -202,14 +202,14 @@ fn each_finding_is_given() {
     given.insert("A012".to_string());
     // A loop that never ends (more in tests/endless.rs).
     let (_, found) = agree(
-        &model("subject S {\n    fn halve(n: integer) -> k: integer { until(k: n, k <= 1) { k } } where { examples { (4) -> 1 } }\n}"),
+        &model("subject S {\n    fn halve(n: integer) -> k: integer { until(k: n, k <= 1) { k } } where { fact (4) -> 1; }\n}"),
         &Settings::default(),
     );
     let found: Vec<String> = found.iter().map(|f| f.to_string()).collect();
     assert_eq!(found, ["finding[A013]: example 0: fails, at n = 4, the `until` in `S::halve` never ends: what it carries, 4, came back after 1 turn\n --> S::halve"]);
     given.insert("A013".to_string());
     // An example is one run (finding 39 B, more in tests/one_run.rs).
-    let disk = "environment Disk {\n    fn small(n: integer) -> r: integer;\n    fn big(n: integer) -> r: integer where { claim below: r < 0; }\n}\nsubject R {\n    use Disk::small;\n    use Disk::big;\n    fn route(n: integer) -> r: integer { if n > 10 { small(n) } else { big(n) } } where {\n        examples { given Disk::small(3) -> 30 when (3) then 30 }\n    }\n    fn count(n: integer) -> c: integer { until((k: n, s: 0), k <= 1) { (k, s + 1) }.s } where { examples { (4) -> 2 } }\n}";
+    let disk = "environment Disk {\n    fn small(n: integer) -> r: integer;\n    fn big(n: integer) -> r: integer where { claim below: r < 0; }\n}\nsubject R {\n    use Disk::small;\n    use Disk::big;\n    fn route(n: integer) -> r: integer { if n > 10 { small(n) } else { big(n) } } where {\n        fact given Disk::small(3) -> 30 when (3) then 30;\n    }\n    fn count(n: integer) -> c: integer { until((k: n, s: 0), k <= 1) { (k, s + 1) }.s } where { fact (4) -> 2; }\n}";
     let small = Settings {
         budget: mitra_lang::simulation::Budget { steps: 100, ..Default::default() },
         ..Settings::default()

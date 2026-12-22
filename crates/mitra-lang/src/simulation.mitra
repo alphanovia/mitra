@@ -141,11 +141,9 @@ subject simulation {
             Some(p) => p.1 == 0 || match a.division { TowardZero => (p.1 < 0) == (x < 0), Floor => (p.1 < 0) == (y < 0) },
             None => true,
         };
-        examples {
-            (Arithmetic { overflow: Fail, division: TowardZero }, -7, 2) -> Some((-3, -1)),
-            (Arithmetic { overflow: Fail, division: Floor }, -7, 2) -> Some((-4, 1)),
-            (Arithmetic { overflow: Fail, division: Floor }, 7, 0) -> None
-        }
+        fact (Arithmetic { overflow: Fail, division: TowardZero }, -7, 2) -> Some((-3, -1));
+        fact (Arithmetic { overflow: Fail, division: Floor }, -7, 2) -> Some((-4, 1));
+        fact (Arithmetic { overflow: Fail, division: Floor }, 7, 0) -> None;
     }
     // A whole number kept in a machine type's range `lowest..=highest`, as
     // the setting says. Rust's `Arithmetic::kept` takes the machine type,
@@ -167,12 +165,10 @@ subject simulation {
         claim inside: match k { Some(v) => lowest <= v && v <= highest, None => true };
         claim unchanged: !(lowest <= n && n <= highest) || k == Some(n);
         claim fails_only_when_told: match k { Some(_) => true, None => highest < lowest || match a.overflow { Fail => true, Wrap => false, Clamp => false } };
-        examples {
-            (Arithmetic { overflow: Fail, division: TowardZero }, 0, 255, 256) -> None,
-            (Arithmetic { overflow: Wrap, division: TowardZero }, 0, 255, 256) -> Some(0),
-            (Arithmetic { overflow: Wrap, division: TowardZero }, -128, 127, 128) -> Some(-128),
-            (Arithmetic { overflow: Clamp, division: TowardZero }, 0, 255, -3) -> Some(0)
-        }
+        fact (Arithmetic { overflow: Fail, division: TowardZero }, 0, 255, 256) -> None;
+        fact (Arithmetic { overflow: Wrap, division: TowardZero }, 0, 255, 256) -> Some(0);
+        fact (Arithmetic { overflow: Wrap, division: TowardZero }, -128, 127, 128) -> Some(-128);
+        fact (Arithmetic { overflow: Clamp, division: TowardZero }, 0, 255, -3) -> Some(0);
     }
     // Shown by tests/dry_run.rs and tests/redteam_machine.rs.
     ensure arithmetic: "a machine integer past its type's range has no value (Undefined::Overflow), is taken around the range, or is its nearest end, as the model's arithmetic setting says; by bounds, the bounds follow the same setting"

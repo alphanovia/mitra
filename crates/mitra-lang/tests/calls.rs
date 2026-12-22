@@ -122,11 +122,9 @@ subject enum Out { Done(integer), Skipped }
 subject Notes {
     use Disk::write;
     fn save(n: integer) -> r: Out { if n < 0 { Out::Skipped } else { write(\"a\"); Out::Done(n) } } where {
-        examples {
-            when (1) then Out::Done(1), Disk::write(\"a\"),
-            when (-1) then Skipped,
-            (2) -> Done(2)
-        }
+        fact when (1) then Out::Done(1), Disk::write(\"a\");
+        fact when (-1) then Skipped;
+        fact (2) -> Done(2);
     }
 }";
     let m = parse(text).unwrap();
@@ -256,7 +254,7 @@ fn a_call_for_what_it_does_gives_unit() {
 subject Notes {
     use Disk::write;
     fn touch(n: [~char]) -> r: () { write(n) } where {
-        examples { (\"a\") -> (), when (\"b\") then (), Disk::write(\"b\") }
+        fact (\"a\") -> (); fact when (\"b\") then (), Disk::write(\"b\");
     }
 }";
     assert_eq!(shown(text), Vec::<String>::new());

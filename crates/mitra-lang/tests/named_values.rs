@@ -41,11 +41,9 @@ environment Coder {
 fn a_given_answers_the_named_value_it_is_written_at() {
     let run = format!("{CODER}subject Factory {{
     fn run() -> n: integer {{ Coder::score(Coder::fix(Coder::code())) }} where {{
-        examples {{
-            given Coder::code() -> #before, Coder::fix(#before) -> #after,
+        fact given Coder::code() -> #before, Coder::fix(#before) -> #after,
                   Coder::score(#before) -> 1, Coder::score(#after) -> 3
-            when () then 3
-        }}
+            when () then 3;
     }}
 }}");
     let found = said(&run);
@@ -64,10 +62,10 @@ fn a_given_answers_the_named_value_it_is_written_at() {
 fn one_name_is_one_value_and_two_names_two() {
     let same = format!("{CODER}subject s {{
     fn same(a: Tree, b: Tree) -> s: bool {{ a == b }} where {{
-        examples {{ (#a, #a) -> true, (#a, #b) -> false, (Tree::#c, #d) -> false }}
+        fact (#a, #a) -> true; fact (#a, #b) -> false; fact (Tree::#c, #d) -> false;
     }}
     fn keep(a: Tree, _b: Tree) -> t: Tree {{ a }} where {{
-        examples {{ (#a, #b) -> #a }}
+        fact (#a, #b) -> #a;
     }}
 }}");
     assert_eq!(said(&same), ["4 of 4 hold"]);
@@ -82,9 +80,9 @@ fn a_named_value_of_a_type_parameter_or_an_opaque_record() {
     let text = "environment record Secret;
 subject s {
     fn first<T>(xs: [T]) -> o: Option<T> { if xs.len() == 0 { None } else { Some(xs[0]) } } where {
-        examples { ([#a, #b]) -> Some(#a), ([]) -> None, ([T::#c]) -> Some(#c) }
+        fact ([#a, #b]) -> Some(#a); fact ([]) -> None; fact ([T::#c]) -> Some(#c);
     }
-    fn keep(s: Secret) -> k: Secret { s } where { examples { (#s) -> #s } }
+    fn keep(s: Secret) -> k: Secret { s } where { fact (#s) -> #s; }
 }";
     let found = said(text);
     assert_eq!(found.len(), 1, "{found:?}");
@@ -98,9 +96,9 @@ fn a_name_of_a_type_whose_values_are_written_is_m038() {
 subject record Point { x: integer }
 environment record Model;
 subject s {
-    fn twice(n: integer) -> m: integer { n + n } where { examples { (#a) -> #a } }
-    fn x(p: Point) -> m: integer { p.x } where { examples { (#p) -> 1 } }
-    fn pick(a: Tree, _m: Model) -> t: Tree { a } where { examples { (#a, #a) -> #a } }
+    fn twice(n: integer) -> m: integer { n + n } where { fact (#a) -> #a; }
+    fn x(p: Point) -> m: integer { p.x } where { fact (#p) -> 1; }
+    fn pick(a: Tree, _m: Model) -> t: Tree { a } where { fact (#a, #a) -> #a; }
 }";
     assert_eq!(
         said(text),

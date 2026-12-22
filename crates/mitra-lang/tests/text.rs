@@ -51,7 +51,7 @@ const GREET: &str = "subject greet {
     fn hello(name: [~char]) -> g: [~char] { \"hello, \" ++ name } where {
         claim starts: g.starts_with(\"hello, \");
         claim longer: g.len() == name.len() + 7;
-        examples { (\"Ada\") -> \"hello, Ada\", (\"\") -> \"hello, \" }
+        fact (\"Ada\") -> \"hello, Ada\"; fact (\"\") -> \"hello, \";
     }
     fn first(s: [~char]) -> b: bool { s.len() > 0 && s[0] == s[0] } where {
         claim some: b == (s.len() > 0);
@@ -71,7 +71,7 @@ fn claims_on_text_are_decided() {
     // Joined the other way round: it no longer starts with the greeting.
     let wrong = GREET.replace("\"hello, \" ++ name", "name ++ \"hello, \"");
     let out = agreed(&wrong.replace(
-        "examples { (\"Ada\") -> \"hello, Ada\", (\"\") -> \"hello, \" }",
+        "fact (\"Ada\") -> \"hello, Ada\"; fact (\"\") -> \"hello, \";",
         "",
     ));
     assert!(
@@ -214,7 +214,7 @@ subject s {
     fn f(e: Entry, c: char) -> b: bool {
         e.title ++ (e.title ++ \"\\n\\\"q\\\"\") == \"x\" && e.title.starts_with(\"a\") && e.bytes[0] == e.title[0] && e.tags[0] < \"é\" && c == c && e.tags.decoded() == e.tags
     } where {
-        examples { (Entry { title: \"a\", bytes: [], tags: [\"t\"] }, c) -> true }
+        fact (Entry { title: \"a\", bytes: [], tags: [\"t\"] }, c) -> true;
     }
 }";
     let model = parse(
@@ -324,13 +324,13 @@ mod bounds {
 fn a_text_ends_with_and_contains() {
     let text = r#"subject Page {
     fn names(page: [~char], op: [~char]) -> b: bool { page.contains(op) } where {
-        examples { ("<li>land</li>", "land") -> true, ("<li>land</li>", "revert") -> false, ("x", "") -> true }
+        fact ("<li>land</li>", "land") -> true; fact ("<li>land</li>", "revert") -> false; fact ("x", "") -> true;
     }
     fn closed(page: [~char]) -> b: bool { page.ends_with("</html>") } where {
-        examples { ("<html></html>") -> true, ("<html>") -> false }
+        fact ("<html></html>") -> true; fact ("<html>") -> false;
     }
     fn last(xs: [integer]) -> b: bool { xs.ends_with([2, 3]) } where {
-        examples { ([1, 2, 3]) -> true, ([3]) -> false }
+        fact ([1, 2, 3]) -> true; fact ([3]) -> false;
     }
 }"#;
     let out = agreed(text);

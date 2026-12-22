@@ -70,12 +70,10 @@ subject expression {
             Name(_n) => true,
             Apply(_o, args) => args.len() != 1 || !args[0].binds.any { y -> y == x } || !f
         };
-        examples {
-            (Expression::Name("x"), "x") -> true,
-            (Expression::Name("y"), "x") -> false,
-            (Expression::Apply(0, [Arg { binds: [], body: Expression::Name("x") }, Arg { binds: ["x"], body: Expression::Name("x") }]), "x") -> true,
-            (Expression::Apply(0, [Arg { binds: [], body: Expression::Apply(1, []) }, Arg { binds: ["x"], body: Expression::Name("x") }]), "x") -> false
-        }
+        fact (Expression::Name("x"), "x") -> true;
+        fact (Expression::Name("y"), "x") -> false;
+        fact (Expression::Apply(0, [Arg { binds: [], body: Expression::Name("x") }, Arg { binds: ["x"], body: Expression::Name("x") }]), "x") -> true;
+        fact (Expression::Apply(0, [Arg { binds: [], body: Expression::Apply(1, []) }, Arg { binds: ["x"], body: Expression::Name("x") }]), "x") -> false;
     }
 
     // What a substitution writes for the name `n`, if anything.
@@ -142,11 +140,9 @@ subject expression {
         claim free_names: all n: [~char] {
             is_free(s, n) == ((n != x && is_free(e, n)) || (is_free(e, x) && is_free(w, n)))
         };
-        examples {
-            (Expression::Name("x"), "x", Expression::Apply(7, [])) -> Expression::Apply(7, []),
-            (Expression::Apply(0, [Arg { binds: [], body: Expression::Name("x") }, Arg { binds: ["y"], body: Expression::Apply(1, [Arg { binds: [], body: Expression::Name("x") }, Arg { binds: [], body: Expression::Name("y") }]) }]), "x", Expression::Name("y"))
-                -> Expression::Apply(0, [Arg { binds: [], body: Expression::Name("y") }, Arg { binds: ["y'"], body: Expression::Apply(1, [Arg { binds: [], body: Expression::Name("y") }, Arg { binds: [], body: Expression::Name("y'") }]) }])
-        }
+        fact (Expression::Name("x"), "x", Expression::Apply(7, [])) -> Expression::Apply(7, []);
+        fact (Expression::Apply(0, [Arg { binds: [], body: Expression::Name("x") }, Arg { binds: ["y"], body: Expression::Apply(1, [Arg { binds: [], body: Expression::Name("x") }, Arg { binds: [], body: Expression::Name("y") }]) }]), "x", Expression::Name("y"))
+                -> Expression::Apply(0, [Arg { binds: [], body: Expression::Name("y") }, Arg { binds: ["y'"], body: Expression::Apply(1, [Arg { binds: [], body: Expression::Name("y") }, Arg { binds: [], body: Expression::Name("y'") }]) }]);
     }
 
     // What the nearest binding of `x` in `g` stands for, the last first.

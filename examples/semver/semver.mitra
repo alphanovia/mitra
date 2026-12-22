@@ -34,14 +34,12 @@ subject Semver {
                 || (w.major == self.major && w.minor > self.minor)
                 || (w.major == self.major && w.minor == self.minor && w.patch > self.patch);
             claim one_step: w.major - self.major + w.minor - self.minor <= 1 || w.minor == 0;
-            examples {
-                (Version { major: 1, minor: 4, patch: 2, pre: None }, Level::Minor)
-                    -> Version { major: 1, minor: 5, patch: 0, pre: None },
-                (Version { major: 1, minor: 4, patch: 2, pre: Some("rc.1") }, Level::Major)
-                    -> Version { major: 2, minor: 0, patch: 0, pre: None },
-                (Version { major: 0, minor: 9, patch: 9, pre: None }, Level::Patch)
-                    -> Version { major: 0, minor: 9, patch: 10, pre: None }
-            }
+            fact (Version { major: 1, minor: 4, patch: 2, pre: None }, Level::Minor)
+                    -> Version { major: 1, minor: 5, patch: 0, pre: None };
+            fact (Version { major: 1, minor: 4, patch: 2, pre: Some("rc.1") }, Level::Major)
+                    -> Version { major: 2, minor: 0, patch: 0, pre: None };
+            fact (Version { major: 0, minor: 9, patch: 9, pre: None }, Level::Patch)
+                    -> Version { major: 0, minor: 9, patch: 10, pre: None };
         }
 
         // Read `MAJOR.MINOR.PATCH` or `MAJOR.MINOR.PATCH-PRE`: three whole
@@ -49,35 +47,31 @@ subject Semver {
         // a pre-release that is not empty. No build metadata (`+build`).
         fn parse(s: [~char]) -> r: Result<Version, Failure> where {
             claim empty: s.len() > 0 || r == Err(Failure::BadVersion);
-            examples {
-                ("1.4.2") -> Ok(Version { major: 1, minor: 4, patch: 2, pre: None }),
-                ("1.4.9") -> Ok(Version { major: 1, minor: 4, patch: 9, pre: None }),
-                ("1.5.0") -> Ok(Version { major: 1, minor: 5, patch: 0, pre: None }),
-                ("2.0.0") -> Ok(Version { major: 2, minor: 0, patch: 0, pre: None }),
-                ("1.4.10") -> Ok(Version { major: 1, minor: 4, patch: 10, pre: None }),
-                ("0.0.0") -> Ok(Version { major: 0, minor: 0, patch: 0, pre: None }),
-                ("1.4.2-rc.1") -> Ok(Version { major: 1, minor: 4, patch: 2, pre: Some("rc.1") }),
-                ("1.2.3-rc.1") -> Ok(Version { major: 1, minor: 2, patch: 3, pre: Some("rc.1") }),
-                ("") -> Err(Failure::BadVersion),
-                ("1.4") -> Err(Failure::BadVersion),
-                ("1.4.2.0") -> Err(Failure::BadVersion),
-                ("01.4.2") -> Err(Failure::BadVersion),
-                ("1.x.2") -> Err(Failure::BadVersion),
-                ("-1.4.2") -> Err(Failure::BadVersion),
-                ("1.4.2-") -> Err(Failure::BadVersion),
-                ("1.4.2+build") -> Err(Failure::BadVersion)
-            }
+            fact ("1.4.2") -> Ok(Version { major: 1, minor: 4, patch: 2, pre: None });
+            fact ("1.4.9") -> Ok(Version { major: 1, minor: 4, patch: 9, pre: None });
+            fact ("1.5.0") -> Ok(Version { major: 1, minor: 5, patch: 0, pre: None });
+            fact ("2.0.0") -> Ok(Version { major: 2, minor: 0, patch: 0, pre: None });
+            fact ("1.4.10") -> Ok(Version { major: 1, minor: 4, patch: 10, pre: None });
+            fact ("0.0.0") -> Ok(Version { major: 0, minor: 0, patch: 0, pre: None });
+            fact ("1.4.2-rc.1") -> Ok(Version { major: 1, minor: 4, patch: 2, pre: Some("rc.1") });
+            fact ("1.2.3-rc.1") -> Ok(Version { major: 1, minor: 2, patch: 3, pre: Some("rc.1") });
+            fact ("") -> Err(Failure::BadVersion);
+            fact ("1.4") -> Err(Failure::BadVersion);
+            fact ("1.4.2.0") -> Err(Failure::BadVersion);
+            fact ("01.4.2") -> Err(Failure::BadVersion);
+            fact ("1.x.2") -> Err(Failure::BadVersion);
+            fact ("-1.4.2") -> Err(Failure::BadVersion);
+            fact ("1.4.2-") -> Err(Failure::BadVersion);
+            fact ("1.4.2+build") -> Err(Failure::BadVersion);
         }
 
         // Write a version back as text.
         fn render(self) -> s: [~char] where {
             claim round_trip: Version::parse(s) == Ok(self);
-            examples {
-                (Version { major: 1, minor: 5, patch: 0, pre: None }) -> "1.5.0",
-                (Version { major: 2, minor: 0, patch: 0, pre: None }) -> "2.0.0",
-                (Version { major: 1, minor: 4, patch: 10, pre: None }) -> "1.4.10",
-                (Version { major: 1, minor: 2, patch: 3, pre: Some("rc.1") }) -> "1.2.3-rc.1"
-            }
+            fact (Version { major: 1, minor: 5, patch: 0, pre: None }) -> "1.5.0";
+            fact (Version { major: 2, minor: 0, patch: 0, pre: None }) -> "2.0.0";
+            fact (Version { major: 1, minor: 4, patch: 10, pre: None }) -> "1.4.10";
+            fact (Version { major: 1, minor: 2, patch: 3, pre: Some("rc.1") }) -> "1.2.3-rc.1";
         }
 
         ensure bumps: "a bump goes up by one step and drops the pre-release"
@@ -95,7 +89,8 @@ subject Semver {
             else if t == "patch" { Ok(Level::Patch) }
             else { Err(Failure::UnknownLevel) }
         } where {
-            examples { ("minor") -> Ok(Level::Minor), ("Minor") -> Err(Failure::UnknownLevel) }
+            fact ("minor") -> Ok(Level::Minor);
+            fact ("Minor") -> Err(Failure::UnknownLevel);
         }
 
         // What `semver` prints, or why it fails. Checked in this order:
@@ -114,16 +109,14 @@ subject Semver {
             }
         } where {
             claim usage: args.len() == 3 || out == Err(Failure::Usage);
-            examples {
-                (["bump", "minor", "1.4.2"]) -> Ok("1.5.0"),
-                (["bump", "major", "1.4.2-rc.1"]) -> Ok("2.0.0"),
-                (["bump", "patch", "1.4.9"]) -> Ok("1.4.10"),
-                (["bump", "minor"]) -> Err(Failure::Usage),
-                (["grow", "minor", "1.4.2"]) -> Err(Failure::Usage),
-                (["bump", "huge", "1.4.2"]) -> Err(Failure::UnknownLevel),
-                (["bump", "huge", "1.4"]) -> Err(Failure::UnknownLevel),
-                (["bump", "minor", "1.4"]) -> Err(Failure::BadVersion)
-            }
+            fact (["bump", "minor", "1.4.2"]) -> Ok("1.5.0");
+            fact (["bump", "major", "1.4.2-rc.1"]) -> Ok("2.0.0");
+            fact (["bump", "patch", "1.4.9"]) -> Ok("1.4.10");
+            fact (["bump", "minor"]) -> Err(Failure::Usage);
+            fact (["grow", "minor", "1.4.2"]) -> Err(Failure::Usage);
+            fact (["bump", "huge", "1.4.2"]) -> Err(Failure::UnknownLevel);
+            fact (["bump", "huge", "1.4"]) -> Err(Failure::UnknownLevel);
+            fact (["bump", "minor", "1.4"]) -> Err(Failure::BadVersion);
         }
 
         // The command on any streams: the bumped version printed, or the

@@ -91,7 +91,7 @@ fn a_use_that_brings_a_part_in_is_kept() {
     use Loop from \"window\";
 }";
     let window = "subject Loop {
-    fn twice(n: integer) -> m: integer { n + n } where { examples { (2) -> 4 } }
+    fn twice(n: integer) -> m: integer { n + n } where { fact (2) -> 4; }
 }";
     let (errors, idle) = said(main, &[("window.mitra", window)]);
     assert_eq!(errors, Vec::<String>::new());

@@ -8,19 +8,19 @@ use mitra_lang::print::print;
 
 const STATS: &str = "subject Stats {
     fn total(xs: [integer]) -> t: integer { xs.fold(sum: 0) { x -> sum + x } } where {
-        examples { ([1, 2, 3]) -> 6, ([]) -> 0 }
+        fact ([1, 2, 3]) -> 6; fact ([]) -> 0;
     }
     fn count(xs: [integer]) -> c: (sum: integer, n: integer) {
         xs.fold((sum: 0, n: 0)) { x -> (sum + x, n + 1) }
     } where {
         claim counted: c.n == xs.len() && c.1 == xs.len();
-        examples { ([1, 2]) -> (sum: 3, n: 2), ([]) -> (sum: 0, n: 0) }
+        fact ([1, 2]) -> (sum: 3, n: 2); fact ([]) -> (sum: 0, n: 0);
     }
     fn halve(n: integer) -> s: integer {
         until((k: n, steps: 0), k <= 1) { (k / 2, steps + 1) }.steps
     } where {
         claim none: !(n <= 1) || s == 0;
-        examples { (8) -> 3, (9) -> 3, (1) -> 0, (-4) -> 0 }
+        fact (8) -> 3; fact (9) -> 3; fact (1) -> 0; fact (-4) -> 0;
     }
 }";
 
@@ -167,7 +167,7 @@ fn one_value_carried_is_bare() {
 fn a_tuple_with_labels_is_read_by_label_or_place() {
     let text = "subject S {
     fn f(a: integer) -> b: bool { let p = (x: a, y: true); p.x == p.0 && p.y == p.1 } where {
-        examples { (3) -> true }
+        fact (3) -> true;
     }
 }";
     let out = agreed(text);
@@ -194,7 +194,7 @@ fn a_label_hides_a_name_in_the_block_only() {
     // `sum: sum` starts from the argument; inside, `sum` is what is carried.
     let text = "subject S {
     fn f(xs: [integer], sum: integer) -> t: integer { xs.fold(sum: sum) { x -> sum + x } } where {
-        examples { ([1, 2], 10) -> 13 }
+        fact ([1, 2], 10) -> 13;
     }
 }";
     let out = agreed(text);
@@ -209,7 +209,7 @@ fn until_stops_before_its_block_when_done_holds() {
     // The block would divide by zero: never run, as `done` holds at once.
     let text = "subject S {
     fn f(a: integer) -> b: integer { until(k: a, true) { k / 0 } } where {
-        examples { (3) -> 3 }
+        fact (3) -> 3;
     }
 }";
     let out = agreed(text);
@@ -229,7 +229,7 @@ fn until_stops_before_its_block_when_done_holds() {
 fn a_loop_past_the_step_budget_says_so() {
     let text = "subject S {
     fn f(a: integer) -> b: integer { until(k: a, false) { k + 1 } } where {
-        examples { (1) -> 1 }
+        fact (1) -> 1;
     }
 }";
     let out = agreed(text);
@@ -327,10 +327,10 @@ fn bounds_of_a_loop_cover_what_it_gives() {
 #[test]
 fn an_empty_list_in_a_tuple_start_is_told_by_the_turn() {
     let text = "subject s {
-    fn c(xs: [integer]) -> r: (integer, [integer]) { xs.fold(acc: (0, [])) { x -> (acc.0 + x, acc.1 ++ [x]) } } where { examples { ([1, 2]) -> (3, [1, 2]) } }
-    fn e(xs: [integer]) -> r: [integer] { xs.fold(acc: (0, [])) { x -> (acc.0 + x, acc.1) }.1 } where { examples { ([1, 2]) -> [] } }
-    fn last(xs: [integer]) -> r: (integer, Option<integer>) { xs.fold(acc: (0, None)) { x -> (acc.0 + 1, Some(x)) } } where { examples { ([1, 2]) -> (2, Some(2)) } }
-    fn two(xs: [integer]) -> r: integer { xs.fold((n: 0, seen: [])) { x -> (n + 1, seen ++ [x]) }.n } where { examples { ([1, 2]) -> 2 } }
+    fn c(xs: [integer]) -> r: (integer, [integer]) { xs.fold(acc: (0, [])) { x -> (acc.0 + x, acc.1 ++ [x]) } } where { fact ([1, 2]) -> (3, [1, 2]); }
+    fn e(xs: [integer]) -> r: [integer] { xs.fold(acc: (0, [])) { x -> (acc.0 + x, acc.1) }.1 } where { fact ([1, 2]) -> []; }
+    fn last(xs: [integer]) -> r: (integer, Option<integer>) { xs.fold(acc: (0, None)) { x -> (acc.0 + 1, Some(x)) } } where { fact ([1, 2]) -> (2, Some(2)); }
+    fn two(xs: [integer]) -> r: integer { xs.fold((n: 0, seen: [])) { x -> (n + 1, seen ++ [x]) }.n } where { fact ([1, 2]) -> 2; }
 }";
     let m = parse(text).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(check(&m), vec![]);

@@ -62,13 +62,11 @@ subject Gateway {
     } where {
         claim stored_first: out.store.holds(e.id);                 // finding E
         claim same_twice: !store.holds(e.id) || out.store == store; // finding E
-        examples {
-            (ConversationStore { household: 1, messages: [] },
+        fact (ConversationStore { household: 1, messages: [] },
              Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") })
                 -> (store: ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 },
                                                                   to: Party::Assistant, body: Body::Text("hello"), notes: [] }] },
-                    receipt: Receipt::Received(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }))
-        }
+                    receipt: Receipt::Received(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }));
     }
 
     // What is new for a client: its replies past the last one it has.
@@ -81,19 +79,17 @@ subject Gateway {
     fn replies(store: ConversationStore, to: Holder, after: i64) -> es: [Stored] {
         store.for_client(to, after)
     } where {
-        examples {
-            (ConversationStore { household: 1, messages: [
+        fact (ConversationStore { household: 1, messages: [
                 Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"), notes: [] },
                 Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), body: Body::Text("hi"), notes: [] },
                 Stored { id: MessageId { from: Party::Assistant, n: 3 }, to: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), body: Body::Text("hey"), notes: [] }
              ] }, Holder { household: 1, device: Device::Computer, number: 1 }, 0)
-                -> [Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), body: Body::Text("hi"), notes: [] }],
-            // Nothing past what the client already has.
-            (ConversationStore { household: 1, messages: [
+                -> [Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), body: Body::Text("hi"), notes: [] }];
+        // Nothing past what the client already has.
+        fact (ConversationStore { household: 1, messages: [
                 Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), body: Body::Text("hi"), notes: [] }
              ] }, Holder { household: 1, device: Device::Computer, number: 1 }, 2)
-                -> []
-        }
+                -> [];
     }
 
     // A client says it got a reply: the reply is noted delivered, when it
@@ -122,11 +118,9 @@ subject Gateway {
     fn stage(id: MessageId, read: bool, delivered: bool) -> r: Receipt {
         if delivered { Receipt::Delivered(id) } else { if read { Receipt::Read(id) } else { Receipt::Received(id) } }
     } where {
-        examples {
-            (MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, true, true) -> Receipt::Delivered(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }),
-            (MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, true, false) -> Receipt::Read(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }),
-            (MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, false, false) -> Receipt::Received(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 })
-        }
+        fact (MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, true, true) -> Receipt::Delivered(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 });
+        fact (MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, true, false) -> Receipt::Read(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 });
+        fact (MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, false, false) -> Receipt::Received(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 });
     }
     fn no_receipt() -> r: Option<Receipt> { Option::None }
 
@@ -138,16 +132,14 @@ subject Gateway {
     fn typing(store: ConversationStore, d: Holder) -> on: bool {
         store.messages.fold(on: false) { m -> on || (m.id.from == Party::Client(d) && m.read() && !m.answered()) }
     } where {
-        examples {
-            (ConversationStore { household: 1, messages: [
+        fact (ConversationStore { household: 1, messages: [
                 Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"),
-                         notes: [Annotation { by: Step::Worker, note: Note::Read }] } ] }, Holder { household: 1, device: Device::Wearable, number: 1 }) -> true,
-            (ConversationStore { household: 1, messages: [
+                         notes: [Annotation { by: Step::Worker, note: Note::Read }] } ] }, Holder { household: 1, device: Device::Wearable, number: 1 }) -> true;
+        fact (ConversationStore { household: 1, messages: [
                 Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"),
                          notes: [Annotation { by: Step::Worker, note: Note::Read },
                                  Annotation { by: Step::Worker, note: Note::Answered(MessageId { from: Party::Assistant, n: 2 }) }] } ] },
-             Holder { household: 1, device: Device::Wearable, number: 1 }) -> false
-        }
+             Holder { household: 1, device: Device::Wearable, number: 1 }) -> false;
     }
 
     ensure paired_only: "only a paired device of the household can send or fetch, and only as itself"
@@ -163,22 +155,46 @@ subject Gateway {
     ensure delivers: "each client can fetch, in order, every reply meant for it that it has not seen yet";   // shown by replies' examples
     ensure shows_work: "while the assistant works on a message, the client that sent it can see so";          // shown by typing's examples
 
-    examples {
+    evals posting {
+        stub Accounts, Limits;
         // A paired computer posts its own message: stored, then received.
-        given Accounts::holder(_) -> Option::Some(Holder { household: 1, device: Device::Computer, number: 1 }),
-              Limits::text() -> 4000,
-              Limits::ids() -> 9007199254740992
-        when Gateway::post(ConversationStore { household: 1, messages: [] }, Token { .. }, Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") })
-        then (store: ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"), notes: [] }] },
-              receipt: Ok(Receipt::Received(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }))),
+        test own_message {
+            given Accounts::holder(_) -> Option::Some(Holder { household: 1, device: Device::Computer, number: 1 }), Limits::text() -> 4000, Limits::ids() -> 9007199254740992;
+            let store: ConversationStore = ConversationStore { household: 1, messages: [] };
+            let t: Token = Token { .. };
+            let e: Envelope = Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") };
+            when let o = Gateway::post(store, t, e);
+            let want_store: ConversationStore = ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"), notes: [] }] };
+            then o.store == want_store;
+            let want_receipt: Result<Receipt, NetFailure> = Ok(Receipt::Received(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }));
+            then o.receipt == want_receipt;
+        }
+
         // The wearable's token, on a message that says it is the computer's: refused, nothing stored.
-        given Accounts::holder(_) -> Option::Some(Holder { household: 1, device: Device::Wearable, number: 1 })
-        when Gateway::post(ConversationStore { household: 1, messages: [] }, Token { .. }, Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") })
-        then (store: ConversationStore { household: 1, messages: [] }, receipt: Err(NetFailure::Refused)),
+        test wrong_device {
+            given Accounts::holder(_) -> Option::Some(Holder { household: 1, device: Device::Wearable, number: 1 });
+            let store: ConversationStore = ConversationStore { household: 1, messages: [] };
+            let t: Token = Token { .. };
+            let e: Envelope = Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") };
+            when let o = Gateway::post(store, t, e);
+            let want_store: ConversationStore = ConversationStore { household: 1, messages: [] };
+            then o.store == want_store;
+            let want_receipt: Result<Receipt, NetFailure> = Err(NetFailure::Refused);
+            then o.receipt == want_receipt;
+        }
+
         // An unknown token: refused.
-        given Accounts::holder(_) -> Option::None
-        when Gateway::post(ConversationStore { household: 1, messages: [] }, Token { .. }, Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") })
-        then (store: ConversationStore { household: 1, messages: [] }, receipt: Err(NetFailure::Refused))
+        test unknown_token {
+            given Accounts::holder(_) -> Option::None;
+            let store: ConversationStore = ConversationStore { household: 1, messages: [] };
+            let t: Token = Token { .. };
+            let e: Envelope = Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") };
+            when let o = Gateway::post(store, t, e);
+            let want_store: ConversationStore = ConversationStore { household: 1, messages: [] };
+            then o.store == want_store;
+            let want_receipt: Result<Receipt, NetFailure> = Err(NetFailure::Refused);
+            then o.receipt == want_receipt;
+        }
     }
 
     // Names from the other files.

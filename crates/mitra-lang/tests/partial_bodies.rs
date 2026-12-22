@@ -30,11 +30,11 @@ subject Identity {
         if recognised { Person { role: _ } } else { Person { role: Role::Stranger } }
     } where {
         claim unvouched: recognised || p.role == Role::Stranger;
-        examples { (true, 1) -> Person { role: Role::Owner }, (false, 1) -> Person { role: Role::Stranger } }
+        fact (true, 1) -> Person { role: Role::Owner }; fact (false, 1) -> Person { role: Role::Stranger };
     }
     fn opens(recognised: bool) -> o: bool { who(recognised, 1).role == Role::Owner } where {
         claim stranger_shut: recognised || !o;
-        examples { given Identity::who(true, 1) -> Person { role: Role::Owner } when (true) then true }
+        fact given Identity::who(true, 1) -> Person { role: Role::Owner } when (true) then true;
     }
 }";
 
@@ -68,7 +68,7 @@ fn a_row_no_hole_can_give_is_contradicted() {
     use Result from \"std\";
     record { }
     fn g(b: bool) -> r: Result<integer, bool> { if _ { Result::Ok(1) } else { Result::Err(_) } } where {
-        examples { (true) -> Ok(1), (false) -> Ok(2) }
+        fact (true) -> Ok(1); fact (false) -> Ok(2);
     }
 }",
     );

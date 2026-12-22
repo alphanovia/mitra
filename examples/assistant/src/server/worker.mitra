@@ -68,20 +68,18 @@ subject Worker {
             }
         }
     } where {
-        examples {
-            (ConversationStore { household: 1, messages: [
+        fact (ConversationStore { household: 1, messages: [
                 Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("one"), notes: [] },
                 Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 2 }, to: Party::Assistant, body: Body::Text("two"), notes: [] } ] },
              Holder { household: 1, device: Device::Phone, number: 1 })
-                -> Option::Some(Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("one"), notes: [] }),
-            // The first is in work: the second waits.
-            (ConversationStore { household: 1, messages: [
+                -> Option::Some(Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("one"), notes: [] });
+        // The first is in work: the second waits.
+        fact (ConversationStore { household: 1, messages: [
                 Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("one"),
                          notes: [Annotation { by: Step::Worker, note: Note::Read }] },
                 Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 2 }, to: Party::Assistant, body: Body::Text("two"), notes: [] } ] },
              Holder { household: 1, device: Device::Phone, number: 1 })
-                -> Option::None
-        }
+                -> Option::None;
     }
     // No message. `Option::None` as a fold's start cannot be typed (finding R).
     fn no_message() -> m: Option<Stored> { Option::None }
@@ -161,7 +159,7 @@ subject Worker {
             _ => s
         } }
     } where {
-        examples { (ConversationStore { household: 1, messages: [] }, Holder { household: 1, device: Device::Computer, number: 1 }, []) -> ConversationStore { household: 1, messages: [] } }
+        fact (ConversationStore { household: 1, messages: [] }, Holder { household: 1, device: Device::Computer, number: 1 }, []) -> ConversationStore { household: 1, messages: [] };
     }
 
     fn answer(store: ConversationStore, msg: Message, models: Models, tools: [Tool]) -> out: (reply: Reply, notes: [Annotation]) {
@@ -198,81 +196,61 @@ subject Worker {
 
     // End to end on the server: a typed message that plain code answers.
     // `given` cannot stand in for the harness, which has a body (finding S):
-    // the rows give its opaque steps instead.
-    examples {
-        given Confirmations::code(_) -> Option::None,
-              Identity::who(_) -> Person { role: Role::Owner },
-              Commands::alarm(_) -> false,
-              Commands::answer(_, _) -> Option::Some(Reply { text: "hi" })
-        when Worker::process(
-            ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 },
-                                                    to: Party::Assistant, body: Body::Text("hello"), notes: [Annotation { by: Step::Worker, note: Note::Read }] }] },
-            Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"), notes: [] },
-            Models { cloud: Llm { window: 1000, reserve: 100, machine: Machine::Cloud }, local: Llm { window: 100, reserve: 10, machine: Machine::Local }, turns: 8 },
-            [])
-        then (store: ConversationStore { household: 1, messages: [
-                  Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"),
-                           notes: [Annotation { by: Step::Worker, note: Note::Read },
-                                   Annotation { by: Step::Identity, note: Note::Sender(Person { role: Role::Owner }) },
-                                   Annotation { by: Step::Worker, note: Note::Answered(MessageId { from: Party::Assistant, n: 2 }) }] },
-                  Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), body: Body::Text("hi"), notes: [] } ] },
-              reply: Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), body: Body::Text("hi"), notes: [] }),
+    // the scenarios give its opaque steps instead.
+    evals processing {
+        stub Accounts, Ahead, Identity;
+        test typed {
+            given Confirmations::code(_) -> Option::None, Identity::who(_) -> Person { role: Role::Owner }, Commands::alarm(_) -> false, Commands::answer(_, _) -> Option::Some(Reply { text: "hi" });
+            let taken: ConversationStore = ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"), notes: [Annotation { by: Step::Worker, note: Note::Read }] }] };
+            let m: Stored = Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"), notes: [] };
+            let models: Models = Models { cloud: Llm { window: 1000, reserve: 100, machine: Machine::Cloud }, local: Llm { window: 100, reserve: 10, machine: Machine::Local }, turns: 8 };
+            let tools: [Tool] = [];
+            when let o = Worker::process(taken, m, models, tools);
+            let want_store: ConversationStore = ConversationStore { household: 1, messages: [ Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"), notes: [Annotation { by: Step::Worker, note: Note::Read }, Annotation { by: Step::Identity, note: Note::Sender(Person { role: Role::Owner }) }, Annotation { by: Step::Worker, note: Note::Answered(MessageId { from: Party::Assistant, n: 2 }) }] }, Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), body: Body::Text("hi"), notes: [] } ] };
+            then o.store == want_store;
+            let want_reply: Stored = Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), body: Body::Text("hi"), notes: [] };
+            then o.reply == want_reply;
+        }
+
         // A voice message from the wearable: transcribed, answered, the reply spoken.
-        given Speech::transcribe(_) -> Ok("hello"),
-              Speech::speaker(_) -> true,
-              Confirmations::code(_) -> Option::None,
-              Identity::who(_) -> Person { role: Role::Owner },
-              Commands::alarm(_) -> false,
-              Commands::answer(_, _) -> Option::Some(Reply { text: "hi" }),
-              Speech::speak(_) -> Audio { .. }
-        when Worker::process(
-            ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), n: 1 },
-                                                    to: Party::Assistant, body: Body::Voice(Audio { .. }), notes: [Annotation { by: Step::Worker, note: Note::Read }] }] },
-            Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Voice(Audio { .. }), notes: [] },
-            Models { cloud: Llm { window: 1000, reserve: 100, machine: Machine::Cloud }, local: Llm { window: 100, reserve: 10, machine: Machine::Local }, turns: 8 },
-            [])
-        then (store: ConversationStore { household: 1, messages: [
-                  Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Voice(Audio { .. }),
-                           notes: [Annotation { by: Step::Worker, note: Note::Read },
-                                   Annotation { by: Step::Speech, note: Note::Transcript("hello") },
-                                   Annotation { by: Step::Identity, note: Note::Sender(Person { role: Role::Owner }) },
-                                   Annotation { by: Step::Worker, note: Note::Answered(MessageId { from: Party::Assistant, n: 2 }) }] },
-                  Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), body: Body::Text("hi"),
-                           notes: [Annotation { by: Step::Speech, note: Note::Speech(Audio { .. }) }] } ] },
-              reply: Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), body: Body::Text("hi"),
-                              notes: [Annotation { by: Step::Speech, note: Note::Speech(Audio { .. }) }] }), Speech::speak("hi"),
+        test voice {
+            given Speech::transcribe(_) -> Ok("hello"), Speech::speaker(_) -> true, Confirmations::code(_) -> Option::None, Identity::who(_) -> Person { role: Role::Owner }, Commands::alarm(_) -> false, Commands::answer(_, _) -> Option::Some(Reply { text: "hi" }), Speech::speak(_) -> #said;
+            let taken: ConversationStore = ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Voice(#heard), notes: [Annotation { by: Step::Worker, note: Note::Read }] }] };
+            let m: Stored = Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Voice(#heard), notes: [] };
+            let models: Models = Models { cloud: Llm { window: 1000, reserve: 100, machine: Machine::Cloud }, local: Llm { window: 100, reserve: 10, machine: Machine::Local }, turns: 8 };
+            let tools: [Tool] = [];
+            when let o = Worker::process(taken, m, models, tools);
+            let want_store: ConversationStore = ConversationStore { household: 1, messages: [ Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Voice(#heard), notes: [Annotation { by: Step::Worker, note: Note::Read }, Annotation { by: Step::Speech, note: Note::Transcript("hello") }, Annotation { by: Step::Identity, note: Note::Sender(Person { role: Role::Owner }) }, Annotation { by: Step::Worker, note: Note::Answered(MessageId { from: Party::Assistant, n: 2 }) }] }, Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), body: Body::Text("hi"), notes: [Annotation { by: Step::Speech, note: Note::Speech(#said) }] } ] };
+            then o.store == want_store;
+            let want_reply: Stored = Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), body: Body::Text("hi"), notes: [Annotation { by: Step::Speech, note: Note::Speech(#said) }] };
+            then o.reply == want_reply;
+            then at least 1 Speech::speak("hi");
+        }
+
         // After a restart: the message cut short is answered as interrupted.
-        given Ahead::marked() -> [],
-              Confirmations::code(_) -> Option::None,
-              Reporter::interrupted([]) -> Reply { text: "I was interrupted while working on this. Please ask again." }
-        when Worker::resume(ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"), notes: [Annotation { by: Step::Worker, note: Note::Read }] }] }, Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"), notes: [Annotation { by: Step::Worker, note: Note::Read }] })
-        then (store: ConversationStore { household: 1, messages: [
-                  Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"),
-                           notes: [Annotation { by: Step::Worker, note: Note::Read },
-                                   Annotation { by: Step::Worker, note: Note::Answered(MessageId { from: Party::Assistant, n: 2 }) }] },
-                  Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }),
-                           body: Body::Text("I was interrupted while working on this. Please ask again."), notes: [] } ] },
-              reply: Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }),
-                              body: Body::Text("I was interrupted while working on this. Please ask again."), notes: [] }),
+        test interrupted {
+            given Ahead::marked() -> [], Confirmations::code(_) -> Option::None, Reporter::interrupted([]) -> Reply { text: "I was interrupted while working on this. Please ask again." };
+            let store: ConversationStore = ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"), notes: [Annotation { by: Step::Worker, note: Note::Read }] }] };
+            let m: Stored = Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"), notes: [Annotation { by: Step::Worker, note: Note::Read }] };
+            when let o = Worker::resume(store, m);
+            let want_store: ConversationStore = ConversationStore { household: 1, messages: [ Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"), notes: [Annotation { by: Step::Worker, note: Note::Read }, Annotation { by: Step::Worker, note: Note::Answered(MessageId { from: Party::Assistant, n: 2 }) }] }, Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), body: Body::Text("I was interrupted while working on this. Please ask again."), notes: [] } ] };
+            then o.store == want_store;
+            let want_reply: Stored = Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), body: Body::Text("I was interrupted while working on this. Please ask again."), notes: [] };
+            then o.reply == want_reply;
+        }
+
         // After a restart: a call written down before the crash may have
         // run (H13). It is noted, named in the reply, and told to the owner.
-        given Ahead::marked() -> [Call { tool: "door", input: "open" }],
-              Confirmations::code(_) -> Option::None,
-              Reporter::interrupted([Call { tool: "door", input: "open" }]) -> Reply { text: "I was interrupted while working on this. These had begun and may have run: door (open). Please check before asking again." },
-              Accounts::owner(1) -> Holder { household: 1, device: Device::Phone, number: 1 },
-              Reporter::begun([Call { tool: "door", input: "open" }], Holder { household: 1, device: Device::Computer, number: 1 }) -> Reply { text: "A restart cut short a message from computer 1. These had begun and may have run: door (open)." }
-        when Worker::resume(ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"), notes: [Annotation { by: Step::Worker, note: Note::Read }] }] }, Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"), notes: [Annotation { by: Step::Worker, note: Note::Read }] })
-        then (store: ConversationStore { household: 1, messages: [
-                  Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"),
-                           notes: [Annotation { by: Step::Worker, note: Note::Read },
-                                   Annotation { by: Step::Worker, note: Note::Begun(Call { tool: "door", input: "open" }) },
-                                   Annotation { by: Step::Worker, note: Note::Answered(MessageId { from: Party::Assistant, n: 2 }) }] },
-                  Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }),
-                           body: Body::Text("I was interrupted while working on this. These had begun and may have run: door (open). Please check before asking again."), notes: [] },
-                  Stored { id: MessageId { from: Party::Assistant, n: 3 }, to: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }),
-                           body: Body::Text("A restart cut short a message from computer 1. These had begun and may have run: door (open)."), notes: [] } ] },
-              reply: Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }),
-                              body: Body::Text("I was interrupted while working on this. These had begun and may have run: door (open). Please check before asking again."), notes: [] })
+        test call_may_have_run {
+            given Ahead::marked() -> [Call { tool: "door", input: "open" }], Confirmations::code(_) -> Option::None, Reporter::interrupted([Call { tool: "door", input: "open" }]) -> Reply { text: "I was interrupted while working on this. These had begun and may have run: door (open). Please check before asking again." }, Accounts::owner(1) -> Holder { household: 1, device: Device::Phone, number: 1 }, Reporter::begun([Call { tool: "door", input: "open" }], Holder { household: 1, device: Device::Computer, number: 1 }) -> Reply { text: "A restart cut short a message from computer 1. These had begun and may have run: door (open)." };
+            let store: ConversationStore = ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"), notes: [Annotation { by: Step::Worker, note: Note::Read }] }] };
+            let m: Stored = Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"), notes: [Annotation { by: Step::Worker, note: Note::Read }] };
+            when let o = Worker::resume(store, m);
+            let want_store: ConversationStore = ConversationStore { household: 1, messages: [ Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("open the door"), notes: [Annotation { by: Step::Worker, note: Note::Read }, Annotation { by: Step::Worker, note: Note::Begun(Call { tool: "door", input: "open" }) }, Annotation { by: Step::Worker, note: Note::Answered(MessageId { from: Party::Assistant, n: 2 }) }] }, Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), body: Body::Text("I was interrupted while working on this. These had begun and may have run: door (open). Please check before asking again."), notes: [] }, Stored { id: MessageId { from: Party::Assistant, n: 3 }, to: Party::Client(Holder { household: 1, device: Device::Phone, number: 1 }), body: Body::Text("A restart cut short a message from computer 1. These had begun and may have run: door (open)."), notes: [] } ] };
+            then o.store == want_store;
+            let want_reply: Stored = Stored { id: MessageId { from: Party::Assistant, n: 2 }, to: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), body: Body::Text("I was interrupted while working on this. These had begun and may have run: door (open). Please check before asking again."), notes: [] };
+            then o.reply == want_reply;
+        }
     }
 
     // Names from the other files.

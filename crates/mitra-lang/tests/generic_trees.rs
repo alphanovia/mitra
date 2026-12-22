@@ -22,7 +22,7 @@ fn an_inner_tree_of_an_example_is_told_by_the_outer() {
     fn names(e: T<integer>) -> n: integer {{
         match e {{ Name(_x) => 1, One(_o, a) => names(a), Two(_o, a, b) => names(a) + names(b) }}
     }} where {{
-        examples {{ (T::Two(0, T::Name(\"x\"), T::One(1, T::Name(\"y\")))) -> 2, (T::Name(\"x\")) -> 1 }}
+        fact (T::Two(0, T::Name(\"x\"), T::One(1, T::Name(\"y\")))) -> 2; fact (T::Name(\"x\")) -> 1;
     }}
 }}"
     ));
@@ -34,10 +34,10 @@ fn a_tree_in_a_tuple_is_told_by_where_it_goes() {
         "{TREE}subject s {{
     fn count(ps: [([~char], T<integer>)]) -> n: integer {{ ps.len() }}
     fn one(x: [~char]) -> n: integer {{ count([(x, T::Name(x))]) }} where {{
-        examples {{ (\"a\") -> 1 }}
+        fact (\"a\") -> 1;
     }}
     fn wrap(x: [~char]) -> t: T<integer> {{ T::One(0, T::Name(x)) }} where {{
-        examples {{ (\"a\") -> T::One(0, T::Name(\"a\")) }}
+        fact (\"a\") -> T::One(0, T::Name(\"a\"));
     }}
 }}"
     ));
@@ -57,15 +57,11 @@ fn a_record_inside_a_tree_inside_the_record_is_told() {
     fn size<Op>(e: E<Op>) -> n: integer {{
         match e {{ Name(_x) => 1, Apply(_o, args) => args.fold(n: 1) {{ a -> n + size(a.body) }} }}
     }} where {{
-        examples {{
-            (E::Apply(0, [A {{ binds: [], body: E::Apply(1, [A {{ binds: [\"x\"], body: E::Name(\"x\") }}]) }}])) -> 3
-        }}
+        fact (E::Apply(0, [A {{ binds: [], body: E::Apply(1, [A {{ binds: [\"x\"], body: E::Name(\"x\") }}]) }}])) -> 3;
     }}
     fn same(e: E<integer>) -> f: E<integer> {{ e }} where {{
-        examples {{
-            (E::Apply(0, [A {{ binds: [\"y\"], body: E::Apply(1, [A {{ binds: [], body: E::Name(\"y\") }}]) }}]))
-                -> E::Apply(0, [A {{ binds: [\"y\"], body: E::Apply(1, [A {{ binds: [], body: E::Name(\"y\") }}]) }}])
-        }}
+        fact (E::Apply(0, [A {{ binds: [\"y\"], body: E::Apply(1, [A {{ binds: [], body: E::Name(\"y\") }}]) }}]))
+                -> E::Apply(0, [A {{ binds: [\"y\"], body: E::Apply(1, [A {{ binds: [], body: E::Name(\"y\") }}]) }}]);
     }}
 }}"
     ));
@@ -86,7 +82,7 @@ fn a_fold_from_some_empty_is_told_by_its_turn() {
             Some(ys) => ys.len()
         }
     } where {
-        examples { ([1, 2]) -> 2, ([1, -1]) -> 0 }
+        fact ([1, 2]) -> 2; fact ([1, -1]) -> 0;
     }
 }",
     );
@@ -124,7 +120,7 @@ subject s {
         match e { N(_n) => e, Ap(o, args) => E::Ap(o, args) }
     }
     fn at(e: E<Op>) -> r: E<Op> { same(e) } where {
-        examples { (E::Ap(Op::S, [])) -> E::Ap(Op::S, []), (E::Ap(Op::P, [])) -> E::Ap(Op::P, []) }
+        fact (E::Ap(Op::S, [])) -> E::Ap(Op::S, []); fact (E::Ap(Op::P, [])) -> E::Ap(Op::P, []);
     }
 }",
     );

@@ -18,7 +18,8 @@ subject Identity {
     } where {
         claim unvouched: recognised || p.role == Role::Stranger;
         // A row holds when some values of the `_` give it.
-        examples { (true) -> Person { role: Role::Owner }, (false) -> Person { role: Role::Stranger } }
+        fact (true) -> Person { role: Role::Owner };
+        fact (false) -> Person { role: Role::Stranger };
     }
 
     // `if _`: a condition not stated, a `bool`. The ask may fail; when
@@ -33,6 +34,6 @@ subject Identity {
     // no body; what it gives must be what the body can give (A027).
     fn opens(recognised: bool) -> o: bool { who(recognised).role == Role::Owner } where {
         claim stranger_shut: recognised || !o;
-        examples { given Identity::who(true) -> Person { role: Role::Owner } when (true) then true }
+        fact given Identity::who(true) -> Person { role: Role::Owner } when (true) then true;
     }
 }

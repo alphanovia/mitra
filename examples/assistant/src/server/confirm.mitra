@@ -16,14 +16,12 @@ subject Confirmations {
 
     // The code a message gives when it says "yes <code>", if any. Plain code.
     fn code(text: [~char]) -> c: Option<i64> where {
-        examples {
-            ("yes 123456") -> Option::Some(123456),
-            ("  YES 42 ") -> Option::Some(42),
-            ("yes") -> Option::None,
-            ("yes 12a") -> Option::None,
-            ("yes 1234567890123") -> Option::None,
-            ("I said yes 123456") -> Option::None
-        }
+        fact ("yes 123456") -> Option::Some(123456);
+        fact ("  YES 42 ") -> Option::Some(42);
+        fact ("yes") -> Option::None;
+        fact ("yes 12a") -> Option::None;
+        fact ("yes 1234567890123") -> Option::None;
+        fact ("I said yes 123456") -> Option::None;
     }
 
     // A yes: the held call runs when the sender may allow it, and the code

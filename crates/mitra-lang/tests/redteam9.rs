@@ -54,7 +54,7 @@ fn d1_a_repeated_example_is_not_a_second_point() {
 subject s {
     fn f(p: (bool, bool)) -> r: bool { p.0 && !p.1 } where {
         claim never: !r;
-        examples { ((false, true)) -> false, ((false, true)) -> false }
+        fact ((false, true)) -> false; fact ((false, true)) -> false;
     }
 }
 "#;
@@ -74,7 +74,7 @@ fn d1_at_the_default_settings_too() {
 subject s {
     fn f(a: bool, b: bool, c: bool, d: bool, e: bool, g: bool) -> r: bool { a && b && c && d && e && g } where {
         claim never: !r;
-        examples { (false, false, false, false, false, false) -> false, (false, false, false, false, false, false) -> false }
+        fact (false, false, false, false, false, false) -> false; fact (false, false, false, false, false, false) -> false;
     }
 }
 "#;
@@ -121,7 +121,7 @@ fn d3_a_function_of_nothing_is_tried_at_its_one_point() {
     let text = r#"
 subject s {
     fn light() -> w: rational where {
-        examples { () -> -5.0 }
+        fact () -> -5.0;
     }
     fn g() -> y: rational { light() } where {
         claim pos: 0.0 < y;
@@ -391,7 +391,7 @@ subject s {
     // The same value as an example of the model is refused.
     let example = text.replace(
         "fn mk(n: integer) -> k: Key;",
-        "fn mk(n: integer) -> k: Key where { examples { (1) -> Key {} } }",
+        "fn mk(n: integer) -> k: Key where { fact (1) -> Key {}; }",
     );
     let errors: Vec<String> = check(&parse(&example).unwrap())
         .iter()
@@ -532,7 +532,7 @@ fn after_an_input_nothing_reads_is_said() {
     let text = r#"
 environment sun {
     fn light() -> w: rational where {
-        examples { () -> 850.0 }
+        fact () -> 850.0;
     }
 }
 subject stone {

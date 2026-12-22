@@ -60,7 +60,7 @@ const HALF: &str = "subject enum Option<T> { None, Some(T) }
 subject calc {
     fn half(n: 0..=9) -> h: Option<integer> { if n % 2 == 0 { Some(n / 2) } else { None } } where {
         claim back: match h { Some(q) => q * 2 == n, None => n % 2 == 1 };
-        examples { (4) -> Some(2), (3) -> None }
+        fact (4) -> Some(2); fact (3) -> None;
     }
 }";
 
@@ -238,7 +238,7 @@ subject s {
         match l { Red => None, Amber => Some(p.a), _ => Some(p.b) }
     } where {
         claim c: match o { Some(v) => v == p.a || v == p.b, None => l == Light::Red };
-        examples { (Pair { a: 1, b: 2 }, Amber) -> Some(1), (Pair { a: 1, b: 2 }, Red) -> None }
+        fact (Pair { a: 1, b: 2 }, Amber) -> Some(1); fact (Pair { a: 1, b: 2 }, Red) -> None;
     }
 }";
     let model = parse(text).unwrap();

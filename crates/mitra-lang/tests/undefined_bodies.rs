@@ -19,10 +19,10 @@ fn an_overflow_no_claim_reads_is_said() {
     fn fresh(now: i64, signed_at: i64) -> ok: bool {
         if now >= signed_at { now - signed_at <= 300 } else { signed_at - now <= 300 }
     } where {
-        examples { (1000, 900) -> true }
+        fact (1000, 900) -> true;
     }
     fn child(parent_depth: i64) -> d: i64 { parent_depth + 1 } where {
-        examples { (1) -> 2 }
+        fact (1) -> 2;
     }
     fn regret(now: i64, c: i64) -> r: i64 { now - c }
 }";

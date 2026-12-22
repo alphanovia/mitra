@@ -195,7 +195,7 @@ fn bounded_promises_hold_given_often() {
 const SUN: &str = "environment sun {
     fn light() -> w: rational where {
         claim bright: 200.0 <= w;
-        examples { () -> 850.0 }
+        fact () -> 850.0;
     }
 }
 subject stone {

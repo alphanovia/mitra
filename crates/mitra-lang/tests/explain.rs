@@ -391,7 +391,7 @@ fn each_finding_is_given() {
             let hints: Vec<String> = e.hints.iter().map(|h| h.to_string()).collect();
             assert_eq!(
                 hints,
-                vec!["hint[X007]: `stone::noise` gave one value at each point measured: copy them as examples? `examples { (1) -> 5 }`\n --> stone::noise"]
+                vec!["hint[X007]: `stone::noise` gave one value at each point measured: copy them as examples? `fact (1) -> 5;`\n --> stone::noise"]
             );
             given.insert("X007".to_string());
         }

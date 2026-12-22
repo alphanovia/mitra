@@ -11,7 +11,7 @@ subject Shapes {
     fn area(s: Shape) -> a: rational {
         match s { Dot(p) => 0.0, Square(side) => side * side }
     } where {
-        examples { (Shape::Square(3.0)) -> 9.0 }
+        fact (Shape::Square(3.0)) -> 9.0;
     }
 
     // A tuple pattern: places matched together, the first arm that
@@ -23,7 +23,8 @@ subject Shapes {
             _ => false,
         }
     } where {
-        examples { (Shape::Square(3.0), Shape::Square(2.0)) -> true, (Shape::Dot(Point { x: 0.0, y: 0.0 }), Shape::Square(1.0)) -> false }
+        fact (Shape::Square(3.0), Shape::Square(2.0)) -> true;
+        fact (Shape::Dot(Point { x: 0.0, y: 0.0 }), Shape::Square(1.0)) -> false;
     }
 
     // `let x = …;` names a value in a block, as in Rust.
@@ -32,47 +33,53 @@ subject Shapes {
         let dy = p.y;
         dx * dx + dy * dy
     } where {
-        examples { (Point { x: 3.0, y: 4.0 }) -> 25.0 }
+        fact (Point { x: 3.0, y: 4.0 }) -> 25.0;
     }
 
     // A range type: an integer that is checked to stay in 0..=9.
     fn digit(n: 0..=49) -> d: 0..=9 { n % 10 } where {
         claim at_most: d <= n;
-        examples { (42) -> 2 }
+        fact (42) -> 2;
     }
 
     // A sequence and its length; reading past its end has no value.
     fn first_or(xs: [integer], other: integer) -> y: integer {
         if xs.len() == 0 { other } else { xs[0] }
     } where {
-        examples { ([7, 8], 0) -> 7, ([], 5) -> 5 }
+        fact ([7, 8], 0) -> 7;
+        fact ([], 5) -> 5;
     }
 
     // Text is `[~char]`: its length is in bytes, as in Rust.
     fn greet(name: [~char]) -> g: [~char] { "hello " ++ name } where {
-        examples { ("ana") -> "hello ana" }
+        fact ("ana") -> "hello ana";
     }
 
     // `as` converts between integer types, checked: it never wraps.
     fn twice(b: u8) -> c: i64 { b as i64 * 2 } where {
-        examples { (255) -> 510 }
+        fact (255) -> 510;
     }
 
     // A char is one grapheme, written as Rust writes one.
     fn is_end(c: char) -> e: bool { c == '\n' } where {
-        examples { ('\n') -> true, ('é') -> false, ('\u{1F600}') -> false }
+        fact ('\n') -> true;
+        fact ('é') -> false;
+        fact ('\u{1F600}') -> false;
     }
 
     // A text's letters, its graphemes: `"\r\n"` is one, not `'\n'`.
     fn lines(s: [~char]) -> n: integer {
         s.decoded().fold(n: 0) { c -> if is_end(c) { n + 1 } else { n } }
     } where {
-        examples { ("a\nb\n") -> 2, ("é\n") -> 1, ("a\r\nb") -> 0 }
+        fact ("a\nb\n") -> 2;
+        fact ("é\n") -> 1;
+        fact ("a\r\nb") -> 0;
     }
 
     // A loop over a sequence: `fold` carries one value, given back bare.
     fn total(xs: [integer]) -> t: integer { xs.fold(sum: 0) { x -> sum + x } } where {
-        examples { ([1, 2, 3]) -> 6, ([]) -> 0 }
+        fact ([1, 2, 3]) -> 6;
+        fact ([]) -> 0;
     }
 
     // A start that does not tell all its type, `Some([])`: what a turn
@@ -82,7 +89,8 @@ subject Shapes {
             match ts { None => None, Some(before) => if x < 0 { None } else { Some(before ++ [x]) } }
         }
     } where {
-        examples { ([1, 2]) -> Some([1, 2]), ([1, -1]) -> None }
+        fact ([1, 2]) -> Some([1, 2]);
+        fact ([1, -1]) -> None;
     }
 
     // Two values carried: a tuple with labels, read `.sum` or `.0`.
@@ -90,14 +98,16 @@ subject Shapes {
         let c = xs.fold((sum: 0, n: 0)) { x -> (sum + x, n + 1) };
         if c.n == 0 { 0 } else { c.sum / c.n }
     } where {
-        examples { ([2, 4, 9]) -> 5, ([]) -> 0 }
+        fact ([2, 4, 9]) -> 5;
+        fact ([]) -> 0;
     }
 
     // A while loop: `until` stops at the first carried value where `k <= 1`.
     fn halvings(n: integer) -> s: integer {
         until((k: n, steps: 0), k <= 1) { (k / 2, steps + 1) }.steps
     } where {
-        examples { (8) -> 3, (1) -> 0 }
+        fact (8) -> 3;
+        fact (1) -> 0;
     }
 }
 
@@ -109,7 +119,8 @@ subject Walk {
     fn far(s: Step) -> d: integer {
         match s { Move { x, y: b } => x + b, Stop => 0 }
     } where {
-        examples { (Move { y: 2, x: 1 }) -> 3, (Stop) -> 0 }
+        fact (Move { y: 2, x: 1 }) -> 3;
+        fact (Stop) -> 0;
     }
 }
 
@@ -118,6 +129,6 @@ subject record Id(integer)
 
 subject Ids {
     fn next(i: Id) -> j: Id { Id(i.0 + 1) } where {
-        examples { (Id(4)) -> Id(5) }
+        fact (Id(4)) -> Id(5);
     }
 }

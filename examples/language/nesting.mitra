@@ -1,21 +1,21 @@
 // Nesting: parts as types, an outer part of inner parts, methods, data shorthand
 // (user 2026-11-24 09:18-10:08). Every type is a part; part names are CamelCase.
-// An outer part holds only parts, requires, ensures and end-to-end examples.
+// An outer part holds only parts, requires, ensures and end-to-end evals.
 // Only the llm and the user are environments; the harness and tools are Mitra's subject.
 subject Assistant {
     // What it does, end to end: rests only on the inner parts' ensures.
     ensure answers: "the assistant answers every prompt" from (Harness::loops_end, Llm::answers);
     require reachable: "the harness's machine reaches the llm's machine";
 
-    // Integration examples: ports by their whole path.
-    examples {
-        (
-            Harness::run::self = Harness { llm: Llm { name: "m" }, tools: [], budget: 10 },
-            Harness::run::prompt = "2 + 2?",
-            Llm::inference::self = Llm { name: "m" },
-            Llm::inference::prompt = "2 + 2?",
-            Llm::inference::r = Reply { text: "4", stop: true },
-        ) -> Harness::run::answer = "4"
+    // Integration: the harness and the llm together.
+    evals integration {
+        stub Llm;
+        test four {
+            given Llm::inference(Llm { name: "m" }, "2 + 2?") -> Reply { text: "4", stop: true };
+            let h: Harness = Harness { llm: Llm { name: "m" }, tools: [], budget: 10 };
+            when let a = h.run("2 + 2?");
+            then a == "4";
+        }
     }
 
     subject Harness {

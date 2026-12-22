@@ -209,7 +209,7 @@ subject calc {
 #[test]
 fn an_example_outside_its_range_stays_an_error() {
     let model = parse(
-        "subject calc {\n    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 { a / b } where { examples { (12, 2) -> 6 } }\n}",
+        "subject calc {\n    fn div(a: 0..=9, b: 1..=9) -> q: 0..=9 { a / b } where { fact (12, 2) -> 6; }\n}",
     )
     .unwrap();
     let errors: Vec<String> = check_model(&model).iter().map(|e| e.to_string()).collect();

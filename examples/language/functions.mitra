@@ -19,7 +19,8 @@ subject Prices {
     // `f: fn(rational) -> rational`: any function of that type. A row
     // names the function by its path.
     fn twice(f: fn(rational) -> rational, p: rational) -> q: rational { f(f(p)) } where {
-        examples { (Prices::with_tax, 2.0) -> 2.88, (Prices::halve, 2.0) -> 0.5 }
+        fact (Prices::with_tax, 2.0) -> 2.88;
+        fact (Prices::halve, 2.0) -> 0.5;
     }
 
     // A function input passed on.
@@ -28,7 +29,7 @@ subject Prices {
     // Each call at a named function runs that function: `four` at
     // `halve`, and `twice` at `halve` inside it.
     fn sixteenth(p: rational) -> q: rational { four(halve, p) } where {
-        examples { (16.0) -> 1.0 }
+        fact (16.0) -> 1.0;
     }
 
     fn fee(n: integer) -> c: integer { if n > 1 { n } else { 1 } }
@@ -38,7 +39,7 @@ subject Prices {
     // once with `f` opaque, known only by the contract's claim `above`.
     fn charged<F: Positive>(f: F, n: integer) -> c: integer { f(n) + 1 } where {
         claim paid: c >= 2;
-        examples { (Prices::fee, 3) -> 4 }
+        fact (Prices::fee, 3) -> 4;
     }
 
     fn costly(p: rational) -> b: bool { p > 10.0 }
@@ -48,10 +49,11 @@ subject Prices {
     fn count<T>(xs: [T], keep: fn(T) -> bool) -> n: integer {
         xs.fold(n: 0) { x -> if keep(x) { n + 1 } else { n } }
     } where {
-        examples { ([4.0, 12.0, 30.0], Prices::costly) -> 2 }
+        fact ([4.0, 12.0, 30.0], Prices::costly) -> 2;
     }
     fn every<T>(xs: [T], keep: fn(T) -> bool) -> b: bool { count(xs, keep) == xs.len() }
     fn all_costly(ps: [rational]) -> b: bool { every(ps, costly) } where {
-        examples { ([12.0, 30.0]) -> true, ([4.0, 30.0]) -> false }
+        fact ([12.0, 30.0]) -> true;
+        fact ([4.0, 30.0]) -> false;
     }
 }

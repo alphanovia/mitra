@@ -18,7 +18,7 @@ use mitra_lang::store::read_store;
 const TWO: &str = "subject agree {
     subject record Settings { points: integer }
     fn defaults() -> s: Settings { Settings { points: 64 } } where {
-        examples { () -> Settings { points: 64 } }
+        fact () -> Settings { points: 64 };
     }
 }
 subject blame {
@@ -267,7 +267,7 @@ const NESTED_DIV: &str = "subject home {
     subject calc {
         fn div(a: integer, b: integer) -> q: integer where {
             claim spec: if b == 0 { q == 0 } else { q * b <= a && a < (q + 1) * b };
-            examples { (6, 2) -> 3 }
+            fact (6, 2) -> 3;
         }
     }
 }";
@@ -430,7 +430,7 @@ fn crate_then_a_nested_function_is_called() {
         "subject home { subject calc { fn twice(x: integer) -> y: integer { x * 2 } } }
         subject away {
             use home::calc::twice;
-            fn four() -> y: integer { crate::home::calc::twice(2) } where { examples { () -> 4 } }
+            fn four() -> y: integer { crate::home::calc::twice(2) } where { fact () -> 4; }
         }",
     );
     let printed = print(&m);

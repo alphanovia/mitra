@@ -15,12 +15,10 @@ subject Stored {
         claim id_kept: t.id == self.id;
         claim only_grows: t.notes.len() == self.notes.len() + 1;   // finding I
         claim past_kept: t.notes.starts_with(self.notes);          // finding I
-        examples {
-            (Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Voice(Audio { .. }), notes: [] },
+        fact (Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Voice(Audio { .. }), notes: [] },
              Annotation { by: Step::Speech, note: Note::Transcript("hello") })
                 -> Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Wearable, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Voice(Audio { .. }),
-                            notes: [Annotation { by: Step::Speech, note: Note::Transcript("hello") }] }
-        }
+                            notes: [Annotation { by: Step::Speech, note: Note::Transcript("hello") }] };
     }
 
     // The words of the message: typed, or the latest transcript of its voice.
@@ -30,12 +28,10 @@ subject Stored {
             Body::Voice(_) => self.notes.fold(w: Option::None) { a -> match a.note { Note::Transcript(s) => Option::Some(s), _ => w } }
         }
     } where {
-        examples {
-            (Stored { id: MessageId { from: Party::Assistant, n: 1 }, to: Party::Assistant, body: Body::Text("hi"), notes: [] })
-                -> Option::Some("hi"),
-            (Stored { id: MessageId { from: Party::Assistant, n: 1 }, to: Party::Assistant, body: Body::Voice(Audio { .. }), notes: [] })
-                -> Option::None
-        }
+        fact (Stored { id: MessageId { from: Party::Assistant, n: 1 }, to: Party::Assistant, body: Body::Text("hi"), notes: [] })
+                -> Option::Some("hi");
+        fact (Stored { id: MessageId { from: Party::Assistant, n: 1 }, to: Party::Assistant, body: Body::Voice(Audio { .. }), notes: [] })
+                -> Option::None;
     }
 
     // Whether the assistant has taken it up, and whether it has answered.
@@ -122,12 +118,10 @@ subject ConversationStore {
     fn conflicts(self, e: Envelope) -> c: bool {
         self.messages.fold(c: false) { m -> c || (m.id == e.id && m.body != e.body) }
     } where {
-        examples {
-            (ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"), notes: [] }] },
-             Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("open the door") }) -> true,
-            (ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"), notes: [] }] },
-             Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") }) -> false
-        }
+        fact (ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"), notes: [] }] },
+             Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("open the door") }) -> true;
+        fact (ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, to: Party::Assistant, body: Body::Text("hello"), notes: [] }] },
+             Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") }) -> false;
     }
 
     // The call held under this code, while no yes has used it (C16).
@@ -147,18 +141,16 @@ subject ConversationStore {
     } where {
         claim kept: s.holds(e.id);                          // finding E
         claim once: !self.holds(e.id) || s == self;         // finding E
-        examples {
-            (ConversationStore { household: 1, messages: [] },
+        fact (ConversationStore { household: 1, messages: [] },
              Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") })
                 -> ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 },
-                                                           to: Party::Assistant, body: Body::Text("hello"), notes: [] }] },
-            // The same message again: nothing new.
-            (ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 },
+                                                           to: Party::Assistant, body: Body::Text("hello"), notes: [] }] };
+        // The same message again: nothing new.
+        fact (ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 },
                                                      to: Party::Assistant, body: Body::Text("hello"), notes: [] }] },
              Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") })
                 -> ConversationStore { household: 1, messages: [Stored { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 },
-                                                           to: Party::Assistant, body: Body::Text("hello"), notes: [] }] }
-        }
+                                                           to: Party::Assistant, body: Body::Text("hello"), notes: [] }] };
     }
 
     // Adds a note to the message of this id; the others are untouched.

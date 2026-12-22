@@ -10,7 +10,8 @@ subject NaiveLoop {
     fn fits_window(llm: Llm, request: [~char]) -> f: bool {
         i64::narrow(request.len()) + llm.reserve <= llm.window
     } where {
-        examples { (Llm { window: 10, reserve: 5, machine: Machine::Local }, "hello") -> true, (Llm { window: 10, reserve: 6, machine: Machine::Local }, "hello") -> false }
+        fact (Llm { window: 10, reserve: 5, machine: Machine::Local }, "hello") -> true;
+        fact (Llm { window: 10, reserve: 6, machine: Machine::Local }, "hello") -> false;
     }
 
     // The conversation after the model gave each answer of `turns` and the
@@ -23,11 +24,9 @@ subject NaiveLoop {
         // Two turns more each turn of the loop, with no bound. Decided
         // since be79172 (finding 39 C).
         claim grows: c.turns.len() == 1 + 2 * n by invariant n;
-        examples {
-            ("hi", []) -> Conversation { turns: [Turn::User("hi")] },
-            ("hi", [(answer: Answer { text: "ok", calls: [] }, outcomes: [])])
-                -> Conversation { turns: [Turn::User("hi"), Turn::Model(Answer { text: "ok", calls: [] }), Turn::Results([])] }
-        }
+        fact ("hi", []) -> Conversation { turns: [Turn::User("hi")] };
+        fact ("hi", [(answer: Answer { text: "ok", calls: [] }, outcomes: [])])
+                -> Conversation { turns: [Turn::User("hi"), Turn::Model(Answer { text: "ok", calls: [] }), Turn::Results([])] };
     }
 
     // What the model says to the naive request after those turns.

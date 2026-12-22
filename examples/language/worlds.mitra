@@ -1,4 +1,4 @@
-// What the environment gave a run, in a function's examples: a row as
+// What the environment gave a run, in a function's facts: a row as
 // BDD says it, given what the world gave, when the function is called
 // with these inputs, then what it gives. Two worlds may give two values
 // at one point.
@@ -12,23 +12,24 @@ subject Stone {
     use Sun::light;
     use Sun::hour;
     fn heat(h: rational) -> e: rational { h * light() } where {
-        examples {
-            given Sun::light() -> 2.0 when (5.0) then 10.0,
-            given Sun::light() -> 3.0 when (5.0) then 15.0
-        }
+        fact given Sun::light() -> 2.0 when (5.0) then 10.0;
+        fact given Sun::light() -> 3.0 when (5.0) then 15.0;
     }
 
     // `_` is any argument: every day the sun rises at 6, except day 2.
     fn dawns(a: integer, b: integer) -> d: integer { hour(b) - hour(a) } where {
-        examples {
-            given Sun::hour(_) -> 6 when (1, 3) then 0,
-            given Sun::hour(_) -> 6, Sun::hour(2) -> 7 when (1, 2) then 1
+        fact given Sun::hour(_) -> 6 when (1, 3) then 0;
+        fact given Sun::hour(_) -> 6, Sun::hour(2) -> 7 when (1, 2) then 1;
+    }
+
+    // A scenario: given the environment, when a function of the model is
+    // called, then what must be true.
+    evals warming {
+        stub Sun;
+        test bright {
+            given Sun::light() -> 2.0;
+            when let e = Stone::heat(5.0);
+            then e == 10.0;
         }
     }
-}
-
-// A row of the whole model, end to end: given the environment, when a
-// function of the model is called, then what it gives.
-examples {
-    given Sun::light() -> 2.0 when Stone::heat(5.0) then 10.0
 }

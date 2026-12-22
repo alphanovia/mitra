@@ -11,14 +11,14 @@ const IDS: &str = "subject record Id(integer)
 subject Users {
     use Id;
     fn next(i: Id) -> j: Id { Id(i.0 + 1) } where {
-        examples { (Id(4)) -> Id(5) }
+        fact (Id(4)) -> Id(5);
         claim up: j.0 > i.0;
     }
 }
 subject Pair {
     record(integer, bool)
     fn first(self) -> n: integer { self.0 } where {
-        examples { (Pair(3, true)) -> 3 }
+        fact (Pair(3, true)) -> 3;
     }
 }
 ";

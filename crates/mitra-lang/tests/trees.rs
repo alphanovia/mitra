@@ -40,7 +40,7 @@ fn a_tree_is_an_enum_with_a_variant_that_does_not_hold_it() {
     assert_eq!(errors(&model(SIZE)), Vec::<String>::new());
     // Its inner `Tree` is the same type: a value fits it whole.
     let text = model(&format!(
-        "{SIZE} where {{ examples {{ (Leaf) -> 0, (Node(Leaf, 5, Node(Leaf, 6, Leaf))) -> 2 }} }}"
+        "{SIZE} where {{ fact (Leaf) -> 0; fact (Node(Leaf, 5, Node(Leaf, 6, Leaf))) -> 2; }}"
     ));
     assert_eq!(findings(&text), Vec::<String>::new());
     let wrong = text.replace("-> 2 }", "-> 3 }");
@@ -248,12 +248,7 @@ fn bounds_cover_the_parts_a_function_gives() {
     let text = model(
         "    fn left(t: Tree) -> s: Tree {
         match t { Leaf => Leaf, Node(l, _, _) => l }
-    } where { examples {
-        (Leaf) -> Leaf,
-        (Node(Leaf, 1, Leaf)) -> Leaf,
-        (Node(Node(Leaf, 2, Leaf), 1, Leaf)) -> Node(Leaf, 2, Leaf),
-        (Node(Node(Node(Leaf, 3, Leaf), 2, Leaf), 1, Leaf)) -> Node(Node(Leaf, 3, Leaf), 2, Leaf)
-    } }",
+    } where { fact (Leaf) -> Leaf; fact (Node(Leaf, 1, Leaf)) -> Leaf; fact (Node(Node(Leaf, 2, Leaf), 1, Leaf)) -> Node(Leaf, 2, Leaf); fact (Node(Node(Node(Leaf, 3, Leaf), 2, Leaf), 1, Leaf)) -> Node(Node(Leaf, 3, Leaf), 2, Leaf); }",
     );
     let m = parse(&text).unwrap();
     let f = &m.parts[1].functions[0];

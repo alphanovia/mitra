@@ -20,13 +20,11 @@ subject Judge {
         claim clean: !h || t.lint == 0;
         claim consistent: !h || y.contradicted == 0;
         claim validated: !h || y.unmeasured == 0;
-        examples {
-            (Tests { run: 3, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 1, unmeasured: 0, said: Log { .. } }) -> true,
-            (Tests { run: 0, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false,
-            (Tests { run: 3, failed: 0, lint: 1, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false,
-            (Tests { run: 3, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 1, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false,
-            (Tests { run: 3, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 1, said: Log { .. } }) -> false
-        }
+        fact (Tests { run: 3, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 1, contradicted: 0, unsupported: 1, unmeasured: 0, said: Log { .. } }) -> true;
+        fact (Tests { run: 0, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false;
+        fact (Tests { run: 3, failed: 0, lint: 1, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false;
+        fact (Tests { run: 3, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 1, unsupported: 0, unmeasured: 0, said: Log { .. } }) -> false;
+        fact (Tests { run: 3, failed: 0, lint: 0, said: Log { .. }, .. }, Tally { explained: 2, assumed: 0, contradicted: 0, unsupported: 0, unmeasured: 1, said: Log { .. } }) -> false;
     }
 
     // Whether the budget stops the run before another session. A session

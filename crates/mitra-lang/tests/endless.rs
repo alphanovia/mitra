@@ -36,7 +36,7 @@ fn small() -> Settings {
 /// the example unknown, with the loop, the input and the values said.
 #[test]
 fn a_loop_that_comes_back_stops_at_once() {
-    let text = "subject s {\n    fn halve(n: integer) -> k: integer {\n        until(k: n, k <= 1) { k }\n    } where {\n        claim small: k <= 1;\n        examples { (4) -> 1 }\n    }\n}";
+    let text = "subject s {\n    fn halve(n: integer) -> k: integer {\n        until(k: n, k <= 1) { k }\n    } where {\n        claim small: k <= 1;\n        fact (4) -> 1;\n    }\n}";
     // Within a budget of 1 turn: the repeat is seen before the budget.
     let one = Settings {
         budget: Budget {
@@ -68,7 +68,7 @@ fn a_loop_that_comes_back_stops_at_once() {
 /// the turns between the two times are said.
 #[test]
 fn a_cycle_of_two_turns_is_said() {
-    let text = "subject s {\n    fn swap(n: integer) -> k: integer {\n        until((a: n, b: 0), a == 7) { (b, a) }.a\n    } where {\n        examples { (3) -> 7 }\n    }\n}";
+    let text = "subject s {\n    fn swap(n: integer) -> k: integer {\n        until((a: n, b: 0), a == 7) { (b, a) }.a\n    } where {\n        fact (3) -> 7;\n    }\n}";
     assert_eq!(
         findings(text, &Settings::default()),
         ["finding[A013]: example 0: fails, at n = 3, the `until` in `s::swap` never ends: what it carries, (a: 3, b: 0), came back after 2 turns\n --> s::swap"]
@@ -78,7 +78,7 @@ fn a_cycle_of_two_turns_is_said() {
 /// A cycle the start is not on, seen once the loop is in it.
 #[test]
 fn a_cycle_after_some_turns_is_seen() {
-    let text = "subject s {\n    fn settle(n: integer) -> k: integer {\n        until(k: n, k == 99) { if k <= 0 { 1 } else { k - 1 } }\n    } where {\n        examples { (5) -> 99 }\n    }\n}";
+    let text = "subject s {\n    fn settle(n: integer) -> k: integer {\n        until(k: n, k == 99) { if k <= 0 { 1 } else { k - 1 } }\n    } where {\n        fact (5) -> 99;\n    }\n}";
     assert_eq!(
         findings(text, &small()),
         ["finding[A013]: example 0: fails, at n = 5, the `until` in `s::settle` never ends: what it carries, 1, came back after 2 turns\n --> s::settle"]
@@ -89,7 +89,7 @@ fn a_cycle_after_some_turns_is_seen() {
 /// body holds it, not the one compared.
 #[test]
 fn the_loop_is_named_where_it_is() {
-    let text = "subject s {\n    fn halve(n: integer) -> k: integer {\n        until(k: n, k <= 1) { k }\n    }\n    fn twice(n: integer) -> k: integer { halve(n) + halve(n) } where {\n        examples { (4) -> 2 }\n    }\n}";
+    let text = "subject s {\n    fn halve(n: integer) -> k: integer {\n        until(k: n, k <= 1) { k }\n    }\n    fn twice(n: integer) -> k: integer { halve(n) + halve(n) } where {\n        fact (4) -> 2;\n    }\n}";
     let found = findings(text, &Settings::default());
     assert_eq!(
         found,
@@ -101,7 +101,7 @@ fn the_loop_is_named_where_it_is() {
 /// as before (the known limit).
 #[test]
 fn a_counter_runs_to_the_budget() {
-    let text = "subject s {\n    fn count(n: integer) -> c: integer {\n        until((k: n, steps: 0), k <= 1) { (k, steps + 1) }.steps\n    } where {\n        examples { (4) -> 2 }\n    }\n}";
+    let text = "subject s {\n    fn count(n: integer) -> c: integer {\n        until((k: n, steps: 0), k <= 1) { (k, steps + 1) }.steps\n    } where {\n        fact (4) -> 2;\n    }\n}";
     assert_eq!(
         findings(text, &small()),
         ["finding[A016]: example 0: fails, at n = 4, the step budget, 1000 turns of `until`, reached before the run gave a value\n --> s::count"]
@@ -168,7 +168,7 @@ fn a_value_known_in_part_never_repeats() {
 /// example's value: unknown and said, not false.
 #[test]
 fn a_claim_through_an_endless_loop_is_said() {
-    let text = "subject s {\n    fn halve(n: integer) -> k: integer {\n        until(k: n, k <= 1) { k }\n    }\n    fn id(n: integer) -> m: integer where {\n        claim c: halve(m) <= 1;\n        examples { (4) -> 4 }\n    }\n}";
+    let text = "subject s {\n    fn halve(n: integer) -> k: integer {\n        until(k: n, k <= 1) { k }\n    }\n    fn id(n: integer) -> m: integer where {\n        claim c: halve(m) <= 1;\n        fact (4) -> 4;\n    }\n}";
     let found = findings(text, &Settings::default());
     assert!(
         found.iter().any(|f| f.starts_with("finding[A013]: example 0 against claim `c`: unknown, at n = 4, the `until` in `s::halve` never ends")),

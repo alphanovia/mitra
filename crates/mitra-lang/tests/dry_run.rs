@@ -63,7 +63,7 @@ fn a_machine_type_is_not_an_integer() {
 
 #[test]
 fn every_u8_is_tried_when_points_allow() {
-    let text = "subject N {\n    fn half(a: u8) -> c: u8 { a / 2 } where {\n        claim below: c <= a;\n        examples { (255) -> 127 }\n    }\n}";
+    let text = "subject N {\n    fn half(a: u8) -> c: u8 { a / 2 } where {\n        claim below: c <= a;\n        fact (255) -> 127;\n    }\n}";
     let all = Settings { points: 256, ..Settings::default() };
     let (_, found) = agree(&model(text), &all);
     assert!(found.is_empty(), "{found:?}");
@@ -83,7 +83,7 @@ fn a_literal_out_of_its_machine_type_is_refused() {
 #[test]
 fn a_route_row_holds_and_breaks() {
     let text = format!(
-        "{DISK}subject Notes {{\n    fn save(text: [~char]) -> n: integer {{\n        if Disk::exists(\"notes.txt\") {{ 0 }} else {{ let _w = Disk::write(\"notes.txt\", text); text.len() }}\n    }} where {{\n        examples {{\n            given Disk::exists(_) -> false, Disk::write(_, _) -> true when (\"hi\") then 2, once Disk::write(_, \"hi\"),\n            given Disk::exists(_) -> true when (\"hi\") then 0, once Disk::write(_, _)\n        }}\n    }}\n}}"
+        "{DISK}subject Notes {{\n    fn save(text: [~char]) -> n: integer {{\n        if Disk::exists(\"notes.txt\") {{ 0 }} else {{ let _w = Disk::write(\"notes.txt\", text); text.len() }}\n    }} where {{\n        fact \n given Disk::exists(_) -> false, Disk::write(_, _) -> true when (\"hi\") then 2, once Disk::write(_, \"hi\"); fact \n given Disk::exists(_) -> true when (\"hi\") then 0, once Disk::write(_, _)\n;\n    }}\n}}"
     );
     let found = findings(&text);
     assert_eq!(found.len(), 1, "{found:?}");
@@ -189,7 +189,7 @@ subject Timer {
     use Clock::now;
     fn left(deadline: integer) -> l: integer { deadline - Clock::now() } where {
         claim within: l <= deadline;
-        examples { given Clock::now() -> 3 when (10) then 7 }
+        fact given Clock::now() -> 3 when (10) then 7;
     }
 }";
     let report = search::search(&model(text), &search::Settings::default(), true);
@@ -207,7 +207,7 @@ subject Timer {
 
 #[test]
 fn whole_literals_in_a_sequence_of_a_record_settle_to_its_machine_type() {
-    let text = "subject P { record { x: u8, ys: [i16] } }\nsubject N {\n    fn f(p: P) -> c: u8 { p.x / 2 } where { examples { (P { x: 9, ys: [1, -2] }) -> 4 } }\n}";
+    let text = "subject P { record { x: u8, ys: [i16] } }\nsubject N {\n    fn f(p: P) -> c: u8 { p.x / 2 } where { fact (P { x: 9, ys: [1, -2] }) -> 4; }\n}";
     assert_eq!(findings(text), Vec::<String>::new());
 }
 
@@ -260,7 +260,7 @@ subject Gauge {
     use Sensor::read;
     fn pct(x: u8) -> p: u8 { Sensor::read() / 2 } where {
         claim small: p <= 1;
-        examples { given Sensor::read() -> 2 when (0) then 1 }
+        fact given Sensor::read() -> 2 when (0) then 1;
     }
 }";
     let report = search::search(&model(text), &search::Settings::default(), true);
@@ -276,7 +276,7 @@ subject Timer {
     use Clock::now;
     fn left(deadline: integer) -> l: integer { deadline - Clock::now() } where {
         claim margin: l <= deadline - 100;
-        examples { given Clock::now() -> 300 when (1000) then 700 }
+        fact given Clock::now() -> 300 when (1000) then 700;
     }
 }";
     let report = search::search(&model(text), &search::Settings::default(), true);
@@ -291,7 +291,7 @@ subject Timer {
     use Clock::{now, zone};
     fn left(deadline: integer) -> l: integer { deadline - Clock::now() - Clock::zone() } where {
         claim within: l <= deadline;
-        examples { given Clock::now() -> 3, Clock::zone() -> 0 when (10) then 7 }
+        fact given Clock::now() -> 3, Clock::zone() -> 0 when (10) then 7;
     }
 }";
     let report = search::search(&model(text), &search::Settings::default(), true);
@@ -312,7 +312,7 @@ subject N {
     fn f(a: [~char]) -> n: integer {
         match Disk::look(a) { Look::Found(k) => k, Look::Missing => { let _w = Disk::write(a, a); 0 } }
     } where {
-        examples { given Disk::look(_) -> Look::Missing, Disk::write(_, _) -> true when (\"a\") then 0, once Disk::write(_, _) }
+        fact given Disk::look(_) -> Look::Missing, Disk::write(_, _) -> true when (\"a\") then 0, once Disk::write(_, _);
     }
 }";
     let found = findings(text);
@@ -335,7 +335,7 @@ fn search_finds_what_a_row_needs_to_have_a_value() {
 subject Gauge {
     use Sensor::read;
     fn twice(x: u8) -> p: u8 { Sensor::read() * 2 } where {
-        examples { given Sensor::read() -> 2 when (0) then 4 }
+        fact given Sensor::read() -> 2 when (0) then 4;
     }
 }";
     let report = search::search(&model(text), &search::Settings::default(), true);
@@ -367,7 +367,7 @@ fn floor() -> mitra_lang::simulation::Arithmetic {
 fn a_sum_past_u8_fails_wraps_or_clamps_as_the_model_says() {
     use mitra_lang::simulation::Overflow::{Clamp, Fail, Wrap};
     let row = |gives: &str| {
-        format!("subject N {{\n    fn add(a: u8, b: u8) -> c: u8 {{ a + b }} where {{\n        examples {{ (200, 100) -> {gives} }}\n    }}\n}}")
+        format!("subject N {{\n    fn add(a: u8, b: u8) -> c: u8 {{ a + b }} where {{\n        fact (200, 100) -> {gives};\n    }}\n}}")
     };
     assert_eq!(findings_with(&row("44"), overflow(Wrap)), Vec::<String>::new());
     assert_eq!(findings_with(&row("255"), overflow(Clamp)), Vec::<String>::new());
@@ -378,7 +378,7 @@ fn a_sum_past_u8_fails_wraps_or_clamps_as_the_model_says() {
 #[test]
 fn a_literal_past_its_type_fails_even_where_the_model_wraps() {
     use mitra_lang::simulation::Overflow::Wrap;
-    let text = "subject N {\n    fn f(a: u8) -> c: u8 { a } where {\n        examples { (300) -> 44 }\n    }\n}";
+    let text = "subject N {\n    fn f(a: u8) -> c: u8 { a } where {\n        fact (300) -> 44;\n    }\n}";
     assert!(parse(text).is_err() || !check(&parse(text).unwrap()).is_empty() || !findings_with(text, overflow(Wrap)).is_empty());
 }
 
@@ -413,7 +413,7 @@ fn wrapping_keeps_a_span_that_goes_around_once() {
 #[test]
 fn division_rounds_toward_zero_or_down_as_the_model_says() {
     let row = |q: &str, r: &str| {
-        format!("subject N {{\n    fn div(a: integer, b: integer) -> q: (integer, integer) {{ if b == 0 {{ (0, 0) }} else {{ (a / b, a % b) }} }} where {{\n        examples {{ (-7, 2) -> ({q}, {r}) }}\n    }}\n}}")
+        format!("subject N {{\n    fn div(a: integer, b: integer) -> q: (integer, integer) {{ if b == 0 {{ (0, 0) }} else {{ (a / b, a % b) }} }} where {{\n        fact (-7, 2) -> ({q}, {r});\n    }}\n}}")
     };
     assert_eq!(findings(&row("-3", "-1")), Vec::<String>::new());
     assert_eq!(findings_with(&row("-4", "1"), floor()), Vec::<String>::new());
@@ -430,7 +430,7 @@ fn a_floored_remainder_takes_the_sign_of_the_divisor_in_bounds() {
 // mitra: supports simulation::whole_division
 #[test]
 fn machine_division_floors_too() {
-    let text = "subject N {\n    fn half(a: i8) -> c: i8 { a / 2 } where {\n        examples { (-7) -> -4 }\n    }\n}";
+    let text = "subject N {\n    fn half(a: i8) -> c: i8 { a / 2 } where {\n        fact (-7) -> -4;\n    }\n}";
     assert_eq!(findings_with(text, floor()), Vec::<String>::new());
     assert_ne!(findings(text), Vec::<String>::new());
 }
@@ -440,7 +440,7 @@ fn machine_division_floors_too() {
 
 #[test]
 fn narrowing_past_the_range_gives_no_value() {
-    let text = "subject N {\n    fn twice(b: u8) -> c: u8 { u8::narrow(integer::from(b) * 2) } where {\n        examples { (100) -> 200, (200) -> 144 }\n    }\n}";
+    let text = "subject N {\n    fn twice(b: u8) -> c: u8 { u8::narrow(integer::from(b) * 2) } where {\n        fact (100) -> 200; fact (200) -> 144;\n    }\n}";
     let found = findings(text);
     assert_eq!(found.len(), 1, "{found:?}");
     // The reason (400 is past `u8`) is not said yet: report choice N3.
@@ -457,7 +457,7 @@ fn narrowing_a_span_inside_the_range_is_decided_by_bounds() {
 fn try_from_in_std_gives_ok_or_an_error_that_says_why() {
     // As Rust writes it (N1), its error saying what did not fit and where
     // it had to be (N2, 2026-11-30).
-    let text = "subject Port {\n    fn port(n: integer) -> p: Result<u16, OutOfRange> { u16::try_from(n) } where {\n        examples { (80) -> Ok(80), (65536) -> Err(OutOfRange { value: 65536, lowest: 0, highest: 65535 }) }\n    }\n}";
+    let text = "subject Port {\n    fn port(n: integer) -> p: Result<u16, OutOfRange> { u16::try_from(n) } where {\n        fact (80) -> Ok(80); fact (65536) -> Err(OutOfRange { value: 65536, lowest: 0, highest: 65535 });\n    }\n}";
     assert_eq!(findings(text), Vec::<String>::new());
     let wrong = text.replace("value: 65536, lowest: 0", "value: 65536, lowest: 1");
     assert_eq!(findings(&wrong).len(), 1, "{:?}", findings(&wrong));
@@ -474,7 +474,7 @@ fn narrow_takes_an_integer_only() {
 
 const SHOP: &str = "subject Shop {
     fn total(n: integer) -> t: integer { price(n) + tax(price(n)) } where {
-        examples { (7) -> 23 }
+        fact (7) -> 23;
         claim named: calls(Shop::price).all { c -> c.gives == c.takes.n * 3 };
     }
     fn order(n: integer) -> o: integer { total(n) } where {
@@ -526,7 +526,7 @@ gave 23
 
 #[test]
 fn a_trace_says_why_a_call_gave_no_value() {
-    let text = "subject N {\n    fn twice(b: u8) -> c: u8 { u8::narrow(integer::from(b) * 2) } where {\n        examples { (200) -> 144 }\n    }\n}";
+    let text = "subject N {\n    fn twice(b: u8) -> c: u8 { u8::narrow(integer::from(b) * 2) } where {\n        fact (200) -> 144;\n    }\n}";
     let m = model(text);
     let traces = search::traces(&m, &search::Settings::default(), None);
     let text = search::trace_text(&m, &traces[0], &|_, _| None);
@@ -536,7 +536,7 @@ fn a_trace_says_why_a_call_gave_no_value() {
 #[test]
 fn a_trace_names_a_value_it_showed_before() {
     // The user's T2: a long value is shown once, then named by where.
-    let text = "subject Mail {\n    record { to: [~char], body: [~char] }\n    fn send(m: Mail) -> n: integer { Mail::size(m) } where {\n        examples { (Mail { to: \"ann@home\", body: \"see you\" }) -> 7 }\n    }\n    fn size(m: Mail) -> n: integer { m.body.len() }\n}";
+    let text = "subject Mail {\n    record { to: [~char], body: [~char] }\n    fn send(m: Mail) -> n: integer { Mail::size(m) } where {\n        fact (Mail { to: \"ann@home\", body: \"see you\" }) -> 7;\n    }\n    fn size(m: Mail) -> n: integer { m.body.len() }\n}";
     let m = model(text);
     let traces = search::traces(&m, &search::Settings::default(), Some("Mail::send"));
     let text = search::trace_text(&m, &traces[0], &|_, _| None);
@@ -564,7 +564,7 @@ subject Notes {
 
 #[test]
 fn a_row_with_underscores_holds_for_every_value_there() {
-    let rows = "examples {\n            given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 1, b: _ }) then 1,\n            given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 4, b: _ }) then 3\n        }";
+    let rows = "fact \n given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 1, b: _ }) then 1; fact \n given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 4, b: _ }) then 3\n;";
     let found = findings(&SAVE.replace("ROWS", rows));
     let rows: Vec<&String> = found.iter().filter(|f| f.contains("example")).collect();
     assert_eq!(rows.len(), 2, "{found:?}");
@@ -580,14 +580,14 @@ fn mc_writes_underscore_for_what_a_path_never_read_and_the_row_pastes_back() {
     let shown: Vec<String> = report.findings.iter().map(|f| f.to_string()).collect();
     let row = "given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when Notes::save(_, P { a: 2, b: _ }) then 2";
     assert!(shown[0].contains(row), "{shown:?}");
-    let pasted = "examples { given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 2, b: _ }) then 2 }";
+    let pasted = "fact given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 2, b: _ }) then 2;";
     let found = findings(&SAVE.replace("ROWS", pasted));
     assert!(found.iter().any(|f| f.starts_with("finding[A003]: example 0 against claim `small`: false at text = _, p = P { a: 2, b: _ }")), "{found:?}");
 }
 
 #[test]
 fn an_underscore_a_run_reads_is_said_unknown() {
-    let text = "environment Disk {\n    fn write(name: [~char], text: [~char]) -> ok: bool;\n}\nsubject W {\n    fn f(t: [~char]) -> b: bool { Disk::write(\"a\", t) } where {\n        examples { given Disk::write(_, _) -> _ when (\"x\") then true }\n    }\n}";
+    let text = "environment Disk {\n    fn write(name: [~char], text: [~char]) -> ok: bool;\n}\nsubject W {\n    fn f(t: [~char]) -> b: bool { Disk::write(\"a\", t) } where {\n        fact given Disk::write(_, _) -> _ when (\"x\") then true;\n    }\n}";
     let found = findings(text);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("`_` is not known"), "{found:?}");
@@ -653,12 +653,10 @@ fn two_givens_with_underscores_for_one_call_are_said() {
     let text = "environment Store { fn price(item: integer, size: integer) -> p: integer; }
 subject Shop {
     fn total(a: integer) -> t: integer { Store::price(a, a) } where {
-        examples {
-            given Store::price(1, _) -> 3, Store::price(_, 1) -> 2 when (1) then 2,
-            given Store::price(_, 1) -> 2, Store::price(1, _) -> 3 when (2) then 5,
-            given Store::price(_, 1) -> 2, Store::price(1, _) -> 2 when (1) then 2,
-            given Store::price(_, 1) -> 2, Store::price(1, 1) -> 4 when (1) then 4
-        }
+        fact given Store::price(1, _) -> 3, Store::price(_, 1) -> 2 when (1) then 2;
+        fact given Store::price(_, 1) -> 2, Store::price(1, _) -> 3 when (2) then 5;
+        fact given Store::price(_, 1) -> 2, Store::price(1, _) -> 2 when (1) then 2;
+        fact given Store::price(_, 1) -> 2, Store::price(1, 1) -> 4 when (1) then 4;
     }
 }";
     let found = findings(text);
@@ -674,7 +672,7 @@ subject Shop {
 /// result (`a + (1 + 1)`): `a < 1 + 1` was refused.
 #[test]
 fn whole_numbers_alone_in_a_comparison_take_the_machine_type() {
-    let text = "subject s {\n    fn f(a: u8, b: u8) -> r: u8 { if a < 1 + 1 { a } else { b } } where { examples { (1, 9) -> 1, (2, 9) -> 9 } }\n    fn g(a: u8) -> r: bool { 2 * 3 == a } where { examples { (6) -> true } }\n}";
+    let text = "subject s {\n    fn f(a: u8, b: u8) -> r: u8 { if a < 1 + 1 { a } else { b } } where { fact (1, 9) -> 1; fact (2, 9) -> 9; }\n    fn g(a: u8) -> r: bool { 2 * 3 == a } where { fact (6) -> true; }\n}";
     assert_eq!(findings(text), Vec::<String>::new());
     // Past the type, as `a < 300` is.
     let past = parse(&text.replace("1 + 1", "300 - 299")).unwrap();

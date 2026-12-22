@@ -56,12 +56,10 @@ subject Tickets {
         } where {
             claim grows: b.next >= self.next && b.tickets.len() >= self.tickets.len();
             claim sticky: self.tickets.fold(ok: true) { t -> ok && (!t.done || b.is_done(t.id)) };
-            examples {
-                (Board { tickets: [], next: 1 }, Event::Added(1, "fix login"))
-                    -> Board { tickets: [Ticket { id: 1, title: "fix login", done: false }], next: 2 },
-                (Board { tickets: [Ticket { id: 1, title: "a", done: true }], next: 2 }, Event::Done(1))
-                    -> Board { tickets: [Ticket { id: 1, title: "a", done: true }], next: 2 }
-            }
+            fact (Board { tickets: [], next: 1 }, Event::Added(1, "fix login"))
+                    -> Board { tickets: [Ticket { id: 1, title: "fix login", done: false }], next: 2 };
+            fact (Board { tickets: [Ticket { id: 1, title: "a", done: true }], next: 2 }, Event::Done(1))
+                    -> Board { tickets: [Ticket { id: 1, title: "a", done: true }], next: 2 };
         }
 
         fn replay(lines: [Line]) -> b: Board {
@@ -70,7 +68,7 @@ subject Tickets {
             claim skips: replay(lines ++ [Line::Cut]) == b;
             claim increasing: b.tickets.fold((ok: true, last: 0)) { t -> (ok && t.id > last, t.id) }.ok
                 && b.tickets.fold(ok: true) { t -> ok && t.id < b.next };
-            examples { ([Line::Whole(Event::Added(1, "a")), Line::Cut]) -> Board { tickets: [Ticket { id: 1, title: "a", done: false }], next: 2 } }
+            fact ([Line::Whole(Event::Added(1, "a")), Line::Cut]) -> Board { tickets: [Ticket { id: 1, title: "a", done: false }], next: 2 };
         }
 
         fn is_done(self, id: integer) -> d: bool { self.tickets.fold(d: false) { t -> d || (t.id == id && t.done) } }
@@ -84,14 +82,12 @@ subject Tickets {
     // The command line: read the arguments, plan the step, answer.
     subject Cli {
         fn read(args: [[~char]]) -> c: Command where {
-            examples {
-                (["add", "fix login"]) -> Command::Add("fix login"),
-                (["done", "3"]) -> Command::Finish(3),
-                (["list"]) -> Command::List,
-                (["show", "3"]) -> Command::Show(3),
-                (["done", "three"]) -> Command::Unknown,
-                (["add"]) -> Command::Unknown
-            }
+            fact (["add", "fix login"]) -> Command::Add("fix login");
+            fact (["done", "3"]) -> Command::Finish(3);
+            fact (["list"]) -> Command::List;
+            fact (["show", "3"]) -> Command::Show(3);
+            fact (["done", "three"]) -> Command::Unknown;
+            fact (["add"]) -> Command::Unknown;
         }
 
         fn plan(c: Command, b: Board) -> s: Step {
@@ -105,11 +101,9 @@ subject Tickets {
                 Unknown => Step::Fail(Failure::Usage)
             }
         } where {
-            examples {
-                (Command::Add("fix login"), Board { tickets: [], next: 3 })
-                    -> Step::Write(Event::Added(3, "fix login"), Reply::Id(3)),
-                (Command::Finish(9), Board { tickets: [], next: 3 }) -> Step::Fail(Failure::NoSuchTicket)
-            }
+            fact (Command::Add("fix login"), Board { tickets: [], next: 3 })
+                    -> Step::Write(Event::Added(3, "fix login"), Reply::Id(3));
+            fact (Command::Finish(9), Board { tickets: [], next: 3 }) -> Step::Fail(Failure::NoSuchTicket);
         }
 
         // Acknowledge a change only once the disk has it.

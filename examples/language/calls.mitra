@@ -13,15 +13,18 @@ subject Notes {
     fn save(n: [~char]) -> r: integer {
         if n == "" { 0 } else { write("notes.txt", n); n.len() }
     } where {
-        examples {
-            when ("hi") then 2, Disk::write("notes.txt", "hi"),
-            when ("hello") then Disk::write(_, "hello"),
-            ("") -> 0
+        fact when ("hi") then 2, Disk::write("notes.txt", "hi");
+        fact when ("hello") then Disk::write(_, "hello");
+        fact ("") -> 0;
+    }
+
+    // End to end: the call, then what it gives and what it writes.
+    evals saving {
+        stub Disk;
+        test ok {
+            when let r = Notes::save("ok");
+            then r == 2;
+            then at least 1 Disk::write("notes.txt", _);
         }
     }
-}
-
-// End to end: the call, then what it gives and what it writes.
-examples {
-    when Notes::save("ok") then 2, Disk::write("notes.txt", _)
 }

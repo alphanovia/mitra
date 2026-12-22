@@ -39,7 +39,7 @@ fn a_field_named_by_a_keyword() {
         "subject s {
             subject record Taking { count: integer, by: integer }
             fn total(t: Taking) -> n: integer { t.count + t.by } where {
-                examples { (Taking { count: 2, by: 3 }) -> 5 }
+                fact (Taking { count: 2, by: 3 }) -> 5;
             }
         }",
     );
@@ -52,10 +52,10 @@ fn names_where_no_keyword_is_read() {
     holds(
         "subject s {
             fn record(from: integer, at: integer) -> by: integer { let where = from + at; where } where {
-                examples { (1, 2) -> 3 }
+                fact (1, 2) -> 3;
             }
             fn keep(x: integer) -> y: integer { record(x, 0) } where {
-                examples { (4) -> 4 }
+                fact (4) -> 4;
             }
         }",
     );
@@ -87,7 +87,7 @@ fn the_models_function_comes_before_a_built_in() {
         "subject s {
             fn within(a: integer, b: integer) -> yes: bool { a <= b }
             fn g(a: integer) -> y: bool { within(a, a + 1) } where {
-                examples { (3) -> true }
+                fact (3) -> true;
             }
         }",
     );
@@ -99,7 +99,7 @@ fn the_models_function_comes_before_a_built_in() {
         subject s {
             use location::within;
             fn g(a: integer) -> y: bool { within(a, a - 1) } where {
-                examples { (3) -> false }
+                fact (3) -> false;
             }
         }",
     );
@@ -107,7 +107,7 @@ fn the_models_function_comes_before_a_built_in() {
     holds(
         "subject s {
             fn near(a: rational) -> y: bool { within(a, 1.0, 0.5) } where {
-                examples { (1.25) -> true }
+                fact (1.25) -> true;
             }
         }",
     );
@@ -119,10 +119,10 @@ fn a_raw_name_writes_a_reserved_word() {
     holds(
         "subject s {
             fn r#match(r#if: integer) -> r#let: integer { let r#else = r#if; r#else + 1 } where {
-                examples { (1) -> 2 }
+                fact (1) -> 2;
             }
             fn g(x: integer) -> y: integer { r#match(x) } where {
-                examples { (1) -> 2 }
+                fact (1) -> 2;
             }
         }",
     );

@@ -165,7 +165,7 @@ fn x1_a_negated_conclusion_is_never_set_against_its_proposition() {
 subject calc {
     fn div(a: integer, b: integer) -> q: integer where {
         claim spec: if b == 0 { q == 0 } else { q * b <= a && a < (q + 1) * b };
-        examples { (6, 2) -> 3 }
+        fact (6, 2) -> 3;
         rule never: div::spec |- !correct(div, (6, 2));
     }
 }
@@ -409,7 +409,7 @@ subject calc {
     fn div(a: integer, b: integer) -> q: integer where {
         claim spec: if b == 0 { q == 0 } else { q * b <= a && a < (q + 1) * b };
         claim bounded: b == 0 || q <= a;
-        examples { (0, 1) -> 0, (1, 1) -> 1 }
+        fact (0, 1) -> 0; fact (1, 1) -> 1;
         rule r: all x in (a: 0..2, b: 1..2): correct(div, x) |- div::bounded;
     }
 }

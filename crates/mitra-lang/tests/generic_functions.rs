@@ -33,11 +33,11 @@ fn functions(text: &str) -> Vec<String> {
 
 const LISTS: &str = "subject Lists {
     fn first<T>(xs: [T], d: T) -> o: T { if xs.len() == 0 { d } else { xs[0] } } where {
-        examples { ([7, 8], 0) -> 7, ([], true) -> true }
+        fact ([7, 8], 0) -> 7; fact ([], true) -> true;
     }
     fn empty<T>() -> xs: [T] { [] }
     fn start(n: integer) -> m: integer { first(empty::<integer>(), n) } where {
-        examples { (2) -> 2 }
+        fact (2) -> 2;
     }
 }";
 
@@ -93,7 +93,7 @@ fn a_generic_function_calls_another_at_its_own_parameter() {
     subject S {
         fn size<Op>(t: Tree<Op>) -> n: integer {
             match t { Leaf(_o) => 1, Two(_o, a, b) => size(a) + size(b) + 1 }
-        } where { examples { (Tree::Two(0, Tree::Leaf(1), Tree::Leaf(2))) -> 3 } }
+        } where { fact (Tree::Two(0, Tree::Leaf(1), Tree::Leaf(2))) -> 3; }
         fn top(t: Tree<bool>) -> n: integer { size(t) }
     }";
     let fs = functions(text);
@@ -107,7 +107,7 @@ fn a_call_on_an_element_of_a_list_taken_apart_ends() {
     subject S {
         fn size<Op>(e: Rose<Op>) -> n: integer {
             match e { Name(_x) => 1, Apply(_o, args) => args.fold(n: 1) { a -> n + size(a) } }
-        } where { examples { (Rose::Apply(0, [Rose::Name(\"x\"), Rose::Apply(1, [])])) -> 3 } }
+        } where { fact (Rose::Apply(0, [Rose::Name(\"x\"), Rose::Apply(1, [])])) -> 3; }
         fn head<Op>(e: Rose<Op>) -> n: integer {
             match e { Name(_x) => 0, Apply(_o, args) => if args.len() == 0 { 0 } else { head(args[0]) + 1 } }
         }
@@ -119,7 +119,7 @@ fn a_call_on_an_element_of_a_list_taken_apart_ends() {
     subject S {
         fn size<Op>(e: Expr<Op>) -> n: integer {
             match e { Name(_x) => 1, Apply(_o, args) => args.fold(n: 1) { a -> n + size(a.body) } }
-        } where { examples { (Expr::Apply(0, [Arg { binds: [], body: Expr::Name(\"x\") }])) -> 2 } }
+        } where { fact (Expr::Apply(0, [Arg { binds: [], body: Expr::Name(\"x\") }])) -> 2; }
     }";
     assert!(findings(args).is_empty(), "{:?}", findings(args));
     let bad = "subject enum Rose<Op> { Name([~char]), Apply(Op, [Rose<Op>]) }
@@ -153,7 +153,7 @@ fn a_contract_bound_calls_the_parts_method_at_its_associated_type() {
             fn total<L: Language>(l: L, ops: [L::Op]) -> n: integer {{ ops.fold(n: 0) {{ o -> n + l.arity(o) }} }}
             fn twice<K: Language>(k: K, ops: [K::Op]) -> n: integer {{ total(k, ops) + total(k, ops) }}
             fn small(ops: [integer]) -> n: integer {{ total(Small {{ widest: 2 }}, ops) }} where {{
-                examples {{ ([1, 5]) -> 3 }}
+                fact ([1, 5]) -> 3;
             }}
         }}"
     );

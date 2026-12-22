@@ -16,7 +16,7 @@ subject Heater {
         Heater { on: t < self.target, ..self }
     } where {
         claim keeps_target: h.target == self.target;
-        examples { (Heater { target: 20, on: false, .. }, 18) -> Heater { target: 20, on: true, .. } }
+        fact (Heater { target: 20, on: false, .. }, 18) -> Heater { target: 20, on: true, .. };
     }
 
     fn same(a: Heater, b: Heater) -> s: bool { a == b } where {
@@ -66,7 +66,7 @@ fn no_whole_value_of_a_record_with_rest_is_written() {
         "{refused}"
     );
     // Known in part, in an example: read.
-    let text = "subject G {\n    record { a: integer, .. }\n    fn a(g: G) -> x: integer { g.a } where {\n        examples { (G { a: 1, .. }) -> 1 }\n    }\n}\n";
+    let text = "subject G {\n    record { a: integer, .. }\n    fn a(g: G) -> x: integer { g.a } where {\n        fact (G { a: 1, .. }) -> 1;\n    }\n}\n";
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&model), vec![]);
 }

@@ -8,7 +8,8 @@ subject Lists {
     fn first<T>(xs: [T], d: T) -> o: T {
         if xs.len() == 0 { d } else { xs[0] }
     } where {
-        examples { ([7, 8], 0) -> 7, ([], true) -> true }
+        fact ([7, 8], 0) -> 7;
+        fact ([], true) -> true;
     }
 
     // Checked once, at a stand-in type of three values, `a₁`, `a₂`,
@@ -29,7 +30,7 @@ subject Lists {
     fn start(n: integer) -> m: integer {
         first(empty::<integer>(), n) + double(n)
     } where {
-        examples { (2) -> 6 }
+        fact (2) -> 6;
     }
 }
 
@@ -42,6 +43,6 @@ subject Roses {
             Apply(_o, args) => args.fold(n: 1) { a -> n + size(a) }
         }
     } where {
-        examples { (Rose::Apply(0, [Rose::Name("x"), Rose::Apply(1, [])])) -> 3 }
+        fact (Rose::Apply(0, [Rose::Name("x"), Rose::Apply(1, [])])) -> 3;
     }
 }

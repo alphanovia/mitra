@@ -44,7 +44,7 @@ const COUNT: &str = "    fn count(xs: [integer]) -> c: integer {
     } where {
         claim counted: c == n by invariant n;
         claim below: c <= n by invariant n;
-        examples { ([4, 5]) -> 2 }
+        fact ([4, 5]) -> 2;
     }";
 
 const PAIR: &str = "    fn pair(xs: [integer]) -> p: (k: integer, t: integer) {

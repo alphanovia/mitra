@@ -18,7 +18,7 @@ subject Deploy {
     fn runs_in(p: Containers::Parts) -> c: Container {
         match p { Edge => Container::Webapp, Gate => Container::Webapp, Backlog => Container::Worker }
     } where {
-        examples { (Containers::Parts::Edge) -> Container::Webapp, (Containers::Parts::Backlog) -> Container::Worker }
+        fact (Containers::Parts::Edge) -> Container::Webapp; fact (Containers::Parts::Backlog) -> Container::Worker;
     }
     claim web_first: all p: Containers::Parts { runs_in(p) == Container::Webapp || p == Containers::Parts::Backlog };
 }

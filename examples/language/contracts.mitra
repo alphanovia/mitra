@@ -10,7 +10,7 @@ contract Monotone<T: Number> {
 subject Prices {
 
     fn with_tax(p: rational) -> q: rational { p * 1.2 } where {
-        examples { (10.0) -> 12.0 }
+        fact (10.0) -> 12.0;
     }
     // `with_tax` fits Monotone over rationals: it rises with its input.
     impl Monotone<rational> for with_tax;
@@ -19,7 +19,8 @@ subject Prices {
     fn or_zero(p: Option<rational>) -> q: rational {
         match p { Some(x) => x, None => 0.0 }
     } where {
-        examples { (Some(3.0)) -> 3.0, (None) -> 0.0 }
+        fact (Some(3.0)) -> 3.0;
+        fact (None) -> 0.0;
     }
 }
 
@@ -27,6 +28,6 @@ subject Shop {
     use Prices::with_tax;
 
     fn total(a: rational, b: rational) -> t: rational { with_tax(a) + with_tax(b) } where {
-        examples { (10.0, 5.0) -> 18.0 }
+        fact (10.0, 5.0) -> 18.0;
     }
 }

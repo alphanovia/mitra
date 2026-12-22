@@ -13,20 +13,20 @@ const MODEL: &str = "environment Disk {
 subject Notes {
     use Disk::write;
     fn save(n: [~char]) -> r: integer { write(\"a.txt\", n); n.len() } where {
-        examples { (\"ab\") -> 2 }
+        fact (\"ab\") -> 2;
     }
     fn touch(n: [~char]) -> r: () { write(\"a.txt\", n); } where {
-        examples { (\"ab\") -> () }
+        fact (\"ab\") -> ();
     }
     fn far(x: integer) -> d: integer { let a = x; let b = { let c = a; c * c }; a + b } where {
         claim p: { let z = d - x; z * 1 == z };
-        examples { (2) -> 6, (3) -> 12 }
+        fact (2) -> 6; fact (3) -> 12;
     }
     fn sum(xs: [integer]) -> s: integer { xs.fold(t: 0) { x -> let y = x * 2; t + y } } where {
-        examples { ([1, 2]) -> 6 }
+        fact ([1, 2]) -> 6;
     }
     fn pick(x: integer) -> d: integer { if x < 0 { let y = 0 - x; y } else { x } } where {
-        examples { (-2) -> 2, (3) -> 3 }
+        fact (-2) -> 2; fact (3) -> 3;
     }
 }";
 

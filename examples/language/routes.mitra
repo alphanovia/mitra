@@ -18,10 +18,8 @@ subject Notes {
         claim kept: never Disk::write(_, _) || n == 1;
         // The calls themselves, as values: what each write was given.
         claim same_text: calls(Disk::write).all { c -> c.takes.text == text };
-        examples {
-            given Disk::exists("notes.txt") -> false, Disk::write("notes.txt", "hi") -> true
-                when ("hi") then 1, Disk::write("notes.txt", "hi"),
-            given Disk::exists("notes.txt") -> true when ("hi") then 0
-        }
+        fact given Disk::exists("notes.txt") -> false, Disk::write("notes.txt", "hi") -> true
+                when ("hi") then 1, Disk::write("notes.txt", "hi");
+        fact given Disk::exists("notes.txt") -> true when ("hi") then 0;
     }
 }

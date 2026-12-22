@@ -33,7 +33,7 @@ subject stone {
     fn speed(h: rational) -> v2: rational { 2.0 * 9.81 * h } where {
         claim slow: !(h <= 20.0) || v2 < 400.0;
         // What it gives at 5 m: 2 · 9.81 · 5.
-        examples { (5.0) -> 98.1 }
+        fact (5.0) -> 98.1;
     }
 
     ensure lands_slow: "lands slowly" from (speed::slow, drop::falls);

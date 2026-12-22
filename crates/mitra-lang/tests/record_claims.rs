@@ -203,13 +203,13 @@ subject Span {
     record { lo: integer, hi: integer } where { claim ordered: self.lo <= self.hi; }
     subject record Pair { a: Span, b: Span }
     fn width_of(s: Span) -> w: integer { s.hi - s.lo } where {
-        examples { (Span { lo: 3, hi: 1 }) -> -2, (Span { lo: 1, hi: 3 }) -> 2 }
+        fact (Span { lo: 3, hi: 1 }) -> -2; fact (Span { lo: 1, hi: 3 }) -> 2;
     }
     fn read() -> w: integer { width_of(measure()) } where {
-        examples { given Ruler::measure() -> Span { lo: 5, hi: 0 } when () then -5 }
+        fact given Ruler::measure() -> Span { lo: 5, hi: 0 } when () then -5;
     }
     fn first(p: Pair) -> s: Span { p.a } where {
-        examples { (Pair { a: Span { lo: 0, hi: 1 }, b: Span { lo: 2, hi: 1 } }) -> Span { lo: 0, hi: 1 } }
+        fact (Pair { a: Span { lo: 0, hi: 1 }, b: Span { lo: 2, hi: 1 } }) -> Span { lo: 0, hi: 1 };
     }
 }
 examples {
@@ -365,13 +365,13 @@ fn records_held_anywhere_in_a_row_are_checked() {
             use Log::write;
             record { lo: integer, hi: integer, .. } where { claim ordered: self.lo <= self.hi; }
             fn count(xs: [Span]) -> n: integer { xs.len() } where {
-                examples { ([Span { lo: 4, hi: 2, .. }]) -> 1 }
+                fact ([Span { lo: 4, hi: 2, .. }]) -> 1;
             }
             fn some(o: Option<Span>) -> n: integer { match o { Some(s) => 1, None => 0 } } where {
-                examples { (Some(Span { lo: 6, hi: 5, .. })) -> 1 }
+                fact (Some(Span { lo: 6, hi: 5, .. })) -> 1;
             }
             fn log(s: Span) -> n: integer { write(s); 0 } where {
-                examples { when (Span { lo: 0, hi: 1, .. }) then 0, Log::write(Span { lo: 8, hi: 7, .. }) }
+                fact when (Span { lo: 0, hi: 1, .. }) then 0, Log::write(Span { lo: 8, hi: 7, .. });
             }
         }",
     );

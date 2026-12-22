@@ -725,7 +725,7 @@ fn each_error_is_found() {
         ["error[M025]: `a: 9..=0` holds no number: a range is written low end first, `0..=9`\n --> d::f"]
     );
     assert_eq!(
-        digits("subject d {\n    fn f(a: 0..=9) -> b: 0..=9 where { examples { (12) -> 1, (1) -> 10 } }\n}"),
+        digits("subject d {\n    fn f(a: 0..=9) -> b: 0..=9 where { fact (12) -> 1; fact (1) -> 10; }\n}"),
         [
             "error[M026]: example 0 has `a` = 12, outside its range 0..=9\n --> d::f",
             "error[M026]: example 1 has `b` = 10, outside its range 0..=9\n --> d::f",

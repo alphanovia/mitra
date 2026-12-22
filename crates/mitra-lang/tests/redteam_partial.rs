@@ -133,7 +133,7 @@ subject record Location { first: String, depth: integer }
 subject location {
 
     fn depth(l: Location) -> d: integer { l.depth } where {
-        examples { (Location { depth: 3, .. }) -> 3 }
+        fact (Location { depth: 3, .. }) -> 3;
     }
 }
 ";
@@ -148,9 +148,9 @@ subject location {
 #[test]
 fn known_in_part_is_written_only_of_a_declared_record() {
     let refused = [
-        ("subject s {\n    fn f(x: integer) -> y: integer where { examples { (Q { a: 1, .. }) -> 1 } }\n}", "must be a record of the model"),
-        ("subject record P { a: integer }\nsubject s {\n    fn f(p: P) -> y: integer where { examples { (P { z: 1, .. }) -> 1 } }\n}", "`P` has no field `z`"),
-        ("subject record P { a: integer, b: integer }\nsubject s {\n    fn f(p: P) -> y: integer where { examples { (P { a: 1, a: 2, .. }) -> 1 } }\n}", "field `a` is given twice"),
+        ("subject s {\n    fn f(x: integer) -> y: integer where { fact (Q { a: 1, .. }) -> 1; }\n}", "must be a record of the model"),
+        ("subject record P { a: integer }\nsubject s {\n    fn f(p: P) -> y: integer where { fact (P { z: 1, .. }) -> 1; }\n}", "`P` has no field `z`"),
+        ("subject record P { a: integer, b: integer }\nsubject s {\n    fn f(p: P) -> y: integer where { fact (P { a: 1, a: 2, .. }) -> 1; }\n}", "field `a` is given twice"),
     ];
     for (text, says) in refused {
         let e = parse(text).unwrap_err();
@@ -171,13 +171,13 @@ subject record Location { first: String, depth: integer }
 subject location {
 
     fn depth(l: Location) -> d: integer { l.depth } where {
-        examples { (Location { depth: 3, .. }) -> 3 }
+        fact (Location { depth: 3, .. }) -> 3;
     }
     fn first_is(l: Location, m: Location) -> same: bool { l.first == m.first } where {
-        examples { (Location { depth: 1, .. }, Location { depth: 1, .. }) -> true }
+        fact (Location { depth: 1, .. }, Location { depth: 1, .. }) -> true;
     }
     fn keep(l: Location) -> m: Location { l } where {
-        examples { (Location { depth: 1, .. }) -> Location { depth: 1, .. } }
+        fact (Location { depth: 1, .. }) -> Location { depth: 1, .. };
     }
 }";
     let (_, findings) = agree(&parse(text).unwrap(), &Settings::default());

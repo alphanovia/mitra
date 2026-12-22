@@ -21,13 +21,11 @@ subject Deploy {
             _ => Way::Nothing,
         }
     } where {
-        examples {
-            (Box::Device, Box::Webapp) -> Way::Https,
-            (Box::Device, Box::Edge) -> Way::Socket,
-            (Box::Device, Box::Device) -> Way::Nothing,
-            (Box::Edge, Box::Device) -> Way::Https,
-            (Box::Webapp, Box::Edge) -> Way::Nothing
-        }
+        fact (Box::Device, Box::Webapp) -> Way::Https;
+        fact (Box::Device, Box::Edge) -> Way::Socket;
+        fact (Box::Device, Box::Device) -> Way::Nothing;
+        fact (Box::Edge, Box::Device) -> Way::Https;
+        fact (Box::Webapp, Box::Edge) -> Way::Nothing;
         claim edge_speaks: from != Box::Edge || w == Way::Https;
     }
     fn both(a: Option<integer>, b: Option<integer>) -> s: integer {
@@ -37,7 +35,7 @@ subject Deploy {
             (None, other) => match other { Some(y) => y, None => 0 },
         }
     } where {
-        examples { (Some(1), Some(2)) -> 3, (Some(4), None) -> 4, (None, Some(5)) -> 5, (None, None) -> 0 }
+        fact (Some(1), Some(2)) -> 3; fact (Some(4), None) -> 4; fact (None, Some(5)) -> 5; fact (None, None) -> 0;
     }
 }
 ";

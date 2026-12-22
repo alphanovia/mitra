@@ -14,15 +14,15 @@ subject Walk {
     fn far(s: Step) -> d: integer {
         match s { Move { x, y: b } => x + b, Stop => 0 }
     } where {
-        examples { (Move { y: 2, x: 1 }) -> 3, (Stop) -> 0, (Step::Move { x: 4, y: 0 }) -> 4 }
+        fact (Move { y: 2, x: 1 }) -> 3; fact (Stop) -> 0; fact (Step::Move { x: 4, y: 0 }) -> 4;
     }
     fn east(n: integer) -> s: Step { Move { x: n, y: 0 } } where {
-        examples { (3) -> Move { x: 3, y: 0 } }
+        fact (3) -> Move { x: 3, y: 0 };
     }
     fn only_x(s: Step) -> x: integer {
         match s { Step::Move { x, .. } => x, _ => 0 }
     } where {
-        examples { (Move { x: 5, y: 9 }) -> 5 }
+        fact (Move { x: 5, y: 9 }) -> 5;
     }
 }
 ";

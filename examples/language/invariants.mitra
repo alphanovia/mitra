@@ -8,7 +8,7 @@ subject Loops {
         xs.fold(s: 0) { x -> s + x * x }
     } where {
         claim positive: 0 <= s by invariant;
-        examples { ([1, 2]) -> 5 }
+        fact ([1, 2]) -> 5;
     }
 
     // `n` counts the turns: 0 at the start, one more each turn, and
@@ -17,7 +17,7 @@ subject Loops {
         xs.fold(c: 0) { x -> c + 1 }
     } where {
         claim counted: c == n by invariant n;
-        examples { ([4, 5]) -> 2 }
+        fact ([4, 5]) -> 2;
     }
 
     // An `until` has no count to end at: its claim is its invariant.

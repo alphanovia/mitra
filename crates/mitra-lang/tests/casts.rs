@@ -16,19 +16,19 @@ fn findings(text: &str) -> Vec<String> {
 
 #[test]
 fn a_widening_always_fits() {
-    let text = "subject N {\n    fn up(b: u8) -> c: i64 { b as i64 * 2 } where {\n        examples { (255) -> 510 }\n        claim small: c <= 510;\n    }\n    fn whole(b: i8) -> c: integer { b as integer } where {\n        examples { (-128) -> -128 }\n    }\n}";
+    let text = "subject N {\n    fn up(b: u8) -> c: i64 { b as i64 * 2 } where {\n        fact (255) -> 510;\n        claim small: c <= 510;\n    }\n    fn whole(b: i8) -> c: integer { b as integer } where {\n        fact (-128) -> -128;\n    }\n}";
     assert_eq!(findings(text), Vec::<String>::new());
 }
 
 #[test]
 fn a_narrowing_past_the_range_has_no_value() {
-    let text = "subject N {\n    fn down(n: integer) -> c: u8 { n as u8 } where {\n        examples { (200) -> 200, (300) -> 44 }\n    }\n}";
+    let text = "subject N {\n    fn down(n: integer) -> c: u8 { n as u8 } where {\n        fact (200) -> 200; fact (300) -> 44;\n    }\n}";
     let found = findings(text);
     assert_eq!(found.len(), 2, "{found:?}");
     assert!(found[0].contains("A002") && found[0].contains("no value at n = 300"), "{found:?}");
     assert!(found[1].contains("A029"), "{found:?}");
     // Between machine types, both ways.
-    let text = "subject N {\n    fn down(n: i64) -> c: i8 { n as i8 } where {\n        examples { (-128) -> -128, (128) -> -128 }\n    }\n}";
+    let text = "subject N {\n    fn down(n: i64) -> c: i8 { n as i8 } where {\n        fact (-128) -> -128; fact (128) -> -128;\n    }\n}";
     assert_eq!(findings(text).iter().filter(|f| f.contains("A002")).count(), 1);
 }
 

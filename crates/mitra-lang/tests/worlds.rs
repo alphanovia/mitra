@@ -224,7 +224,7 @@ fn examples_in_a_world() {
         "{errors:?}"
     );
     // The model prints the rows as written, and reads them back.
-    let text = MODEL.replace("{ h }", "{ h }\n    fn warm(h: rational) -> e: rational { h * light() } where {\n        examples { given sun::light() -> 2.0 when (5.0) then 10.0 }\n    }");
+    let text = MODEL.replace("{ h }", "{ h }\n    fn warm(h: rational) -> e: rational { h * light() } where {\n        fact given sun::light() -> 2.0 when (5.0) then 10.0;\n    }");
     let m = parse(&text).unwrap();
     assert_eq!(parse(&print(&m)).unwrap(), m);
     assert!(print(&m).contains("given sun::light() -> 2.0 when (5.0) then 10.0"));
@@ -327,10 +327,10 @@ fn an_example_in_a_world_is_no_row() {
         "fn cool(h: rational) -> e: rational { h }",
         "fn cool(h: rational) -> e: rational { h }
     fn lamp(h: rational) -> e: rational where {
-        examples { given sun::light() -> 2.0 when (5.0) then 10.0 }
+        fact given sun::light() -> 2.0 when (5.0) then 10.0;
     }
     fn uses(h: rational) -> e: rational { lamp(h) } where {
-        examples { (5.0) -> 99.0 }
+        fact (5.0) -> 99.0;
     }",
     );
     let m = parse(&text).unwrap();
@@ -393,7 +393,7 @@ fn any_arguments() {
         "{errors:?}"
     );
     // Printed as written, read back.
-    let text = MODEL.replace("{ h }", "{ h }\n    fn warm(h: integer) -> e: integer { h * hour(1) } where {\n        examples { given sun::hour(_) -> 3 when (5) then 15 }\n    }");
+    let text = MODEL.replace("{ h }", "{ h }\n    fn warm(h: integer) -> e: integer { h * hour(1) } where {\n        fact given sun::hour(_) -> 3 when (5) then 15;\n    }");
     let m = parse(&text).unwrap();
     assert!(print(&m).contains("given sun::hour(_) -> 3 when (5) then 15"));
     assert_eq!(parse(&print(&m)).unwrap(), m);

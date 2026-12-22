@@ -28,7 +28,7 @@ subject Calls {
 
     // `total` read at `Small`: `L::Op` is `integer`.
     fn small(ops: [integer]) -> n: integer { total(Small { widest: 2 }, ops) } where {
-        examples { ([1, 5]) -> 3 }
+        fact ([1, 5]) -> 3;
     }
 }
 

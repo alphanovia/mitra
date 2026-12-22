@@ -12,10 +12,8 @@ subject Counter {
     } where {
         claim capped: c.count <= self.limit || c.count == self.count;
         claim keeps_limit: c.limit == self.limit;
-        examples {
-            (Counter { count: 0, limit: 2 }) -> Counter { count: 1, limit: 2 },
-            (Counter { count: 2, limit: 2 }) -> Counter { count: 2, limit: 2 }
-        }
+        fact (Counter { count: 0, limit: 2 }) -> Counter { count: 1, limit: 2 };
+        fact (Counter { count: 2, limit: 2 }) -> Counter { count: 2, limit: 2 };
     }
 
     // Back to zero.

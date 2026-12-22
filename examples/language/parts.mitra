@@ -21,7 +21,7 @@ subject Home {
             Heater { on: t < self.target, ..self }
         } where {
             claim keeps_target: h.target == self.target;
-            examples { (Heater { target: 20, on: false }, 18) -> Heater { target: 20, on: true } }
+            fact (Heater { target: 20, on: false }, 18) -> Heater { target: 20, on: true };
         }
 
         // A static function: no `self`; called `Heater::off(20)`.
@@ -35,6 +35,6 @@ subject Home {
 // Extension: the same part reopened, here or in another file.
 subject Home::Heater {
     fn toggled(self) -> h: Heater { Heater { on: !self.on, ..self } } where {
-        examples { (Heater { target: 20, on: true }) -> Heater { target: 20, on: false } }
+        fact (Heater { target: 20, on: true }) -> Heater { target: 20, on: false };
     }
 }

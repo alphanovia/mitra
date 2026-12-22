@@ -39,11 +39,11 @@ fn held_equal_values_written_differently_are_one_value() {
     let same = r#"
 subject record P { x: rational, y: rational }
 subject s {
-    fn f(h: rational) -> a: rational where { examples { (0.5) -> 1/4, (1/2) -> 0.25 } }
+    fn f(h: rational) -> a: rational where { fact (0.5) -> 1/4; fact (1/2) -> 0.25; }
     fn g(p: P) -> a: rational where {
-        examples { (P { x: 1.0, y: 2.0 }) -> 3.0, (P { y: 2.0, x: 1.0 }) -> 3.0 }
+        fact (P { x: 1.0, y: 2.0 }) -> 3.0; fact (P { y: 2.0, x: 1.0 }) -> 3.0;
     }
-    fn k(h: rational) -> a: rational where { examples { (-0.0) -> 1.0, (0.0) -> 1.0 } }
+    fn k(h: rational) -> a: rational where { fact (-0.0) -> 1.0; fact (0.0) -> 1.0; }
 }
 "#;
     assert_eq!(codes(same), Vec::<String>::new());
@@ -62,7 +62,7 @@ subject s {
 #[test]
 fn held_int_against_real_is_m015_only() {
     let text = r#"
-subject s { fn f(h: rational) -> a: rational where { examples { (2.0) -> 4.0, (2.0) -> 4 } } }
+subject s { fn f(h: rational) -> a: rational where { fact (2.0) -> 4.0; fact (2.0) -> 4; } }
 "#;
     assert_eq!(codes(text), ["M015 at s::f"]);
 }
@@ -111,7 +111,7 @@ fn held_check_accepts_exactly_what_the_library_takes() {
 #[test]
 fn held_a_model_example_against_the_functions_own_example() {
     let text = r#"
-environment sun { fn light() -> w: rational where { examples { () -> 3.0 } } }
+environment sun { fn light() -> w: rational where { fact () -> 3.0; } }
 subject stone {
     use sun::light;
     fn speed(h: rational) -> v2: rational { 2.0 * h * light() }

@@ -58,7 +58,7 @@ fn agreed(text: &str, settings: &Settings) -> Vec<String> {
 const FIRST: &str = "subject list {
     fn first(xs: [integer]) -> f: integer { if xs.len() == 0 { 0 } else { xs[0] } } where {
         claim head: xs.len() == 0 || f == xs[0];
-        examples { ([]) -> 0, ([3, 4]) -> 3 }
+        fact ([]) -> 0; fact ([3, 4]) -> 3;
     }
     fn pair(a: 0..=3) -> p: [integer] { [a, a + 1] } where {
         claim two: p.len() == 2;
@@ -179,7 +179,7 @@ fn the_type_of_an_empty_sequence_is_told_from_where_it_goes() {
     assert!(f("[None] == [None]").contains("error[P009]"));
     // A row: `[]` from the type the function takes.
     let text =
-        "subject s { fn f(xs: [integer]) -> n: integer { xs.len() } where { examples { ([]) -> 0 } } }";
+        "subject s { fn f(xs: [integer]) -> n: integer { xs.len() } where { fact ([]) -> 0; } }";
     assert_eq!(check(&parse(text).unwrap()), vec![]);
     // Given where no sequence goes, it is of the wrong type (M015), not of
     // a type not told; `None` likewise.
@@ -227,7 +227,7 @@ subject s {
     fn f(p: P, xss: [[integer]], o: [Option<integer>]) -> b: bool {
         p.ys.len() == xss[0].len() && xss[1][0] == 3 && o == [None, Some(p.x)] && [] == p.ys
     } where {
-        examples { (P { x: 1, ys: [] }, [[], [3]], [None, Some(1)]) -> true }
+        fact (P { x: 1, ys: [] }, [[], [3]], [None, Some(1)]) -> true;
     }
 }";
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));

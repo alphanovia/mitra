@@ -200,11 +200,11 @@ fn numbers_are_integer_and_rational() {
 /// value and an expression.
 #[test]
 fn a_tuple_of_one_is_its_value() {
-    let text = "subject s { fn f(x: (integer,)) -> y: (integer,) { (x,) } where { examples { ((3,)) -> 3 } } }";
+    let text = "subject s { fn f(x: (integer,)) -> y: (integer,) { (x,) } where { fact ((3,)) -> 3; } }";
     let model = parse(text).unwrap();
     assert_eq!(check(&model), vec![]);
     let plain =
-        parse("subject s { fn f(x: integer) -> y: integer { x } where { examples { (3) -> 3 } } }")
+        parse("subject s { fn f(x: integer) -> y: integer { x } where { fact (3) -> 3; } }")
             .unwrap();
     assert_eq!(model, plain);
 }

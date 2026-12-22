@@ -37,11 +37,11 @@ const PRICES: &str = "subject Prices {
     fn with_tax(p: rational) -> q: rational { p * 1.2 }
     fn halve(p: rational) -> q: rational { p / 2.0 }
     fn twice(f: fn(rational) -> rational, p: rational) -> q: rational { f(f(p)) } where {
-        examples { (Prices::with_tax, 2.0) -> 2.88 }
+        fact (Prices::with_tax, 2.0) -> 2.88;
     }
     fn four(f: fn(rational) -> rational, p: rational) -> q: rational { twice(f, twice(f, p)) }
     fn sixteenth(p: rational) -> q: rational { four(halve, p) } where {
-        examples { (16.0) -> 1.0 }
+        fact (16.0) -> 1.0;
     }
 }";
 
@@ -84,7 +84,7 @@ subject Prices {
     fn plain(n: integer) -> c: integer { n }
     fn charged<F: Positive>(f: F, n: integer) -> c: integer { f(n) + 1 } where {
         claim paid: c >= 2;
-        examples { (Prices::fee, 3) -> 4 }
+        fact (Prices::fee, 3) -> 4;
     }
 }";
 
@@ -101,8 +101,8 @@ fn a_bounded_function_is_known_by_its_contracts_claims() {
 #[test]
 fn a_bound_takes_only_a_function_that_fulfils_it() {
     let wrong = POSITIVE.replace(
-        "examples { (Prices::fee, 3) -> 4 }",
-        "examples { (Prices::fee, 3) -> 4 }\n    }\n    fn other(n: integer) -> c: integer { charged(plain, n) } where {",
+        "fact (Prices::fee, 3) -> 4;",
+        "fact (Prices::fee, 3) -> 4;\n    }\n    fn other(n: integer) -> c: integer { charged(plain, n) } where {",
     );
     let said = refused(&wrong);
     assert!(
@@ -153,14 +153,14 @@ subject S {
     fn count<T>(xs: [T], p: fn(T) -> bool) -> n: integer {
         xs.fold(n: 0) { x -> if p(x) { n + 1 } else { n } }
     } where {
-        examples { ([1, -2, 3], S::is_pos) -> 2, ([true, false], S::id) -> 1, ([], S::is_pos) -> 0 }
+        fact ([1, -2, 3], S::is_pos) -> 2; fact ([true, false], S::id) -> 1; fact ([], S::is_pos) -> 0;
     }
     fn every<T>(xs: [T], p: fn(T) -> bool) -> b: bool { count(xs, p) == xs.len() }
     fn kept<T, F: Pred<T>>(xs: [T], f: F) -> n: integer { count(xs, f) } where {
-        examples { ([1, -2, 3], S::is_pos) -> 2 }
+        fact ([1, -2, 3], S::is_pos) -> 2;
     }
     fn positive(xs: [integer]) -> b: bool { every(xs, is_pos) } where {
-        examples { ([1, 2]) -> true, ([1, -2]) -> false }
+        fact ([1, 2]) -> true; fact ([1, -2]) -> false;
     }
 }";
 

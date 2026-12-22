@@ -55,10 +55,8 @@ subject Cli {
     } where {
         claim next: e.id.n == self.count + 1;
         claim ours: e.id.from == Party::Client(self.holder);
-        examples {
-            (Cli { token: Token { .. }, holder: Holder { household: 1, device: Device::Computer, number: 1 }, count: 0, seen: 0, retries: 3 }, Input::Typed("hello"))
-                -> Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") }
-        }
+        fact (Cli { token: Token { .. }, holder: Holder { household: 1, device: Device::Computer, number: 1 }, count: 0, seen: 0, retries: 3 }, Input::Typed("hello"))
+                -> Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") };
     }
     // Once a message is made, the count moves on, sent or not: the next
     // message never reuses its id (W3). A retry resends the same envelope.
@@ -135,12 +133,17 @@ subject Cli {
     ensure working_shown: "while the assistant works on a message, the CLI shows that it is working"
         from (shows_work);
 
-    examples {
+    evals sending {
+        stub Network;
         // Sent at the first try: the persona sees it sent.
-        given Network::post(_, _) -> Ok(Receipt::Received(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }))
-            when Cli::send(Cli { token: Token { .. }, holder: Holder { household: 1, device: Device::Computer, number: 1 }, count: 0, seen: 0, retries: 3 },
-                           Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") })
-            then Ok(Receipt::Received(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }))
+        test sent_first_try {
+            given Network::post(_, _) -> Ok(Receipt::Received(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }));
+            let c: Cli = Cli { token: Token { .. }, holder: Holder { household: 1, device: Device::Computer, number: 1 }, count: 0, seen: 0, retries: 3 };
+            let e: Envelope = Envelope { id: MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }, body: Body::Text("hello") };
+            when let o = Cli::send(c, e);
+            let want: Result<Receipt, NetFailure> = Ok(Receipt::Received(MessageId { from: Party::Client(Holder { household: 1, device: Device::Computer, number: 1 }), n: 1 }));
+            then o == want;
+        }
     }
 
     // Names from the other files.

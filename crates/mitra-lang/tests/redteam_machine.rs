@@ -274,7 +274,7 @@ fn machine_arithmetic_agrees_with_rust_and_bounds_cover_it() {
 /// model to `i64` (2026-12-19).
 #[test]
 fn whole_numbers_take_the_machine_type_in_tuples_and_variants() {
-    let text = "subject P {\n    fn f(turns: i64) -> n: i64 {\n        until((k: i64::narrow(1), j: 0), k >= turns) { (k + 1, j) }.k\n    } where {\n        examples { (3) -> 3 }\n    }\n    fn g(t: [~char]) -> c: Option<i64> where {\n        examples { (\"a\") -> Option::Some(4), (\"b\") -> Option::None }\n    }\n}";
+    let text = "subject P {\n    fn f(turns: i64) -> n: i64 {\n        until((k: i64::narrow(1), j: 0), k >= turns) { (k + 1, j) }.k\n    } where {\n        fact (3) -> 3;\n    }\n    fn g(t: [~char]) -> c: Option<i64> where {\n        fact (\"a\") -> Option::Some(4); fact (\"b\") -> Option::None;\n    }\n}";
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&model), vec![]);
     let (_, findings) = mitra_lang::agree::agree(&model, &Default::default());
@@ -286,7 +286,7 @@ fn whole_numbers_take_the_machine_type_in_tuples_and_variants() {
 /// (the factory's rows on `i64`, 2026-12-20).
 #[test]
 fn whole_numbers_take_the_machine_type_in_records_known_in_part() {
-    let text = "subject record Tests { run: i64, failed: i64, .. }\nsubject P {\n    fn ok(t: Tests) -> b: bool { t.failed == 0 } where {\n        examples { (Tests { run: 3, failed: 0, .. }) -> true, (Tests { run: 3, failed: 1, .. }) -> false }\n    }\n}";
+    let text = "subject record Tests { run: i64, failed: i64, .. }\nsubject P {\n    fn ok(t: Tests) -> b: bool { t.failed == 0 } where {\n        fact (Tests { run: 3, failed: 0, .. }) -> true; fact (Tests { run: 3, failed: 1, .. }) -> false;\n    }\n}";
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&model), vec![]);
 }

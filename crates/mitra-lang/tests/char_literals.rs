@@ -9,21 +9,19 @@ use mitra_lang::print::print;
 
 const LINES: &str = r#"subject Lines {
     fn is_end(c: char) -> e: bool { c == '\n' } where {
-        examples {
-            ('\n') -> true,
-            ('a') -> false,
-            ('é') -> false,
-            ('\u{1F600}') -> false
-        }
+        fact ('\n') -> true;
+        fact ('a') -> false;
+        fact ('é') -> false;
+        fact ('\u{1F600}') -> false;
     }
     fn quote(c: char) -> q: bool { c == '\'' || c == '"' } where {
-        examples { ('\'') -> true, ('"') -> true, ('\\') -> false }
+        fact ('\'') -> true; fact ('"') -> true; fact ('\\') -> false;
     }
     fn before(a: char, b: char) -> l: bool { a < b } where {
-        examples { ('a', 'b') -> true, ('b', 'a') -> false }
+        fact ('a', 'b') -> true; fact ('b', 'a') -> false;
     }
     fn escaped() -> s: [~char] { "a\tb\r\n\u{e9}\'\0" } where {
-        examples { () -> "a\tb\r\né'\0" }
+        fact () -> "a\tb\r\né'\0";
     }
 }
 "#;
@@ -79,13 +77,13 @@ fn a_text_is_decoded_into_its_graphemes() {
     fn lines(s: [~char]) -> n: integer {
         s.decoded().fold(n: 0) { c -> if c == '\n' { n + 1 } else { n } }
     } where {
-        examples { ("") -> 0, ("a\nb\n") -> 2, ("é\n👨‍👩‍👧\n") -> 2, ("a\r\nb") -> 0 }
+        fact ("") -> 0; fact ("a\nb\n") -> 2; fact ("é\n👨‍👩‍👧\n") -> 2; fact ("a\r\nb") -> 0;
     }
     fn letters(s: [~char]) -> n: integer { s.decoded().len() } where {
-        examples { ("e\u{301}") -> 1, ("abc") -> 3, ("👨‍👩‍👧") -> 1 }
+        fact ("e\u{301}") -> 1; fact ("abc") -> 3; fact ("👨‍👩‍👧") -> 1;
     }
     fn first(s: [~char]) -> c: char { s.decoded()[0] } where {
-        examples { ("e\u{301}x") -> 'e\u{301}' }
+        fact ("e\u{301}x") -> 'e\u{301}';
     }
 }
 "#;

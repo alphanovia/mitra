@@ -295,7 +295,7 @@ subject stone {
 
     fn speed(h: rational) -> v2: rational { 2.0 * 9.81 * h } where {
         claim slow: !(h <= 20.0) || v2 < 400.0;
-        examples { (5.0) -> 98.1 }
+        fact (5.0) -> 98.1;
     }
 
     ensure lands_slow: "lands slowly" from (speed::slow, drop::falls);
@@ -368,10 +368,8 @@ subject geo {
             by instance[any x in (a: 0.0..1.0): {flip::back, lab::lit} flip {correct(flip, (Point { x: 0.5, y: 1.0 }))}](witness[all x in (n: 0..1): flip::back](flip::back, point(0)), point(0.5));
         rule any_point: flip::back |- flip::pair
             by intro[all x in (a: 0..3): correct(flip, x)](|p| instance[all x in (a: 0..3): correct(flip, x)](reductio[correct(flip, x in (a: 0..3) where a != 1)](flip::back), p));
-        examples {
-            (Point { y: 2.0, x: 1.0 }) -> Point { x: 2.0, y: 1.0 },
-            (Point { x: 0.0, y: 0.0 }) -> Point { x: 0.0, y: 0.0 },
-        }
+        fact (Point { y: 2.0, x: 1.0 }) -> Point { x: 2.0, y: 1.0 };
+        fact (Point { x: 0.0, y: 0.0 }) -> Point { x: 0.0, y: 0.0 },;
     }
     fn pair(a: integer, b: (integer, bool)) -> c: Pair;
     fn constant() -> c: rational { (1.5,) }
@@ -745,7 +743,7 @@ fn errors_say_where() {
         P003.to_string()
     );
     assert_eq!(
-        fails("subject record R where { examples { () -> 1 } }\nsubject s { }").0,
+        fails("subject record R where { fact () -> 1; }\nsubject s { }").0,
         P003.to_string()
     );
     assert_eq!(

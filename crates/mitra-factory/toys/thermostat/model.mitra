@@ -21,12 +21,14 @@ subject Thermostat {
     } where {
         claim cold_heats: self.band < 0 || t >= self.target - self.band || on;
         claim hot_stops: self.band < 0 || t <= self.target + self.band || !on;
-        examples { (Thermostat { target: 200, band: 5 }, 190, false) -> true, (Thermostat { target: 200, band: 5 }, 210, true) -> false, (Thermostat { target: 200, band: 5 }, 200, true) -> true }
+        fact (Thermostat { target: 200, band: 5 }, 190, false) -> true;
+        fact (Thermostat { target: 200, band: 5 }, 210, true) -> false;
+        fact (Thermostat { target: 200, band: 5 }, 200, true) -> true;
     }
 
     // On what the sensor reads now.
     fn tick(self, was: bool) -> on: bool { self.decide(read(), was) } where {
-        examples { given Sensor::read() -> 100 when (Thermostat { target: 200, band: 5 }, false) then true }
+        fact given Sensor::read() -> 100 when (Thermostat { target: 200, band: 5 }, false) then true;
     }
 
     // Within the band, the heater keeps what it was doing.
