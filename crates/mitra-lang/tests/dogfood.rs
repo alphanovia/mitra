@@ -66,6 +66,7 @@ fn at(names: &[&str]) -> mitra_lang::location::Location {
 }
 
 // Text now has a value (finding 3, step 3): `within` is measured.
+// mitra: implements model::prefix_runs
 // mitra: measures model::within (Location { path: ["lab", "tower"] }, Location { path: ["lab"] }) -> true
 // mitra: measures model::within (Location { path: ["lab"] }, Location { path: ["lab", "tower"] }) -> false
 // mitra: measures model::within (Location { path: ["été"] }, Location { path: ["ét"] }) -> false
@@ -232,4 +233,137 @@ fn dogfood_budget_defaults() {
 fn dogfood_blame_defaults() {
     let s = mitra_lang::blame::Settings::default();
     assert_eq!((s.diagnoses, s.tries), (10, 100_000));
+}
+
+// ------------------------------------------- whole numbers, every point
+
+/// The claims of `simulation::divide` and `simulation::kept`, at every
+/// whole number around the ends of a byte, in each setting:
+/// `experiments/verus/arithmetic.rs` proves the same of a copy of them.
+#[test]
+fn dogfood_whole_numbers_everywhere() {
+    use mitra_lang::simulation::{Arithmetic, Division, Machine, Overflow};
+    use num_bigint::BigInt;
+    let around = -300i64..=300;
+    for division in [Division::TowardZero, Division::Floor] {
+        let a = Arithmetic { division, ..Arithmetic::default() };
+        for x in around.clone() {
+            for y in (-20..=20).filter(|y| *y != 0) {
+                let (q, r) = a.divide(&BigInt::from(x), &BigInt::from(y));
+                let (q, r) = (i64::try_from(&q).unwrap(), i64::try_from(&r).unwrap());
+                // divide::back, divide::smaller, divide::rounded
+                assert_eq!(x, y * q + r);
+                assert!(r.abs() < y.abs());
+                let like = match division {
+                    Division::TowardZero => x,
+                    Division::Floor => y,
+                };
+                assert!(r == 0 || (r < 0) == (like < 0));
+            }
+        }
+    }
+    for overflow in [Overflow::Fail, Overflow::Wrap, Overflow::Clamp] {
+        let a = Arithmetic { overflow, ..Arithmetic::default() };
+        for name in ["u8", "i8"] {
+            let m = Machine::named(name).unwrap();
+            let (low, high) = if name == "u8" { (0, 255) } else { (-128, 127) };
+            for n in -1000..=1000i64 {
+                let k = a.kept(&m, BigInt::from(n)).map(|k| i64::try_from(&k).unwrap());
+                // kept::inside, kept::unchanged, kept::fails_only_when_told
+                assert!(k.is_none_or(|k| low <= k && k <= high));
+                assert!(!(low <= n && n <= high) || k == Some(n));
+                assert!(k.is_some() || overflow == Overflow::Fail);
+            }
+        }
+    }
+}
+
+// ------------------------------------------------- explain, every case
+
+/// Each case of `explain::correct`, on a function made to have it: what
+/// the measurement takes of the function at its point.
+// mitra: implements explain::measured_runs
+#[test]
+fn measured_runs() {
+    use mitra_lang::{check::check, explain, parse::parse, store};
+    const SOURCE: &str = "environment D { fn put(n: integer) -> u: integer; }
+subject c {
+    fn twice(n: integer) -> m: integer { n + n }
+    fn never(n: integer) -> m: integer { n / 0 }
+    fn asks(n: integer) -> m: integer { D::put(n) }
+    fn grows(n: integer) -> m: integer where { claim more: n < m; }
+    fn said(n: integer) -> m: integer;
+}";
+    let mut m = parse(SOURCE).unwrap();
+    assert_eq!(check(&m), vec![]);
+    let ties: String = ["twice", "never", "asks", "grows", "said"].iter().map(|f| format!("tie c::{f} at \"src/lib.rs/{f}\";\n")).collect();
+    m = store::tied(&m, &format!("{ties}tie D::put at \"src/lib.rs/put\";")).unwrap().0;
+    let rows = [
+        // What the system gave.
+        ("twice", 4, "", true, "Same", Some(true)),
+        ("twice", 5, "", true, "Other", Some(false)),
+        ("never", 5, "", true, "Faulted", Some(false)),
+        ("asks", 5, "", true, "Undecided", None),
+        ("grows", 1, "", true, "Broken", Some(false)),
+        ("grows", 3, "", true, "Kept", Some(true)),
+        ("said", 3, "", true, "Unread", None),
+        // What a test expected, and the system did not give.
+        ("twice", 4, "", false, "Same", Some(false)),
+        ("twice", 5, "", false, "Other", None),
+        ("never", 5, "", false, "Faulted", None),
+        // A call the model's run does not make.
+        ("twice", 4, ", D::put(_)", true, "Same", Some(false)),
+    ];
+    for (f, gave, call, seen, expected, want) in rows {
+        let failed = if seen { "" } else { " failed" };
+        let line = format!("measure when c::{f}(2) then {gave}{call}{failed} by \"test:a\";");
+        let (ledger, refused) = store::read_store("store", &line, &m, &m.ties).unwrap_or_else(|e| panic!("{line}: {e}"));
+        assert_eq!(refused, vec![], "{line}");
+        let e = explain::explain(&m, &ledger, &explain::Settings::default());
+        let at = mitra_lang::parse::parse_prop(&format!("correct(c::{f}, (2))"), &m).unwrap();
+        // For or against, whatever the ties it went through add.
+        let got = e.opinions.get(&at).and_then(|o| match (o.rests_for().is_empty(), o.rests_against().is_empty()) {
+            (true, true) => None,
+            (_, false) => Some(false),
+            (false, true) => Some(true),
+        });
+        println!("mitra: row measurement ({seen}, explain::Expected::{expected}, {}) -> {got:?}", !call.is_empty());
+        assert_eq!(got, want, "{line} {expected}");
+    }
+}
+
+/// Each source of a taking, and how far blame trusts it.
+// mitra: implements blame::trusted_runs
+// mitra: measures blame::kind (Model) -> 0
+// mitra: measures blame::kind (Measurement(0)) -> 1
+// mitra: measures blame::kind (Review(0)) -> 2
+// mitra: measures blame::kind (Proof) -> 4
+// mitra: measures blame::kind (Written) -> 3
+// mitra: measures blame::kind (Link) -> 0
+// mitra: measures blame::kind (Named) -> 4
+// mitra: measures blame::kind (Path(0)) -> 0
+// mitra: measures blame::kind (Support(0)) -> 1
+// mitra: measures blame::kind (Shows) -> 0
+// mitra: measures blame::kind (Lent) -> 0
+#[test]
+fn dogfood_kind() {
+    use mitra_lang::blame::{kind, Suspect};
+    use mitra_lang::explain::{Explanation, Source};
+    for (source, want) in [
+        (Source::Model, 0),
+        (Source::Measurement(0), 1),
+        (Source::Review(0), 2),
+        (Source::Proof, 4),
+        (Source::Written, 3),
+        (Source::Link, 0),
+        (Source::Named, 4),
+        (Source::Path(0), 0),
+        (Source::Support(0), 1),
+        (Source::Shows, 0),
+        (Source::Lent, 0),
+    ] {
+        let mut e = Explanation::default();
+        e.sources.insert(taking(true, 1), source);
+        assert_eq!(kind(&e, &Suspect::Taking(taking(true, 1))), want);
+    }
 }

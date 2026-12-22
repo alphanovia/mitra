@@ -40,7 +40,7 @@ subject blame {
     // the model says, and no diagnosis drops a claim.
     ensure claims_held: "blame never doubts a claim of the model: a conflict of the model's claims alone is B001, for agree to show, and blames nothing";
     ensure order: "diagnoses come smallest first; of two as small, the one whose most trusted suspect is less trusted comes first: what only the model says and what no one reviewed, then measurements and tests, reviews, the rules explain wrote, and Mitra's checker last"
-        from (kind::in_order);
+        from (kind::in_order, order_runs, trusted_runs);
     ensure minimal: "each diagnosis is a smallest set of suspects whose drop leaves nothing contradicted among the reasons explain kept"
         from (explained);
 }

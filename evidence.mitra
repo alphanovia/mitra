@@ -236,6 +236,8 @@ tie Judgement::gives at "crates/mitra-lang/src/judgement.rs/Judgement/gives";
 tie Judgement::has_type at "crates/mitra-lang/src/judgement.rs/Judgement/has_type";
 tie Judgement::apply at "crates/mitra-lang/src/judgement.rs/Judgement/apply";
 tie Judgement::bind at "crates/mitra-lang/src/judgement.rs/Judgement/bind";
+tie judgement::ponens at "crates/mitra-lang/src/judgement.rs/Judgement/apply";
+tie judgement::tollens at "crates/mitra-lang/src/judgement.rs/Judgement/apply";
 tie judgement::smallest at "crates/mitra-lang/src/judgement.rs/smallest";
 tie judgement::all_of at "crates/mitra-lang/src/judgement.rs/all_of";
 tie judgement::quantified at "crates/mitra-lang/src/judgement.rs/quantified";
@@ -320,3 +322,25 @@ tie generic::stand_ins at "crates/mitra-lang/src/generic.rs/STAND_INS";
 
 // crates/mitra-lang/src/search.mitra
 tie search::Settings::Settings at "crates/mitra-lang/src/search.rs/Settings";
+
+// ------------------------------------------------------------ strength
+// Reviews of 2026-12-22, by the agent that wrote the evals of the inner
+// parts (crates/mitra-lang/src/*_evals.mitra). Claims first, each seeing
+// a test that reads it at every point of a small world; then the lists
+// the promises rest on, each named: that it covers the whole sentence.
+review simulation::divide::back holds by "agent:anthropic/opus-5.6/evals" seeing "test:dogfood_whole_numbers_everywhere";
+review simulation::divide::smaller holds by "agent:anthropic/opus-5.6/evals" seeing "test:dogfood_whole_numbers_everywhere";
+review simulation::divide::rounded holds by "agent:anthropic/opus-5.6/evals" seeing "test:dogfood_whole_numbers_everywhere";
+review simulation::kept::inside holds by "agent:anthropic/opus-5.6/evals" seeing "test:dogfood_whole_numbers_everywhere";
+review simulation::kept::unchanged holds by "agent:anthropic/opus-5.6/evals" seeing "test:dogfood_whole_numbers_everywhere";
+review simulation::kept::fails_only_when_told holds by "agent:anthropic/opus-5.6/evals" seeing "test:dogfood_whole_numbers_everywhere";
+review judgement::smallest::fewer holds by "agent:anthropic/opus-5.6/evals" seeing "test:judgement::tests::rests_mean_what_follows";
+review judgement::ponens::nothing_from_nothing holds by "agent:anthropic/opus-5.6/evals" seeing "test:judgement::tests::rests_mean_what_follows";
+review judgement::tollens::nothing_from_nothing holds by "agent:anthropic/opus-5.6/evals" seeing "test:judgement::tests::rests_mean_what_follows";
+review simulation::whole_division from (simulation::divide::back, simulation::divide::smaller, simulation::divide::rounded, simulation::whole_division_runs, simulation::whole_division_set_runs, simulation::whole_division_bounds_runs) holds by "agent:anthropic/opus-5.6/evals";
+review simulation::arithmetic from (simulation::kept::inside, simulation::kept::unchanged, simulation::kept::fails_only_when_told, simulation::arithmetic_runs, simulation::arithmetic_set_runs, simulation::arithmetic_bounds_runs) holds by "agent:anthropic/opus-5.6/evals";
+review judgement::rules from (judgement::ponens::nothing_from_nothing, judgement::tollens::nothing_from_nothing, judgement::smallest::fewer, judgement::smallest_runs, judgement::all_of_runs, judgement::quantified_runs, judgement::ponens_runs, judgement::tollens_runs, judgement::reductio_runs) holds by "agent:anthropic/opus-5.6/evals";
+review explain::verdict_rule from (explain::verdict::contradiction_wins, explain::verdict::nothing_known, explain::verdict_rule_runs) holds by "agent:anthropic/opus-5.6/evals";
+review explain::measured from (explain::correct::failed_where_model_gives, explain::correct::unmade_against, explain::measured_runs) holds by "agent:anthropic/opus-5.6/evals";
+review blame::order from (blame::kind::in_order, blame::order_runs, blame::trusted_runs) holds by "agent:anthropic/opus-5.6/evals";
+review model::prefix from (model::itself, model::prefix_runs) holds by "agent:anthropic/opus-5.6/evals";

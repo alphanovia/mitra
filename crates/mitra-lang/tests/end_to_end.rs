@@ -182,3 +182,29 @@ fn a_tied_test_runs_an_evals_test_by_measuring_its_whens() {
     assert_eq!(x021(&e).len(), 1);
     assert_eq!(verdict_of(&e, "Timer::five"), "Unsupported");
 }
+
+/// What a function with no body and no claim gave is said to be read by
+/// nothing (X001) only where no evals test run on it read it (found by
+/// the evals of Mitra's own parts, 2026-12-22: each line was said unread).
+#[test]
+fn what_an_evals_test_read_is_not_said_unread() {
+    let text = "subject Shout {
+    fn loud(t: [~char]) -> l: [~char];
+    evals louder { test ab { when let l = Shout::loud(\"ab\"); then l == \"AB\"; } }
+}";
+    let m = parse(text).unwrap();
+    assert_eq!(check(&m), vec![]);
+    let ties = "tie Shout::loud at \"src/lib.rs/loud\";\ntie Shout::ab at \"tests/shout.rs/ab\";\n";
+    let unread = |measured: &str| -> usize {
+        let m = mitra_lang::store::tied(&m, ties).unwrap().0;
+        let (l, refused) = mitra_lang::store::read_store("store", measured, &m, &m.ties).unwrap();
+        assert_eq!(refused, vec![]);
+        let e = explain(&m, &l, &Settings::default());
+        e.findings.iter().filter(|f| f.code.to_string() == "X001").count()
+    };
+    assert_eq!(unread("measure Shout::loud (\"ab\") -> \"AB\" by \"test:ab\";"), 0);
+    // Another point of the same run, that the test does not read.
+    assert_eq!(unread("measure Shout::loud (\"ab\") -> \"AB\" by \"test:ab\";\nmeasure Shout::loud (\"c\") -> \"C\" by \"test:ab\";"), 1);
+    // Another test's: no scenario read it.
+    assert_eq!(unread("measure Shout::loud (\"ab\") -> \"AB\" by \"test:other\";"), 1);
+}

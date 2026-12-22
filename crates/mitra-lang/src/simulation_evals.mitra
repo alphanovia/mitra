@@ -1,0 +1,260 @@
+// Evals of the part `simulation`: small models given to the code, each with what
+// it must say of it. Played on the code by crates/mitra-cli/tests/evals.rs.
+
+// Mitra as it is built, run on what a test writes. The model has no value
+// for it: only the code answers.
+environment Mitra {
+    // What the expression `e`, of type `t`, gives when it is run, beside
+    // the parts `with`; or `none: ` and why it gives nothing.
+    fn simulation_gives(with: [~char], t: [~char], e: [~char]) -> v: [~char];
+    // Whether, for each whole number `n` from `low` to `high`, what the
+    // expression `e` gives when it is run lies in the bounds read once for
+    // all of them.
+    fn simulation_holds(with: [~char], low: integer, high: integer, t: [~char], e: [~char]) -> h: bool;
+    // What `simulation_gives` gives of `e`, the `[model]` settings being `wrap` or
+    // `clamp` for overflow, or `floor` for division.
+    fn simulation_under(set: [~char], t: [~char], e: [~char]) -> v: [~char];
+    // Whether `simulation_holds` holds of `e` under those settings.
+    fn simulation_holds_under(set: [~char], low: integer, high: integer, t: [~char], e: [~char]) -> h: bool;
+}
+
+subject simulation {
+    evals exact_right_scenarios {
+        live Mitra;
+
+        test exact_right_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // No number is rounded, and none is too big.
+            ("", "rational", "1/10 + 2/10", "0.3"),
+            ("", "integer", "9223372036854775807 * 9223372036854775807", "85070591730234615847396907784232501249"),
+            ("", "bool", "1/3 * 3.0 == 1.0", "true"),
+            ("", "integer", "if 2 < 1 { 1 / 0 } else { 7 }", "7"),
+            // A name stands for the nearest `let`.
+            ("", "integer", "let x = 1; let y = { let x = 2; x + 1 }; x + y", "4")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+
+    evals ranges_sound_scenarios {
+        live Mitra;
+
+        test ranges_sound_runs for (with: [~char], low: integer, high: integer, t: [~char], e: [~char], want: bool) in [
+            ("", -6, 6, "integer", "n * n - 3 * n", true),
+            ("", -6, 6, "integer", "if n < 0 { n / 2 } else { n % 4 }", true),
+            // No value at one of the numbers.
+            ("", -3, 3, "integer", "12 / n", true),
+            ("", -3, 3, "[integer]", "[n, n + 1] ++ [n * 2]", true),
+            ("", 0, 4, "integer", "[5, 6, 7][n]", true)
+        ] {
+            when let got = Mitra::simulation_holds(with, low, high, t, e);
+            then got == want;
+        }
+    }
+
+    evals arithmetic_scenarios {
+        live Mitra;
+
+        test arithmetic_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // The last number that fits, then one past it, at both ends.
+            ("", "u8", "u8::narrow(200) + u8::narrow(55)", "255"),
+            ("", "u8", "u8::narrow(200) + u8::narrow(56)", "none: overflow"),
+            ("", "i8", "i8::narrow(-128) - i8::narrow(1)", "none: overflow"),
+            ("", "integer", "integer::from(u8::narrow(200)) + 56", "256")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+
+        test arithmetic_set_runs for (set: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // Around the range, or its nearest end.
+            ("wrap", "u8", "u8::narrow(200) + u8::narrow(56)", "0"),
+            ("wrap", "i8", "i8::narrow(-128) - i8::narrow(1)", "127"),
+            ("clamp", "u8", "u8::narrow(200) + u8::narrow(100)", "255"),
+            ("clamp", "i8", "i8::narrow(-100) - i8::narrow(100)", "-128")
+        ] {
+            when let got = Mitra::simulation_under(set, t, e);
+            then got == want;
+        }
+
+        test arithmetic_bounds_runs for (set: [~char], low: integer, high: integer, t: [~char], e: [~char], want: bool) in [
+            ("", 0, 255, "u8", "u8::narrow(n) + u8::narrow(100)", true),
+            ("wrap", 0, 255, "u8", "u8::narrow(n) + u8::narrow(100)", true),
+            ("clamp", 0, 255, "u8", "u8::narrow(n) + u8::narrow(100)", true)
+        ] {
+            when let got = Mitra::simulation_holds_under(set, low, high, t, e);
+            then got == want;
+        }
+    }
+
+    evals whole_division_scenarios {
+        live Mitra;
+
+        test whole_division_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            ("", "integer", "7 / 2", "3"),
+            ("", "integer", "-7 / 2", "-3"),
+            ("", "integer", "7 / -2", "-3"),
+            ("", "integer", "-7 / -2", "3"),
+            ("", "integer", "-7 % 2", "-1"),
+            ("", "integer", "7 % -2", "1"),
+            ("", "integer", "0 / 5", "0"),
+            // At zero there is no value.
+            ("", "integer", "7 / 0", "none: division by zero"),
+            ("", "integer", "7 % 0", "none: division by zero")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+
+        test whole_division_set_runs for (set: [~char], t: [~char], e: [~char], want: [~char]) in [
+            ("floor", "integer", "-7 / 2", "-4"),
+            ("floor", "integer", "-7 % 2", "1"),
+            ("floor", "integer", "7 % -2", "-1"),
+            ("floor", "integer", "7 / 0", "none: division by zero")
+        ] {
+            when let got = Mitra::simulation_under(set, t, e);
+            then got == want;
+        }
+
+        test whole_division_bounds_runs for (set: [~char], low: integer, high: integer, t: [~char], e: [~char], want: bool) in [
+            ("", -9, 9, "integer", "n / 4", true),
+            ("", -9, 9, "integer", "n % 4", true),
+            ("", -9, 9, "integer", "20 / n", true),
+            ("floor", -9, 9, "integer", "n / 4", true),
+            ("floor", -9, 9, "integer", "n % 4", true),
+            ("floor", -9, 9, "integer", "20 / n", true)
+        ] {
+            when let got = Mitra::simulation_holds_under(set, low, high, t, e);
+            then got == want;
+        }
+    }
+
+    evals faults_named_scenarios {
+        live Mitra;
+
+        test faults_named_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            ("", "rational", "1.0 / 0.0", "none: division by zero"),
+            ("environment D { fn big(n: integer) -> r: integer; }", "integer", "D::big(3)", "none: no value for D::big"),
+            ("", "integer", "[1, 2][2]", "none: no such place"),
+            ("", "integer", "until(k: 4, k <= 1) { k }", "none: never ends"),
+            ("", "u8", "u8::narrow(256)", "none: overflow")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+
+    evals given_first_scenarios {
+        live Mitra;
+
+        test given_first_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // A body, a fact, neither.
+            ("subject b { fn f(x: integer) -> y: integer { x + 1 } }", "integer", "b::f(2)", "3"),
+            ("subject b { fn f(x: integer) -> y: integer where { fact (2) -> 9; } }", "integer", "b::f(2)", "9"),
+            ("subject b { fn f(x: integer) -> y: integer where { fact (2) -> 9; } }", "integer", "b::f(3)", "none: no value for b::f")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+
+    evals encoded_scenarios {
+        live Mitra;
+
+        test encoded_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // A text is as long as its bytes: `é` takes two.
+            ("", "integer", "\"é\".len()", "2"),
+            ("", "integer", "\"ab\".len()", "2"),
+            ("", "bool", "\"Z\" < \"a\"", "true"),
+            ("", "bool", "\"z\" < \"é\"", "true"),
+            ("", "[~char]", "\"ab\" ++ \"cd\"", "\"abcd\""),
+            ("", "bool", "\"ab\" == \"a\" ++ \"b\"", "true")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+
+    evals indexed_scenarios {
+        live Mitra;
+
+        test indexed_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            ("", "integer", "[5, 6, 7][0]", "5"),
+            ("", "integer", "[5, 6, 7][2]", "7"),
+            ("", "integer", "[5, 6, 7][3]", "none: no such place"),
+            ("", "integer", "[5, 6, 7][-1]", "none: no such place")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+
+    evals variants_scenarios {
+        live Mitra;
+
+        test variants_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // The other arm would divide by zero: it is not run.
+            ("subject enum L { Red, Amber(integer) }", "integer", "match L::Amber(4) { Red => 1 / 0, Amber(n) => n + 1 }", "5"),
+            ("subject enum L { Red, Amber(integer) }", "integer", "match L::Red { Red => 1, Amber(n) => n / 0 }", "1")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+
+    evals folds_scenarios {
+        live Mitra;
+
+        test folds_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // In order, from the first; over nothing, the start.
+            ("", "[integer]", "[1, 2, 3].fold(acc: [0]) { x -> acc ++ [x] }", "[0, 1, 2, 3]"),
+            ("", "integer", "[7, 2].fold(d: 100) { x -> d / x }", "7"),
+            ("subject b { fn none() -> xs: [integer] { [] } }", "integer", "b::none().fold(s: 5) { x -> s / x }", "5")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+
+    evals untils_scenarios {
+        live Mitra;
+
+        test untils_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // The first value that holds; at once; one that comes back; one that only counts.
+            ("", "integer", "until(k: 40, k <= 5) { k / 2 }", "5"),
+            ("", "integer", "until(k: 1, k <= 5) { k / 0 }", "1"),
+            ("", "integer", "until(k: 4, k <= 1) { k }", "none: never ends"),
+            ("", "integer", "until((k: 4, s: 0), k <= 1) { (k, s + 1) }.s", "none: budget")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+
+    evals ranges_checked_scenarios {
+        live Mitra;
+
+        test ranges_checked_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            ("subject b { fn f(x: 0..=9) -> y: 0..=9 { x + 1 } }", "integer", "b::f(8)", "9"),
+            ("subject b { fn f(x: 0..=9) -> y: 0..=9 { x + 1 } }", "integer", "b::f(9)", "none: outside its range"),
+            ("subject b { fn f(x: 0..=9) -> y: 0..=9 { 1 } }", "integer", "b::f(10)", "none: outside its range")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+
+    evals remembered_scenarios {
+        live Mitra;
+
+        test remembered_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // Twice the same call; and a side that is not taken.
+            ("subject b { fn f(x: integer) -> y: integer { x * x } }", "integer", "b::f(3) + b::f(3) + b::f(2)", "22"),
+            ("", "bool", "false && 1 / 0 == 1", "false"),
+            ("", "bool", "true || 1 / 0 == 1", "true")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+}

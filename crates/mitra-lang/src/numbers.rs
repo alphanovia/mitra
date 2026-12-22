@@ -323,3 +323,34 @@ impl<'e> Numbers<'e> {
         ranked.into_iter().map(|(_, d, x)| (d, x)).collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What `experiments/verus/times.rs` proves of the formula, on exact
+    /// numbers, checked of the code on `f64`: the product of two opinions
+    /// is one, each part from 0 to 1 and the three adding to 1.
+    #[test]
+    fn a_product_stays_an_opinion() {
+        const NEAR: f64 = 1e-12;
+        let tenth = |n: i32| f64::from(n) / 10.0;
+        let mut every = vec![];
+        for b in 0..=10 {
+            for d in 0..=10 - b {
+                for a in 0..=10 {
+                    every.push(Belief { b: tenth(b), d: tenth(d), u: tenth(10 - b - d), a: tenth(a) });
+                }
+            }
+        }
+        for x in &every {
+            for y in &every {
+                let z = times(*x, *y);
+                for part in [z.b, z.d, z.u, z.a] {
+                    assert!((-NEAR..=1.0 + NEAR).contains(&part), "{x:?} times {y:?} is {z:?}");
+                }
+                assert!((z.b + z.d + z.u - 1.0).abs() < NEAR, "{x:?} times {y:?} is {z:?}");
+            }
+        }
+    }
+}

@@ -1,0 +1,224 @@
+//! What each layer of Mitra says of a text, as the model's functions of
+//! the `*_evals.mitra` files name it.
+
+use mitra_lang::agree::{agree, Agreement};
+use mitra_lang::blame::{blame, Suspect};
+use mitra_lang::check::check;
+use mitra_lang::evidence::Ledger;
+use mitra_lang::explain::{explain, Explanation, Settings, Verdict};
+use mitra_lang::expression::{eval, Fault};
+use mitra_lang::model::{self, Model};
+use mitra_lang::parse::{parse, parse_prop};
+use mitra_lang::print;
+use mitra_lang::simulation::{self, lies_in, Arithmetic, Bounds, Calls, Division, Exact, Numbers, Overflow, Ranges, Rational, Span, Type, Undefined, Value};
+use mitra_lang::store;
+use std::sync::Arc;
+
+fn text(v: &Value) -> &str {
+    match v {
+        Value::Text(s) => s,
+        _ => panic!("no text: {}", print::value(v)),
+    }
+}
+fn number(v: &Value) -> i64 {
+    match v {
+        Value::Int(n) => i64::try_from(n).unwrap(),
+        _ => panic!("no number: {}", print::value(v)),
+    }
+}
+fn written(s: impl Into<String>) -> Value {
+    Value::Text(s.into())
+}
+fn texts(of: impl IntoIterator<Item = String>) -> Value {
+    Value::Seq(Type::Encoded(Box::new(Type::Char)), of.into_iter().map(Value::Text).collect())
+}
+/// The model a table's text writes, which must be a good one: a slip in
+/// a table is said as one, not as what the layer gave.
+fn good(source: &str) -> Model {
+    let m = parse(source).unwrap_or_else(|e| panic!("the table's model does not read: {e}\n{source}"));
+    let errors: Vec<String> = check(&m).iter().map(|e| e.to_string()).collect();
+    assert!(errors.is_empty(), "the table's model has errors: {}\n{source}", errors.join("\n"));
+    m
+}
+
+// mitra: implements Mitra::check_found
+/// The errors `check` finds in a model, each with where it is.
+pub fn check_found(a: &[Value]) -> Value {
+    texts(match parse(text(&a[0])) {
+        Ok(m) => check(&m).iter().map(|e| format!("{} {}", e.code, e.at)).collect(),
+        Err(e) => vec![e.code.to_string()],
+    })
+}
+
+// mitra: implements Mitra::agree_found
+/// The findings of `agree` on a model, each with where it is.
+pub fn agree_found(a: &[Value]) -> Value {
+    let (_, found) = agree(&good(text(&a[0])), &Default::default());
+    texts(found.iter().map(|f| format!("{} {}", f.code, f.at)))
+}
+
+// mitra: implements Mitra::agree_decides
+/// How one comparison of a function comes out.
+pub fn agree_decides(a: &[Value]) -> Value {
+    let (all, _) = agree(&good(text(&a[0])), &Default::default());
+    let mut of = all.iter().filter(|c| c.at.to_string() == text(&a[1]) && c.against == text(&a[2]));
+    let (Some(one), None) = (of.next(), of.next()) else {
+        panic!("not one comparison `{}` of `{}`: {:?}", text(&a[2]), text(&a[1]), all.iter().map(|c| &c.against).collect::<Vec<_>>());
+    };
+    written(match one.agreement {
+        Agreement::Holds => "holds",
+        Agreement::Unknown { .. } | Agreement::Endless { .. } => "unknown",
+        _ => "fails",
+    })
+}
+
+// mitra: implements Mitra::parse_refuses
+/// The error a text is refused with, and its place.
+pub fn parse_refuses(a: &[Value]) -> Value {
+    written(match parse(text(&a[0])) {
+        Ok(_) => String::new(),
+        Err(e) => format!("{} {}:{}", e.code, e.at.line, e.at.column),
+    })
+}
+
+// mitra: implements Mitra::print_written
+/// A text read, then written back.
+pub fn print_written(a: &[Value]) -> Value {
+    written(print::print(&good(text(&a[0]))))
+}
+
+/// Why a run gave nothing, in a word.
+fn why(fault: &Fault<Undefined>) -> String {
+    match fault {
+        Fault::Stuck => "stuck".to_string(),
+        Fault::Op(u) => match u {
+            Undefined::DivisionByZero => "division by zero".to_string(),
+            Undefined::Unknown(call) => format!("no value for {call}"),
+            Undefined::Budget(_) => "budget".to_string(),
+            Undefined::Outside(_) => "outside its range".to_string(),
+            Undefined::Index(_) => "no such place".to_string(),
+            Undefined::EndlessRepeat { .. } => "never ends".to_string(),
+            Undefined::Overflow(_) => "overflow".to_string(),
+            Undefined::Ambiguous(_) => "two values given".to_string(),
+            Undefined::Split(_) => "split".to_string(),
+        },
+    }
+}
+
+/// The functions of a model that is `with`, and `run::it` of `takes`
+/// that gives the expression `e` of type `t`, under a setting.
+fn running(with: &str, takes: &str, t: &str, e: &str, setting: &str) -> Arc<Calls> {
+    Arc::new(model::calls(&good(&format!("{with}\nsubject run {{ fn it({takes}) -> r: {t} {{ {e} }} }}"))).unwrap().arithmetic(set(setting)))
+}
+
+/// The settings a table names: none, or one of them.
+fn set(name: &str) -> Arithmetic {
+    let plain = Arithmetic::default();
+    match name {
+        "" => plain,
+        "wrap" => Arithmetic { overflow: Overflow::Wrap, ..plain },
+        "clamp" => Arithmetic { overflow: Overflow::Clamp, ..plain },
+        "floor" => Arithmetic { division: Division::Floor, ..plain },
+        _ => panic!("no setting `{name}`"),
+    }
+}
+
+/// What an expression gives, run with these functions, or why nothing.
+fn run(calls: Arc<Calls>) -> Value {
+    let (call, values) = simulation::call_at("run::it", &[]);
+    written(match eval(&Exact { calls, ..Exact::default() }, &values, &call) {
+        Ok(v) => print::value(&v),
+        Err(fault) => format!("none: {}", why(&fault)),
+    })
+}
+
+/// Whether what `run::it` gives, for each `n` from `low` to `high`, lies
+/// in the bounds read for all of them at once.
+fn bounded(calls: Arc<Calls>, low: i64, high: i64) -> Value {
+    let exact = Exact { calls: calls.clone(), ..Exact::default() };
+    let (call, values) = simulation::call_at("run::it", &[Value::Int(low.into())]);
+    let name = values.into_keys().next().unwrap();
+    let all = Bounds { span: Span::Number(Numbers::Int, Some(Rational::integer(low)), Some(Rational::integer(high))), may_fault: false };
+    let bounds = eval(&Ranges { calls }, &[(name.clone(), all)].into(), &call);
+    Value::Truth((low..=high).all(|n| {
+        let one = eval(&exact, &[(name.clone(), Value::Int(n.into()))].into(), &call);
+        match (&one, &bounds) {
+            (Ok(v), Ok(b)) => lies_in(v, &b.span),
+            (Err(_), Ok(b)) => b.may_fault,
+            (Err(_), Err(_)) => true,
+            (Ok(_), Err(_)) => false,
+        }
+    }))
+}
+
+// mitra: implements Mitra::simulation_gives
+/// What an expression gives, run beside the functions `with`.
+pub fn simulation_gives(a: &[Value]) -> Value {
+    run(running(text(&a[0]), "", text(&a[1]), text(&a[2]), ""))
+}
+
+// mitra: implements Mitra::simulation_under
+/// What an expression gives under a setting.
+pub fn simulation_under(a: &[Value]) -> Value {
+    run(running("", "", text(&a[1]), text(&a[2]), text(&a[0])))
+}
+
+// mitra: implements Mitra::simulation_holds
+/// Whether the bounds of an expression of `n` hold what it gives.
+pub fn simulation_holds(a: &[Value]) -> Value {
+    bounded(running(text(&a[0]), "n: integer", text(&a[3]), text(&a[4]), ""), number(&a[1]), number(&a[2]))
+}
+
+// mitra: implements Mitra::simulation_holds_under
+/// The same, under a setting.
+pub fn simulation_holds_under(a: &[Value]) -> Value {
+    bounded(running("", "n: integer", text(&a[3]), text(&a[4]), text(&a[0])), number(&a[1]), number(&a[2]))
+}
+
+/// What `explain` says of a model, given a store.
+fn explained(source: &str, evidence: &str) -> (Model, Ledger, Explanation) {
+    let (m, refused) = store::tied(&good(source), evidence).unwrap_or_else(|e| panic!("the table's store does not read: {e}\n{evidence}"));
+    assert!(refused.is_empty(), "the table's store: {refused:?}");
+    let (ledger, refused): (Ledger, _) = store::read_store("store", evidence, &m, &m.ties).unwrap_or_else(|e| panic!("{e}\n{evidence}"));
+    assert!(refused.is_empty(), "the table's store: {refused:?}");
+    let e = explain(&m, &ledger, &Settings::default());
+    (m, ledger, e)
+}
+
+// mitra: implements Mitra::explain_says
+/// The verdict on one statement of a model, given a store.
+pub fn explain_says(a: &[Value]) -> Value {
+    let (m, _, e) = explained(text(&a[0]), text(&a[1]));
+    let of = parse_prop(text(&a[2]), &m).unwrap_or_else(|e| panic!("the table's statement does not read: {e}"));
+    let found = e.verdicts.iter().find(|v| v.prop == of);
+    written(match found.map(|v| &v.verdict) {
+        None => "none",
+        Some(Verdict::Explained) => "explained",
+        Some(Verdict::Assumed { .. }) => "assumed",
+        Some(Verdict::Contradicted { .. }) => "contradicted",
+        Some(Verdict::Unsupported) => "unsupported",
+    })
+}
+
+// mitra: implements Mitra::explain_found
+/// The findings of `explain` on a model, given a store.
+pub fn explain_found(a: &[Value]) -> Value {
+    let (_, _, e) = explained(text(&a[0]), text(&a[1]));
+    texts(e.findings.iter().map(|f| format!("{} {}", f.code, f.at)))
+}
+
+// mitra: implements Mitra::blame_doubted
+/// Each diagnosis of `blame`, first the likeliest: what it drops, a
+/// measurement or a review by its voice, a taking by what it says.
+pub fn blame_doubted(a: &[Value]) -> Value {
+    let (m, ledger, e) = explained(text(&a[0]), text(&a[1]));
+    let b = blame(&m, &e, &Default::default());
+    texts(b.diagnoses.iter().map(|d| {
+        let dropped = d.suspects.iter().map(|s| match s {
+            Suspect::Measurement(i) => ledger.measurements[*i].by.clone(),
+            Suspect::Review(i) => ledger.reviews[*i].by.clone(),
+            Suspect::Taking(t) => print::print_prop(&t.prop),
+        });
+        dropped.collect::<Vec<_>>().join(" + ")
+    }))
+}

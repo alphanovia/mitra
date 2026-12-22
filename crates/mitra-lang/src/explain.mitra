@@ -19,12 +19,13 @@ subject explain {
     fn explain_defaults() -> s: Settings {
         Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64, runs: true, asks: 20, agree: agree::agree_defaults(), e2e_blocking: false, strength_blocking: false }
     }
-    ensure drift: "a value measured outside the range of its type is a taking against the function at that point, by its ties, and X011 says which value; a failed test there takes nothing" from (fits);
-    ensure no_points: "an all or an any over a set its condition leaves with no point is given nothing from its points, and X013 says so: never explained by no evidence";
+    ensure drift: "a value measured outside the range of its type is a taking against the function at that point, by its ties, and X011 says which value; a failed test there takes nothing" from (fits, drift_runs);
+    ensure no_points: "an all or an any over a set its condition leaves with no point is given nothing from its points, and X013 says so: never explained by no evidence"
+        from (no_points_runs);
     ensure worlds: "what the environment gave a run is part of the point it is judged at: two worlds are two points, and a point in a world is an instance or a witness of an all, never one of its cases";
     ensure only_known: "a measurement known in part is a taking only where what it knows decides; elsewhere X010 says which field" from (in_part);
     ensure verdicts: "each proposition is explained, assumed, contradicted or unsupported, as judgement gives it from the model and the ledger; assumed names the links no one reviewed and the requires in words it rests on"
-        from (checked, fits, kernel, read, given);
+        from (checked, fits, kernel, read, given, verdicts_runs);
     // The verdict rule (review semantics-in-code, row 1). A taking as
     // the verdict reads it: evidence (a test, a review, a measurement,
     // Mitra's checker), what only the model says, a require said in
@@ -96,7 +97,7 @@ subject explain {
     }
     // Shown by the tests of explain (tests/explain.rs, tests/cli.rs).
     ensure verdict_rule: "a proposition with any rest against is contradicted; else explained when one rest holds only evidence and checks; else assumed from the rest with the fewest links no one reviewed, then requires in words, paths and tests, when one holds no leaf only the model says; else unsupported"
-        from (verdict::contradiction_wins, verdict::nothing_known);
+        from (verdict::contradiction_wins, verdict::nothing_known, verdict_rule_runs);
 
     // What the model gives at a measured point, against what the
     // measurement says (review semantics-in-code, row 7).
@@ -135,8 +136,9 @@ subject explain {
     }
     // Shown by tests/explain.rs and tests/calls.rs.
     ensure measured: "a measurement is for the function at its point when the system gave what the model gives, and against it when it gave another value, the model has none there, a test expected the model's value and didn't get it, or it made a call the model's run doesn't; with no body and no row, the claims decide: against when one breaks, for when all hold"
-        from (correct::failed_where_model_gives, correct::unmade_against);
-    ensure by_ties: "a measurement holds a function correct at its point only through the ties of every function its run went through, so a missing tie weakens it; a claim at the point the same, through the ties of what the claim reads";
+        from (correct::failed_where_model_gives, correct::unmade_against, measured_runs);
+    ensure by_ties: "a measurement holds a function correct at its point only through the ties of every function its run went through, so a missing tie weakens it; a claim at the point the same, through the ties of what the claim reads"
+        from (by_ties_runs);
     // Shown by tests/redteam8.rs (finding B1).
     ensure same_runs: "measurements alike, by one voice, with the same inputs, outputs and calls, are read as one, their counts added";
     // Shown by tests/links.rs.

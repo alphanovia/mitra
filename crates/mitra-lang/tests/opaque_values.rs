@@ -59,3 +59,16 @@ fn two_opaque_values_are_never_surely_equal() {
     let found = verdicts(&wrong);
     assert_eq!(found.last().unwrap(), "0 held", "{found:?}");
 }
+
+/// A variant or a record made of an opaque record is known as any other:
+/// which case it is, and its other fields (found by the evals of
+/// `agree::opaque_read`, 2026-12-22: `R::Good(t)` was not decided).
+// mitra: supports agree::opaque_read
+#[test]
+fn a_case_made_of_an_opaque_record_is_known() {
+    let case = "environment record T;\nsubject enum R { Good(T), Bad }\nsubject record P { t: T, n: integer }\nsubject s {\n    fn good(t: T) -> n: integer { match R::Good(t) { Good(_) => 1, Bad => 2 } } where { claim first: n == 1; }\n    fn made(t: T) -> r: R { R::Good(t) } where { claim is_good: match r { Good(_) => true, Bad => false }; }\n    fn field(t: T) -> n: integer { P { t: t, n: 3 }.n } where { claim three: n == 3; }\n}";
+    assert_eq!(verdicts(case).last().unwrap(), "3 held");
+    // The other case never holds.
+    let wrong = case.replace("n == 1;", "n == 2;").replace("Good(_) => true, Bad => false", "Good(_) => false, Bad => true").replace("n == 3;", "n == 4;");
+    assert_eq!(verdicts(&wrong).last().unwrap(), "0 held");
+}

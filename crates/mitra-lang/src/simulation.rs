@@ -3506,7 +3506,10 @@ fn fits(span: &Span, of: &Type) -> bool {
                     .is_none_or(|k| lies_in(&Value::Int(BigInt::from(k.len())), length))
         }
         (Span::Byte(_), Type::Byte) | (Span::Char(_), Type::Char) => true,
-        (Span::Rest, Type::Record(r)) => r.name == crate::model::REST,
+        // What an opaque record holds, not said (`agree::veiled`): a
+        // variant or a record that holds one is made of it as of any
+        // record, `R::Good(t)`.
+        (Span::Rest, Type::Record(_)) => true,
         (Span::Seq(t, length, each, first), Type::Seq(u)) => {
             t == &**u
                 && fits(length, &Type::Int)

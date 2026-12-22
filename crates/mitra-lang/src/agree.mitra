@@ -27,36 +27,43 @@ subject agree {
     require decided: linear::sound;
     // What check compares (review semantics-in-code, row 8): each a
     // comparison, and a finding when it does not hold.
-    ensure compared: "check compares each claim with its function's body, a claim by invariant at its loop's start and at each turn, a route claim with the run's calls, the claims of each record where a value of it enters and where a body makes one, the range of what a function gives with its body, each fact with its body and then with each claim, that some value keeps all of a function's claims (A004), and each contract claim at each part that fulfils it (A005)";
+    ensure compared: "check compares each claim with its function's body, a claim by invariant at its loop's start and at each turn, a route claim with the run's calls, the claims of each record where a value of it enters and where a body makes one, the range of what a function gives with its body, each fact with its body and then with each claim, that some value keeps all of a function's claims (A004), and each contract claim at each part that fulfils it (A005)"
+        from (compared_runs);
     ensure no_false_holds: "agree says Holds only when what the model says twice agrees at every point where the claims of functions with no body hold"
         from (checked, exact, ranges, kept, given, promised, parametric, functions, partial, decided);
-    ensure within_ranges: "agree reads a claim only where the ranges of what its function takes hold, checks that the body keeps the range of what it gives, and tries every point of the ranges when they hold at most `points`" from (ranges_checked);
+    ensure within_ranges: "agree reads a claim only where the ranges of what its function takes hold, checks that the body keeps the range of what it gives, and tries every point of the ranges when they hold at most `points`" from (ranges_checked, within_ranges_runs);
     // Shown by the hint A010 and the `given` of each finding, seen by the tests.
     ensure given_named: "when an answer of agree relies on the claims of a function with no body, it names them as assumptions" from (promised);
     ensure no_false_none: "agree says no value keeps a function's claims (A004) only when none does"
-        from (checked, exact, ranges, kept);
-    ensure lengths: "agree tries sequences from `[]` up to `Settings::length` long, of the values worth trying of what they hold";
-    ensure heights: "agree tries trees up to `Settings::height` levels in themselves, of the values worth trying of what they hold";
-    ensure invariant: "a claim `by invariant` holds when it holds at its loop's start and each turn keeps it: by bounds, what the loop carries any value that keeps the claim, or as linear facts, each equality put in place; under `by invariant n`, `n` is 0 at the start, one more each turn, the length folded at the end" from (ranges, promised);
+        from (checked, exact, ranges, kept, no_false_none_runs);
+    ensure lengths: "agree tries sequences from `[]` up to `Settings::length` long, of the values worth trying of what they hold"
+        from (lengths_runs);
+    ensure heights: "agree tries trees up to `Settings::height` levels in themselves, of the values worth trying of what they hold"
+        from (heights_runs);
+    ensure invariant: "a claim `by invariant` holds when it holds at its loop's start and each turn keeps it: by bounds, what the loop carries any value that keeps the claim, or as linear facts, each equality put in place; under `by invariant n`, `n` is 0 at the start, one more each turn, the length folded at the end" from (ranges, promised, invariant_runs);
     // Shown by tests/invariant.rs (findings 39 C, 39 H).
-    ensure invariant_reads: "a claim by invariant is decided alike whatever the loop's sequence holds, and through the functions its block calls";
-    ensure induction: "a claim `by induction t` holds by bounds only when it holds where each call of its function on a part of `t` gives what the claim says there; a part of a tree is any tree to bounds, never none" from (ranges, promised);
+    ensure invariant_reads: "a claim by invariant is decided alike whatever the loop's sequence holds, and through the functions its block calls"
+        from (invariant_reads_runs);
+    ensure induction: "a claim `by induction t` holds by bounds only when it holds where each call of its function on a part of `t` gives what the claim says there; a part of a tree is any tree to bounds, never none" from (ranges, promised, induction_runs);
     ensure ends: "the agreement ends: a claim that reaches a budget, by bounds or at points, is unknown (A007), with the budget it reached" from (checked, stops);
     // Shown by tests/one_run.rs (finding 39 B): another value is A002, a
     // call with no value A014, a callee's claim that refuses the value
     // A017, a given never called A015, a budget A016, an `until` that
     // comes back A013; an input known in part is read as a claim.
-    ensure rows: "a row, a fact or a row of an evals test, is one run: everything it states is used; on a function with a body it holds or fails, saying why, and on one with none, the code measured at its input decides";
+    ensure rows: "a row, a fact or a row of an evals test, is one run: everything it states is used; on a function with a body it holds or fails, saying why, and on one with none, the code measured at its input decides"
+        from (rows_runs);
     // Shown by tests/one_run.rs (finding 39 F): a value given that a
     // claim of its function refuses is said, naming both; a claim the
     // value can't decide is quiet.
     // Finding 46 E6, shown by tests/opaque_values.rs.
-    ensure opaque_read: "a claim over values that hold an opaque record is decided where it needs nothing of that record: which case a value is, how long a sequence is; two values of an opaque record are never surely equal nor surely different";
+    ensure opaque_read: "a claim over values that hold an opaque record is decided where it needs nothing of that record: which case a value is, how long a sequence is; two values of an opaque record are never surely equal nor surely different"
+        from (opaque_read_runs);
     // Shown by tests/model_column.rs (B', 2026-12-05).
     ensure steps_read: "the claims of a step function hold of every state its steps reach from its start, read over every sequence of free events a few steps deep, and a claim broken at some step is said with the events";
     // Shown by tests/cli.rs (the user's go, 2026-12-22): one row of
     // `expression::eval` made a copy of it whose claims, the bodies of
     // what they call written in, outgrew memory.
     ensure inlining: "agree writes the bodies of the functions a claim calls in place of the calls, a few calls deep, an argument read more than once bound once by a let, and keeps the call where the claim would grow past `Settings::inlined` nodes, so a claim never outgrows memory";
-    ensure givens_kept: "a value a row gives a function with no body keeps that function's claims, and agree says which claim a given breaks";
+    ensure givens_kept: "a value a row gives a function with no body keeps that function's claims, and agree says which claim a given breaks"
+        from (givens_kept_runs);
 }

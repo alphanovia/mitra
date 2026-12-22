@@ -90,7 +90,7 @@ subject simulation {
     }
 
     ensure exact_right: "Exact gives the value an expression means, or a fault"
-        from (exact_numbers, trees);
+        from (exact_numbers, trees, exact_right_runs);
     // Whether a value lies in bounds: the code's `lies_in`, opaque here
     // as `Value` and `Bounds` are (tied in the store).
     fn lies(v: Result<Value, Fault<simulation::Undefined>>, b: Result<simulation::Bounds, Fault<simulation::Undefined>>) -> l: bool;
@@ -106,22 +106,27 @@ subject simulation {
         !within(vs, bs) || lies(expression::eval(x, e, vs), expression::eval(b, e, bs))
     };
     ensure ranges_sound: "every value Exact gives lies in the bounds Ranges gives"
-        from (sound, exact_numbers, trees);
+        from (sound, exact_numbers, trees, ranges_sound_runs);
     ensure one_value: "Calls::with refuses a function two of whose rows at one point give different values";
-    ensure given_first: "a call reads the body; with none, what the reading was given at its point, else the row there; with neither, it has no value and names the call";
+    ensure given_first: "a call reads the body; with none, what the reading was given at its point, else the row there; with neither, it has no value and names the call"
+        from (given_first_runs);
     fn budget_defaults() -> b: Budget {
         Budget { steps: 100000, depth: 1000 }
     }
-    ensure remembered: "a reading that remembers calls, and computes only the side of if, && and || it takes, gives what one that does neither gives";
+    ensure remembered: "a reading that remembers calls, and computes only the side of if, && and || it takes, gives what one that does neither gives"
+        from (remembered_runs);
     ensure budgeted: "a computation past its budget of steps or depth gives no value, Undefined::Budget, and never aborts; by bounds too, never read as a value that may fault";
-    ensure encoded: "a text is its UTF-8 bytes, as Rust's str: its length and places in bytes, `==` and `<` byte by byte, `++` joins; by bounds a text keeps its length, and itself when known";
-    ensure indexed: "xs[i] has no value below 0 or at the length of xs or past it, Undefined::Index; by bounds a sequence keeps its length, a span of all it holds and the span of each place it surely holds";
-    ensure variants: "a match computes the arm of its value's variant only; by bounds, it joins the arms of each variant that may be";
+    ensure encoded: "a text is its UTF-8 bytes, as Rust's str: its length and places in bytes, `==` and `<` byte by byte, `++` joins; by bounds a text keeps its length, and itself when known"
+        from (encoded_runs);
+    ensure indexed: "xs[i] has no value below 0 or at the length of xs or past it, Undefined::Index; by bounds a sequence keeps its length, a span of all it holds and the span of each place it surely holds"
+        from (indexed_runs);
+    ensure variants: "a match computes the arm of its value's variant only; by bounds, it joins the arms of each variant that may be"
+        from (variants_runs);
     ensure kept_sound: "a value at which the comparisons an expression joins by && all hold lies in the bounds Ranges::kept gives, and Ranges::kept gives none only when no value does";
     ensure known_in_part: "what Exact gives of a record known in part, it gives of every record that fills in the fields not known; else Undefined::Unknown; its bounds hold every such record";
     ensure named_values: "a value a row names, #a, equals itself and differs from every other name, so a row's given answers only the value it names; nothing else of it is known";
     ensure whole_division: "/ and % on whole numbers round as the model's arithmetic setting says, toward zero unless told down, and give none at zero; by bounds, they hold every value Exact gives"
-        from (divide::back, divide::smaller, divide::rounded);
+        from (divide::back, divide::smaller, divide::rounded, whole_division_runs, whole_division_set_runs, whole_division_bounds_runs);
     // Rust's `Arithmetic::divide` takes a divisor that is not zero; here
     // zero gives None.
     fn divide(a: Arithmetic, x: integer, y: integer) -> qr: Option<(integer, integer)> {
@@ -172,19 +177,23 @@ subject simulation {
     }
     // Shown by tests/dry_run.rs and tests/redteam_machine.rs.
     ensure arithmetic: "a machine integer past its type's range has no value (Undefined::Overflow), is taken around the range, or is its nearest end, as the model's arithmetic setting says; by bounds, the bounds follow the same setting"
-        from (kept::inside, kept::unchanged, kept::fails_only_when_told);
+        from (kept::inside, kept::unchanged, kept::fails_only_when_told, arithmetic_runs, arithmetic_set_runs, arithmetic_bounds_runs);
     // Finding: Undefined had cases the model never named (review
     // semantics-in-code, row 6).
-    ensure faults_named: "every run with no value says why: division by zero, a call with no value (naming it), a budget, a value outside its range type, an index outside its sequence, an until that comes back, a machine integer past its range, or two `_` givens giving two values at one call (A026); a symbolic run's split into cases is never shown as a fault";
-    ensure ranges_checked: "a call with a value outside the range type of what it takes, or a body giving one outside the range of what it gives, has no value; by bounds, such a call may fault";
+    ensure faults_named: "every run with no value says why: division by zero, a call with no value (naming it), a budget, a value outside its range type, an index outside its sequence, an until that comes back, a machine integer past its range, or two `_` givens giving two values at one call (A026); a symbolic run's split into cases is never shown as a fault"
+        from (faults_named_runs);
+    ensure ranges_checked: "a call with a value outside the range type of what it takes, or a body giving one outside the range of what it gives, has no value; by bounds, such a call may fault"
+        from (ranges_checked_runs);
     ensure promised: "where the claims of a function with no body hold, a call of it lies in the bounds Ranges reads from them; inside its own claims, a call of it is only its type" from (kept_sound);
-    ensure folds: "a fold carries its values through each value of the sequence in order, and always ends";
+    ensure folds: "a fold carries its values through each value of the sequence in order, and always ends"
+        from (folds_runs);
     // Shown by tests/loops.rs and tests/endless.rs: the block is not run
     // on the turn the condition holds; values carried again are
     // `Undefined::EndlessRepeat` (A013, X016), the halving mistake
     // `until(k: n, k <= 1) { k }` at once; past the step budget,
     // `Undefined::Budget` (A007), the loop that also counts its turns.
-    ensure untils: "an until gives the first carried values where its condition holds; one that can't end, or doesn't end within its budget, has no value and says which of the two";
+    ensure untils: "an until gives the first carried values where its condition holds; one that can't end, or doesn't end within its budget, has no value and says which of the two"
+        from (untils_runs);
 }
 
 // The simulation as a standard (`expression::Standard`): the names each

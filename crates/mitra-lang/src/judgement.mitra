@@ -182,7 +182,7 @@ subject judgement {
     }
     // Shown by tests/judgement.rs.
     ensure rules: "modus ponens gives a conclusion one rest for each way of having every premise; modus tollens a premise one rest against for each way of having the conclusion false and every other premise true; an instance or a witness reads one point, the cases every point; a reductio turns each conflict into a rest against each taking in it; only the smallest rests are kept"
-        from (ponens::nothing_from_nothing, tollens::nothing_from_nothing, smallest::fewer);
+        from (ponens::nothing_from_nothing, tollens::nothing_from_nothing, smallest::fewer, smallest_runs, all_of_runs, quantified_runs, ponens_runs, tollens_runs, reductio_runs);
 
     ensure sound: "a proposition judged true follows from its rests by the rules of judgement"
         from (holds);

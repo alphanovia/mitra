@@ -1,0 +1,144 @@
+// Evals of the part `check`: small models given to the code, each with what
+// it must say of it. Played on the code by crates/mitra-cli/tests/evals.rs.
+
+// Mitra as it is built, run on what a test writes. The model has no value
+// for it: only the code answers.
+environment Mitra {
+    // The errors `check` finds in the model a text writes, each its code
+    // and where it is; the code of the first error alone when it does
+    // not read.
+    fn check_found(m: [~char]) -> cs: [[~char]];
+}
+
+subject check {
+    evals one_value_scenarios {
+        live Mitra;
+
+        test one_value_runs for (m: [~char], want: [[~char]]) in [
+            // Two values at one point; two points; the same fact twice.
+            ("subject a { fn f(x: integer) -> y: integer where { fact (1) -> 2; fact (1) -> 3; } }", ["M024 a::f"]),
+            ("subject a { fn f(x: integer) -> y: integer where { fact (1) -> 2; fact (2) -> 3; } }", []),
+            ("subject a { fn f(x: integer) -> y: integer where { fact (1) -> 2; fact (1) -> 2; } }", [])
+        ] {
+            when let got = Mitra::check_found(m);
+            then got == want;
+        }
+    }
+
+    evals in_ranges_scenarios {
+        live Mitra;
+
+        test in_ranges_runs for (m: [~char], want: [[~char]]) in [
+            // A range written backwards; a fact past the range of an input, then of a result; one on the edge.
+            ("subject a { fn f(x: 9..=0) -> y: integer { x } }", ["M025 a::f"]),
+            ("subject a { fn f(x: 0..=9) -> y: 0..=9 where { fact (12) -> 1; } }", ["M026 a::f"]),
+            ("subject a { fn f(x: 0..=9) -> y: 0..=9 where { fact (1) -> 10; } }", ["M026 a::f"]),
+            ("subject a { fn f(x: 0..=9) -> y: 0..=9 where { fact (0) -> 9; } }", [])
+        ] {
+            when let got = Mitra::check_found(m);
+            then got == want;
+        }
+    }
+
+    evals empty_sets_scenarios {
+        live Mitra;
+
+        test empty_sets_runs for (m: [~char], want: [[~char]]) in [
+            // Backwards, empty, and the least that holds a point.
+            ("subject a { fn f(x: integer) -> y: integer where { claim c: y == x; rule r: f::c |- all p in (x: 1..0): correct(f, p); } }", ["M034 a::f::r"]),
+            ("subject a { fn f(x: integer) -> y: integer where { claim c: y == x; rule r: f::c |- all p in (x: 3..3): correct(f, p); } }", ["M034 a::f::r"]),
+            ("subject a { fn f(x: integer) -> y: integer where { claim c: y == x; rule r: f::c |- all p in (x: 3..4): correct(f, p); } }", [])
+        ] {
+            when let got = Mitra::check_found(m);
+            then got == want;
+        }
+    }
+
+    evals declared_scenarios {
+        live Mitra;
+
+        test declared_runs for (m: [~char], want: [[~char]]) in [
+            ("subject enum Never {}", ["M027 Never::Never"]),
+            ("subject record Box<T> { n: integer }", ["M027 Box::Box"]),
+            ("subject enum Loop { More(integer, Loop) }", ["M027 Loop::Loop"]),
+            ("subject record R { r: R }", ["M027 R::R"]),
+            // One variant that does not hold it is enough.
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } ", [])
+        ] {
+            when let got = Mitra::check_found(m);
+            then got == want;
+        }
+    }
+
+    evals recursion_scenarios {
+        live Mitra;
+
+        test recursion_runs for (m: [~char], want: [[~char]]) in [
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree) -> n: integer { match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) } } }", []),
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree) -> n: integer { match t { Leaf => 0, Node(_, _, _) => size(t) } } }", ["M019 a::size"]),
+            ("subject a { fn even(n: integer) -> e: bool { if n == 0 { true } else { odd(n - 1) } } fn odd(n: integer) -> o: bool { if n == 0 { false } else { even(n - 1) } } }", ["M019 a::even", "M019 a::odd"]),
+            // Induction on a number, then on the tree.
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree, k: integer) -> n: integer { match t { Leaf => 0, Node(l, _, r) => size(l, k) + 1 + size(r, k) } } where { claim c: 0 <= n by induction k; } }", ["M031 a::size::c"]),
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree, k: integer) -> n: integer { match t { Leaf => 0, Node(l, _, r) => size(l, k) + 1 + size(r, k) } } where { claim c: 0 <= n by induction t; } }", [])
+        ] {
+            when let got = Mitra::check_found(m);
+            then got == want;
+        }
+    }
+
+    evals short_proofs_scenarios {
+        live Mitra;
+
+        test short_proofs_runs for (m: [~char], want: [[~char]]) in [
+            // The rule a step applies is among the premises; it is not; two proofs fit.
+            ("subject a { fn half(n: 0..=9) -> h: 0..=9 { n / 2 } where { rule up: correct(half, (4)) |- correct(half, (5)); rule five: half::up, correct(half, (4)) |- correct(half, (5)) by ponens; } }", []),
+            ("subject a { fn half(n: 0..=9) -> h: 0..=9 { n / 2 } where { rule up: correct(half, (4)) |- correct(half, (5)); rule five: correct(half, (4)) |- correct(half, (5)) by ponens; } }", ["M032 a::half::five"]),
+            ("subject a { fn half(n: 0..=9) -> h: 0..=9 { n / 2 } where { rule some: correct(half, (1)), correct(half, (1)) |- any x in (n: 0..5): correct(half, x) by witness; } }", ["M032 a::half::some"])
+        ] {
+            when let got = Mitra::check_found(m);
+            then got == want;
+        }
+    }
+
+    evals invariants_scenarios {
+        live Mitra;
+
+        test invariants_runs for (m: [~char], want: [[~char]]) in [
+            ("subject a { fn f(x: integer) -> y: integer { x } where { claim c: y == x by invariant; } }", ["M033 a::f::c"]),
+            ("subject a { fn f(x: integer) -> y: integer { until(y: x, y <= 1) { y / 2 } } where { claim c: y <= n by invariant n; } }", ["M033 a::f::c"]),
+            ("subject a { fn f(xs: [integer]) -> c: integer { xs.fold(c: 0) { x -> c + 1 } } where { claim k: c == x by invariant x; } }", ["M033 a::f::k"]),
+            ("subject a { fn f(xs: [integer]) -> c: integer { xs.fold(c: 0) { _x -> c + 1 } } where { claim k: c == n by invariant n; } }", [])
+        ] {
+            when let got = Mitra::check_found(m);
+            then got == want;
+        }
+    }
+
+    evals nested_scenarios {
+        live Mitra;
+
+        test nested_runs for (m: [~char], want: [[~char]]) in [
+            ("subject A { fn f(x: integer) -> y: integer { x } subject B { ensure e: \"e\"; } }", ["M028 A"]),
+            ("subject C { ensure c: \"c\"; } subject A { ensure a: \"a\" from (C::c); subject B { ensure e: \"e\"; } }", ["M029 A::a"]),
+            ("subject A { ensure a: \"a\" from (B::e); subject B { ensure e: \"e\"; } }", []),
+            ("subject A { fn f(x: integer, self) -> y: integer { x } }", ["M030 A::f"])
+        ] {
+            when let got = Mitra::check_found(m);
+            then got == want;
+        }
+    }
+
+    evals type_explained_scenarios {
+        live Mitra;
+
+        test type_explained_runs for (m: [~char], want: [[~char]]) in [
+            // No number is turned into another.
+            ("subject a { fn f(x: integer) -> y: rational { x + 1.0 } }", ["M005 a::f"]),
+            ("subject a { fn f(x: integer) -> y: rational { x } }", ["M005 a::f"]),
+            ("subject a { fn f(x: integer) -> y: integer { x + 1 } }", [])
+        ] {
+            when let got = Mitra::check_found(m);
+            then got == want;
+        }
+    }
+}

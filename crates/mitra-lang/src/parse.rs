@@ -7201,6 +7201,12 @@ fn named_parts(model: &Model) -> BTreeSet<String> {
     out
 }
 
+/// Whether `first`, one file read alone, declares the part or contract
+/// `name`, by its whole name.
+fn declares_part(first: &Model, name: &str) -> bool {
+    first.parts.iter().any(|p| p.name == name) || first.contracts.iter().any(|c| c.name == name)
+}
+
 /// The parts a text declares, nested ones too, by its words alone:
 /// `subject` or `environment`, then `record` or `enum` for a data
 /// part, then its name. Only a file that declares a part a `use` names
@@ -7419,7 +7425,18 @@ fn files(
             let queued = todo
                 .iter()
                 .any(|(n, t)| ok(n) && declared_in(t).is_ok_and(|d| d.contains(&part)));
-            if declared || queued {
+            // A part read already may span files of its folder that nothing
+            // named so far: one read for a record it holds (`Budget`) is
+            // not the whole of a part another file goes on with.
+            let own = done.last().is_some_and(|f| declares_part(&f.first, &part));
+            let folder: Option<String> = match own {
+                true => None,
+                false => done
+                    .iter()
+                    .filter(|f| ok(&f.name) && declares_part(&f.first, &part))
+                    .find_map(|f| f.name.as_deref().map(|n| folder_of(n).to_string())),
+            };
+            if (declared || queued) && folder.is_none() {
                 continue;
             }
             // The files that declare it, of the folders `from` keeps.
@@ -7432,6 +7449,9 @@ fn files(
                     continue;
                 }
                 if from.as_ref().is_some_and(|f| !named_by(path, f)) || !t.contains(part.as_str()) {
+                    continue;
+                }
+                if folder.as_ref().is_some_and(|f| folder_of(path) != f) {
                     continue;
                 }
                 if !declares.contains_key(path) {
@@ -7450,7 +7470,7 @@ fn files(
             match folders.len() {
                 // A name no file declares, read but not written in a
                 // `use`: not a part, or one `check` says is missing.
-                0 if project.is_none() || !written.contains(&part) => continue,
+                0 if folder.is_some() || project.is_none() || !written.contains(&part) => continue,
                 0 => {
                     let message = match &from {
                         Some(f) => format!("no part {wanted}: no file or folder of the project whose path ends with \"{f}\" declares it"),

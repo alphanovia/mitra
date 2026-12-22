@@ -721,6 +721,11 @@ pub struct Opinion {
 }
 
 impl Opinion {
+    /// The opinion that rests on these, for a test of what reads one.
+    #[cfg(test)]
+    pub(crate) fn resting(rests_for: Rests, rests_against: Rests) -> Opinion {
+        Opinion { about: Prop::Named("p".to_string()), rests_for, rests_against }
+    }
     /// What these takings of `about` say of it: each taking it true is
     /// a set it follows true from, each taking it false one it follows
     /// false from. `None` when a taking is of another proposition, or
@@ -1258,5 +1263,181 @@ fn reductio(of: &Prop, x: &Opinion) -> Opinion {
         about: of.clone(),
         rests_for: smallest(wrong_false),
         rests_against: smallest(wrong_true),
+    }
+}
+
+/// The rules' own functions, on rests written as the model writes them
+/// (`judgement.mitra`): each taking a number, each rest the numbers in
+/// it. A test prints what each gave as a row `mitra explain` reads.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rests `mitra explain` reads: `[[1, 3], [2, 3]]`.
+    type Numbered = Vec<Vec<u64>>;
+
+    fn p() -> Prop {
+        Prop::Named("p".to_string())
+    }
+    /// The taking `n`: of `p`, taken `value`.
+    fn taking(n: u64, value: bool) -> Taking {
+        Taking { prop: p(), value, count: 1, by: format!("test:{n}") }
+    }
+    fn rests(of: &[&[u64]]) -> Rests {
+        of.iter().map(|r| r.iter().map(|n| taking(*n, true)).collect()).collect()
+    }
+    fn numbered(rests: &Rests) -> Numbered {
+        rests.iter().map(|r| r.iter().map(|t| t.by["test:".len()..].parse().unwrap()).collect()).collect()
+    }
+    fn judged(fors: &[&[u64]], againsts: &[&[u64]]) -> Opinion {
+        Opinion { about: p(), rests_for: rests(fors), rests_against: rests(againsts) }
+    }
+    fn shown(fors: &Rests, againsts: &Rests) -> String {
+        format!("judgement::Judged {{ fors: {:?}, againsts: {:?} }}", numbered(fors), numbered(againsts))
+    }
+
+    // mitra: implements judgement::smallest_runs
+    #[test]
+    fn smallest_runs() {
+        for (given, want) in [
+            (vec![], "[]"),
+            (vec![&[][..]], "[[]]"),
+            (vec![&[][..], &[1][..]], "[[]]"),
+            (vec![&[1][..], &[1, 2][..], &[3][..]], "[[1], [3]]"),
+            (vec![&[1, 2][..], &[1, 3][..], &[2, 3][..]], "[[1, 2], [1, 3], [2, 3]]"),
+            (vec![&[1, 2, 3][..], &[2, 3][..], &[3][..]], "[[3]]"),
+        ] {
+            let got = format!("{:?}", numbered(&smallest(rests(&given))));
+            println!("mitra: row smallest ({given:?}) -> {got}");
+            assert_eq!(got, want);
+        }
+    }
+
+    // mitra: implements judgement::all_of_runs
+    #[test]
+    fn all_of_runs() {
+        for (given, want) in [
+            (vec![], "[[]]"),
+            (vec![vec![&[1][..], &[2][..]], vec![&[3][..]]], "[[1, 3], [2, 3]]"),
+            (vec![vec![&[1][..]], vec![]], "[]"),
+            // One taking for both sides is enough: the ways with more go.
+            (vec![vec![&[1][..], &[2][..]], vec![&[1][..], &[3][..]]], "[[1], [2, 3]]"),
+        ] {
+            let sides: Vec<Rests> = given.iter().map(|s| rests(s)).collect();
+            let got = format!("{:?}", numbered(&all_of(&sides.iter().collect::<Vec<_>>())));
+            println!("mitra: row all_of ({given:?}) -> {got}");
+            assert_eq!(got, want);
+        }
+    }
+
+    // mitra: implements judgement::quantified_runs
+    #[test]
+    fn quantified_runs() {
+        let (one, two) = (judged(&[&[1]], &[&[2]]), judged(&[&[3]], &[&[4]]));
+        let q = p();
+        let instance = Op::Instance { q: q.clone() };
+        let witness = Op::Witness { q: q.clone() };
+        let cases = Op::Cases { q };
+        let j = |o: &Opinion| shown(o.rests_for(), o.rests_against());
+        for (op, name, all, xs, want) in [
+            (&instance, "Instance", true, vec![&one], judged(&[&[1]], &[])),
+            (&instance, "Instance", false, vec![&one], judged(&[], &[&[2]])),
+            (&witness, "Witness", true, vec![&one], judged(&[], &[&[2]])),
+            (&witness, "Witness", false, vec![&one], judged(&[&[1]], &[])),
+            (&cases, "Cases", true, vec![&one, &two], judged(&[&[1, 3]], &[&[2], &[4]])),
+            (&cases, "Cases", false, vec![&one, &two], judged(&[&[1], &[3]], &[&[2, 4]])),
+        ] {
+            let (fors, againsts) = quantified(op, all, &xs);
+            let given: Vec<String> = xs.iter().map(|x| j(x)).collect();
+            println!("mitra: row quantified (judgement::Step::{name}, {all}, [{}]) -> {}", given.join(", "), shown(&fors, &againsts));
+            assert_eq!((&fors, &againsts), (want.rests_for(), want.rests_against()), "{name} {all}");
+        }
+    }
+
+    /// What a judgement that knows the rule `r`, `a |- c`, gives.
+    fn applied(op: Op, args: [(&str, Opinion); 2]) -> String {
+        let named = |n: &str| Prop::Named(n.to_string());
+        let rule = Definition { pre: vec![named("a")], post: vec![named("c")] };
+        let judgement = Judgement::with([("r".to_string(), rule)].into()).unwrap();
+        let args = args.map(|(of, x)| Ok(Value::Opinion(Opinion { about: named(of), ..x })));
+        match judgement.apply(&op, &args) {
+            Ok(Value::Opinion(x)) => shown(&x.rests_for, &x.rests_against),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    // mitra: implements judgement::ponens_runs
+    // mitra: measures judgement::ponens ([judgement::Judged { fors: [[1], [2]], againsts: [[4]] }, judgement::Judged { fors: [[3]], againsts: [] }]) -> judgement::Judged { fors: [[1, 3], [2, 3]], againsts: [] }
+    // mitra: measures judgement::ponens ([judgement::Judged { fors: [[1]], againsts: [] }, judgement::Judged { fors: [], againsts: [[4]] }]) -> judgement::Judged { fors: [], againsts: [] }
+    #[test]
+    fn ponens_runs() {
+        let ponens = || Op::Ponens { t: Prop::Named("r".to_string()), post: 0 };
+        let got = applied(ponens(), [("r", judged(&[&[1], &[2]], &[&[4]])), ("a", judged(&[&[3]], &[]))]);
+        assert_eq!(got, "judgement::Judged { fors: [[1, 3], [2, 3]], againsts: [] }");
+        let got = applied(ponens(), [("r", judged(&[&[1]], &[])), ("a", judged(&[], &[&[4]]))]);
+        assert_eq!(got, "judgement::Judged { fors: [], againsts: [] }");
+    }
+
+    // mitra: implements judgement::tollens_runs
+    // mitra: measures judgement::tollens (judgement::Judged { fors: [[4]], againsts: [[1], [2]] }, [judgement::Judged { fors: [[3]], againsts: [] }]) -> judgement::Judged { fors: [], againsts: [[1, 3], [2, 3]] }
+    // mitra: measures judgement::tollens (judgement::Judged { fors: [[4]], againsts: [] }, [judgement::Judged { fors: [[3]], againsts: [] }]) -> judgement::Judged { fors: [], againsts: [] }
+    #[test]
+    fn tollens_runs() {
+        // The premise `a` is blamed: `r` is the other.
+        let tollens = || Op::Tollens { t: Prop::Named("r".to_string()), post: 0, blame: 1 };
+        let got = applied(tollens(), [("c", judged(&[&[4]], &[&[1], &[2]])), ("r", judged(&[&[3]], &[]))]);
+        assert_eq!(got, "judgement::Judged { fors: [], againsts: [[1, 3], [2, 3]] }");
+        let got = applied(tollens(), [("c", judged(&[&[4]], &[])), ("r", judged(&[&[3]], &[]))]);
+        assert_eq!(got, "judgement::Judged { fors: [], againsts: [] }");
+    }
+
+    // mitra: implements judgement::reductio_runs
+    // mitra: measures judgement::reductio ([1], [], judgement::Judged { fors: [[1, 2]], againsts: [[3]] }) -> judgement::Judged { fors: [], againsts: [[2, 3]] }
+    // mitra: measures judgement::reductio ([], [1], judgement::Judged { fors: [[1, 2]], againsts: [[3]] }) -> judgement::Judged { fors: [[2, 3]], againsts: [] }
+    // mitra: measures judgement::reductio ([1], [], judgement::Judged { fors: [[1, 2]], againsts: [] }) -> judgement::Judged { fors: [], againsts: [] }
+    #[test]
+    fn reductio_runs() {
+        // The taking 1 is of the proposition doubted, `of`; 2 and 3 of others.
+        let of = Prop::Named("of".to_string());
+        let doubted = |value| Taking { prop: of.clone(), ..taking(1, value) };
+        for value in [true, false] {
+            let x = |againsts: Rests| Opinion {
+                about: p(),
+                rests_for: Rests::from([BTreeSet::from([doubted(value), taking(2, true)])]),
+                rests_against: againsts,
+            };
+            let got = reductio(&of, &x(rests(&[&[3]])));
+            let wrong = rests(&[&[2, 3]]);
+            let want = if value { (Rests::new(), wrong) } else { (wrong, Rests::new()) };
+            assert_eq!((got.rests_for, got.rests_against), want);
+            let got = reductio(&of, &x(Rests::new()));
+            assert_eq!((got.rests_for, got.rests_against), (Rests::new(), Rests::new()));
+        }
+    }
+
+    // mitra: supports judgement::rules
+    /// What `experiments/verus/rests.rs` proves of what these functions
+    /// mean, checked of their code on every set of rests of two takings:
+    /// keeping the smallest changes nothing of what follows, `all_of`
+    /// follows where every side does, and nothing comes from nothing
+    /// (`smallest::fewer`, `ponens` and `tollens::nothing_from_nothing`).
+    #[test]
+    fn rests_mean_what_follows() {
+        let every: Vec<BTreeSet<Taking>> = (0..4u64).map(|m| (1..3).filter(|n| m & n != 0).map(|n| taking(n, true)).collect()).collect();
+        let sets: Vec<Rests> = (0..16u64).map(|m| (0..4).filter(|i| m & (1 << i) != 0).map(|i| every[i as usize].clone()).collect()).collect();
+        let follows = |rs: &Rests, believed: &BTreeSet<Taking>| rs.iter().any(|r| r.is_subset(believed));
+        for a in &sets {
+            let kept = smallest(a.iter().cloned());
+            assert!(kept.len() <= a.len());
+            assert!(kept.iter().all(|r| kept.iter().all(|s| s == r || !s.is_subset(r))));
+            assert!(every.iter().all(|b| follows(a, b) == follows(&kept, b)));
+            for b in &sets {
+                for c in &sets {
+                    let ways = all_of(&[a, b, c]);
+                    assert!(every.iter().all(|x| follows(&ways, x) == (follows(a, x) && follows(b, x) && follows(c, x))));
+                    assert!(!(a.is_empty() || b.is_empty() || c.is_empty()) || ways.is_empty());
+                }
+            }
+        }
     }
 }

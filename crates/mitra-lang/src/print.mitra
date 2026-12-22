@@ -3,5 +3,6 @@
 // `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
 
 subject print {
-    ensure reads_back: "what print writes, parse reads back";
+    ensure reads_back: "what print writes, parse reads back"
+        from (reads_back_runs);
 }

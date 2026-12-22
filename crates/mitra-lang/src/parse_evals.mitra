@@ -1,0 +1,79 @@
+// Evals of the part `parse`: small models given to the code, each with what
+// it must say of it. Played on the code by crates/mitra-cli/tests/evals.rs.
+
+// Mitra as it is built, run on what a test writes. The model has no value
+// for it: only the code answers.
+environment Mitra {
+    // The error a text is refused with: its code, line and column; empty
+    // when it reads.
+    fn parse_refuses(t: [~char]) -> c: [~char];
+}
+
+subject parse {
+    evals first_error_scenarios {
+        live Mitra;
+
+        test first_error_runs for (t: [~char], want: [~char]) in [
+            ("subject a {\n  fn f(x: integer) -> y: integer { x + }\n}", "P003 2:40"),
+            // Two errors: the first.
+            ("subject a {\n  fn f(x: integer) -> y: integer { + }\n  fn g(\n}", "P003 2:36"),
+            ("subject a { fn f(x: integer) -> y: integer { x } }", "")
+        ] {
+            when let got = Mitra::parse_refuses(t);
+            then got == want;
+        }
+    }
+
+    evals parts_scenarios {
+        live Mitra;
+
+        test parts_runs for (t: [~char], want: [~char]) in [
+            ("subject T { fn f(x: integer) -> y: integer { x } } subject T { fn g(x: integer) -> y: integer { f(x) } }", ""),
+            ("subject T { fn f(x: integer) -> y: integer { x } }\nenvironment T { fn g(x: integer) -> y: integer; }", "P012 2:1"),
+            ("subject T {\n record { n: integer }\n fn g(t: T) -> y: integer { t.size() } }", "P013 3:31"),
+            ("subject T {\n record { n: integer }\n fn size(self) -> y: integer { self.n }\n fn g(t: T) -> y: integer { t.size() } }", "")
+        ] {
+            when let got = Mitra::parse_refuses(t);
+            then got == want;
+        }
+    }
+
+    evals lookup_scenarios {
+        live Mitra;
+
+        test lookup_runs for (t: [~char], want: [~char]) in [
+            // One name at two levels; written whole.
+            ("subject a {\n subject record S { p: integer }\n fn f() -> s: S { S { p: 1 } }\n}\nsubject record S { d: integer }", "P017 3:15"),
+            ("subject a {\n subject record S { p: integer }\n fn f() -> s: a::S { a::S { p: 1 } }\n}\nsubject record S { d: integer }", "")
+        ] {
+            when let got = Mitra::parse_refuses(t);
+            then got == want;
+        }
+    }
+
+    evals exhaustive_scenarios {
+        live Mitra;
+
+        test exhaustive_runs for (t: [~char], want: [~char]) in [
+            ("subject enum L { Red, Amber, Green }\nsubject a { fn go(l: L) -> g: bool {\n match l { Green => true, Amber => false } } }", "P006 3:2"),
+            ("subject enum L { Red, Amber, Green }\nsubject a { fn go(l: L) -> g: bool {\n match l { Green => true, _ => false } } }", ""),
+            ("subject a { fn f(x: integer) -> y: bool {\n [] == [] } }", "P009 2:2")
+        ] {
+            when let got = Mitra::parse_refuses(t);
+            then got == want;
+        }
+    }
+
+    evals rest_scenarios {
+        live Mitra;
+
+        test rest_runs for (t: [~char], want: [~char]) in [
+            // A record with more fields than the model says: never written whole.
+            ("subject record R { n: integer, .. }\nsubject a { fn f(r: R) -> y: integer { r.n } where {\n fact (R { n: 1, .. }) -> 1; } }", ""),
+            ("subject record R { n: integer, .. }\nsubject a { fn f(x: integer) -> r: R {\n R { n: x } } }", "P004 3:2")
+        ] {
+            when let got = Mitra::parse_refuses(t);
+            then got == want;
+        }
+    }
+}

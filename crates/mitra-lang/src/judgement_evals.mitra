@@ -1,0 +1,74 @@
+// Evals of the part `judgement`: the rules of judgement on rests written
+// as numbers. Measured on the code by the tests of
+// crates/mitra-lang/src/judgement.rs.
+
+subject judgement {
+    evals rules_scenarios {
+        // Only the smallest rests are kept.
+        test smallest_runs for (rs: [[integer]], want: [[integer]]) in [
+            ([], []),
+            ([[]], [[]]),
+            ([[], [1]], [[]]),
+            ([[1], [1, 2], [3]], [[1], [3]]),
+            ([[1, 2], [1, 3], [2, 3]], [[1, 2], [1, 3], [2, 3]]),
+            ([[1, 2, 3], [2, 3], [3]], [[3]])
+        ] {
+            when let got = judgement::smallest(rs);
+            then got == want;
+        }
+
+        // One rest for each way of having every premise; none when a
+        // premise has none.
+        test all_of_runs for (sides: [[[integer]]], want: [[integer]]) in [
+            ([], [[]]),
+            ([[[1], [2]], [[3]]], [[1, 3], [2, 3]]),
+            ([[[1]], []], []),
+            ([[[1], [2]], [[1], [3]]], [[1], [2, 3]])
+        ] {
+            when let got = judgement::all_of(sides);
+            then got == want;
+        }
+
+        // An instance or a witness reads one point, the cases every point.
+        test quantified_runs for (step: judgement::Step, of_all: bool, xs: [judgement::Judged], want: judgement::Judged) in [
+            (Instance, true, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [[1]], againsts: [] }),
+            (Instance, false, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [], againsts: [[2]] }),
+            (Witness, true, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [], againsts: [[2]] }),
+            (Witness, false, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [[1]], againsts: [] }),
+            (Cases, true, [judgement::Judged { fors: [[1]], againsts: [[2]] }, judgement::Judged { fors: [[3]], againsts: [[4]] }], judgement::Judged { fors: [[1, 3]], againsts: [[2], [4]] }),
+            (Cases, false, [judgement::Judged { fors: [[1]], againsts: [[2]] }, judgement::Judged { fors: [[3]], againsts: [[4]] }], judgement::Judged { fors: [[1], [3]], againsts: [[2, 4]] })
+        ] {
+            when let got = judgement::quantified(step, of_all, xs);
+            then got == want;
+        }
+
+        // Only what is for each premise makes a conclusion.
+        test ponens_runs for (premises: [judgement::Judged], want: judgement::Judged) in [
+            ([judgement::Judged { fors: [[1], [2]], againsts: [[4]] }, judgement::Judged { fors: [[3]], againsts: [] }], judgement::Judged { fors: [[1, 3], [2, 3]], againsts: [] }),
+            ([judgement::Judged { fors: [[1]], againsts: [] }, judgement::Judged { fors: [], againsts: [[4]] }], judgement::Judged { fors: [], againsts: [] })
+        ] {
+            when let got = judgement::ponens(premises);
+            then got == want;
+        }
+
+        // A premise is wrong where the conclusion is, and the others hold.
+        test tollens_runs for (conclusion: judgement::Judged, others: [judgement::Judged], want: judgement::Judged) in [
+            (judgement::Judged { fors: [[4]], againsts: [[1], [2]] }, [judgement::Judged { fors: [[3]], againsts: [] }], judgement::Judged { fors: [], againsts: [[1, 3], [2, 3]] }),
+            (judgement::Judged { fors: [[4]], againsts: [] }, [judgement::Judged { fors: [[3]], againsts: [] }], judgement::Judged { fors: [], againsts: [] })
+        ] {
+            when let got = judgement::tollens(conclusion, others);
+            then got == want;
+        }
+
+        // Each taking of the proposition doubted, in a conflict, is wrong
+        // where the rest of the conflict holds.
+        test reductio_runs for (trues: [integer], falses: [integer], x: judgement::Judged, want: judgement::Judged) in [
+            ([1], [], judgement::Judged { fors: [[1, 2]], againsts: [[3]] }, judgement::Judged { fors: [], againsts: [[2, 3]] }),
+            ([], [1], judgement::Judged { fors: [[1, 2]], againsts: [[3]] }, judgement::Judged { fors: [[2, 3]], againsts: [] }),
+            ([1], [], judgement::Judged { fors: [[1, 2]], againsts: [] }, judgement::Judged { fors: [], againsts: [] })
+        ] {
+            when let got = judgement::reductio(trues, falses, x);
+            then got == want;
+        }
+    }
+}

@@ -326,3 +326,21 @@ subject calc {
     assert_eq!(e.error.code.to_string(), "P017");
     assert!(e.error.message.contains("mine/maybe.mitra, line 2"), "{}", e.error.message);
 }
+
+/// A folder may hold a part in two files, one of them read first for
+/// something else it declares: a use of the part still reads the other
+/// (found by the evals of Mitra's own parts, 2026-12-22: `simulation`
+/// read for the record `Budget`, its evals never).
+#[test]
+fn a_part_read_for_another_is_still_read_whole() {
+    let files = [
+        ("src/sim.mitra", "subject record Budget { steps: integer }\nsubject sim {\n    fn one() -> n: integer { 1 }\n}"),
+        ("src/sim_more.mitra", "subject sim {\n    fn two() -> n: integer { one() + 1 }\n}"),
+    ];
+    let model = "subject a {\n    fn f(b: Budget) -> n: integer { b.steps }\n    use sim::one;\n    fn g() -> n: integer { sim::two() }\n}";
+    let m = project(model, &files).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(errors(&m), Vec::<String>::new());
+    // `from` a file keeps to that file, as it says.
+    let only = project(&model.replace("use sim::one;", "use sim::one from \"sim\";").replace("sim::two()", "1"), &files);
+    assert!(only.is_ok(), "{only:?}");
+}

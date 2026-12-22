@@ -1,0 +1,17 @@
+// Evals of the part `model`. Measured by
+// crates/mitra-lang/tests/dogfood.rs.
+
+subject model {
+    evals prefix_scenarios {
+        // Whole names, never the letters of one.
+        test prefix_runs for (a: Location, b: Location, want: bool) in [
+            (Location { path: ["lab", "tower"] }, Location { path: ["lab"] }, true),
+            (Location { path: ["lab"] }, Location { path: ["lab", "tower"] }, false),
+            (Location { path: ["été"] }, Location { path: ["ét"] }, false),
+            (Location { path: [] }, Location { path: [] }, true)
+        ] {
+            when let got = model::within(a, b);
+            then got == want;
+        }
+    }
+}

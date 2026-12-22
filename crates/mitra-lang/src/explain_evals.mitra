@@ -1,0 +1,113 @@
+// Evals of the part `explain`: small models given to the code, each with what
+// it must say of it. Played on the code by crates/mitra-cli/tests/evals.rs.
+
+// Mitra as it is built, run on what a test writes. The model has no value
+// for it: only the code answers.
+environment Mitra {
+    // The verdict on the statement `of` of a model, given the evidence a
+    // store writes: its word, or `none` when there is no such statement.
+    fn explain_says(m: [~char], store: [~char], of: [~char]) -> v: [~char];
+    // The findings of `explain` on a model, given the evidence a store
+    // writes, each its code and where it is.
+    fn explain_found(m: [~char], store: [~char]) -> cs: [[~char]];
+}
+
+subject explain {
+    evals verdicts_scenarios {
+        live Mitra;
+
+        test verdicts_runs for (m: [~char], store: [~char], of: [~char], want: [~char]) in [
+            // The system gave what the model gives; gave another value; nobody looked.
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; } ensure divides: \"div gives a / b rounded down\" from (div::least); }", "tie c::div at \"src/lib.rs/div\"; measure c::div (6, 2) -> 3 by \"test:a\";", "correct(c::div, (6, 2))", "explained"),
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; } ensure divides: \"div gives a / b rounded down\" from (div::least); }", "tie c::div at \"src/lib.rs/div\"; measure c::div (6, 2) -> 4 by \"test:a\";", "correct(c::div, (6, 2))", "contradicted"),
+            ("subject w { ensure said: \"a promise in words\"; }", "", "w::said", "unsupported"),
+            ("subject w { ensure said: \"a promise in words\"; }", "review w::said holds by \"human:ana\" seeing \"test:a\";", "w::said", "explained"),
+            ("subject w { ensure said: \"a promise in words\"; }", "review w::said fails by \"human:ana\" seeing \"test:a\";", "w::said", "contradicted"),
+            // Its claim is reviewed and its link is not; then both.
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; } ensure divides: \"div gives a / b rounded down\" from (div::least); }", "review c::div::least holds by \"human:ana\" seeing \"test:a\";", "c::divides", "assumed"),
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; } ensure divides: \"div gives a / b rounded down\" from (div::least); }", "review c::div::least holds by \"human:ana\" seeing \"test:a\"; review c::divides from (c::div::least) holds by \"human:ana\";", "c::divides", "explained")
+        ] {
+            when let got = Mitra::explain_says(m, store, of);
+            then got == want;
+        }
+    }
+
+    evals by_ties_scenarios {
+        live Mitra;
+
+        test by_ties_runs for (m: [~char], store: [~char], of: [~char], want: [~char]) in [
+            // The run of `twice` went through `next` too: with no tie of `next`, it still holds only what it saw.
+            ("subject c { fn next(n: integer) -> m: integer { n + 1 } fn twice(n: integer) -> m: integer { next(next(n)) } }", "tie c::twice at \"src/lib.rs/twice\"; measure c::twice (1) -> 3 by \"test:a\";", "correct(c::twice, (1))", "explained")
+        ] {
+            when let got = Mitra::explain_says(m, store, of);
+            then got == want;
+        }
+    }
+
+    evals drift_scenarios {
+        live Mitra;
+
+        test drift_runs for (m: [~char], store: [~char], want: [[~char]]) in [
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; } ensure divides: \"div gives a / b rounded down\" from (div::least); }", "tie c::div at \"src/lib.rs/div\"; measure c::div (12, 2) -> 6 by \"test:a\";", ["X011 measurements::0"]),
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; } ensure divides: \"div gives a / b rounded down\" from (div::least); }", "tie c::div at \"src/lib.rs/div\"; measure c::div (9, 2) -> 4 by \"test:a\";", [])
+        ] {
+            when let got = Mitra::explain_found(m, store);
+            then got == want;
+        }
+    }
+
+    evals no_points_scenarios {
+        live Mitra;
+
+        test no_points_runs for (m: [~char], store: [~char], want: [[~char]]) in [
+            ("subject c { fn f(a: integer) -> b: integer { a } where { claim same: b == a; rule r: f::same |- all p in (a: 0..5) where a > 7: correct(f, p); } }", "", ["X013 c::f::r"]),
+            ("subject c { fn f(a: integer) -> b: integer { a } where { claim same: b == a; rule r: f::same |- all p in (a: 0..5) where a > 3: correct(f, p); } }", "", [])
+        ] {
+            when let got = Mitra::explain_found(m, store);
+            then got == want;
+        }
+    }
+
+    // Measured by the tests of crates/mitra-lang/src/explain.rs.
+    evals verdict_rule_scenarios {
+        live Mitra;
+
+        test verdict_rule_runs for (fors: [[explain::Voice]], againsts: [[explain::Voice]], want: explain::Verdict) in [
+            ([], [], explain::Verdict::Unsupported),
+            ([[]], [], explain::Verdict::Explained),
+            ([[explain::Voice::Model]], [], explain::Verdict::Unsupported),
+            ([[explain::Voice::Said]], [], explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }),
+            ([[explain::Voice::Model], [explain::Voice::Model]], [], explain::Verdict::Unsupported),
+            ([[explain::Voice::Model], [explain::Voice::Said]], [], explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }),
+            ([[explain::Voice::Said], [explain::Voice::Model]], [], explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }),
+            ([[explain::Voice::Said], [explain::Voice::Said]], [], explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }),
+            ([[explain::Voice::Said], [explain::Voice::Path]], [], explain::Verdict::Assumed { links: 0, requires: 0, paths: 1, tests: 0 }),
+            ([[explain::Voice::Evidence]], [[explain::Voice::Model]], explain::Verdict::Contradicted),
+            ([[explain::Voice::Link], [explain::Voice::Evidence]], [], explain::Verdict::Explained),
+            ([[explain::Voice::Link], [explain::Voice::Said, explain::Voice::Path, explain::Voice::Test]], [], explain::Verdict::Assumed { links: 0, requires: 1, paths: 1, tests: 1 })
+        ] {
+            when let got = explain::verdict(fors, againsts);
+            then got == want;
+        }
+    }
+
+    // Measured by crates/mitra-lang/tests/dogfood.rs.
+    evals measured_scenarios {
+        live Mitra;
+
+        test measured_runs for (seen: bool, expected: explain::Expected, unmade: bool, want: Option<bool>) in [
+            (true, explain::Expected::Same, false, Some(true)),
+            (true, explain::Expected::Other, false, Some(false)),
+            (true, explain::Expected::Faulted, false, Some(false)),
+            (true, explain::Expected::Broken, false, Some(false)),
+            (true, explain::Expected::Kept, false, Some(true)),
+            (false, explain::Expected::Same, false, Some(false)),
+            (false, explain::Expected::Other, false, None),
+            (false, explain::Expected::Faulted, false, None),
+            (true, explain::Expected::Same, true, Some(false))
+        ] {
+            when let got = explain::correct(seen, expected, unmade);
+            then got == want;
+        }
+    }
+}

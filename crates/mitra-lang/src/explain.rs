@@ -1011,6 +1011,18 @@ fn measured_points(index: &Index, ledger: &Ledger) -> BTreeSet<(String, Vec<Valu
 /// What opaque functions gave where nothing said what they should: by
 /// function and point, each measurement and the value it saw.
 type Observed = BTreeMap<(Path, Vec<Value>), Vec<(usize, Value)>>;
+/// A test of an `evals` block judged on what the system gave.
+struct Ran {
+    /// Whether every row's `then`s held.
+    value: bool,
+    /// The fewest runs of a call it read, the first such voice and its
+    /// measurement.
+    count: u64,
+    by: String,
+    first: usize,
+    /// Each call it read: the function, and the point.
+    read: Vec<(String, Vec<Value>)>,
+}
 /// A point, and each value seen there.
 type Seen = (Vec<Value>, Vec<Value>);
 
@@ -1103,7 +1115,11 @@ impl Given<'_, '_> {
             if f.facts.is_empty() || points.len() < f.facts.len() {
                 // Its rows not measured as such: the system's run of its
                 // `when`s, read by its `then`s.
-                if let Some((value, count, by, i)) = self.on_system(&path, f) {
+                if let Some(Ran { value, count, by, first: i, read }) = self.on_system(&path, f) {
+                    // What it read of a function with no body is read.
+                    for (g, point) in read {
+                        self.observed.remove(&(Path::to(&g.split("::").collect::<Vec<_>>()), point));
+                    }
                     self.take(Prop::Named(path), value, count, &on(by), Source::Measurement(i));
                 }
                 continue;
@@ -1119,9 +1135,8 @@ impl Given<'_, '_> {
     /// gave, as a test of the code tied to it measured: each of its rows run by the model with the value the system
     /// gave for each call of its `when`s, in a world holding the row's
     /// givens. Only when every call of every row's `when`s was measured:
-    /// false when a row's `then`s fail, else true; with the fewest runs,
-    /// the first voice and its measurement.
-    fn on_system(&self, path: &str, f: &Function) -> Option<(bool, u64, String, usize)> {
+    /// false when a row's `then`s fail, else true.
+    fn on_system(&self, path: &str, f: &Function) -> Option<Ran> {
         let body = f.body.as_ref()?;
         let whens = whens(body);
         if whens.is_empty() {
@@ -1143,6 +1158,7 @@ impl Given<'_, '_> {
         };
         let mut all = true;
         let mut least: Option<(u64, String, usize)> = None;
+        let mut read = vec![];
         for fact in &f.facts {
             // What the system gave in a world that holds the row's givens.
             let fits = |w: &judgement::World| {
@@ -1193,13 +1209,14 @@ impl Given<'_, '_> {
             };
             all &= truths.iter().all(|b| *b);
             for s in used {
+                read.push((s.function.clone(), s.point.clone()));
                 if least.as_ref().is_none_or(|(c, _, _)| s.count < *c) {
                     least = Some((s.count, s.by.clone(), s.measurement));
                 }
             }
         }
-        let (count, by, i) = least?;
-        Some((all, count, by, i))
+        let (count, by, first) = least?;
+        Some(Ran { value: all, count, by, first, read })
     }
 
     fn take(&mut self, prop: Prop, value: bool, count: u64, by: &str, source: Source) {
@@ -2345,4 +2362,72 @@ fn whens(body: &Expression<Op>) -> BTreeSet<String> {
         e = &rest.body;
     }
     out
+}
+
+/// The verdict rule on rests written as the model writes them
+/// (`explain.mitra`): each taking by its voice alone.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // mitra: implements explain::verdict_rule_runs
+    #[test]
+    fn verdict_rule_runs() {
+        let rows: &[(&[&[&str]], &[&[&str]], &str)] = &[
+            (&[], &[], "Unsupported"),
+            (&[&[]], &[], "Explained"),
+            (&[&["Model"]], &[], "Unsupported"),
+            (&[&["Said"]], &[], "Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
+            (&[&["Model"], &["Model"]], &[], "Unsupported"),
+            (&[&["Model"], &["Said"]], &[], "Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
+            (&[&["Said"], &["Model"]], &[], "Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
+            (&[&["Said"], &["Said"]], &[], "Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
+            (&[&["Said"], &["Path"]], &[], "Assumed { links: 0, requires: 0, paths: 1, tests: 0 }"),
+            // One against wins over evidence; evidence over an assumption;
+            // the fewest links win, whatever else the rest holds.
+            (&[&["Evidence"]], &[&["Model"]], "Contradicted"),
+            (&[&["Link"], &["Evidence"]], &[], "Explained"),
+            (&[&["Link"], &["Said", "Path", "Test"]], &[], "Assumed { links: 0, requires: 1, paths: 1, tests: 1 }"),
+        ];
+        for (fors, againsts, want) in rows {
+            let mut requires = BTreeSet::new();
+            let mut n = 0;
+            // Each taking is of a proposition of its own.
+            let mut takings = |voices: &[&str]| -> BTreeSet<Taking> {
+                voices
+                    .iter()
+                    .map(|v| {
+                        n += 1;
+                        let prop = Prop::Named(format!("p{n}"));
+                        let by = match *v {
+                            "Evidence" => "test:t",
+                            "Model" | "Said" => MODEL,
+                            "Link" => LINK,
+                            "Path" => PATH,
+                            _ => SHOWS,
+                        };
+                        if *v == "Said" {
+                            requires.insert(prop.clone());
+                        }
+                        Taking { prop, value: true, count: 1, by: by.to_string() }
+                    })
+                    .collect()
+            };
+            let opinion = Opinion::resting(fors.iter().map(|r| takings(r)).collect(), againsts.iter().map(|r| takings(r)).collect());
+            let got = match verdict(Some(&opinion), &requires) {
+                Verdict::Explained => "Explained".to_string(),
+                Verdict::Contradicted { .. } => "Contradicted".to_string(),
+                Verdict::Unsupported => "Unsupported".to_string(),
+                Verdict::Assumed { links, requires, paths, tests } => {
+                    format!("Assumed {{ links: {}, requires: {}, paths: {}, tests: {} }}", links.len(), requires.len(), paths.len(), tests.len())
+                }
+            };
+            let voices = |rs: &[&[&str]]| {
+                let rests: Vec<String> = rs.iter().map(|r| format!("[{}]", r.iter().map(|v| format!("explain::Voice::{v}")).collect::<Vec<_>>().join(", "))).collect();
+                format!("[{}]", rests.join(", "))
+            };
+            println!("mitra: row verdict ({}, {}) -> {got}", voices(fors), voices(againsts));
+            assert_eq!(&got, want, "{fors:?} {againsts:?}");
+        }
+    }
 }
