@@ -1044,3 +1044,82 @@ fn an_evals_test_tied_to_a_test_of_yours_is_not_called() {
     assert!(!lib.contains("tests::four"), "{lib}");
     let _ = std::fs::remove_dir_all(&project);
 }
+
+/// A function with a body overridden (`--override`): a task, its body the
+/// oracle its code must agree with, the choice kept in `generate.lock`;
+/// `--compile` gives it back (the user's, 2026-12-22).
+#[test]
+fn an_override_is_a_task_held_to_its_body() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("override");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        project.join("store.mitra"),
+        "subject record Item { id: i64, text: [~char] }
+
+subject Store {
+    record { items: [Item] }
+
+    // The latest item with this id.
+    fn find(self, id: i64) -> v: Option<Item> {
+        self.items.fold(f: None) { x -> if x.id == id { Some(x) } else { f } }
+    }
+}
+",
+    )
+    .unwrap();
+    let generate = |more: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "store.mitra", "--out", "gen"]).args(more).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap() + &String::from_utf8(o.stderr).unwrap())
+    };
+    let (code, text) = generate(&[]);
+    assert_eq!(code, Some(0), "{text}");
+    let offered = std::fs::read_to_string(project.join(".mitra/generate/compiled.md")).unwrap();
+    assert!(offered.contains("- `Store::find`: compiled (`--override Store::find`)"), "{offered}");
+    let (code, text) = generate(&["--override", "Store::nothing"]);
+    assert_eq!(code, Some(2), "{text}");
+    assert!(text.contains("`--override Store::nothing` names no function compiled from its body"), "{text}");
+    let (code, text) = generate(&["--override", "Store::*"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("1 generated, 1 of them overridden"), "{text}");
+    assert!(text.contains("run `mitra generate store.mitra --out gen --continue`"), "{text}");
+    assert!(std::fs::read_to_string(project.join("gen/generate.lock")).unwrap().contains("override Store::find\n"));
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/store__find.md")).unwrap();
+    assert!(task.contains("# Override `Store::find`"), "{task}");
+    assert!(task.contains("## The Rust Mitra compiles from it"), "{task}");
+    assert!(task.contains("(`mitra_facts::store__find__body`)"), "{task}");
+    let (_, plan) = {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "store.mitra", "--plan", "--out", "gen"]).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    assert!(plan.contains("Store::find  overridden: its code not written yet"), "{plan}");
+    let file = project.join(".mitra/generate/crate/src/generated/store__find.rs");
+    let answer = |keeps: &str, why: &str| {
+        format!("{why}use crate::*;\n\npub fn find(this: &Store, id: i64) -> Option<Item> {{\n    this.items.iter(){keeps}.find(|x| x.id == id).cloned()\n}}\n")
+    };
+    // No `// why:`: refused.
+    std::fs::write(&file, answer(".rev()", "")).unwrap();
+    let (code, _) = generate(&["--continue"]);
+    assert_eq!(code, Some(3));
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/store__find.md")).unwrap();
+    assert!(task.contains("an override says why it is written instead of compiled"), "{task}");
+    // The first match: the body keeps the last, at two items of one id.
+    std::fs::write(&file, answer("", "// why: found from the end, cloned once\n")).unwrap();
+    let (code, _) = generate(&["--continue"]);
+    assert_eq!(code, Some(3));
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/store__find.md")).unwrap();
+    assert!(task.contains("left: the code written; right: the model's body"), "{task}");
+    // The last match: it agrees, and is locked.
+    std::fs::write(&file, answer(".rev()", "// why: found from the end, cloned once\n")).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("locked  Store::find"), "{text}");
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "store.mitra", "--plan", "--out", "gen"]).output().unwrap();
+    assert!(String::from_utf8(o.stdout).unwrap().contains("Store::find  overridden: found from the end, cloned once"));
+    // Given back: compiled again.
+    let (code, text) = generate(&["--compile", "Store::find"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("(1 compiled, 0 linked, 0 generated"), "{text}");
+    assert!(!std::fs::read_to_string(project.join("gen/generate.lock")).unwrap().contains("override"));
+}

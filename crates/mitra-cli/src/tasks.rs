@@ -279,7 +279,7 @@ pub fn run(
     let krate = work.join("crate");
     let cargo_text = cargo_files(dir, work, &krate, crates, &lock, !tasks.is_empty() || !bodies.is_empty())?;
     if tasks.is_empty() {
-        write(&dir.join("generate.lock"), &lock_text(&lock))?;
+        write(&dir.join("generate.lock"), &lock_text(dir, &lock))?;
         if !bodies.is_empty() {
             write(
                 &work.join("tasks/status.json"),
@@ -327,7 +327,7 @@ pub fn run(
         }
         // The body in Mitra the agent may write instead.
         let mitra = work.join(format!("bodies/{}.mitra", t.id));
-        if let (false, Some(sl)) = (mitra.exists(), slices.get(&t.path)) {
+        if let (false, Some(sl), true) = (mitra.exists(), slices.get(&t.path), t.draft.is_empty()) {
             write(&mitra, &crate::bodies::stub(&t.path, &t.id, &sl.signature, sl.mitra_first, &sl.reason))?;
         }
         let file = krate.join(format!("src/generated/{}.rs", t.id));
@@ -368,6 +368,12 @@ pub fn run(
         }
         if text.contains("todo!(") || text.contains("unimplemented!(") {
             errors.entry(t.id.clone()).or_default().push("a `todo!` or `unimplemented!` is left in its code".to_string());
+        }
+        if !t.draft.is_empty() && crate::bodies::why(&text).is_none() {
+            errors
+                .entry(t.id.clone())
+                .or_default()
+                .push("an override says why it is written instead of compiled from the body (idiom, speed, an API): a line `// why: …` of the file".to_string());
         }
         if slices.get(&t.path).is_some_and(|s| s.mitra_first) && crate::bodies::why(&text).is_none() {
             errors
@@ -674,7 +680,7 @@ pub fn run(
         state_text.push_str(&format!("{} {} {:016x} {} {}\n", t.id, t.path, k.slice, k.state, k.attempts));
     }
     write(&work.join("state"), &state_text)?;
-    write(&dir.join("generate.lock"), &lock_text(&lock))?;
+    write(&dir.join("generate.lock"), &lock_text(dir, &lock))?;
     Ok(done)
 }
 
@@ -971,14 +977,54 @@ fn put(path: &Path, text: &str) -> Result<(), String> {
 }
 
 /// `DIR/generate.lock`, committed beside the code: each function
-/// accepted, the hash of its model and of its code.
-fn lock_text(lock: &BTreeMap<String, Accepted>) -> String {
+/// accepted, the hash of its model and of its code; then each function
+/// overridden (`override PATH`), kept as it was.
+fn lock_text(dir: &Path, lock: &BTreeMap<String, Accepted>) -> String {
     let mut text =
         String::from("# Written by `mitra generate`: each function whose code was checked and accepted, the hash of its model and of its code, its form.\n");
     for (id, a) in lock {
         text.push_str(&format!("{id} {} {:016x} {:016x} {}\n", a.path, a.slice, a.code, a.form));
     }
+    text.push_str(&overrides_text(&overrides(dir)));
     text
+}
+
+fn overrides_text(paths: &BTreeSet<String>) -> String {
+    match paths.is_empty() {
+        true => String::new(),
+        false => {
+            let lines: String = paths.iter().map(|p| format!("override {p}\n")).collect();
+            format!("# The functions with a body whose code is written instead of compiled (`--override`; `--compile` gives one back).\n{lines}")
+        }
+    }
+}
+
+/// The functions overridden, as `DIR/generate.lock` keeps them.
+pub fn overrides(dir: &Path) -> BTreeSet<String> {
+    lines_of(&dir.join("generate.lock"))
+        .into_iter()
+        .filter_map(|f| match &f[..] {
+            [word, path] if word == "override" => Some(path.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Keeps `paths` as the functions overridden in `DIR/generate.lock`,
+/// the rest of it as it is.
+pub fn keep_overrides(dir: &Path, paths: &BTreeSet<String>) -> Result<(), String> {
+    let file = dir.join("generate.lock");
+    let old = std::fs::read_to_string(&file).unwrap_or_default();
+    let rest: String = old
+        .lines()
+        .filter(|l| !l.starts_with("override ") && !l.starts_with("# The functions with a body"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let rest = match rest.is_empty() {
+        true => "# Written by `mitra generate`: each function whose code was checked and accepted, the hash of its model and of its code, its form.\n".to_string(),
+        false => rest,
+    };
+    write(&file, &format!("{rest}{}", overrides_text(paths)))
 }
 
 fn json(s: &str) -> String {
@@ -1199,6 +1245,9 @@ fn task_text(
     if t.record {
         return record_text(t, code_file, errors, attempts, stale, again, crates);
     }
+    if !t.draft.is_empty() {
+        return override_text(t, code_file, slice, errors, attempts, waits, stale, again, crates);
+    }
     let mut s = format!("# Write `{}`\n\n", t.path);
     let in_mitra = format!(
         "a body in Mitra, in `{}`: write it in place of `_`, keep the signature (the model's facts and claims are kept as they are). Mitra checks it in the model, then compiles it",
@@ -1252,6 +1301,60 @@ fn task_text(
     s.push('\n');
     if waits {
         s.push_str("## Not checked yet\n\nIts code is written and builds, but its facts reach a function still to write (or held back by its own fault): it is checked on the next run.\n\n");
+    }
+    if !errors.is_empty() {
+        s.push_str(&format!("## What failed (attempt {attempts})\n\nThe code written last did not pass. Fix it:\n\n"));
+        for e in errors {
+            s.push_str(&format!("```\n{}\n```\n\n", e.trim_end()));
+        }
+    }
+    s
+}
+
+/// The task of an override: a function with a body, its code written
+/// instead of compiled, the body the oracle it must agree with.
+#[allow(clippy::too_many_arguments)]
+fn override_text(t: &Task, code_file: &Path, slice: Option<&Slice>, errors: &[String], attempts: u32, waits: bool, stale: bool, again: &str, crates: &Crates) -> String {
+    let mut s = format!("# Override `{}`\n\n", t.path);
+    s.push_str(&format!(
+        "`{}` has a body in the model, which Mitra compiles to Rust. It is overridden (`--override`): write its code yourself, in `{}`, as Rust a person would write (idiom, speed, the API of a crate). Keep its signature as it is; use the crate's types (`src/lib.rs` beside it, written by Mitra: read it, do not change it). Say why on a line `// why: …` of the file.\n\nThe body stays the model's answer: your code must give what it gives, wherever it is run. Start from the Rust Mitra compiles below, or from nothing.\n\nChange no other file. When it is written, run:\n\n    {again}\n\nTo give it back to the compiled body, run the command with `--compile {}`.\n\n",
+        t.path,
+        code_file.display(),
+        t.path
+    ));
+    if !t.why.is_empty() {
+        s.push_str(&format!("It is overridden because the Rust Mitra compiles from its body fails a check of the toolchain:\n\n```\n{}\n```\n\n", t.why.trim_end()));
+    }
+    if stale {
+        s.push_str("The model of this function changed since it was accepted: its code is checked again against the new body, and failed.\n\n");
+    }
+    s.push_str(&checked_by(crates.toolchain));
+    s.push_str(&format!("## The signature\n\n```rust\n{}\n```\n\n", t.signature));
+    if let Some(sl) = slice {
+        s.push_str(&format!("## The body (`{}`)\n\n```mitra\n{}\n```\n\n", sl.at, sl.text.trim_end()));
+        if !sl.claims.is_empty() {
+            s.push_str("## Its claims\n\n");
+            for c in &sl.claims {
+                s.push_str(&format!("- {c}\n"));
+            }
+            s.push('\n');
+        }
+    }
+    s.push_str(&format!(
+        "## The Rust Mitra compiles from it\n\nA method of the library (`self` is `this` in your signature):\n\n```rust\n{}\n```\n\n",
+        t.draft.trim_end()
+    ));
+    s.push_str(&crates_text(crates));
+    s.push_str("## How it is checked\n\nThe crate must build, the toolchain's checks must pass on it, and each of these runs as a test of your code:\n\n");
+    for (name, _, shown) in &t.facts {
+        s.push_str(&format!("- `{shown}` (`mitra_facts::{name}`)\n"));
+    }
+    for u in &t.untested {
+        s.push_str(&format!("- not run yet: `{u}`\n"));
+    }
+    s.push_str("\nThe tests of the evals blocks that reach it run on the whole crate once every task is written.\n\n");
+    if waits {
+        s.push_str("## Not checked yet\n\nIts code is written and builds, but its tests reach a function still to write: it is checked on the next run.\n\n");
     }
     if !errors.is_empty() {
         s.push_str(&format!("## What failed (attempt {attempts})\n\nThe code written last did not pass. Fix it:\n\n"));

@@ -15,7 +15,7 @@
 //!   system so that model and system are checked to match.
 //! - `mitra blame MODEL [...]`: which evidence is wrong, given the model
 //!   explains the system? The diagnoses, the most doubtful first.
-//! - `mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --clean]) [--code DIR]... [--store FILE]`:
+//! - `mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]`:
 //!   how each function becomes code: compiled, generated, linked to the
 //!   code a tie names, the world, or a test (`plan.rs`), and what Mitra's
 //!   own kernel proves of each claim of a body to compile: proven,
@@ -72,7 +72,7 @@ const USAGE: &str = "usage:
   mitra search MODEL [--keep-givens]
   mitra trace MODEL [--fn PATH]
   mitra ties MODEL [--code DIR]... [--store FILE] [--all | --missing]
-  mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --clean]) [--code DIR]... [--store FILE]
+  mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]
 
   MODEL      the model, a .mitra file of the project
   --code     a folder of Rust files, read for ties and measuring tests
@@ -91,7 +91,10 @@ const USAGE: &str = "usage:
              to generate is a task, DIR/tasks/ID.md (exit 3 while any is left)
   --continue generate: check the code agents wrote for the tasks, lock what
              passes, write again what fails
-  --clean    generate: delete the work folder and DIR, and start again";
+  --clean    generate: delete the work folder and DIR, and start again
+  --override generate: write the code of a function with a body instead of
+             compiling it, as a task held to the body (`Part::*` for a part)
+  --compile  generate: give an overridden function back to its body";
 
 // mitra: implements cli::main
 fn main() -> ExitCode {
@@ -149,6 +152,10 @@ struct Given {
     /// (`--lib`); every one when neither is given.
     target: Option<Option<String>>,
     out: Option<PathBuf>,
+    /// `generate --override PATH`: functions with a body whose code is
+    /// to be written instead of compiled; `--compile PATH` gives one back.
+    overrides: Vec<String>,
+    compiles: Vec<String>,
 }
 
 fn arguments(args: &[String]) -> Result<Given, String> {
@@ -177,6 +184,8 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         resume: false,
         clean: false,
         out: None,
+        overrides: vec![],
+        compiles: vec![],
         target: None,
     };
     while let Some(flag) = it.next() {
@@ -243,6 +252,14 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             }
             continue;
         }
+        if (flag == "--override" || flag == "--compile") && given.command == "generate" {
+            let v = it.next().ok_or(format!("`{flag}` needs the path of a function, `Store::find`, or `Store::*`"))?.clone();
+            match flag.as_str() {
+                "--override" => given.overrides.push(v),
+                _ => given.compiles.push(v),
+            }
+            continue;
+        }
         if flag == "--clean" && given.command == "generate" {
             if std::mem::replace(&mut given.clean, true) {
                 return Err("`--clean` is given twice".to_string());
@@ -304,8 +321,14 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             "`--no-test` and `--report` together: a report is of tests that ran".to_string(),
         );
     }
-    if given.command == "generate" && given.plan == given.out.is_some() {
-        return Err("`generate` takes `--plan` (print how each function becomes code) or `--out DIR` (write it), one of them".to_string());
+    if given.command == "generate" && !given.plan && given.out.is_none() {
+        return Err("`generate` takes `--plan` (print how each function becomes code) or `--out DIR` (write it)".to_string());
+    }
+    if given.command == "generate" && given.plan && (given.resume || given.clean || given.target.is_some() || !given.overrides.is_empty() || !given.compiles.is_empty()) {
+        return Err("`--plan` prints the plan, and writes nothing: with `--out DIR`, it reads only which functions DIR overrides".to_string());
+    }
+    if given.command == "generate" && given.resume && (!given.overrides.is_empty() || !given.compiles.is_empty()) {
+        return Err("`--override` and `--compile` change what `--out DIR` writes: give them without `--continue`".to_string());
     }
     if given.command == "generate" && given.clean && (given.out.is_none() || given.resume) {
         return Err("`--clean` starts `--out DIR` again from nothing: give `--out DIR`, and not `--continue`".to_string());
@@ -514,12 +537,24 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         search.budget = settings.agree.budget;
         mitra_lang::plan::checked(&mut plan, &mitra_lang::search::mc(&model, &search, None));
         mitra_lang::plan::checked(&mut plan, &mitra_lang::search::search(&model, &search, true));
-        if let Some(dir) = &given.out {
+        if let Some(dir) = given.out.as_ref().filter(|_| !given.plan) {
             if given.resume && !tasks::started(&root.join(".mitra/generate"), dir) {
                 out!("error: nothing to continue in {}: run the command without `--continue` first", dir.display());
                 return Ok(ExitCode::from(1));
             }
-            let mut again: Vec<String> = std::iter::once("mitra".to_string()).chain(args.iter().filter(|a| *a != "--clean").cloned()).collect();
+            // The command again: without `--clean`, and without `--override` and
+            // `--compile`, which the lock now keeps.
+            let mut kept_args: Vec<String> = vec![];
+            let mut skip = false;
+            for a in args.iter() {
+                match (skip, a.as_str()) {
+                    (true, _) => skip = false,
+                    (_, "--override" | "--compile") => skip = true,
+                    (_, "--clean") => {}
+                    _ => kept_args.push(a.clone()),
+                }
+            }
+            let mut again: Vec<String> = std::iter::once("mitra".to_string()).chain(kept_args).collect();
             if !given.resume {
                 again.push("--continue".to_string());
             }
@@ -676,7 +711,66 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 (Some(m), Some(p)) => (m, p),
                 _ => (&model, &plan),
             };
-            return emit_out(m, p, &view, &root, &settings.generate, &settings.toolchain(), &settings.dependencies, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "));
+            // The functions overridden: as DIR keeps them, changed by
+            // `--override` and `--compile` (the user's, 2026-12-22).
+            let tied: BTreeSet<String> = view.model.iter().filter(|i| i.tied).map(|i| i.path.to_string()).collect();
+            let open = mitra_lang::plan::overridable(m, p, &tied);
+            let mut kept = tasks::overrides(dir);
+            for (asked, adding) in given.overrides.iter().map(|o| (o, true)).chain(given.compiles.iter().map(|c| (c, false))) {
+                let flag = if adding { "--override" } else { "--compile" };
+                let matching: Vec<&String> = match asked.strip_suffix('*') {
+                    Some(prefix) => open.iter().filter(|o| o.starts_with(prefix)).collect(),
+                    None => open.iter().filter(|o| *o == asked).collect(),
+                };
+                if matching.is_empty() {
+                    let some: Vec<String> = open.iter().take(8).map(|o| format!("`{o}`")).collect();
+                    let some = match some.is_empty() {
+                        true => "none: no function of the model is compiled from a body of its own".to_string(),
+                        false => format!("{}{}", some.join(", "), if open.len() > 8 { ", …" } else { "" }),
+                    };
+                    out!("error: `{flag} {asked}` names no function compiled from its body (one with a body, its part not tied to your code); those are {some}");
+                    return Ok(ExitCode::from(2));
+                }
+                for o in matching {
+                    match adding {
+                        true => kept.insert(o.clone()),
+                        false => kept.remove(o),
+                    };
+                }
+            }
+            // An override of a function no longer compiled from a body: said, and dropped.
+            for gone in kept.iter().filter(|k| !open.contains(k)) {
+                out!("note: `{gone}` was overridden, and is no longer compiled from a body of its own: its override is dropped");
+            }
+            kept.retain(|k| open.contains(k));
+            if !kept.is_empty() || dir.join("generate.lock").exists() {
+                tasks::keep_overrides(dir, &kept)?;
+            }
+            let mut p = p.clone();
+            mark_overrides(&mut p, &kept, dir);
+            // Every function compiled from its body is offered: the
+            // list, and the command that overrides one.
+            if !open.is_empty() {
+                let lines: String = open
+                    .iter()
+                    .map(|o| match kept.contains(o) {
+                        true => format!("- `{o}`: overridden (`--compile {o}` gives it back)\n"),
+                        false => format!("- `{o}`: compiled (`--override {o}`)\n"),
+                    })
+                    .collect();
+                let _ = std::fs::create_dir_all(&work);
+                let _ = std::fs::write(
+                    work.join("compiled.md"),
+                    format!(
+                        "# Functions compiled from their body\n\nMitra writes the Rust of these from the body the model gives. Any of them can be overridden: its code is then written by hand or by an agent, as a task, and the body stays the model's answer, which that code must agree with (a test on the points of what it takes, its facts, its claims and the evals that reach it). Run the command that wrote DIR with `--override PATH` (or `--override Part::*`); `--compile PATH` gives one back. DIR's `generate.lock` keeps which are overridden.\n\n{lines}"
+                    ),
+                );
+            }
+            return emit_out(m, &p, &view, &root, &settings.generate, &settings.toolchain(), &settings.dependencies, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "));
+        }
+        // With `--out DIR`: the functions it overrides, said.
+        if let Some(dir) = &given.out {
+            mark_overrides(&mut plan, &tasks::overrides(dir), dir);
         }
         out!("{}", mitra_lang::plan::print(&plan).trim_end());
         return Ok(match plan.refused.is_empty() && plan.blocked.is_empty() {
@@ -1515,9 +1609,16 @@ fn emit_out(
             copies.insert(item.clone());
         }
     }
-    let emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &copies, &root.display().to_string());
+    let mut emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &copies, &root.display().to_string());
+    // A function overridden because a check refused its compiled Rust:
+    // what the check said, in its task.
+    for t in emitted.tasks.iter_mut().filter(|t| !t.draft.is_empty()) {
+        if let Ok(said) = std::fs::read_to_string(root.join(format!(".mitra/generate/overrides/{}.txt", t.id))) {
+            t.why = said;
+        }
+    }
     // A function tied to code that is to generate all the same: why.
-    for t in emitted.tasks.iter().filter(|t| !t.why.is_empty()) {
+    for t in emitted.tasks.iter().filter(|t| !t.why.is_empty() && t.draft.is_empty()) {
         out!("note: `{}` is tied to your code, and is to generate: {}", t.path, t.why);
     }
     // A type to write that your code already has, untied: the code you
@@ -1673,18 +1774,27 @@ fn emit_out(
         1 => format!("the program {}", shown[0]),
         _ => format!("the programs {}", shown.join(", ")),
     };
+    let overridden = plan.steps.iter().filter(|s| s.overridden.is_some()).count();
     out!(
-        "generate: wrote {}: the {} library `{library}` and {programs} ({} compiled, {} linked, {} generated: {} locked, {} to write, {} failed their check)",
+        "generate: wrote {}: the {} library `{library}` and {programs} ({} compiled, {} linked, {} generated{}: {} locked, {} to write, {} failed their check)",
         dir.display(),
         settings.library.crate_type(),
-        // A body in Mitra accepted is compiled, but counted generated.
-        count(mitra_lang::plan::Way::Compile) - outcomes.values().filter(|o| matches!(o, bodies::Outcome::Accepted { .. })).count(),
+        // A body in Mitra accepted is compiled, but counted generated; a
+        // function overridden is generated.
+        count(mitra_lang::plan::Way::Compile) - overridden - outcomes.values().filter(|o| matches!(o, bodies::Outcome::Accepted { .. })).count(),
         count(mitra_lang::plan::Way::Link),
         done.locked + done.pending + done.failed + done.held,
+        match overridden {
+            0 => String::new(),
+            n => format!(", {n} of them overridden"),
+        },
         done.locked,
         done.pending,
         done.failed
     );
+    if work.join("compiled.md").exists() {
+        out!("note: the functions compiled from their body can each be overridden, its code written instead: {}", work.join("compiled.md").display());
+    }
     if let Some(errors) = &done.broken {
         out!(
             "\nerror[{}]: the crate written in {} does not build where no agent writes (`src/lib.rs`, the programs, or a file still to write): a fault of Mitra's emitter\n\n{}",
@@ -1726,6 +1836,34 @@ fn emit_out(
     // yours to settle, said, not refused (Mitra does not write it).
     for (check, said) in &yours {
         out!("\nnote: `{check}` fails on your code tied to the model, which the crate builds where it is: yours to fix, in your crate's own checks\n\n{said}");
+    }
+    // A check's fault in the Rust compiled from a body: that function is
+    // overridden, a task (the user's, 2026-12-22), and the crate written
+    // again; what no function holds stays Mitra's fault (G012).
+    if !checks.is_empty() {
+        let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap_or_default();
+        let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (check, said) in &checks {
+            for block in blocks_of(said) {
+                if let Some(path) = owner(&lib, &block, &emitted.compiled) {
+                    found.entry(path).or_default().push(format!("`{check}` fails on it:\n{block}"));
+                }
+            }
+        }
+        let mut kept = tasks::overrides(dir);
+        if !found.is_empty() && found.keys().all(|p| !kept.contains(p)) {
+            for (path, said) in &found {
+                kept.insert(path.clone());
+                let reason = work.join(format!("overrides/{}.txt", mitra_lang::emit::task_id(path)));
+                let _ = std::fs::create_dir_all(work.join("overrides"));
+                let _ = std::fs::write(reason, said.join("\n\n"));
+                out!("note: the Rust Mitra compiles from the body of `{path}` fails a check of the toolchain: it is overridden, a task (`--compile {path}` gives it back)");
+            }
+            tasks::keep_overrides(dir, &kept)?;
+            let mut p = plan.clone();
+            mark_overrides(&mut p, &kept, dir);
+            return emit_out(model, &p, view, root, settings, toolchain, manifest, target, dir, slices, outcomes, again);
+        }
     }
     for (check, said) in &checks {
         out!("\nerror[{}]: `{check}` fails on code Mitra wrote, a fault of Mitra's emitter: Mitra's code is held to the checks the agents' code is\n\n{said}", mitra_lang::catalogue::G012);
@@ -1820,6 +1958,54 @@ fn emit_out(
         return Ok(ExitCode::from(3));
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// The blocks of a check's output, each a fault (`error…`, `warning…`,
+/// `Diff in …`).
+fn blocks_of(said: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for line in said.lines() {
+        if line.starts_with("error") || line.starts_with("warning") || line.starts_with("Diff in ") || out.is_empty() {
+            out.push(String::new());
+        }
+        if let Some(b) = out.last_mut() {
+            b.push_str(line);
+            b.push('\n');
+        }
+    }
+    out.into_iter().map(|b| b.trim_end().to_string()).filter(|b| !b.is_empty()).collect()
+}
+
+/// The function compiled from a body that a check's fault in
+/// `src/lib.rs` is in: the method around its line, in its type's `impl`.
+fn owner(lib: &str, block: &str, compiled: &[(String, String, String)]) -> Option<String> {
+    let at = block.find("src/lib.rs:")? + "src/lib.rs:".len();
+    let line: usize = block[at..].chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok()?;
+    let lines: Vec<&str> = lib.lines().collect();
+    let above = &lines[..line.min(lines.len())];
+    let k = above.iter().rposition(|l| l.starts_with("    pub fn ") || l.starts_with("    fn "))?;
+    let name: String = above[k].trim_start().trim_start_matches("pub ").trim_start_matches("fn ").chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+    let imp = above[..k].iter().rev().find(|l| l.starts_with("impl"))?;
+    let ty = match imp.split_once(" for ") {
+        Some((_, t)) => t,
+        None => imp.trim_start_matches("impl").trim_start(),
+    };
+    let ty: String = ty.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+    // The fault is in the method, not past its end.
+    if lines[k + 1..line.min(lines.len())].iter().any(|l| l.starts_with('}')) {
+        return None;
+    }
+    compiled.iter().find(|(_, t, n)| *t == ty && *n == name).map(|(p, _, _)| p.clone())
+}
+
+/// Marks the functions `DIR` overrides in the plan, each with its why:
+/// the code's own `// why:` line, once written.
+fn mark_overrides(plan: &mut mitra_lang::plan::Plan, kept: &BTreeSet<String>, dir: &Path) {
+    for step in plan.steps.iter_mut().filter(|s| kept.contains(&s.path) && s.way == mitra_lang::plan::Way::Compile) {
+        let file = dir.join(format!("src/generated/{}.rs", mitra_lang::emit::task_id(&step.path)));
+        let why = std::fs::read_to_string(file).ok().and_then(|t| bodies::why(&t));
+        step.overridden = Some(why.unwrap_or_else(|| "its code not written yet".to_string()));
+    }
 }
 
 /// What the model says of each function to generate: its text (the

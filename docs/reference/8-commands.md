@@ -9,7 +9,7 @@ mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
 mitra trace MODEL [--fn PATH]
 mitra ties MODEL [--code DIR]... [--store FILE] [--all | --missing]
-mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --clean]) [--code DIR]... [--store FILE]
+mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]
 ```
 
 - `MODEL`: a `.mitra` file of the project. Paths in ties
@@ -569,6 +569,38 @@ failure. Accepted, it is `DIR/Cargo.toml`, locked as `Cargo.toml`.
 `--clean` starts again from nothing: it deletes the work folder and
 `DIR` (only a `DIR` that holds a `generate.lock`), and every function is
 a task again. Deleting the work folder alone keeps everything accepted.
+
+**Overrides.** A function with a body is compiled: Mitra writes its
+Rust. Any such function can be overridden instead, its code written by
+an agent or by you, as a task: Rust a person would write (idiom, speed,
+a crate's API). Its body stays the model's answer, the oracle: the
+body is compiled for tests only (`NAME__model`), and the code written
+must give what it gives (`mitra_facts::ID__body`, at points of what it
+takes, two entries sharing a key among them), keep its facts and
+claims, and pass the evals that reach it.
+
+- Every run lists the functions compiled from their body, and the
+  command that overrides each, in `.mitra/generate/compiled.md`.
+- `--override PATH` overrides one (`--override Store::*` every one of
+  a part); `--compile PATH` gives one back. `DIR/generate.lock` keeps
+  which are overridden (`override PATH` lines): later runs, and
+  `--continue`, need no flag.
+- Its task (`tasks/ID.md`) gives the body, its claims, and the Rust
+  Mitra compiles from it, to start from. Its code says why it is
+  written on a line `// why: …`.
+- Accepted, it is locked like any task: a change of the body checks it
+  again, and reopens the task only if it then fails.
+- A function whose compiled Rust fails a check of the toolchain is
+  overridden by itself, the check's output in its task; a fault no
+  function holds is still G012.
+- `--plan --out DIR` shows the functions `DIR` overrides, each with its
+  why: `compile  Store::find  overridden: found from the end`.
+
+```text
+$ mitra generate model.mitra --out gen --override Store::find
+task    Store::find: to write, .mitra/generate/tasks/store__find.md
+generate: wrote gen: … (4 compiled, 0 linked, 1 generated, 1 of them overridden: 0 locked, 1 to write, 0 failed their check)
+```
 
 
 ## mitra.toml

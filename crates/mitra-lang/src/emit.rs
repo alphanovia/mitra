@@ -40,6 +40,10 @@ pub struct Emitted {
     /// the world its block plays (the module `mitra_evals`), and those
     /// not written, with why.
     pub evals: Vec<Task>,
+    /// Each function compiled from its body: its path, the Rust type its
+    /// method is in, and the method's name (a check's fault in
+    /// `src/lib.rs` is held to the function it is in).
+    pub compiled: Vec<(String, String, String)>,
 }
 
 /// A function to generate, as a task for whoever writes it (an agent of
@@ -67,6 +71,11 @@ pub struct Task {
     /// A type to write, not a function: a record whose fields the model
     /// leaves open. Its signature is `pub struct Name`.
     pub record: bool,
+    /// An override (`--override`): the function has a body, and this is
+    /// the Rust Mitra compiles from it, the draft its code starts from.
+    /// The body stays the oracle: a test (`ID__body`) holds the code
+    /// written to give what it gives. Empty for any other task.
+    pub draft: String,
 }
 
 struct Cx<'a> {
@@ -99,6 +108,14 @@ struct Cx<'a> {
     /// The records and enums of the model tied to a type of your code
     /// that derives `Copy`.
     copies: BTreeSet<String>,
+    /// The functions overridden: written by an agent, their body the
+    /// oracle (compiled for tests only, `NAME__model`).
+    overrides: BTreeSet<String>,
+    /// The Rust compiled from the body of the function overridden being
+    /// written: its task's draft.
+    draft: Option<String>,
+    /// The functions compiled from their body, as `Emitted::compiled`.
+    compiled: Vec<(String, String, String)>,
 }
 
 impl Cx<'_> {
@@ -246,7 +263,8 @@ pub fn emit(
             }
         }
     }
-    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], evals: vec![], lends, judged, scope: vec![], copies: BTreeSet::new() };
+    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], evals: vec![], lends, judged, scope: vec![], copies: BTreeSet::new(), overrides: BTreeSet::new(), draft: None, compiled: vec![] };
+    cx.overrides = plan.steps.iter().filter(|s| s.overridden.is_some()).map(|s| s.path.clone()).collect();
     // The model's types tied to a type of your code that is `Copy`.
     for part in &model.parts {
         let names = part.records.iter().map(|r| &r.name).chain(part.enums.iter().map(|e| &e.name));
@@ -391,6 +409,7 @@ pub fn emit(
         let mut inherent: Vec<(String, String)> = vec![];
         let mut impls: BTreeMap<&str, String> = BTreeMap::new();
         let mut tests_impl: Vec<(String, String)> = vec![];
+        let mut oracles: Vec<(String, String)> = vec![];
         for f in &part.functions {
             let path = format!("{}::{}", part.name, f.name);
             let Some(w) = way.get(path.as_str()).copied() else { continue };
@@ -405,6 +424,19 @@ pub fn emit(
             }
             let f = model.generics.written(&path).unwrap_or(f);
             cx.at = path.clone();
+            // Overridden: its body compiled for tests only, as the oracle
+            // the code written must agree with, and as the task's draft.
+            if cx.overrides.contains(&path) {
+                cx.overrides.remove(&path);
+                let (sig, code) = function(&mut cx, f, &path, Way::Compile, &mut todo);
+                cx.overrides.insert(path.clone());
+                let name = ident(strip_instance(&f.name));
+                cx.draft = Some(written("pub ", &(sig.clone(), code.clone())));
+                oracles.push((sig.replacen(&format!("fn {name}"), &format!("fn {name}__model"), 1), code));
+            }
+            if w == Way::Compile && f.body.is_some() && !cx.overrides.contains(&path) {
+                cx.compiled.push((path.clone(), rust.clone(), ident(strip_instance(&f.name))));
+            }
             let it = function(&mut cx, f, &path, w, &mut todo);
             match in_impl.get(f.name.as_str()) {
                 Some(c) => impls.entry(c).or_default().push_str(&written("", &it)),
@@ -433,6 +465,14 @@ pub fn emit(
                 continue;
             }
             body.push_str(&format!("impl {} for {rust} {{\n{text}}}\n\n", cx.name(c)));
+        }
+        // The bodies of the functions overridden, compiled for tests only:
+        // the oracles their code must agree with. Mitra's compiled code,
+        // which may be what a check refused (the reason to override it):
+        // the checks do not hold it, as it is no code of the product.
+        if !oracles.is_empty() {
+            let text: String = oracles.iter().map(|it| written("pub ", it)).collect();
+            body.push_str(&format!("/// The bodies of the model's functions overridden: what their code must give.\n#[cfg(test)]\n#[allow(clippy::all, clippy::pedantic)]\nimpl {rust} {{\n{text}}}\n\n"));
         }
         // The tests of its evals blocks: functions of tests only.
         if !tests_impl.is_empty() {
@@ -511,7 +551,7 @@ pub fn emit(
             (entry.clone(), format!("{}::{}", cx.name(part), ident(f)))
         })
         .collect();
-    Emitted { rust: out, mains, refused: cx.refused, tasks: todo, links, evals }
+    Emitted { rust: out, mains, refused: cx.refused, tasks: todo, links, evals, compiled: cx.compiled }
 }
 
 const STD_CONTRACTS: [&str; 3] = ["Stdio", "Fs", "Clock"];
@@ -688,6 +728,22 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
     // read, calls nothing: the function is to generate.
     let found = cx.borrows.contains_key(path);
     let code = match (way, &f.body) {
+        // Overridden: a task, its body the oracle (`NAME__model`).
+        (Way::Compile, Some(_)) if cx.overrides.contains(path) => {
+            let part = path.rsplit_once("::").map(|(p, _)| p).unwrap_or("");
+            let call = task(cx, f, path, &name, &generics, &gives, String::new(), todo);
+            let id = task_id(path);
+            let test = body_test(cx, f, part, &name, &id, Some(&format!("{name}__model")));
+            let draft = cx.draft.take().unwrap_or_default();
+            if let Some(t) = todo.last_mut() {
+                t.draft = draft;
+                match test {
+                    Ok(test) => t.facts.push(test),
+                    Err(why) => t.untested.push(why),
+                }
+            }
+            call
+        }
         (Way::Compile, Some(b)) => {
             // A body the model gives, and code of the user's tied to it:
             // the body is compiled, and the user's code must give what it
@@ -703,7 +759,7 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
                 let part = path.rsplit_once("::").map(|(p, _)| p).unwrap_or("");
                 let id = task_id(path);
                 let (mut facts, mut untested) = fact_tests(cx, f, part, &name, &id);
-                match body_test(cx, f, part, &name, &id) {
+                match body_test(cx, f, part, &name, &id, None) {
                     Ok(t) => facts.push(t),
                     Err(why) => untested.push(why),
                 }
@@ -781,7 +837,7 @@ fn task(cx: &mut Cx, f: &Function, path: &str, name: &str, generics: &str, gives
     let signature = format!("pub fn {name}{generics}({}) -> {gives}", takes.join(", "));
     let args: Vec<String> = f.takes.iter().map(|(n, _)| if n == "self" { "self".to_string() } else { ident(n) }).collect();
     let (facts, untested) = fact_tests(cx, f, part, name, &id);
-    todo.push(Task { path: path.to_string(), id: id.clone(), why, signature, facts, untested, record: false });
+    todo.push(Task { path: path.to_string(), id: id.clone(), why, signature, facts, untested, record: false, draft: String::new() });
     format!("generated::{id}::{name}({})", args.join(", "))
 }
 
@@ -1118,14 +1174,16 @@ fn renamed_self(rust: &str) -> String {
 /// The test that the user's code tied to a function with a body gives
 /// what the body gives, at points of what it takes: the body is the
 /// model's answer, the code need not be written alike, but must agree.
-fn body_test(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> Result<(String, String, String), String> {
-    let inputs: Option<Vec<Vec<crate::simulation::Value>>> = f.takes.iter().map(|(_, t)| points(t, 2)).collect();
+/// With `oracle`, the code is an agent's override, and the body is the
+/// function of that name, compiled for tests only.
+fn body_test(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str, oracle: Option<&str>) -> Result<(String, String, String), String> {
+    let inputs: Option<Vec<Vec<crate::simulation::Value>>> = f.takes.iter().map(|(_, t)| points(t, 4)).collect();
     let Some(inputs) = inputs.filter(|i| i.iter().all(|p| !p.is_empty())) else {
         return Err("its body: a type it takes has no points written yet".to_string());
     };
     let before = cx.refused.len();
     let mut rows = vec![];
-    for row in product(&inputs, 64) {
+    for row in spread(&inputs, 64) {
         let items: Option<Vec<String>> = row.iter().map(|v| value(cx, v)).collect();
         if let Some(items) = items {
             rows.push(match items.len() {
@@ -1153,13 +1211,18 @@ fn body_test(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> Res
     let rust = cx.name(part);
     let lent: Vec<String> = f.takes.iter().zip(&owned).map(|((n, _), o)| if n == "self" { lend(o) } else { o.clone() }).collect();
     let lent = lends_to(cx, &format!("{part}::{}", strip_instance(&f.name)), lent, &[]);
-    let model = match cx.linked(part).is_some() {
-        true => format!("<{rust} as {rust}Model>::{name}({})", lent.join(", ")),
-        false => format!("{rust}::{name}({})", lent.join(", ")),
+    let model = match (oracle, cx.linked(part).is_some()) {
+        (Some(oracle), _) => format!("{rust}::{oracle}({})", lent.join(", ")),
+        (None, true) => format!("<{rust} as {rust}Model>::{name}({})", lent.join(", ")),
+        (None, false) => format!("{rust}::{name}({})", lent.join(", ")),
+    };
+    let whose = match oracle {
+        Some(_) => "the code written",
+        None => "your code",
     };
     let shown: Vec<String> = f.takes.iter().map(|(n, _)| format!("{n} = {{:?}}")).collect();
     let code = format!(
-        "for {pattern} in [{}] {{\n            assert_eq!({yours}, {model}, \"the body of the model at {} (left: your code; right: the model's body)\", {});\n        }}",
+        "for {pattern} in [{}] {{\n            assert_eq!({yours}, {model}, \"the body of the model at {} (left: {whose}; right: the model's body)\", {});\n        }}",
         rows.join(", "),
         shown.join(", "),
         names.join(", ")
@@ -1188,7 +1251,8 @@ fn points(t: &Type, depth: usize) -> Option<Vec<crate::simulation::Value>> {
         }
         Type::Encoded(c) if **c == Type::Char => ["", "a", "ab", "a\n", "a\nb", "a b\n\n", "é"].iter().map(|s| V::Text(s.to_string())).collect(),
         Type::Seq(inner) if depth > 0 => {
-            let items = points(inner, depth - 1)?;
+            // Too deep for its items: the empty list alone.
+            let Some(items) = points(inner, depth - 1) else { return Some(vec![V::Seq((**inner).clone(), vec![])]) };
             let mut out = vec![V::Seq((**inner).clone(), vec![])];
             for k in 0..items.len().min(3) {
                 out.push(V::Seq((**inner).clone(), vec![items[k].clone()]));
@@ -1204,14 +1268,17 @@ fn points(t: &Type, depth: usize) -> Option<Vec<crate::simulation::Value>> {
                     let mut twin = first.clone();
                     let last = twin.len() - 1;
                     twin[last] = other;
-                    out.push(V::Seq((**inner).clone(), vec![items[0].clone(), V::Record(r.clone(), twin)]));
+                    // Early, so that a product of few rows has it: two
+                    // entries sharing a key is where a tie-break shows
+                    // (ouivibe's gap 32).
+                    out.insert(1, V::Seq((**inner).clone(), vec![items[0].clone(), V::Record(r.clone(), twin)]));
                 }
             }
             out
         }
         Type::Record(r) if depth > 0 && !r.fields.iter().any(|(n, _)| n == crate::model::REST) => {
             let fields: Option<Vec<Vec<V>>> = r.fields.iter().map(|(_, t)| points(t, depth - 1)).collect();
-            product(&fields?, 8).into_iter().map(|vs| V::Record(r.clone(), vs)).collect()
+            spread(&fields?, 8).into_iter().map(|vs| V::Record(r.clone(), vs)).collect()
         }
         Type::Enum(e) if depth > 0 => {
             let mut out = vec![];
@@ -1223,6 +1290,32 @@ fn points(t: &Type, depth: usize) -> Option<Vec<crate::simulation::Value>> {
         }
         _ => return None,
     })
+}
+
+/// Rows that hold every point of each list at least once (the others
+/// at their first point), then the rows of `product`: no point of one
+/// input is left out by how the others turn (two entries sharing a key,
+/// where a tie-break shows: ouivibe's gap 32).
+fn spread<T: Clone + PartialEq>(lists: &[Vec<T>], most: usize) -> Vec<Vec<T>> {
+    let mut out: Vec<Vec<T>> = vec![];
+    if lists.iter().all(|l| !l.is_empty()) {
+        let firsts: Vec<T> = lists.iter().map(|l| l[0].clone()).collect();
+        for (k, l) in lists.iter().enumerate() {
+            for p in l {
+                let mut row = firsts.clone();
+                row[k] = p.clone();
+                if !out.contains(&row) {
+                    out.push(row);
+                }
+            }
+        }
+    }
+    for row in product(lists, most) {
+        if !out.contains(&row) {
+            out.push(row);
+        }
+    }
+    out
 }
 
 /// Rows of one point of each list, the first `most`, spread: each list

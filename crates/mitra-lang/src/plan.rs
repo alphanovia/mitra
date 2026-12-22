@@ -73,6 +73,10 @@ pub struct Step {
     /// For a function to generate: how many claims, facts, laws of its
     /// contract and tests of evals blocks it is generated against.
     pub against: (usize, usize, usize, usize),
+    /// For a compiled body: its code is written by hand or by an agent
+    /// instead of compiled, the body kept as the oracle it must agree
+    /// with (`--override`; the user's, 2026-12-22); why, as said.
+    pub overridden: Option<String>,
     /// Its claims, by name, and what the prove stage made of each
     /// (empty until `prove`).
     pub claims: Vec<(String, Proof)>,
@@ -140,7 +144,7 @@ pub fn plan(model: &Model, tied: &BTreeSet<String>) -> Plan {
             if f.name == crate::check::MAIN && part.kind == Kind::Subject {
                 out.entries.push(path.clone());
             }
-            let mut step = Step { path: path.clone(), way: Way::Compile, world: vec![], holes: vec![], against: (0, 0, 0, 0), claims: vec![] };
+            let mut step = Step { path: path.clone(), way: Way::Compile, world: vec![], holes: vec![], against: (0, 0, 0, 0), overridden: None, claims: vec![] };
             if part.kind == Kind::Environment {
                 step.way = Way::World;
             } else if part.tests.contains(&f.name) {
@@ -345,6 +349,24 @@ fn walk(e: &Expression<Op>, f: &mut impl FnMut(&Expression<Op>)) {
     }
 }
 
+/// The functions whose code may be written instead of compiled from
+/// their body (`--override`): compiled, a body of their own, no `_` in
+/// it, not a test of an evals block, their part not tied to your code.
+pub fn overridable(model: &Model, plan: &Plan, tied: &BTreeSet<String>) -> Vec<String> {
+    plan.steps
+        .iter()
+        .filter(|s| s.way == Way::Compile && s.holes.is_empty())
+        .filter(|s| {
+            let Some((part, name)) = s.path.rsplit_once("::") else { return false };
+            let Some(p) = model.parts.iter().find(|p| p.name == part) else { return false };
+            !p.file.as_deref().is_some_and(|f| f.starts_with("std/"))
+                && !tied.iter().any(|t| *t == part || s.path == *t)
+                && p.functions.iter().any(|f| crate::emit::strip_instance(&f.name) == name && f.body.is_some() && f.params.is_empty())
+        })
+        .map(|s| s.path.clone())
+        .collect()
+}
+
 /// The plan as `mitra generate --plan` prints it: one line per step,
 /// then the refusals, then the count.
 pub fn print(plan: &Plan) -> String {
@@ -354,6 +376,9 @@ pub fn print(plan: &Plan) -> String {
         let mut why = vec![];
         match s.way {
             Way::Compile => {
+                if let Some(said) = &s.overridden {
+                    why.push(format!("overridden: {said}"));
+                }
                 if !s.world.is_empty() {
                     why.push(format!("world: {}", s.world.join(", ")));
                 }
