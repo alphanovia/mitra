@@ -324,6 +324,12 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   your tied code is in.
 - The library is a Rust one (`rlib`); `[generate] library =
   "staticlib"` or `"cdylib"` makes it a static or dynamic one too.
+- What Mitra writes is tied to the model as code by hand is: each
+  record, enum, contract and function it writes (compiled, generated or
+  overridden) has `// mitra: implements PATH` above it, so `mitra ties`
+  and `mitra explain --code DIR` read the generated crate as the system.
+  Your linked code keeps its own ties. Generate itself reads no tie from
+  a file it wrote (its first line `// Written by \`mitra generate\``).
 - `[generate] derives` lists derive macros every record and enum written
   takes besides Mitra's own: `["serde::Serialize", "serde::Deserialize"]`.
   A macro of another crate (the part before `::`) needs that crate in

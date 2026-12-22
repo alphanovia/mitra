@@ -460,6 +460,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         code.push((relative.display().to_string().replace('\\', "/"), read(f)?));
     }
     if given.command == "generate" {
+        // What generate wrote is the model's, ties and all (gap 48): no
+        // code of yours to link to.
+        code.retain(|(_, text)| !text.starts_with("// Written by `mitra generate`"));
         let store_text = given.store.as_deref().map(read).transpose()?;
         let store_name = given.store.as_ref().map(|p| p.display().to_string());
         let store = store_name.as_deref().zip(store_text.as_deref());

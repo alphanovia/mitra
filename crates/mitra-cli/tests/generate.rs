@@ -1154,6 +1154,17 @@ fn compiled_bodies_read_as_written_by_hand() {
     // model's eight inputs allowed as they are (`too_many_arguments`).
     assert!(lib.contains("self.find(id).map(|x| x.version)"), "{lib}");
     assert!(lib.contains("#[allow(clippy::too_many_arguments)] // the model's signature\n    fn pair("), "{lib}");
+    // What Mitra wrote is tied to the model, as code by hand is: every
+    // item both ways (gap 48). Generate again, reading the folder it
+    // wrote in: its own ties are not code of yours to link.
+    assert!(lib.contains("// mitra: implements Store::version\n    pub fn version("), "{lib}");
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["ties", "rules.mitra", "--code", "gen"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert!(text.contains("model to code: 13 of 13 items tied (100%)\ncode to model: 13 of 13 items tied (100%)"), "{text}");
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "rules.mitra", "--code", ".", "--out", "gen"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    assert!(text.contains("7 compiled, 0 linked"), "{text}");
 }
 
 /// `[generate] derives` puts its macros on every type written, the

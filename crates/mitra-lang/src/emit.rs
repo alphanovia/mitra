@@ -340,7 +340,7 @@ pub fn emit(
             body.push_str(&format!("pub use {code} as {};\n\n", cx.name(&c.name)));
             continue;
         }
-        body.push_str(&format!("pub trait {} {{\n", cx.name(&c.name)));
+        body.push_str(&format!("{}pub trait {} {{\n", tie(&c.name), cx.name(&c.name)));
         for s in &c.functions {
             let takes: Vec<String> =
                 s.takes.iter().map(|(n, t)| if n == "self" { "&self".to_string() } else { format!("{}: {}", ident(n), ty(&mut cx, t)) }).collect();
@@ -416,10 +416,10 @@ pub fn emit(
             // it is made `Id { 0: x }`, which Rust reads as `Id(x)`.
             if crate::simulation::positional(r.fields.iter().flatten().map(|(n, _)| n.as_str())) {
                 let holds: Vec<String> = r.fields.iter().flatten().map(|(_, t)| format!("pub {}", ty(&mut cx, t))).collect();
-                body.push_str(&format!("{}\npub struct {}{params}({});\n\n", derives(&cx, &r.name), cx.name(&r.name), holds.join(", ")));
+                body.push_str(&format!("{}{}\npub struct {}{params}({});\n\n", tie(&tied), derives(&cx, &r.name), cx.name(&r.name), holds.join(", ")));
                 continue;
             }
-            body.push_str(&format!("{}\npub struct {}{params} {{\n{}}}\n\n", derives(&cx, &r.name), cx.name(&r.name), fields.concat()));
+            body.push_str(&format!("{}{}\npub struct {}{params} {{\n{}}}\n\n", tie(&tied), derives(&cx, &r.name), cx.name(&r.name), fields.concat()));
         }
         for e in &part.enums {
             own |= e.name == part.name;
@@ -450,7 +450,7 @@ pub fn emit(
                     (false, None) => variants.push_str(&format!("    {v}({}),\n", ts.join(", "))),
                 }
             }
-            body.push_str(&format!("{}\npub enum {}{params} {{\n{variants}}}\n\n", derives(&cx, &e.name), cx.name(&e.name)));
+            body.push_str(&format!("{}{}\npub enum {}{params} {{\n{variants}}}\n\n", tie(&tied), derives(&cx, &e.name), cx.name(&e.name)));
         }
         // Its functions: those a contract asks in that contract's impl.
         let in_impl: BTreeMap<&str, &str> = part.implements.iter().flat_map(|i| i.functions.iter().map(move |f| (f.as_str(), i.contract.as_str()))).collect();
@@ -485,7 +485,14 @@ pub fn emit(
             if w == Way::Compile && f.body.is_some() && !cx.overrides.contains(&path) {
                 cx.compiled.push((path.clone(), rust.clone(), ident(strip_instance(&f.name))));
             }
-            let it = function(&mut cx, f, &path, w, &mut todo);
+            let (sig, code) = function(&mut cx, f, &path, w, &mut todo);
+            // What Mitra writes for the function says so, as code tied to
+            // the model does: the generated crate is the system explain
+            // judges (gap 48). Your code linked has its own tie.
+            let it = match w {
+                Way::Link => (sig, code),
+                _ => (format!("{}    {sig}", tie(&path)), code),
+            };
             match in_impl.get(f.name.as_str()) {
                 Some(c) => impls.entry(c).or_default().push_str(&written("", &it)),
                 None => inherent.push(it),
@@ -499,7 +506,7 @@ pub fn emit(
         // the library implements for it.
         let foreign = own && cx.linked(&part.name).is_some();
         if foreign && !inherent.is_empty() {
-            let sigs: String = inherent.iter().map(|(sig, _)| format!("    {sig};\n")).collect();
+            let sigs: String = inherent.iter().map(|(sig, _)| format!("    {}{};\n", many_inputs(sig), sig.rsplit("\n    ").next().unwrap_or(sig))).collect();
             let text: String = inherent.iter().map(|it| written("", it)).collect();
             body.push_str(&format!("/// `{}` of the model, on the code it is tied to.\npub trait {rust}Model {{\n{sigs}}}\n\nimpl {rust}Model for {rust} {{\n{text}}}\n\n", part.name));
         } else if !inherent.is_empty() {
@@ -1590,7 +1597,17 @@ fn value(cx: &mut Cx, v: &crate::simulation::Value) -> Option<String> {
 }
 
 fn written(public: &str, (sig, code): &(String, String)) -> String {
-    format!("    {}{public}{sig} {}\n", many_inputs(sig), braced(code))
+    // A tie line written above the signature stays above the rest.
+    let (above, sig) = match sig.rsplit_once("\n    ") {
+        Some((tie, sig)) => (format!("    {tie}\n"), sig),
+        None => (String::new(), sig.as_str()),
+    };
+    format!("{above}    {}{public}{sig} {}\n", many_inputs(sig), braced(code))
+}
+
+/// The tie of what Mitra writes for `path`, the line above it.
+fn tie(path: &str) -> String {
+    format!("// mitra: implements {path}\n")
 }
 
 /// For a signature of more than 7 inputs, the allow of clippy's
