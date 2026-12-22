@@ -441,7 +441,7 @@ At most `[explain] asks` of them are shown (20), the others counted;
 `mitra asks` lists every ask, by kind ([chapter 8](8-commands.md#asks)).
 `[explain] runs = false` turns the model column off.
 
-## End to end and the ladder
+## End to end
 
 A test of an `evals` block says what the whole system does
 ([Parts](2-parts.md#evals-scenarios-in-given-when-then)). Explain looks
@@ -454,11 +454,54 @@ all the tests ([X021](codes/X021.md)), with the tie to write. With
 `asks` exit with 3 while one stands (the default, `"advice"`, never
 blocks).
 
+## Strength: fragile, firm, strong
+
+A verdict says whether the evidence carries a promise. **Strength**
+says how much of it there is, and how varied. Explain gives it to each
+ensure whose verdict is explained or assumed: `assumed fragile`,
+`explained firm`, `explained strong`. Three kinds of evidence count:
+
+| Kind | What gives it |
+|---|---|
+| proof | a claim in the ensure's `from` that the model proves (check, mc) |
+| measure | a unit test or a fact measured on the system, through a tie |
+| scenario | the promise's own evals test, run on the system |
+
+An ensure is prose, and its `from` narrows it to what can be checked:
+someone must read that the narrowing covers the sentence. That is a
+review of the ensure's link, `review Timer::counts from (twice::even,
+five) holds by "human:ann";`, and each person who writes one is a
+**voice**; the same person twice is one voice.
+
+| Strength | When |
+|---|---|
+| fragile | one kind of evidence, or no voice read the `from` |
+| firm | two kinds and one voice |
+| strong | all three kinds and two voices |
+
+A kind that cannot apply (no claim to prove) leaves a promise firm at
+best. A promise that rests on a require only in words, or on another
+promise, is never stronger than it: the weakest rest caps it. An
+environment's promise gets its scenario only from a test played `live`
+or on `replay`, never on stubs: a stub is the model's own guess of the
+world.
+
+No evals, no trust: a promise with no evals test of its own measured on
+the system is never strong, however many unit tests it has. Explain asks
+for the next piece, with the text to write ([X023](codes/X023.md)):
+first a scenario, then a review, a measure, a proof, a second voice.
+`mitra check` ends with how many promises rest on no evals at all. With
+`[explain] strength = "blocking"`, X023 is a blocking ask: `explain` and
+`asks` exit with 3 while one stands. Strength changes no verdict and no
+number.
+
+## The ladder
+
 The last line of `explain` and `asks` is the **ladder**: how far the
 evidence climbs, a rung at a time.
 
 ```text
-ladder: clean, tested, consistent, e2e 3/5, cases 12/15, reviewed 27/54 (stands on consistent; next: e2e)
+ladder: clean, tested, consistent, cases 12/15, reviewed 27/54, strong 1/4 (stands on consistent; next: cases)
 ```
 
 | Rung | Complete when |
@@ -466,14 +509,13 @@ ladder: clean, tested, consistent, e2e 3/5, cases 12/15, reviewed 27/54 (stands 
 | clean | no evidence refused |
 | tested | tests ran, none failed, and no test tied to the model was ignored |
 | consistent | nothing contradicted, in the system or in the model column |
-| e2e m/n | every test of an `evals` block was run on the system |
 | cases m/n | every case of every proved claim was measured, agreeing |
 | reviewed m/n | every review the model needs is written (links, words, tied tests) |
+| strong m/n | every promise is strong |
 
 A rung counts only once those below it are complete: the line says what
-the evidence stands on and the next rung. End to end comes before
-cases: a system run whole first, then every branch. The ladder is a
-count: it changes no verdict and no number.
+the evidence stands on and the next rung. The ladder is a count: it
+changes no verdict and no number.
 
 A test tied to the model (a `measures` row or a `supports` comment) that
 `cargo test` ignored showed nothing: it counts neither for nor against,

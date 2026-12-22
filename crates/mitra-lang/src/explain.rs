@@ -24,7 +24,7 @@
 
 use crate::catalogue::{
     Ask, Finding, Hint, X001, X002, X003, X004, X005, X006, X007, X008, X009, X010, X011, X012,
-    X013, X014, X015, X016, X021,
+    X013, X014, X015, X016, X021, X023,
 };
 use crate::evidence::{self, port, Ledger, Measurement};
 use crate::expression::{eval, Arg, Expression, Fault};
@@ -89,6 +89,9 @@ pub struct Settings {
     /// An evals test never run on the system blocks
     /// (`[explain] e2e = "blocking"`), or is advice (the default).
     pub e2e_blocking: bool,
+    /// A promise that is not strong blocks (`[explain] strength =
+    /// "blocking"`), or is advice (the default): X023.
+    pub strength_blocking: bool,
 }
 
 impl Default for Settings {
@@ -103,6 +106,7 @@ impl Default for Settings {
             asks: 20,
             agree: crate::agree::Settings::default(),
             e2e_blocking: false,
+            strength_blocking: false,
         }
     }
 }
@@ -210,6 +214,11 @@ pub struct Explanation {
     /// The reviews the model needs: those answered, and all of them
     /// (answered and asked, X012).
     pub reviewed: (usize, usize),
+    /// How strong each promise explained or assumed is
+    /// (`src/strength.rs`).
+    pub strengths: Vec<crate::strength::Strengthened>,
+    /// The promises of the model, but std's: how many.
+    pub promises: usize,
 }
 
 /// Explain the system: the model, assuming the evidence.
@@ -547,6 +556,25 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
             .and_then(|from| model::link(&index, &a.at, from));
         std::cmp::Reverse(link.map_or(0, |l| assuming(&l)))
     });
+    // How strong each promise stands, and what would make it stronger
+    // (X023): after the tests never run, before the others.
+    let proved: BTreeSet<Path> = side
+        .columns
+        .iter()
+        .filter(|c| c.said == crate::columns::Said::Proved)
+        .map(|c| c.at.clone())
+        .collect();
+    let strengths = crate::strength::strengths(model, &index, ledger, &refused, &verdicts, &sources, &proved);
+    let promises = crate::strength::promises(model, &index).len();
+    let stronger: Vec<Ask> = crate::strength::promises(model, &index)
+        .iter()
+        .filter_map(|at| {
+            let s = strengths.iter().find(|s| &s.at == at);
+            stronger(model, &index, at, s, &verdicts, settings.strength_blocking)
+        })
+        .collect();
+    let never = side.asks.iter().take_while(|a| a.code == X021).count();
+    side.asks.splice(never..never, stronger);
     Explanation {
         verdicts,
         opinions: judge.opinions,
@@ -560,7 +588,100 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         model_reviews,
         e2e,
         reviewed,
+        strengths,
+        promises,
     }
+}
+
+/// What would make the promise at `at` stronger (X023), the next piece
+/// first: none when it is strong. A promise no evidence holds is asked
+/// for its evals as one that is fragile.
+fn stronger(
+    model: &Model,
+    index: &Index,
+    at: &Path,
+    s: Option<&crate::strength::Strengthened>,
+    verdicts: &[Verdicted],
+    blocking: bool,
+) -> Option<Ask> {
+    use crate::strength::{Kind as Of, Strength};
+    let held = verdicts.iter().find(|v| v.prop == Prop::Named(at.to_string())).map(|v| &v.verdict);
+    let (word, missing, kinds, voices, from, functions) = match s {
+        Some(s) if s.strength == Strength::Strong => return None,
+        Some(s) => (s.strength.to_string(), s.missing(), s.kinds.clone(), s.voices.clone(), s.from.clone(), s.functions.clone()),
+        None => {
+            let lists = match index.items.get(at) {
+                Some(Item::Ensure(e)) => e.from.clone(),
+                _ => vec![],
+            };
+            let from = lists.first().cloned().unwrap_or_default();
+            let functions = crate::strength::functions_of(index, &from);
+            let why = match held {
+                Some(Verdict::Contradicted { .. }) => "contradicted",
+                _ => "unsupported",
+            };
+            let missing = vec!["no evals of its own measured on the system".to_string()];
+            (why.to_string(), missing, BTreeSet::new(), vec![], from, functions)
+        }
+    };
+    let name = at.names.last().cloned().unwrap_or_default();
+    let part = Path { names: at.names[..at.names.len().saturating_sub(1)].to_vec() };
+    let short = |p: &Path| -> String {
+        match p.names.starts_with(&part.names) && p.names.len() > part.names.len() {
+            true => p.names[part.names.len()..].join("::"),
+            false => p.to_string(),
+        }
+    };
+    let tests: Vec<&Path> = from.iter().filter(|p| matches!(index.items.get(*p), Some(Item::Test))).collect();
+    let listed: Vec<String> = from.iter().map(short).collect();
+    let whole: Vec<String> = from.iter().map(|p| p.to_string()).collect();
+    let line = if !kinds.contains(&Of::Scenario) {
+        match tests.first() {
+            // Its evals stand, unmeasured: run them on the system.
+            Some(t) => {
+                let environment = model.parts.iter().any(|p| p.name == part.to_string() && p.kind == Kind::Environment);
+                match environment {
+                    true => format!(
+                        "play `{part}` live or on replays in the evals of `{}` (`live {part};`), and run that test on the system, tied `// mitra: implements {t}`",
+                        short(t)
+                    ),
+                    false => format!("run `{}` on the system: a test of the code tied `// mitra: implements {t}`, printing each row it plays", short(t)),
+                }
+            }
+            None => {
+                let block = crate::strength::scenario(model, index, &name, functions.first());
+                let mut with = listed.clone();
+                with.push(format!("{name}_scenarios"));
+                let prose = model
+                    .parts
+                    .iter()
+                    .filter(|p| p.name == part.to_string())
+                    .flat_map(|p| &p.ensures)
+                    .find(|e| e.name == name)
+                    .map(|e| e.prose.clone())
+                    .unwrap_or_default();
+                format!("write a scenario and rest the promise on it:\n{block}\nensure {name}: \"{prose}\" from ({});", with.join(", "))
+            }
+        }
+    } else if voices.is_empty() && !from.is_empty() {
+        format!("once you read that its `from` covers its sentence, write in the store `review {at} from ({}) holds by \"human:<name>\";`", whole.join(", "))
+    } else if !kinds.contains(&Of::Measure) {
+        "measure what it rests on: a test of the code tied to a function a claim of it is of (`// mitra: implements …`)".to_string()
+    } else if !kinds.contains(&Of::Proof) {
+        "prove what it rests on: a claim of a function with a body that `mitra check` holds on every path, in its `from`".to_string()
+    } else if voices.len() == 1 && !from.is_empty() {
+        format!("a second voice reads its `from`: `review {at} from ({}) holds by \"human:<another>\";`", whole.join(", "))
+    } else {
+        "strengthen first what it rests on, above".to_string()
+    };
+    Some(Ask {
+        code: X023,
+        at: at.clone(),
+        from: Some(from),
+        message: format!("the promise `{at}` is {word}: {}", missing.join("; ")),
+        line,
+        blocking,
+    })
 }
 
 /// How far the evidence climbs, rung by rung (the user's D and E,
@@ -577,8 +698,8 @@ pub struct Ladder {
     pub ignored: usize,
     /// Contradictions: of the system, of the model.
     pub contradicted: (usize, usize),
-    /// Evals tests measured and agreeing, of all.
-    pub e2e: (usize, usize),
+    /// Promises that are strong, of all (std's left out).
+    pub strong: (usize, usize),
     /// Cases of proved claims measured agreeing, of all, each function's
     /// once.
     pub cases: (usize, usize),
@@ -603,7 +724,10 @@ impl Ladder {
             tests,
             ignored: 0,
             contradicted: (system, model),
-            e2e: (e.e2e.iter().filter(|(_, m)| *m).count(), e.e2e.len()),
+            strong: (
+                e.strengths.iter().filter(|s| s.strength == crate::strength::Strength::Strong).count(),
+                e.promises,
+            ),
             cases: sum,
             reviewed: e.reviewed,
         }
@@ -630,9 +754,9 @@ impl Ladder {
                 (0, 0) => ("consistent".to_string(), true),
                 (s, m) => (format!("consistent: {s} contradicted in the system and {m} in the model"), false),
             },
-            count("e2e", self.e2e),
             count("cases", self.cases),
             count("reviewed", self.reviewed),
+            count("strong", self.strong),
         ]
     }
 }

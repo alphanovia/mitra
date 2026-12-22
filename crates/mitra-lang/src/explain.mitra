@@ -6,7 +6,7 @@ subject record Explanation;
 
 subject explain {
     // The settings, as Rust has them: `explain::Settings`.
-    subject record Settings { rounds: integer, cases: integer, rests: integer, budget: Budget, points: integer, runs: bool, asks: integer, agree: agree::Settings, e2e_blocking: bool }
+    subject record Settings { rounds: integer, cases: integer, rests: integer, budget: Budget, points: integer, runs: bool, asks: integer, agree: agree::Settings, e2e_blocking: bool, strength_blocking: bool }
     require in_part: simulation::known_in_part;
     require checked: check::sound;
     // What a measurement saw an opaque function give is read first.
@@ -17,7 +17,7 @@ subject explain {
     require linked: evidence::links;
 
     fn explain_defaults() -> s: Settings {
-        Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64, runs: true, asks: 20, agree: agree::agree_defaults(), e2e_blocking: false }
+        Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64, runs: true, asks: 20, agree: agree::agree_defaults(), e2e_blocking: false, strength_blocking: false }
     }
     ensure drift: "a value measured outside the range of its type is a taking against the function at that point, by its ties, and X011 says which value; a failed test there takes nothing" from (fits);
     ensure no_points: "an all or an any over a set its condition leaves with no point is given nothing from its points, and X013 says so: never explained by no evidence";
@@ -148,7 +148,9 @@ subject explain {
     ensure model_column: "what Mitra's runs on the model say is kept in a column of its own and never moves the system's verdict, but for a claim the model proves, which counts for the system, as assumed, once a measured run agreeing with the model took each of its cases; and the model asks for the tests that would check the system matches it";
     // Shown by tests/end_to_end.rs and tests/cli.rs (the user's A to E, 2026-12-06).
     ensure end_to_end: "each test of an evals block that no measured run of the system took is asked for, first of all, and blocks when the project says so";
-    ensure ladder: "explain ends with how far the evidence climbs, rung by rung, each counted only once those below are complete: clean, tested, consistent, end to end, cases, reviewed";
+    ensure ladder: "explain ends with how far the evidence climbs, rung by rung, each counted only once those below are complete: clean, tested, consistent, cases, reviewed, strong";
+    // Shown by tests/strength.rs (settled with the user, 2026-12-22).
+    ensure strength: "a promise explained or assumed is fragile, firm or strong by the kinds of evidence under it (proof, measure, its own scenario run on the system) and the distinct voices that reviewed its from, never stronger than what it rests on; X023 says what would make it stronger, and a promise with no evals of its own measured on the system is never strong";
     // Shown by tests/cli.rs.
     ensure all_asks: "`mitra asks` lists every ask explain makes, by kind, none left out";
 

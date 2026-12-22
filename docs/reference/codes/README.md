@@ -170,6 +170,7 @@ example, and the fix. The letter says which step found it.
 - [X020](X020.md): an invariant of the model: a property to test over the code
 - [X021](X021.md): a test of an evals block never run on the system
 - [X022](X022.md): an `as` no bound shows fits: a bound to write, a test past it
+- [X023](X023.md): a promise that is not strong: what would make it stronger
 
 ## B (blame): diagnoses
 

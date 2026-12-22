@@ -49,7 +49,7 @@ fn explain_gives_a_verdict_on_each_proposition() {
     assert!(out.contains("contradicted calc::div::spec "), "{out}");
     // What rests on a link no one reviewed, and on a require said in
     // words, is assumed: the line says which, and what a review lifts.
-    assert!(out.contains("assumed      calc::divides 0.54 (b 0.09, d 0.00, u 0.91: 1 for, 0 against, assuming 1 link to review and 1 require the world gives, human:bo)"), "{out}");
+    assert!(out.contains("assumed fragile calc::divides 0.54 (b 0.09, d 0.00, u 0.91: 1 for, 0 against, assuming 1 link to review and 1 require the world gives, human:bo, fragile: no evals of its own measured on the system)"), "{out}");
     assert!(out.contains("assumed      calc::inputs 0.50 (b 0.00, d 0.00, u 1.00: 0 for, 0 against, assuming 1 require the world gives)"), "{out}");
     assert!(out.contains("explain: 20 propositions, 10 explained, 3 assumed (2 waiting on a review), 6 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked"), "{out}");
 }
@@ -63,7 +63,11 @@ fn asks_lists_every_ask_by_kind() {
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("== X012: a link, or a piece said only in words, no voice reviewed (1)"), "{out}");
     assert!(out.contains("ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides`"), "{out}");
-    assert!(out.contains("asks: 1 (1 X012); not shown here: 0 findings of explain"), "{out}");
+    // A promise that is not strong: what would make it stronger, a first
+    // scenario written from the facts it rests on.
+    assert!(out.contains("ask[X023]: the promise `calc::divides` is fragile: no evals of its own measured on the system; no one reviewed that its `from` covers its sentence"), "{out}");
+    assert!(out.contains("        evals divides_scenarios {\n            test div_runs {\n                when let r = calc::div(6, 2);\n                then r == 3;\n            }\n        }\n        ensure divides: \"div gives a / b rounded down, and 0 when b is 0\" from (div::spec, inputs, divides_scenarios);"), "{out}");
+    assert!(out.contains("asks: 2 (1 X012, 1 X023); not shown here: 0 findings of explain"), "{out}");
     // No verdict: only the asks.
     assert!(!out.contains("explained    "), "{out}");
 }
@@ -75,7 +79,7 @@ fn explain_and_asks_end_with_the_ladder() {
     args.extend(EVIDENCE);
     let (_, out) = mitra(&args);
     let last = out.trim_end().lines().last().unwrap_or_default();
-    assert_eq!(last, "ladder: clean, tested, consistent: 6 contradicted in the system and 0 in the model, e2e 0/0, cases 0/0, reviewed 0/1 (stands on tested; next: consistent)", "{out}");
+    assert_eq!(last, "ladder: clean, tested, consistent: 6 contradicted in the system and 0 in the model, cases 0/0, reviewed 0/1, strong 0/1 (stands on tested; next: consistent)", "{out}");
 }
 
 // mitra: supports explain::end_to_end
@@ -630,7 +634,7 @@ fn a_tied_test_is_said_on_its_line() {
     };
     let (code, out) = mitra_in(&dir, &args("ok.txt"));
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("assumed      codes::documented "), "{out}");
+    assert!(out.contains("assumed fragile codes::documented "), "{out}");
     assert!(
         out.contains("assuming 1 test shows what it is tied to"),
         "{out}"

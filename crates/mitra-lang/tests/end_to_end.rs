@@ -95,13 +95,13 @@ fn a_test_no_run_took_is_asked_for() {
 
 // mitra: supports explain::ladder
 #[test]
-fn the_ladder_climbs_with_end_to_end_runs() {
+fn the_ladder_climbs_with_measured_cases() {
     let m = model();
     let e = explain(&m, &ledger(vec![signed(5, 1), ran("five", true)]), &Settings::default());
     let ladder = Ladder::of(&e, 0, Some((3, 0)));
     assert_eq!(
         ladder.to_string(),
-        "ladder: clean, tested, consistent, e2e 1/2, cases 1/3, reviewed 0/0 (stands on consistent; next: e2e)"
+        "ladder: clean, tested, consistent, cases 1/3, reviewed 0/0, strong 0/0 (stands on consistent; next: cases)"
     );
     // Both tests run, and every case: up to the reviews.
     let all = vec![signed(5, 1), signed(-3, -1), signed(0, 0), ran("five", true), ran("minus", true)];
@@ -109,7 +109,7 @@ fn the_ladder_climbs_with_end_to_end_runs() {
     let ladder = Ladder::of(&e, 0, Some((3, 0)));
     assert_eq!(
         ladder.to_string(),
-        "ladder: clean, tested, consistent, e2e 2/2, cases 3/3, reviewed 0/0 (stands on reviewed)"
+        "ladder: clean, tested, consistent, cases 3/3, reviewed 0/0, strong 0/0 (stands on strong)"
     );
     // A failed test: the ladder stands on clean only.
     let ladder = Ladder::of(&e, 0, Some((3, 1)));

@@ -560,8 +560,8 @@ subject location {
     );
     given.insert("X016".to_string());
     // X017 to X020, the tests the model asks for: in tests/model_column.rs;
-    // X022 in mitra-cli's tests/cli.rs.
-    for code in ["X017", "X018", "X019", "X020", "X021", "X022"] {
+    // X022 in mitra-cli's tests/cli.rs; X023 in tests/strength.rs.
+    for code in ["X017", "X018", "X019", "X020", "X021", "X022", "X023"] {
         given.insert(code.to_string());
     }
     let listed = CATALOGUE

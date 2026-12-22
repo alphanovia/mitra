@@ -23,6 +23,13 @@ required. A claim with one passing test is weakly supported; with a
 hundred, strongly; with a proof, surely. Mitra says which, with a
 number.
 
+A promise is only as strong as the mix of evidence under it. Mitra
+calls it **strong** once a proof, a measure on the code and a scenario
+of its own (an `evals` test run on the real system) all carry it, and
+two people read that what it rests on covers its sentence. No evals,
+no trust: unit tests alone leave a promise fragile, and `mitra asks`
+writes the first scenario to add.
+
 ## The loop
 
 Mitra is made for working in increments with a coding agent.

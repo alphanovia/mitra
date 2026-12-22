@@ -346,7 +346,8 @@ and the test's row (`mitra::given!`, `mitra::check_eq!`). A test is a
 proposition: an ensure rests on it with `from (Timer::five)`, or on all
 the tests of a block with `from (timing)`. It is explained when every
 row of it was measured right, contradicted when one was measured wrong,
-and counts in the ladder's `e2e` (X021 when never measured).
+and is the scenario a promise needs to be strong (X021 when never
+measured, [chapter 5](5-ties-and-evidence.md#strength-fragile-firm-strong)).
 
 ### How the world is played: stub, replay, live
 

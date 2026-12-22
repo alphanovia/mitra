@@ -93,6 +93,14 @@ can settle: that `div::spec` and `inputs` together really give the
 ensure `divides`. It shows the review line to write in the store once
 you have checked it.
 
+A promise (an ensure) also shows a **strength**: `assumed fragile
+calc::divides`. Fragile means one kind of evidence carries it, or no one
+read its `from`. Firm is two kinds and one reader; strong is a proof, a
+measure and a scenario of its own run on the real system, and two
+readers. `divides` has no `evals` test of its own, and the `ask[X023]`
+line writes one to start from
+([chapter 5](reference/5-ties-and-evidence.md#strength-fragile-firm-strong)).
+
 The number after the verdict is how much to trust it, from 0 to 1. One
 test gives 0.67; more tests at the same point raise it. The numbers in
 brackets are explained in [the reference](reference/1-ideas.md#trust-numbers).

@@ -965,6 +965,12 @@ fn check_out(model: &Model, settings: &agree::Settings) -> ExitCode {
         agreed.len(),
         findings.len()
     );
+    // The promises no evals can make strong, said once (the user's
+    // design, 2026-12-22): no finding, no exit code.
+    let (none, all) = mitra_lang::strength::without_evals(model);
+    if none > 0 {
+        out!("{none} of {all} promises rest on no evals, so none of them can be strong: `mitra asks` writes a first scenario for each");
+    }
     ExitCode::SUCCESS
 }
 
@@ -1100,6 +1106,17 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
             _ => {}
         }
         said.extend(voices);
+        // A promise standing: how strong, and the first thing it lacks.
+        let strength = e.strengths.iter().find(|s| v.prop == mitra_lang::judgement::Prop::Named(s.at.to_string()));
+        let word = match strength {
+            Some(s) => {
+                if let Some(first) = s.missing().first() {
+                    said.push(format!("{}: {first}", s.strength));
+                }
+                format!("{word} {}", s.strength)
+            }
+            None => word.to_string(),
+        };
         out!(
             "{word:<12} {} {:.2} (b {:.2}, d {:.2}, u {:.2}: {})",
             print::print_prop(&v.prop),

@@ -206,6 +206,7 @@ pub const X019: Code = explain(19);
 pub const X020: Code = explain(20);
 pub const X021: Code = explain(21);
 pub const X022: Code = explain(22);
+pub const X023: Code = explain(23);
 
 const fn blame(number: u16) -> Code {
     Code {
@@ -493,6 +494,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(X020, "an invariant of the model: a property to test over the code"),
     entry(X021, "a test of an evals block never run on the system"),
     entry(X022, "an `as` no bound shows fits: a bound to write, a test past it"),
+    entry(X023, "a promise that is not strong: what would make it stronger"),
     entry(B001, "a conflict the model's claims alone hold"),
     entry(B002, "more diagnoses than blame looked for"),
     entry(B003, "a diagnosis a proof by cases may outlive"),
@@ -614,9 +616,12 @@ impl std::fmt::Display for Ask {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         // The tests the model says to run (X017 to X022): the row or
         // the property to test; the others, a review to write.
-        let help = match self.code.suit == Suit::Explain && (17..=22).contains(&self.code.number) {
-            true => format!("a test of the system: {}", self.line),
-            false => format!("once reviewed, write in the store `{}`", self.line),
+        let help = match (self.code.suit == Suit::Explain, self.code.number) {
+            (true, 17..=22) => format!("a test of the system: {}", self.line),
+            // What would make a promise stronger: said whole, a line
+            // or a block to write.
+            (true, 23) => self.line.replace('\n', "\n        "),
+            _ => format!("once reviewed, write in the store `{}`", self.line),
         };
         let blocking = match self.blocking {
             true => ", blocking",

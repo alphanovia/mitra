@@ -40,7 +40,12 @@ are read over its steps, as `mc` reads them.
 
 ```text
 check: well formed; agree: 9 comparisons, 9 hold, 0 findings
+1 of 1 promises rest on no evals, so none of them can be strong: `mitra asks` writes a first scenario for each
 ```
+
+The closing line counts the promises (ensures) that rest on no evals
+test at all: without one, no unit test makes a promise strong
+([chapter 5](5-ties-and-evidence.md#strength-fragile-firm-strong)).
 
 ## explain
 
@@ -49,6 +54,13 @@ with its numbers ([chapter 1](1-ideas.md#verdicts)), then a summary:
 
 ```text
 explain: 20 propositions, 10 explained, 3 assumed (2 waiting on a review), 6 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked
+```
+
+A promise that is explained or assumed also shows its strength, and
+the first thing it lacks:
+
+```text
+assumed fragile calc::divides 0.54 (b 0.09, d 0.00, u 0.91: 1 for, 0 against, assuming 1 link to review and 1 require the world gives, human:bo, fragile: no evals of its own measured on the system)
 ```
 
 "Waiting on a review" counts the assumed statements that rest on a
@@ -84,13 +96,26 @@ ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc:
  --> calc::divides
   = help: once reviewed, write in the store `review calc::divides from holds by "human:<name>";`
 
-asks: 1 (1 X012); not shown here: 0 findings of explain, 0 of reading the code and the report (`mitra explain` shows them)
-ladder: clean, tested, consistent: 6 contradicted in the system and 0 in the model, e2e 0/0, cases 0/0, reviewed 0/1 (stands on tested; next: consistent)
+== X023: a promise that is not strong: what would make it stronger (1)
+
+ask[X023]: the promise `calc::divides` is fragile: no evals of its own measured on the system; no one reviewed that its `from` covers its sentence; nothing it rests on is measured on the system; nothing it rests on is proved; it rests on `calc::inputs`, said in words
+ --> calc::divides
+  = help: write a scenario and rest the promise on it:
+        evals divides_scenarios {
+            test div_runs {
+                when let r = calc::div(6, 2);
+                then r == 3;
+            }
+        }
+        ensure divides: "div gives a / b rounded down, and 0 when b is 0" from (div::spec, inputs, divides_scenarios);
+
+asks: 2 (1 X012, 1 X023); not shown here: 0 findings of explain, 0 of reading the code and the report (`mitra explain` shows them)
+ladder: clean, tested, consistent: 6 contradicted in the system and 0 in the model, cases 0/0, reviewed 0/1, strong 0/1 (stands on tested; next: consistent)
 ```
 
 Explain shows at most `[explain] asks` of the tests (20); `mitra asks`
 shows them all. Both end with the ladder
-([chapter 5](5-ties-and-evidence.md#end-to-end-and-the-ladder)).
+([chapter 5](5-ties-and-evidence.md#the-ladder)).
 
 ## blame
 
@@ -562,6 +587,7 @@ rests = 1024           # the most sets of evidence a rule combines, duplicates r
 runs = true            # run check and mc on the model for the model column; false turns it off
 asks = 20              # the most tests the model asks for that explain shows; the others are counted (`mitra asks` shows all)
 e2e = "advice"         # a test of an evals block never run on the system (X021): "advice", or "blocking" (exit code 3)
+strength = "advice"    # a promise that is not strong (X023): "advice", or "blocking" (exit code 3)
 [numbers]
 base_rate = 0.5        # what a statement is expected to be with no evidence
 prior_weight = 2.0     # how many runs uncertainty weighs as
@@ -613,7 +639,7 @@ A section, a key or a value Mitra does not take is
 | 0 | done; findings and verdicts are answers, not faults |
 | 1 | something is not well formed: the model, the evidence or `mitra.toml` |
 | 2 | a wrong command line, or a file that cannot be read |
-| 3 | `explain` or `asks`: a blocking ask stands (`[explain] e2e = "blocking"`) |
+| 3 | `explain` or `asks`: a blocking ask stands (`[explain] e2e` or `strength = "blocking"`) |
 | 101 | a fault of Mitra itself (please report it), as Rust gives for a panic |
 
 Messages are written as `rustc` writes them: `error[M005]` or
