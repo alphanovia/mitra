@@ -1,5 +1,5 @@
-//! End to end examples as asks, and the ladder (the user's A to E,
-//! 2026-12-06): an example of the model no measured run took is asked
+//! End to end tests as asks, and the ladder (the user's A to E,
+//! 2026-12-06): a test of an `evals` block no measured run took is asked
 //! for (X021), blocking when the project says so; the ladder counts how
 //! far the evidence climbs, end to end before cases.
 
@@ -16,19 +16,18 @@ const SIGN: &str = "subject Sign {
     } where {
         claim bounded: s >= 0 - 1 && s <= 1;
     }
-}
-examples {
-    when Sign::sign(5) then 1
-}
-examples {
-    when Sign::sign(-3) then -1
+    evals signs {
+        test five { when let s = Sign::sign(5); then s == 1; }
+        test minus { when let s = Sign::sign(-3); then s == -1; }
+    }
 }
 ";
 
 fn model() -> Model {
     let m = parse(SIGN).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(check(&m), vec![]);
-    mitra_lang::store::tied(&m, "tie Sign::sign at \"src/lib.rs/sign\";").unwrap().0
+    let ties = "tie Sign::sign at \"src/lib.rs/sign\";\ntie Sign::five at \"tests/signs.rs/five\";\ntie Sign::minus at \"tests/signs.rs/minus\";";
+    mitra_lang::store::tied(&m, ties).unwrap().0
 }
 fn path(p: &str) -> Path {
     Path::to(&p.split("::").collect::<Vec<_>>())
@@ -40,6 +39,18 @@ fn signed(n: i64, s: i64) -> Measurement {
         seen: true,
         count: 1,
         by: format!("test:sign_{n}"),
+        effects: Default::default(),
+        world: Default::default(),
+    }
+}
+/// The test `t` run on the system, passing or not.
+fn ran(t: &str, ok: bool) -> Measurement {
+    Measurement {
+        inputs: vec![],
+        outputs: vec![(path(&format!("Sign::{t}::ok")), Value::Truth(ok))],
+        seen: true,
+        count: 1,
+        by: format!("test:{t}"),
         effects: Default::default(),
         world: Default::default(),
     }
@@ -61,21 +72,20 @@ fn x021(e: &mitra_lang::explain::Explanation) -> Vec<String> {
 
 // mitra: supports explain::end_to_end
 #[test]
-fn an_example_no_run_took_is_asked_for() {
+fn a_test_no_run_took_is_asked_for() {
     let m = model();
     let e = explain(&m, &ledger(vec![]), &Settings::default());
     let asked = x021(&e);
     assert_eq!(asked.len(), 2, "{asked:?}");
-    assert!(asked[0].starts_with("ask[X021]: end to end example 0 of the model was never run on the system"), "{asked:?}");
-    assert!(asked[0].contains("= help: a test of the system: when Sign::sign(5) then 1"), "{asked:?}");
+    assert!(asked[0].starts_with("ask[X021]: the test `five` was never run on the system"), "{asked:?}");
     // First of the tests the model asks for.
     assert_eq!(e.model.asks[0].code.to_string(), "X021");
-    // One run that took it and agreed: asked no more.
-    let e = explain(&m, &ledger(vec![signed(5, 1)]), &Settings::default());
+    // One run that took it: asked no more.
+    let e = explain(&m, &ledger(vec![ran("five", true)]), &Settings::default());
     assert_eq!(x021(&e).len(), 1);
-    assert_eq!(e.e2e, vec![(path("examples::0"), true), (path("examples::1"), false)]);
-    // A run at its input that gave something else did not agree.
-    let e = explain(&m, &ledger(vec![signed(5, 0)]), &Settings::default());
+    assert_eq!(e.e2e, vec![(path("Sign::five"), true), (path("Sign::minus"), false)]);
+    // A run of the function alone is no run of the test.
+    let e = explain(&m, &ledger(vec![signed(5, 1)]), &Settings::default());
     assert_eq!(x021(&e).len(), 2);
     // Blocking, when the project says so.
     let blocking = Settings { e2e_blocking: true, ..Settings::default() };
@@ -87,14 +97,14 @@ fn an_example_no_run_took_is_asked_for() {
 #[test]
 fn the_ladder_climbs_with_end_to_end_runs() {
     let m = model();
-    let e = explain(&m, &ledger(vec![signed(5, 1)]), &Settings::default());
+    let e = explain(&m, &ledger(vec![signed(5, 1), ran("five", true)]), &Settings::default());
     let ladder = Ladder::of(&e, 0, Some((3, 0)));
     assert_eq!(
         ladder.to_string(),
         "ladder: clean, tested, consistent, e2e 1/2, cases 1/3, reviewed 0/0 (stands on consistent; next: e2e)"
     );
-    // Both examples run, and every case: up to the reviews.
-    let all = vec![signed(5, 1), signed(-3, -1), signed(0, 0)];
+    // Both tests run, and every case: up to the reviews.
+    let all = vec![signed(5, 1), signed(-3, -1), signed(0, 0), ran("five", true), ran("minus", true)];
     let e = explain(&m, &ledger(all), &Settings::default());
     let ladder = Ladder::of(&e, 0, Some((3, 0)));
     assert_eq!(

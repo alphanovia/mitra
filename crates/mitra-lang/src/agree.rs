@@ -17,14 +17,13 @@
 //! It reads a model `check` accepts: on another, it compares nothing.
 
 use crate::catalogue::{
-    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A006, A007, A009, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028, A029, A030,
+    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A007, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028, A029, A030,
 };
-use crate::evidence::port;
 use crate::expression::{eval, Arg, Expression, Fault};
-use crate::model::{calls, contract_claims, Function, Index, Model, ModelExample, Path};
+use crate::model::{calls, contract_claims, Function, Index, Model, Path};
 use crate::print;
 use crate::simulation::{
-    call_at, matches, Bounds, Budget, Calls, Exact, Numbers, Op, Range, Ranges, Rational, Span,
+    matches, Bounds, Budget, Calls, Exact, Numbers, Op, Range, Ranges, Rational, Span,
     Type, Undefined, Value,
 };
 use num_bigint::BigInt;
@@ -232,7 +231,7 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
             }
             let out = Expression::Name(f.gives.0.clone());
             let mut alone = f.clone();
-            alone.examples.clear();
+            alone.facts.clear();
             alone.claims = vec![crate::model::Claim {
                 name: "defined".to_string(),
                 holds: Expression::Apply(Op::Equal, vec![plain(out.clone()), plain(out)]),
@@ -265,32 +264,15 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
     for part in &model.parts {
         for f in &part.functions {
             let at = Path::to(&[&part.name, &f.name]);
-            for (i, e) in f.examples.iter().enumerate() {
+            for (i, e) in f.facts.iter().enumerate() {
                 let named = f.takes.iter().map(|(n, _)| n.clone()).zip(e.takes.iter());
                 let gives = e.gives.iter().map(|v| (f.gives.0.clone(), v));
                 let mut values: Vec<(String, &Value)> = named.chain(gives).collect();
                 values.extend(world_values(&e.given, &e.effects));
                 for (what, v) in values {
-                    reading.row_value(&at, &format!("example {i}: `{what}`"), v, &mut agreed);
+                    reading.row_value(&at, &format!("{}: `{what}`", e.named(i)), v, &mut agreed);
                 }
             }
-        }
-    }
-    for (i, e) in model.examples.iter().enumerate() {
-        let at = Path::to(&["examples", &i.to_string()]);
-        let ports = e
-            .inputs
-            .iter()
-            .chain(&e.outputs)
-            .map(|(p, v)| (p.to_string(), v));
-        let mut values: Vec<(String, &Value)> = ports.collect();
-        values.extend(world_values(&e.given, &e.effects));
-        if let Some((f, args, gives)) = &e.when {
-            values.extend(args.iter().map(|v| (format!("{f}(…)"), v)));
-            values.extend(gives.iter().map(|v| (format!("{f}"), v)));
-        }
-        for (what, v) in values {
-            reading.row_value(&at, &format!("`{what}`"), v, &mut agreed);
         }
     }
     // Each claim of a part, of no one function (the user's quantifier, G).
@@ -331,11 +313,6 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
         });
     }
     let mut findings = Vec::new();
-    for (i, example) in model.examples.iter().enumerate() {
-        let (compared, unread) = reading.model_example(&index, i, example);
-        agreed.extend(compared);
-        findings.extend(unread);
-    }
     findings.extend(static_gaps(model));
     findings.extend(undefined);
     findings.extend(reading.casts_unshown(model));
@@ -505,7 +482,7 @@ impl<'m> Reading<'m> {
 
     fn function_in(&self, at: &Path, f: &Function, agreed: &mut Vec<Agreed>) {
         let rows: Vec<Vec<(String, Value)>> = f
-            .examples
+            .facts
             .iter()
             .map(|e| named(&f.takes, &e.takes))
             .collect();
@@ -730,7 +707,7 @@ impl<'m> Reading<'m> {
                 push(format!("its range `{q}: {range}`"), agreement);
             }
             // Each example: the body at its point, one run (finding 39 B).
-            for (i, (e, row)) in f.examples.iter().zip(&rows).enumerate() {
+            for (i, (e, row)) in f.facts.iter().zip(&rows).enumerate() {
                 let exact = Exact {
                     log: crate::simulation::Log::kept(),
                     ..self.in_world(&e.given)
@@ -744,16 +721,16 @@ impl<'m> Reading<'m> {
                     }
                 }
                 for (call, agreement) in calls_made(&exact.log, &e.effects) {
-                    push(format!("example {i}: the call `{call}`"), agreement);
+                    push(format!("{}: the call `{call}`", e.named(i)), agreement);
                 }
                 for (route, agreement) in routes_kept(&exact, &e.effects) {
-                    push(format!("example {i}: the route `{route}`"), agreement);
+                    push(format!("{}: the route `{route}`", e.named(i)), agreement);
                 }
                 for (_, agreement) in self.givens_used(at, &exact.log, &e.given) {
-                    push(format!("example {i}"), agreement);
+                    push(e.named(i), agreement);
                 }
                 for agreement in self.givens_kept(&e.given) {
-                    push(format!("example {i}"), agreement);
+                    push(e.named(i), agreement);
                 }
                 let Some(expected) = &e.gives else {
                     continue;
@@ -777,7 +754,7 @@ impl<'m> Reading<'m> {
                         },
                         crate::holes::Fit::Unknown(why) => Agreement::Unknown { why },
                     };
-                    push(format!("example {i}"), agreement);
+                    push(e.named(i), agreement);
                     continue;
                 }
                 let agreement = self.run_against(ran, expected, row, &exact.log, one_run, Some(&here), || {
@@ -789,12 +766,12 @@ impl<'m> Reading<'m> {
                     let b = self.by_bounds(&bounds, body);
                     (b, self.library.read())
                 });
-                push(format!("example {i}"), agreement);
+                push(e.named(i), agreement);
             }
         }
         // Each example against each claim, the example's value read as what
         // the function gives.
-        for (i, (e, row)) in f.examples.iter().zip(&rows).enumerate() {
+        for (i, (e, row)) in f.facts.iter().zip(&rows).enumerate() {
             let Some(expected) = &e.gives else {
                 continue;
             };
@@ -828,7 +805,7 @@ impl<'m> Reading<'m> {
                         fault: None,
                     },
                 };
-                push(format!("example {i} against claim `{}`", c.name), agreement);
+                push(format!("{} against claim `{}`", e.named(i), c.name), agreement);
             }
         }
         // Two examples at one point that differ: check refuses them (M024).
@@ -1195,7 +1172,7 @@ impl<'m> Reading<'m> {
             point
         };
         let mut first: Vec<Vec<(String, Value)>> = f
-            .examples
+            .facts
             .iter()
             .zip(rows)
             .filter_map(|(e, row)| e.gives.as_ref().map(|v| gives(row, v)))
@@ -2320,12 +2297,10 @@ impl<'m> Reading<'m> {
         out
     }
 
-    /// Each given of an example the run did not call at its arguments
-    /// (finding 39 B).
     /// How the test at `at` plays the environment of the function `g`,
-    /// when it says.
+    /// when it says: the part `g` is of, by its whole path.
     fn world_of(&self, at: &Path, g: &str) -> Option<&crate::model::World> {
-        let env = g.split("::").next().unwrap_or(g);
+        let env = g.rsplit_once("::").map_or(g, |(p, _)| p);
         self.worlds.get(&(at.to_string(), env.to_string()))
     }
 
@@ -2373,222 +2348,6 @@ impl<'m> Reading<'m> {
             ));
         }
         out
-    }
-
-    /// An example of the model: each output, computed from the inputs
-    /// through calls, a function with no body giving the value the
-    /// example says at its point; each such value against the function's
-    /// own examples there; and an A009 for each input no output reads.
-    fn model_example(
-        &self,
-        index: &Index,
-        i: usize,
-        example: &ModelExample,
-    ) -> (Vec<Agreed>, Vec<Finding>) {
-        let at = Path::to(&["examples", &i.to_string()]);
-        let given: BTreeMap<&Path, &Value> = example.inputs.iter().map(|(p, v)| (p, v)).collect();
-        // The arguments of the function at `f`, from the inputs.
-        let args_of = |f: &Path, function: &Function| -> Option<Vec<Value>> {
-            let args = function
-                .takes
-                .iter()
-                .map(|(n, _)| given.get(&f.then(n)).map(|v| (*v).clone()));
-            args.collect()
-        };
-        let mut agreed = Vec::new();
-        // What each function with no body is given, read first.
-        let mut library = (*self.library).clone();
-        for (p, v) in &example.inputs {
-            let Some(port) = port(index, p) else { continue };
-            if !port.gives || port.function.body.is_some() {
-                continue;
-            }
-            let Some(args) = args_of(&port.at, port.function) else {
-                continue;
-            };
-            // What the function's own examples say there.
-            for (j, e) in port.function.examples.iter().enumerate() {
-                let Some(expected) = &e.gives else {
-                    continue;
-                };
-                if e.takes != args || !e.given.0.is_empty() {
-                    continue;
-                }
-                let agreement = match matches(v, expected) {
-                    Ok(true) => Agreement::Holds,
-                    Ok(false) => Agreement::Fails {
-                        at: named(&port.function.takes, &args),
-                        gives: Some(expected.clone()),
-                        fault: None,
-                    },
-                    Err(g) => Agreement::Unknown {
-                        why: format!("`{g}` is not known, and only it could tell"),
-                    },
-                };
-                agreed.push(Agreed {
-                    at: at.clone(),
-                    against: format!("`{p}` against example {j} of `{}`", port.at),
-                    agreement,
-                    given: vec![],
-                });
-            }
-            // A value it gives, written as an input: a given too (39 F).
-            let world = crate::model::Given(vec![(
-                port.at.to_string(),
-                args.iter().cloned().map(Some).collect(),
-                v.clone(),
-            )]);
-            for agreement in self.givens_kept(&world) {
-                agreed.push(Agreed {
-                    at: at.clone(),
-                    against: format!("`{p}`"),
-                    agreement,
-                    given: vec![],
-                });
-            }
-            // Refused only for a value of another type, which M022 refuses.
-            library = library
-                .given(&port.at.to_string(), args, v.clone())
-                .unwrap_or_else(|same| same);
-        }
-        // What the environment gave, as BDD says it: `_` any argument.
-        for (g, args, v) in &example.given.0 {
-            library = library
-                .given_any(g, args.clone(), v.clone())
-                .unwrap_or_else(|same| same);
-        }
-        // One run, its calls kept (finding 39 B): what `then` lists, and
-        // what the example gives, are of the calls it made.
-        let exact = Exact {
-            calls: Arc::new(library),
-            log: crate::simulation::Log::kept(),
-            run: Default::default(),
-        };
-        // The calls the run of `when` makes, as `then` lists them.
-        if let Some((f, args, _)) = example
-            .when
-            .as_ref()
-            .filter(|_| !example.effects.0.is_empty())
-        {
-            let (call, bound) = call_at(&f.to_string(), args);
-            let _ = eval(&exact, &bound, &call);
-            for (written, agreement) in calls_made(&exact.log, &example.effects) {
-                agreed.push(Agreed {
-                    at: at.clone(),
-                    against: format!("the call `{written}`"),
-                    agreement,
-                    given: vec![],
-                });
-            }
-        }
-        // The routes `then` lists, over a run of their own.
-        if let Some((f, args, _)) = example
-            .when
-            .as_ref()
-            .filter(|_| !example.effects.1.is_empty())
-        {
-            let routed = Exact {
-                calls: exact.calls.clone(),
-                log: crate::simulation::Log::kept(),
-                run: Default::default(),
-            };
-            let (call, bound) = call_at(&f.to_string(), args);
-            let _ = eval(&routed, &bound, &call);
-            for (written, agreement) in routes_kept(&routed, &example.effects) {
-                agreed.push(Agreed {
-                    at: at.clone(),
-                    against: format!("the route `{written}`"),
-                    agreement,
-                    given: vec![],
-                });
-            }
-        }
-        let one_run = example.inputs.iter().all(|(_, v)| crate::simulation::known(v));
-        for (p, expected) in &example.outputs {
-            let Some(port) = port(index, p) else { continue };
-            let Some(args) = args_of(&port.at, port.function) else {
-                continue;
-            };
-            let point = named(&port.function.takes, &args);
-            let (call, bound) = call_at(&port.at.to_string(), &args);
-            let ran = eval(&exact, &bound, &call);
-            let here = port.at.to_string();
-            let agreement = self.run_against(ran, expected, &point, &exact.log, one_run, Some(&here), || {
-                let bounds = bound
-                    .iter()
-                    .map(|(n, v)| (n.clone(), Bounds::exactly(v)))
-                    .collect();
-                self.library.read();
-                let b = self.by_bounds(&bounds, &call);
-                (b, self.library.read())
-            });
-            agreed.push(Agreed {
-                at: at.clone(),
-                against: format!("`{p}`"),
-                agreement,
-                given: vec![],
-            });
-        }
-        for agreement in self.givens_kept(&example.given) {
-            agreed.push(Agreed {
-                at: at.clone(),
-                against: "the example".to_string(),
-                agreement,
-                given: vec![],
-            });
-        }
-        for (_, agreement) in self.givens_used(&Path::to(&[]), &exact.log, &example.given) {
-            agreed.push(Agreed {
-                at: at.clone(),
-                against: "the example".to_string(),
-                agreement,
-                given: vec![],
-            });
-        }
-        (agreed, self.unread(index, &at, example))
-    }
-
-    /// A009 for each input of `example` no output reads: what an output's
-    /// function takes, a value of the world its computation calls for,
-    /// and what that function takes, are read; nothing else is.
-    fn unread(&self, index: &Index, at: &Path, example: &ModelExample) -> Vec<Finding> {
-        let mut outputs: BTreeSet<String> = example
-            .outputs
-            .iter()
-            .filter_map(|(p, _)| port(index, p))
-            .map(|port| port.at.to_string())
-            .collect();
-        outputs.extend(example.when.iter().map(|(f, _, _)| f.to_string()));
-        let mut reached = outputs.clone();
-        for f in &outputs {
-            if let Some(body) = self.functions.get(f).and_then(|f| f.body.as_ref()) {
-                reached.extend(self.called(body, false));
-            }
-        }
-        let given: BTreeSet<&Path> = example.inputs.iter().map(|(p, _)| p).collect();
-        let mut findings = Vec::new();
-        // A given the run never calls is A015, of the run itself.
-        for (p, _) in &example.inputs {
-            let Some(port) = port(index, p) else { continue };
-            let f = port.at.to_string();
-            let world = port.function.body.is_none()
-                && given.contains(&port.at.then(&port.function.gives.0));
-            let why = if !reached.contains(&f) {
-                format!("no output calls `{f}`")
-            } else if port.gives || outputs.contains(&f) || world {
-                continue;
-            } else if port.function.body.is_some() {
-                format!("the model computes what `{f}` takes where it is called")
-            } else {
-                format!("no value `{f}` gives is given with it")
-            };
-            findings.push(Finding {
-                code: A009,
-                at: at.clone(),
-                message: format!("`{p}` is given and no output reads it: {why}"),
-            });
-        }
-        findings
     }
 }
 
@@ -3018,9 +2777,7 @@ fn finding(a: &Agreed) -> Option<Finding> {
         Agreement::Holds => return None,
         Agreement::Unknown { why } => (A007, format!("{}: unknown, {why}", a.against)),
         Agreement::Endless { at, fault } => {
-            // The function compared, unless an example of a part's.
-            let here = (a.at.names.first().map(String::as_str) != Some("examples"))
-                .then(|| a.at.to_string());
+            let here = Some(a.at.to_string());
             let why = fault.endless(here.as_deref()).unwrap_or_default();
             (A013, format!("{}: unknown, at {}, {why}", a.against, point(at)))
         }
@@ -3042,12 +2799,7 @@ fn finding(a: &Agreed) -> Option<Finding> {
         ),
         Agreement::Fails { at, gives: g, fault: _ } => {
             let against = &a.against;
-            if a.at.names.first().map(String::as_str) == Some("examples") {
-                (
-                    A006,
-                    format!("{against}: the model gives {} at {}{because}", gives(g), point(at)),
-                )
-            } else if a.at.names.len() == 4 {
+            if a.at.names.len() == 4 {
                 match g {
                     Some(_) => (A005, format!("false at {}", point(at))),
                     None => (A005, format!("no value at {}{because}", point(at))),
@@ -3059,7 +2811,7 @@ fn finding(a: &Agreed) -> Option<Finding> {
                     A003,
                     format!("{against}: false at {}, giving {}{because}", point(at), gives(g)),
                 )
-            } else if against.starts_with("example") {
+            } else if crate::model::Fact::is_named(against) {
                 (
                     A002,
                     format!("{against}: the body gives {} at {}{because}", gives(g), point(at)),
@@ -3408,7 +3160,7 @@ fn static_gaps(model: &Model) -> Vec<Finding> {
             let mut dropped: Vec<(String, String)> = Vec::new();
             failures_dropped(body, &BTreeMap::new(), &mut dropped);
             for (g, arm) in dropped {
-                let tried = f.examples.iter().any(|e| {
+                let tried = f.facts.iter().any(|e| {
                     e.given.0.iter().any(|(h, _, v)| {
                         *h == g && matches!(v, Value::Variant(en, i, _) if en.variants.get(*i).is_some_and(|(n, _)| n == "Err"))
                     })

@@ -2,9 +2,10 @@
 //! calls the run makes to functions with no body, `then 2,
 //! Disk::write("a.txt", "ab")`, or the calls alone. Each listed call is
 //! made at least once, `_` any argument; calls not listed are not
-//! compared. In examples, agree runs the row (A011 when one is not
-//! made); in the store, a call the model's run does not make is against
-//! it.
+//! compared. In facts, agree runs the row (A011 when one is not made);
+//! a test of an `evals` block says its calls by a route (`then at least
+//! 1 Disk::write(_, _);`); in the store, a call the model's run does not
+//! make is against it.
 
 /// The ties of this file's models, as their store writes them.
 const TIES: &str = "tie Notes::save at \"src/lib.rs/save\";";
@@ -26,10 +27,10 @@ subject Notes {
     fn save(n: [~char]) -> r: integer {
         if n == \"\" { 0 } else { write(\"a.txt\", n); n.len() }
     } where {
-        examples { ROWS }
+        ROWS
     }
-}
-examples { WHOLE }";
+    WHOLE
+}";
 
 fn with(rows: &str, whole: &str) -> String {
     MODEL.replace("ROWS", rows).replace("WHOLE", whole)
@@ -47,11 +48,14 @@ fn shown(text: &str) -> Vec<String> {
     all
 }
 
-const GOOD_ROWS: &str = "when (\"ab\") then 2, Disk::write(\"a.txt\", \"ab\"),
-            when (\"ab\") then write(_, \"ab\"),
-            (\"\") -> 0";
-const GOOD_WHOLE: &str = "when Notes::save(\"xy\") then 2, Disk::write(\"a.txt\", _),
-    when Notes::save(\"\") then 0";
+const GOOD_ROWS: &str = "fact when (\"ab\") then 2, Disk::write(\"a.txt\", \"ab\");
+        fact when (\"ab\") then write(_, \"ab\");
+        fact (\"\") -> 0;";
+const GOOD_WHOLE: &str = "evals whole {
+        stub Disk;
+        test written { when let r = Notes::save(\"xy\"); then r == 2; then at least 1 Disk::write(\"a.txt\", _); }
+        test empty { when let r = Notes::save(\"\"); then r == 0; }
+    }";
 
 #[test]
 fn calls_the_run_makes_hold() {
@@ -61,16 +65,14 @@ fn calls_the_run_makes_hold() {
 #[test]
 fn a_call_not_made_is_a011() {
     let f = shown(&with(
-        "when (\"\") then 0, Disk::write(\"a.txt\", \"\"), when (\"ab\") then write(\"b.txt\", _)",
-        "when Notes::save(\"\") then Disk::write(_, _), when Notes::save(\"ab\") then Disk::append(_, _)",
+        "fact when (\"\") then 0, Disk::write(\"a.txt\", \"\"); fact when (\"ab\") then write(\"b.txt\", _);",
+        "",
     ));
     assert_eq!(
         f,
         [
-            "finding[A011]: example 0: the call `Disk::write(\"a.txt\", \"\")`: the run does not make it; it calls no function with no body\n --> Notes::save",
-            "finding[A011]: example 1: the call `Disk::write(\"b.txt\", _)`: the run does not make it; it calls `Disk::write(\"a.txt\", \"ab\")`\n --> Notes::save",
-            "finding[A011]: the call `Disk::write(_, _)`: the run does not make it; it calls no function with no body\n --> examples::0",
-            "finding[A011]: the call `Disk::append(_, _)`: the run does not make it; it calls `Disk::write(\"a.txt\", \"ab\")`\n --> examples::1",
+            "finding[A011]: fact 0: the call `Disk::write(\"a.txt\", \"\")`: the run does not make it; it calls no function with no body\n --> Notes::save",
+            "finding[A011]: fact 1: the call `Disk::write(\"b.txt\", _)`: the run does not make it; it calls `Disk::write(\"a.txt\", \"ab\")`\n --> Notes::save",
         ]
     );
 }
@@ -78,33 +80,23 @@ fn a_call_not_made_is_a011() {
 #[test]
 fn a_call_not_of_the_environment_is_m022() {
     for (call, starts) in [
-        ("Notes::save(\"x\")", "error[M022]: example 0: `Notes::save(\"x\")` in `then` is not a call to a function with no body"),
-        ("Disk::write(\"x\")", "error[M022]: example 0: `Disk::write(\"x\")` in `then`"),
-        ("Disk::write(1, \"x\")", "error[M022]: example 0: `Disk::write(1, \"x\")` in `then`"),
-        ("Disk::erase(\"x\")", "error[M022]: example 0: `Disk::erase(\"x\")` in `then`"),
+        ("Notes::save(\"x\")", "error[M022]: fact 0: `Notes::save(\"x\")` in `then` is not a call to a function with no body"),
+        ("Disk::write(\"x\")", "error[M022]: fact 0: `Disk::write(\"x\")` in `then`"),
+        ("Disk::write(1, \"x\")", "error[M022]: fact 0: `Disk::write(1, \"x\")` in `then`"),
+        ("Disk::erase(\"x\")", "error[M022]: fact 0: `Disk::erase(\"x\")` in `then`"),
     ] {
-        let e = shown(&with(&format!("when (\"ab\") then 2, {call}"), GOOD_WHOLE));
+        let e = shown(&with(&format!("fact when (\"ab\") then 2, {call};"), GOOD_WHOLE));
         assert!(e.iter().any(|e| e.starts_with(starts)), "{call}: {e:?}");
     }
-    let e = shown(&with(
-        GOOD_ROWS,
-        "when Notes::save(\"\") then Notes::save(_)",
-    ));
-    assert!(
-        e.iter()
-            .any(|e| e.starts_with("error[M022]: `Notes::save(_)` in `then`")),
-        "{e:?}"
-    );
 }
 
 #[test]
 fn rows_print_as_written_and_read_back() {
-    let m = parse(&with(GOOD_ROWS, GOOD_WHOLE)).unwrap();
+    let m = parse(&with(GOOD_ROWS, "")).unwrap();
     let printed = print(&m);
     for written in [
         "when (\"ab\") then 2, Disk::write(\"a.txt\", \"ab\")",
         "when (\"ab\") then Disk::write(_, \"ab\")",
-        "when Notes::save(\"xy\") then 2, Disk::write(\"a.txt\", _)",
     ] {
         assert!(printed.contains(written), "{written} in {printed}");
     }
@@ -130,7 +122,7 @@ subject Notes {
     let m = parse(text).unwrap();
     let m = mitra_lang::store::tied(&m, TIES).unwrap().0;
     let notes = m.parts.iter().find(|p| p.name == "Notes").unwrap();
-    assert_eq!(notes.functions[0].examples.len(), 3);
+    assert_eq!(notes.functions[0].facts.len(), 3);
     assert_eq!(shown(text), Vec::<String>::new());
 }
 
@@ -272,4 +264,21 @@ measure when Notes::save(\"cd\") then 2, Disk::append(_, _) by \"test:t\";",
         of(&v, "correct(Notes::save, (\"cd\"))"),
         Verdict::Contradicted { .. }
     ));
+}
+
+/// A test of an `evals` block says the calls its run makes by a route;
+/// one the run breaks is said, by the test's name.
+#[test]
+fn a_route_of_a_test_the_run_breaks_is_said() {
+    let f = shown(&with(
+        GOOD_ROWS,
+        "evals whole {
+        stub Disk;
+        test none { when let r = Notes::save(\"\"); then at least 1 Disk::write(_, _); }
+    }",
+    ));
+    assert_eq!(
+        f,
+        ["finding[A023]: the scenario of test `none`: the route `at least 1 Disk::write(_, _)`: the run breaks `at least 1 Disk::write(_, _)`; the calls to functions with no body it made, in order: none\n --> Notes::none"]
+    );
 }

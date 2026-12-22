@@ -12,8 +12,8 @@ use mitra_lang::expression::{eval, Expression};
 use mitra_lang::judgement::{self, Opinion, Prop, State, Taking};
 use mitra_lang::location::Location;
 use mitra_lang::model::{
-    calls, contract_claims, judgement, leaves, levels, props, Claim, Contract, Ensure, Example,
-    Function, Implements, Kind, Law, Level, Model, ModelExample, Part, Path, Record, Require, Rule,
+    calls, contract_claims, judgement, leaves, levels, props, Claim, Contract, Ensure, Fact,
+    Function, Implements, Kind, Law, Level, Model, Part, Path, Record, Require, Rule,
     Signature, Source, Term, Tie, Use,
 };
 use mitra_lang::simulation::{
@@ -56,7 +56,7 @@ fn function(name: &str, takes: &str, gives: (&str, Type)) -> Function {
         takes: vec![(takes.to_string(), Type::Real)],
         gives: (gives.0.to_string(), gives.1),
         body: None,
-        examples: vec![],
+        facts: vec![],
         claims: vec![],
         rules: vec![],
         ranges: Default::default(),
@@ -93,6 +93,7 @@ fn sun() -> Part {
         idle_uses: vec![],
         tests: vec![],
         worlds: vec![],
+        evals: vec![],
         enums: vec![],
         name: "sun".to_string(),
         kind: Kind::Environment,
@@ -156,11 +157,12 @@ fn stone() -> Part {
     speed.claims = vec![claim("slow", under("v2", 400))];
     // What it gives at 5 m: 2·9.81·5.
     let real = |n, d| Value::Real(Rational::new(n, d).unwrap());
-    speed.examples = vec![Example {
+    speed.facts = vec![Fact {
         takes: vec![real(5, 1)],
         gives: Some(real(981, 10)),
         given: Default::default(),
         effects: Default::default(),
+        origin: None,
     }];
     Part {
         inner: vec![],
@@ -169,6 +171,7 @@ fn stone() -> Part {
         idle_uses: vec![],
         tests: vec![],
         worlds: vec![],
+        evals: vec![],
         enums: vec![],
         name: "stone".to_string(),
         kind: Kind::Subject,
@@ -199,7 +202,6 @@ fn fall() -> Model {
     Model {
         parts: vec![sun(), stone()],
         contracts: vec![],
-        examples: vec![],
         ties: vec![Tie {
             item: path("stone::drop"),
             at: Location::at(&["lab", "tower", "stone"]),
@@ -650,13 +652,14 @@ fn each_error_is_found() {
         (
             "M015 at stone::speed",
             Box::new(|m| {
-                let row = Example {
+                let row = Fact {
                     takes: vec![Value::Truth(true)],
                     gives: Some(Value::Real(Rational::integer(0))),
                     given: Default::default(),
                     effects: Default::default(),
+                    origin: None,
                 };
-                m.parts[1].functions[1].examples.push(row);
+                m.parts[1].functions[1].facts.push(row);
             }),
         ),
         (
@@ -682,14 +685,6 @@ fn each_error_is_found() {
             }),
         ),
         (
-            "M021 at examples::0",
-            Box::new(|m| m.examples.push(example(&[], &[("stone::speed::h", 5)]))),
-        ),
-        (
-            "M022 at examples::0",
-            Box::new(|m| m.examples.push(example(&[], &[("stone::speed::v2", 98)]))),
-        ),
-        (
             "M023 at stone::drop::everywhere",
             Box::new(|m| {
                 let mut everywhere = rule("everywhere", &[], "stone::drop::slow");
@@ -700,12 +695,13 @@ fn each_error_is_found() {
         (
             "M024 at stone::speed",
             Box::new(|m| {
-                let at = m.parts[1].functions[1].examples[0].takes.clone();
-                m.parts[1].functions[1].examples.push(Example {
+                let at = m.parts[1].functions[1].facts[0].takes.clone();
+                m.parts[1].functions[1].facts.push(Fact {
                     takes: at,
                     gives: Some(Value::Real(Rational::integer(99))),
                     given: Default::default(),
                     effects: Default::default(),
+                    origin: None,
                 })
             }),
         ),
@@ -727,13 +723,9 @@ fn each_error_is_found() {
     assert_eq!(
         digits("subject d {\n    fn f(a: 0..=9) -> b: 0..=9 where { fact (12) -> 1; fact (1) -> 10; }\n}"),
         [
-            "error[M026]: example 0 has `a` = 12, outside its range 0..=9\n --> d::f",
-            "error[M026]: example 1 has `b` = 10, outside its range 0..=9\n --> d::f",
+            "error[M026]: fact 0 has `a` = 12, outside its range 0..=9\n --> d::f",
+            "error[M026]: fact 1 has `b` = 10, outside its range 0..=9\n --> d::f",
         ]
-    );
-    assert_eq!(
-        digits("subject d {\n    fn f(a: 0..=9) -> b: integer { a }\n}\nexamples { (d::f::a = 10) -> d::f::b = 10 }"),
-        ["error[M026]: `d::f::a` = 10, outside its range 0..=9\n --> examples::0"]
     );
     // Enums and records no value fits (M027), and no M003 beside them.
     assert_eq!(
@@ -747,6 +739,12 @@ fn each_error_is_found() {
         ]
     );
     given.extend(["M025".to_string(), "M026".to_string(), "M027".to_string()]);
+    // A given of a row not as its function takes (M022).
+    assert_eq!(
+        digits("environment Disk {\n    fn small(n: integer) -> r: integer;\n}\nsubject R {\n    use Disk::small;\n    fn route(n: integer) -> r: integer { small(n) } where {\n        fact given Disk::small(true) -> 30 when (3) then 30;\n    }\n}"),
+        ["error[M022]: fact 0: `Disk::small(true) -> 30` in `given` is not what a function with no body or a partial body of the model gives, by its whole path, as it takes and gives\n --> R::route"]
+    );
+    given.push("M022".to_string());
     // A set of a rule whose range holds no point (M034), as Clippy's
     // `reversed_empty_ranges`.
     assert_eq!(
@@ -760,7 +758,7 @@ fn each_error_is_found() {
     // Parts holding parts (M028, M029) and methods (M030).
     assert_eq!(
         digits("subject A {\n    fn f(x: integer) -> y: integer { x }\n    subject B { ensure e: \"e\"; }\n}"),
-        ["error[M028]: `A` holds parts, and also a function: a part holding parts holds only them, requires, ensures and examples; move the rest into one of its parts\n --> A"]
+        ["error[M028]: `A` holds parts, and also a function: a part holding parts holds only them, requires, ensures and evals; move the rest into one of its parts\n --> A"]
     );
     assert_eq!(
         digits("subject C { ensure c: \"c\"; }\nsubject A {\n    ensure a: \"a\" from (C::c);\n    subject B { ensure e: \"e\"; }\n}"),
@@ -814,6 +812,7 @@ fn each_error_is_found() {
         .iter()
         .filter(|e| e.code.suit == Suit::Model && !e.retired);
     let listed: Vec<String> = listed.map(|e| e.code.to_string()).collect();
+    given.sort();
     assert_eq!(given, listed);
     // A term that names a function is no proposition.
     let function = changed(|m| m.parts[1].functions[0].rules[0].premises[0] = at("stone::speed"));
@@ -1246,15 +1245,16 @@ fn rules_sharing_rules_stay_small() {
 #[test]
 fn examples_are_of_their_function() {
     let real = |n: i64, d: i64| Value::Real(Rational::new(n, d).unwrap());
-    let row = |takes: Vec<Value>, gives: Value| Example {
+    let row = |takes: Vec<Value>, gives: Value| Fact {
         takes,
         gives: Some(gives),
         given: Default::default(),
         effects: Default::default(),
+        origin: None,
     };
     let mut model = fall();
     model.parts[0].functions[0]
-        .examples
+        .facts
         .push(row(vec![], real(1000, 1)));
     assert_eq!(check(&model), vec![]);
     let level = |at: &str| levels(&model).into_iter().find(|(p, _)| *p == path(at));
@@ -1266,7 +1266,7 @@ fn examples_are_of_their_function() {
         level("stone::speed"),
         Some((path("stone::speed"), Level::Total))
     );
-    let speed = |r: Example| changed(move |m| m.parts[1].functions[1].examples.push(r));
+    let speed = |r: Fact| changed(move |m| m.parts[1].functions[1].facts.push(r));
     let wrong = ["M015 at stone::speed"];
     assert_eq!(speed(row(vec![], real(1, 1))), wrong);
     assert_eq!(speed(row(vec![real(5, 1), real(5, 1)], real(1, 1))), wrong);
@@ -1289,14 +1289,14 @@ fn examples_are_of_their_function() {
         let mut still = function("still", "h", ("v", Type::Real));
         still.takes[0].1 = Type::Record(opaque.clone());
         let value = Value::Record(opaque.clone(), vec![]);
-        still.examples.push(row(vec![value.clone()], real(0, 1)));
+        still.facts.push(row(vec![value.clone()], real(0, 1)));
         // Nor within a tuple.
         let mut pair = function("calm_pair", "h", ("v", Type::Real));
         let Type::Record(one) = tuple(vec![Type::Record(opaque)]) else {
             unreachable!()
         };
         pair.takes[0].1 = Type::Record(one.clone());
-        pair.examples
+        pair.facts
             .push(row(vec![Value::Record(one, vec![value])], real(0, 1)));
         m.parts[1].functions.extend([still, pair]);
     });
@@ -1432,17 +1432,6 @@ fn fits(contract: &str, t: Type, function: &str) -> Implements {
 }
 fn number(n: i64) -> Value {
     Value::Real(Rational::integer(n))
-}
-fn example(inputs: &[(&str, i64)], outputs: &[(&str, i64)]) -> ModelExample {
-    let side = |ports: &[(&str, i64)]| ports.iter().map(|(p, n)| (path(p), number(*n))).collect();
-    ModelExample {
-        given: Default::default(),
-        effects: Default::default(),
-        when: None,
-        within: None,
-        inputs: side(inputs),
-        outputs: side(outputs),
-    }
 }
 /// `correct(f, point)`, or `correct(f, x)` for `x` bound around it.
 fn correct(f: &str, point: Option<Vec<Value>>) -> Prop {
@@ -1606,11 +1595,12 @@ fn no_function_calls_itself() {
     let mut model = fall();
     model.parts[1].uses.push(uses("sun", &["light"]));
     model.parts[1].functions[1].body = Some(times_light("sun::light"));
-    model.parts[0].functions[0].examples.push(Example {
+    model.parts[0].functions[0].facts.push(Fact {
         takes: vec![],
         gives: Some(number(2)),
         given: Default::default(),
         effects: Default::default(),
+        origin: None,
     });
     let library = Arc::new(calls(&model).unwrap());
     let exact = Exact {
@@ -1760,75 +1750,6 @@ fn contracts_are_checked_once_and_fitted() {
         .push(fits("Monotone", Type::Real, "light"));
     assert_eq!(check(&model), vec![]);
     assert_eq!(levels(&model)[0], (path("sun::light"), Level::Partial));
-}
-
-/// Examples of the model as a whole, end to end: inputs on what
-/// functions take, or on what one with no body gives; outputs on what
-/// functions give, each argument given.
-#[test]
-fn model_examples_name_inputs_and_outputs() {
-    let lit = |m: &mut Model| {
-        m.parts[1].uses.push(uses("sun", &["light"]));
-        m.parts[1].functions[1].body = Some(times_light("sun::light"));
-    };
-    let fine = changed(|m| {
-        lit(m);
-        m.examples.push(example(
-            &[("sun::light::w", 2), ("stone::speed::h", 5)],
-            &[("stone::speed::v2", 196)],
-        ));
-    });
-    assert_eq!(fine, Vec::<String>::new());
-    // An output of its own: the sun's light, which takes nothing.
-    let lit_up = vec![("sun::light::w", 2)];
-    for (inputs, outputs, expected) in [
-        // An input the model computes; an output it takes; a name of nothing.
-        (
-            vec![("stone::speed::v2", 1), ("stone::speed::h", 1)],
-            lit_up.clone(),
-            "M021",
-        ),
-        (
-            vec![("stone::speed::h", 1)],
-            vec![("stone::speed::h", 1)],
-            "M021",
-        ),
-        (vec![("stone::speed::x", 1)], lit_up.clone(), "M021"),
-        (vec![("stone::speed", 1)], lit_up.clone(), "M021"),
-        (
-            vec![("stone::speed::h", 1), ("stone::speed::h", 2)],
-            lit_up.clone(),
-            "M021",
-        ),
-        // No output; a port on both sides.
-        (vec![("stone::speed::h", 1)], vec![], "M021"),
-        (lit_up.clone(), lit_up.clone(), "M021"),
-        // What a function with no body gives, at no point.
-        (vec![("stone::drop::v", 1)], lit_up.clone(), "M022"),
-    ] {
-        let got = changed(|m| {
-            lit(m);
-            m.examples.push(example(&inputs, &outputs));
-        });
-        // One error or more, each of the code: an output that is what a
-        // function takes is on both sides too.
-        let wanted = format!("{expected} at examples::0");
-        assert!(
-            !got.is_empty() && got.iter().all(|g| g == &wanted),
-            "{inputs:?} {outputs:?}: {got:?}"
-        );
-    }
-    let typed = changed(|m| {
-        m.examples.push(ModelExample {
-            given: Default::default(),
-            effects: Default::default(),
-            when: None,
-            within: None,
-            inputs: vec![(path("stone::speed::h"), Value::Truth(true))],
-            outputs: vec![(path("sun::light::w"), number(2))],
-        });
-    });
-    assert_eq!(typed, ["M022 at examples::0"]);
 }
 
 /// A rule writes where functions of its part are correct: at a point,

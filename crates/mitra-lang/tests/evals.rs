@@ -32,12 +32,12 @@ fn each_test_is_a_function_with_its_rows_and_facts_are_rows() {
     let timer = model.parts.iter().find(|p| p.name == "Timer").unwrap();
     assert_eq!(timer.tests, ["five", "table", "clock_moved"]);
     let f = |n: &str| timer.functions.iter().find(|f| f.name == n).unwrap();
-    assert_eq!(f("twice").examples.len(), 2);
-    assert_eq!(f("five").examples.len(), 1);
-    assert_eq!(f("table").examples.len(), 3, "one row per line");
+    assert_eq!(f("twice").facts.len(), 2);
+    assert_eq!(f("five").facts.len(), 1);
+    assert_eq!(f("table").facts.len(), 3, "one row per line");
     assert_eq!(f("table").takes.len(), 2);
     // The test's given replaced the background's on the same call.
-    assert_eq!(f("clock_moved").examples[0].given.0.len(), 1);
+    assert_eq!(f("clock_moved").facts[0].given.0.len(), 1);
     // `from (timing)` is each test of the block.
     let from = &timer.ensures[0].from;
     let paths: Vec<String> = from[0].iter().map(Path::to_string).collect();

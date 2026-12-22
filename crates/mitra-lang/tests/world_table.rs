@@ -22,10 +22,14 @@ subject Tree {
 subject Day {
     use Clock::hour;
     fn span(a: integer, b: integer) -> s: integer { hour(b) - hour(a) }
-}
-examples {
-    given Clock::hour(1) -> 9, Clock::hour(2) -> 17
-    when Day::span(1, 2) then 8
+    evals spanning {
+        stub Clock;
+        test eight {
+            given Clock::hour(1) -> 9, Clock::hour(2) -> 17;
+            when let s = Day::span(1, 2);
+            then s == 8;
+        }
+    }
 }
 ";
 
@@ -33,7 +37,8 @@ const TIES: &str = "tie Clock::hour at \"lab/clock\";
 tie Clock::tide at \"lab/tide\";
 tie Clock::size at \"lab/size\";
 tie Tree at \"lab/tree\";
-tie Day::span at \"src/lib.rs/span\";";
+tie Day::span at \"src/lib.rs/span\";
+tie Day::eight at \"tests/day.rs/eight\";";
 
 fn model() -> Model {
     let m = parse(MODEL).unwrap_or_else(|e| panic!("{e:?}"));
@@ -63,20 +68,26 @@ fn a_function_called_at_two_points_is_a_table() {
     assert_eq!(m.world.0, vec![("Clock::hour".to_string(), vec![int(1)], int(9)), ("Clock::hour".to_string(), vec![int(2)], int(17)),]);
     // Printed back as read.
     assert_eq!(print_store(&ledger), store);
-    // Measured: the model's example taken, nothing left unread.
+    // Nothing left unread.
     let e = explain(&model(), &ledger, &Settings::default());
     let shown: Vec<String> = e.findings.iter().map(|f| f.to_string()).collect();
     assert!(shown.iter().all(|f| !f.contains("X004") && !f.contains("X005")), "{shown:?}");
-    assert_eq!(e.e2e, vec![(Path::to(&["examples", "0"]), true)]);
+    // The test, run on the system in the same world: taken.
+    let store = "measure given Clock::hour(1) -> 9, Clock::hour(2) -> 17 when Day::eight() then true by \"test:a\";\n";
+    let (ledger, findings) = read(store);
+    assert_eq!(findings, Vec::<String>::new());
+    let e = explain(&model(), &ledger, &Settings::default());
+    assert_eq!(e.e2e, vec![(Path::to(&["Day", "eight"]), true)]);
     assert!(e.verdicts.iter().all(|v| !matches!(v.verdict, Verdict::Contradicted { .. })));
 }
 
 #[test]
 fn a_table_that_disagrees_is_a_contradiction() {
-    let (ledger, findings) = read("measure given Clock::hour(1) -> 9, Clock::hour(2) -> 17 when Day::span(1, 2) then 7 by \"test:a\";");
+    let (ledger, findings) = read("measure given Clock::hour(1) -> 9, Clock::hour(2) -> 17 when Day::eight() then false by \"test:a\";");
     assert_eq!(findings, Vec::<String>::new());
     let e = explain(&model(), &ledger, &Settings::default());
-    assert_eq!(e.e2e, vec![(Path::to(&["examples", "0"]), false)]);
+    // Run on the system, and failed there.
+    assert_eq!(e.e2e, vec![(Path::to(&["Day", "eight"]), true)]);
     assert!(e.verdicts.iter().any(|v| matches!(v.verdict, Verdict::Contradicted { .. })));
 }
 

@@ -83,18 +83,18 @@ fn explain_and_asks_end_with_the_ladder() {
 fn a_blocking_ask_exits_with_3() {
     let dir = std::env::temp_dir().join(format!("mitra-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("model.mitra"), "subject Sign {\n    fn sign(n: integer) -> s: integer { if n < 0 { -1 } else { 1 } }\n}\nexamples {\n    when Sign::sign(5) then 1\n}\n").unwrap();
+    std::fs::write(dir.join("model.mitra"), "subject Sign {\n    fn sign(n: integer) -> s: integer { if n < 0 { -1 } else { 1 } }\n    evals signs {\n        test five { when let s = Sign::sign(5); then s == 1; }\n    }\n}\n").unwrap();
     let model = dir.join("model.mitra");
     let model = model.to_str().unwrap();
     std::fs::write(dir.join("mitra.toml"), "").unwrap();
     let (code, out) = mitra(&["asks", model, "--no-test"]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("ask[X021]: end to end example 0"), "{out}");
+    assert!(out.contains("ask[X021]: the test `five` was never run on the system"), "{out}");
     std::fs::write(dir.join("mitra.toml"), "[explain]\ne2e = \"blocking\"\n").unwrap();
     let (code, out) = mitra(&["asks", model, "--no-test"]);
     assert_eq!(code, 3, "{out}");
-    assert!(out.contains("ask[X021, blocking]: end to end example 0"), "{out}");
-    assert!(out.contains("  = help: a test of the system: when Sign::sign(5) then 1"), "{out}");
+    assert!(out.contains("ask[X021, blocking]: the test `five`"), "{out}");
+    assert!(out.contains("  = help: a test of the system: tied `// mitra: implements Sign::five`, printing each row it plays"), "{out}");
     let (code, _) = mitra(&["explain", model, "--no-test"]);
     assert_eq!(code, 3);
 }
@@ -537,8 +537,8 @@ fn the_assistant_rows_end_to_end() {
     let system = dir.join("src/system.mitra");
     let text = std::fs::read_to_string(&system).unwrap();
     let wrong = text.replacen(
-        "then (reply: Reply { text: \"hi\" }",
-        "then (reply: Reply { text: \"ho\" }",
+        "let want_reply: Reply = Reply { text: \"hi\" };",
+        "let want_reply: Reply = Reply { text: \"ho\" };",
         1,
     );
     assert_ne!(wrong, text);
@@ -546,7 +546,7 @@ fn the_assistant_rows_end_to_end() {
     let (_, out) = mitra(&["check", system.to_str().unwrap()]);
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(
-        out.contains("finding[A006]: `Harness::serve::out`"),
+        out.contains("finding[A002]: the scenario of test `frontier`"),
         "{out}"
     );
 }

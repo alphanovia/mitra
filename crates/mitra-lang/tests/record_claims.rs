@@ -211,9 +211,10 @@ subject Span {
     fn first(p: Pair) -> s: Span { p.a } where {
         fact (Pair { a: Span { lo: 0, hi: 1 }, b: Span { lo: 2, hi: 1 } }) -> Span { lo: 0, hi: 1 };
     }
-}
-examples {
-    given Ruler::measure() -> Span { lo: 9, hi: 8 } when Span::read() then 1
+    evals reading {
+        stub Ruler;
+        test nine { given Ruler::measure() -> Span { lo: 9, hi: 8 }; when let w = Span::read(); then w == -1; }
+    }
 }";
 
 /// Every value written in a row, at any depth, against its record's
@@ -223,10 +224,10 @@ fn a_value_written_in_a_row_is_checked() {
     let out = said(ROWS);
     let a012: Vec<&String> = out.iter().filter(|f| f.contains("A012")).collect();
     let expect = [
-        "finding[A012]: example 0: `p` = Span { lo: 2, hi: 1 } breaks record claim `Span::ordered`\n --> Span::first",
-        "finding[A012]: example 0: `Ruler::measure()` = Span { lo: 5, hi: 0 } breaks record claim `Span::ordered`\n --> Span::read",
-        "finding[A012]: example 0: `s` = Span { lo: 3, hi: 1 } breaks record claim `Span::ordered`\n --> Span::width_of",
-        "finding[A012]: `Ruler::measure()` = Span { lo: 9, hi: 8 } breaks record claim `Span::ordered`\n --> examples::0",
+        "finding[A012]: fact 0: `p` = Span { lo: 2, hi: 1 } breaks record claim `Span::ordered`\n --> Span::first",
+        "finding[A012]: the scenario of test `nine`: `Ruler::measure()` = Span { lo: 9, hi: 8 } breaks record claim `Span::ordered`\n --> Span::nine",
+        "finding[A012]: fact 0: `Ruler::measure()` = Span { lo: 5, hi: 0 } breaks record claim `Span::ordered`\n --> Span::read",
+        "finding[A012]: fact 0: `s` = Span { lo: 3, hi: 1 } breaks record claim `Span::ordered`\n --> Span::width_of",
     ];
     // `first` gives a Span its Pair holds: kept, as the Pair was checked
     // where it entered.
@@ -388,22 +389,21 @@ fn records_held_anywhere_in_a_row_are_checked() {
     }
 }
 
-/// What a row of the model says a function gives is checked too.
+/// What a fact says a function gives is checked too.
 #[test]
-fn what_a_model_row_expects_is_checked() {
+fn what_a_fact_expects_is_checked() {
     let out = said(
         "subject Span {
             record { lo: integer, hi: integer } where { claim ordered: self.lo <= self.hi; }
-            fn flip(s: Span) -> r: Span { Span { lo: s.hi, hi: s.lo } }
-        }
-        examples {
-            when Span::flip(Span { lo: 1, hi: 3 }) then Span { lo: 3, hi: 1 }
+            fn flip(s: Span) -> r: Span { Span { lo: s.hi, hi: s.lo } } where {
+                fact (Span { lo: 1, hi: 3 }) -> Span { lo: 3, hi: 1 };
+            }
         }",
     );
     assert!(
         out.iter().any(|f| f.contains("A012")
             && f.contains("Span { lo: 3, hi: 1 }")
-            && f.ends_with("examples::0")),
+            && f.ends_with("Span::flip")),
         "{out:?}"
     );
 }

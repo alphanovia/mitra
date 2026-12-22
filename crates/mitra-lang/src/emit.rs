@@ -729,7 +729,7 @@ pub fn task_id(path: &str) -> String {
 fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (Vec<(String, String, String)>, Vec<String>) {
     let mut facts = vec![];
     let mut untested = vec![];
-    for (k, e) in f.examples.iter().enumerate() {
+    for (k, e) in f.facts.iter().enumerate() {
         let args: Vec<String> = e.takes.iter().map(crate::print::value).collect();
         let gives = e.gives.as_ref().map(crate::print::value).unwrap_or_else(|| "_".to_string());
         let shown = format!("({}) -> {gives}", args.join(", "));
@@ -852,7 +852,7 @@ fn evals_test(cx: &mut Cx, part: &Part, f: &Function, path: &str, tests_impl: &m
     tests_impl.push(it);
     let name = ident(&f.name);
     let worlds: Vec<(String, crate::model::World)> = part.worlds.iter().filter(|(t, _, _)| *t == f.name).map(|(_, e, w)| (e.clone(), w.clone())).collect();
-    for (k, e) in f.examples.iter().enumerate() {
+    for (k, e) in f.facts.iter().enumerate() {
         let shown = format!("{} row {}", f.name, k + 1);
         match world_test(cx, e, &worlds, |cx, items| format!("{}::{name}({})", cx.name(&part.name), items.join(", "))) {
             Ok(code) => task.facts.push((format!("{id}__{k}"), code, shown)),
@@ -865,7 +865,7 @@ fn evals_test(cx: &mut Cx, part: &Part, f: &Function, path: &str, tests_impl: &m
 /// The Rust of a row run on a played world: the environments it plays,
 /// each given as a stub's answer, the call, what it gives, and the
 /// routes its `then` counts. `Err` says why it is not written yet.
-fn world_test(cx: &mut Cx, e: &crate::model::Example, worlds: &[(String, crate::model::World)], call: impl Fn(&mut Cx, Vec<String>) -> String) -> Result<String, String> {
+fn world_test(cx: &mut Cx, e: &crate::model::Fact, worlds: &[(String, crate::model::World)], call: impl Fn(&mut Cx, Vec<String>) -> String) -> Result<String, String> {
     use crate::model::World;
     let mut played: Vec<String> = vec![];
     for (env, w) in worlds {

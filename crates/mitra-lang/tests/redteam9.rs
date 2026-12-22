@@ -1,5 +1,5 @@
-//! Red team, round 9: agree, check (uses, calls, contracts, examples of
-//! the model, rule terms) and evidence. Each test asserts what the docs
+//! Red team, round 9: agree, check (uses, calls, contracts, rule
+//! terms) and evidence. Each test asserts what the docs
 //! promise; each failed on f1cbd14, a defect reproduced, and passes since
 //! the fixes. The section "after the fixes" pins what they added; the
 //! last keeps attacks that held.
@@ -183,28 +183,6 @@ subject s {
         .collect();
     // Each impl, said once: the same error twice is one.
     assert_eq!(errors, ["M020 at s::Bad"]);
-}
-
-/// D6. An example of the model with no output is accepted and compares
-/// nothing; V006 refuses the same shape in a measurement.
-#[test]
-fn d6_an_example_of_the_model_states_an_output() {
-    let text = r#"
-subject stone {
-    fn speed(h: rational) -> v2: rational { 2.0 * h }
-}
-examples {
-    (stone::speed::h = 5.0) -> ()
-}
-"#;
-    let errors: Vec<String> = check(&parse(text).unwrap())
-        .iter()
-        .map(|e| e.code.to_string())
-        .collect();
-    assert!(
-        errors.contains(&"M021".to_string()) || errors.contains(&"M022".to_string()),
-        "{errors:?}"
-    );
 }
 
 /// D7 (doc). "Every comparison the table lists gives Holds, Fails or a
@@ -521,49 +499,6 @@ subject s {
             "A005 at Monotone::rises: every impl of `Monotone` breaks it: `s::g` false at a = 1.0, b = 7.5; `s::inv` no value at a = 0.0, b = 0.0: a division by zero; the claim, or every impl, is to look at",
             "A030 at s::inv: the body has no value at x = 0.0: a division by zero, and no claim nor example says so: guard the inputs, or claim what it gives so the case is read"
         ]
-    );
-}
-
-/// Ignored inputs: an input of an example of the model no output reads is
-/// a finding (A009), and a value of the world given there is compared
-/// with the function's own example at that point.
-#[test]
-fn after_an_input_nothing_reads_is_said() {
-    let text = r#"
-environment sun {
-    fn light() -> w: rational where {
-        fact () -> 850.0;
-    }
-}
-subject stone {
-    use sun::light;
-    fn speed(h: rational) -> v: rational { h * light() }
-    fn half(h: rational) -> v: rational { speed(5.0) / 2.0 }
-    fn other(h: rational) -> v: rational { h }
-}
-examples {
-    (sun::light::w = 900.0, stone::half::h = 1.0, stone::speed::h = 1.0, stone::other::h = 2.0) -> stone::half::v = 2250.0
-}
-"#;
-    let (agreed, findings) = agreed(text);
-    // `stone::half` takes `h` and reads none of it (A021), aside here.
-    let shown: Vec<String> = findings
-        .iter()
-        .filter(|f| f.code.to_string() != "A021")
-        .map(|f| format!("{} {}", f.code, f.message))
-        .collect();
-    assert_eq!(
-        shown,
-        [
-            "A006 `sun::light::w` against example 0 of `sun::light`: the model gives 850.0 at ()",
-            "A009 `stone::other::h` is given and no output reads it: no output calls `stone::other`",
-            "A009 `stone::speed::h` is given and no output reads it: the model computes what `stone::speed` takes where it is called",
-        ]
-    );
-    // The world's value given is the one read.
-    assert_eq!(
-        outcome(&agreed, "examples::0", "`stone::half::v`"),
-        Agreement::Holds
     );
 }
 

@@ -18,22 +18,27 @@
 //! ```
 //!
 //! Each test is read as a function of the part, named after it, and its
-//! scenario as the rows of that function: Mitra already runs rows on the
-//! model and measures them on the system. So the block is rewritten, as
-//! tokens, before the part goes on being read:
+//! scenario as the facts of that function: Mitra already runs facts on
+//! the model and measures them on the system. The block is lowered to
+//! the pieces of that function (`Lowered`): what it takes, its body (the
+//! steps, then one truth per `then`) and one row per line of its table.
+//! The parser reads each piece as it reads a type, a block or a value,
+//! and builds the function; no `fn` is written out, and each token keeps
+//! the place it was written at. `model_refused` above is read as:
 //!
 //! ```text
 //! fn model_refused(f: Factory) -> ok: bool {
 //!     let r = f.run(#q);
 //!     match r { Err(x) => x.stop == Stop::Failed(Failure::ModelRefused), Ok(_d) => false }
 //! } where {
-//!     examples {
-//!         given Machine::probe(_, _) -> Ok(#folder), Mitra::check(#model) -> Err(#why)
+//!     fact given Machine::probe(_, _) -> Ok(#folder), Mitra::check(#model) -> Err(#why)
 //!         when (Factory { budget: Budget { cycles: 3, .. }, .. })
-//!         then true, never Coder::work(_, _, _)
-//!     }
+//!         then true, never Coder::work(_, _, _);
 //! }
 //! ```
+//!
+//! Each of its rows knows where it comes from (`model::Origin`): the
+//! block, the test, the line of the table.
 //!
 //! The steps:
 //! - `given F(args) -> v;` what the world answers. A test's given
@@ -88,14 +93,43 @@ struct Test {
 }
 
 /// The block's name and its tests' names, for `from (block)` in an
-/// ensure; with the tokens it is rewritten into and how many it took.
+/// ensure; each test lowered, and how many tokens the block took.
 pub(crate) struct Rewritten {
     pub block: String,
     pub tests: Vec<String>,
     /// How each environment the block names is played on the system.
     pub worlds: Vec<(String, World)>,
-    pub tokens: Toks,
+    pub lowered: Vec<Lowered>,
     pub taken: usize,
+}
+
+/// A test, as the function of the part it is read as: the pieces the
+/// parser reads one by one (each a type, a block or a value), never a
+/// `fn` written out. Each token keeps the place it was written at.
+pub(crate) struct Lowered {
+    pub name: String,
+    pub at: Pos,
+    /// The table's parameters, then the values `let x: T = v;` sets.
+    pub takes: Vec<(String, Toks)>,
+    /// `bool`, or `(bool, bool)` for two `then`s.
+    pub gives: Toks,
+    /// `{ let …; (t1, t2) }`: the steps, then the truths.
+    pub body: Toks,
+    pub rows: Vec<LoweredRow>,
+}
+
+/// One row of a test: a line of its table, or its one scenario.
+pub(crate) struct LoweredRow {
+    /// The givens, `,` between; empty when none.
+    pub given: Toks,
+    /// One value per input of the test.
+    pub takes: Vec<Toks>,
+    /// `true`, or `(true, true)`: every truth holds.
+    pub gives: Toks,
+    /// The calls the run makes, `never F(_)`, `once …`, `,` between.
+    pub routes: Toks,
+    /// Its line in the table, from 1; `None` for a test with no table.
+    pub line: Option<usize>,
 }
 
 struct Reader<'a> {
@@ -500,9 +534,9 @@ pub(crate) fn rewrite(t: &[(Tok, Pos)]) -> Result<Rewritten> {
         steps.extend(background.iter().cloned());
         steps.extend(test.steps.iter().cloned());
         let steps = expand(&steps, &contexts, 0)?;
-        out.extend(function(test, &steps)?);
+        out.push(function(test, &steps)?);
     }
-    Ok(Rewritten { block, tests: tests.iter().map(|t| t.name.clone()).collect(), worlds, tokens: out, taken: r.i })
+    Ok(Rewritten { block, tests: tests.iter().map(|t| t.name.clone()).collect(), worlds, lowered: out, taken: r.i })
 }
 
 /// A recording's givens: `Binary::run("a", "b") -> Ok(…);`, one per `;`,
@@ -538,9 +572,11 @@ fn recording(file: &str, text: &str, names: &[String]) -> Result<Vec<Step>> {
 }
 
 /// The function a test is read as, with its rows.
-fn function(test: &Test, steps: &[Step]) -> Result<Toks> {
+fn function(test: &Test, steps: &[Step]) -> Result<Lowered> {
     let at = test.at;
-    // Givens, the last on a call winning.
+    // Givens, a later step's on a call winning over an earlier one's
+    // (a test's over its background's); two in one step are both kept,
+    // for check to say (M022).
     let mut givens: Vec<Toks> = vec![];
     let mut inputs: Vec<(String, Toks, Toks)> = vec![];
     let mut body: Toks = vec![];
@@ -550,11 +586,10 @@ fn function(test: &Test, steps: &[Step]) -> Result<Toks> {
     for s in steps {
         match s {
             Step::Given(g) => {
-                for one in split_givens(g) {
-                    let k = key(&one);
-                    givens.retain(|o| key(o) != k);
-                    givens.push(one);
-                }
+                let these = split_givens(g);
+                let keys: Vec<String> = these.iter().map(key).collect();
+                givens.retain(|o| !keys.contains(&key(o)));
+                givens.extend(these);
             }
             Step::Input(x, ty, v) => {
                 inputs.retain(|(y, _, _)| y != x);
@@ -584,97 +619,70 @@ fn function(test: &Test, steps: &[Step]) -> Result<Toks> {
         Some((ps, lines)) => (ps.clone(), lines.clone()),
         None => (vec![], vec![vec![]]),
     };
-    let mut f = vec![word("fn", at), word(&test.name, at), sym("(", at)];
     let takes: Vec<(String, Toks)> = table_ps.iter().cloned().chain(inputs.iter().map(|(x, t, _)| (x.clone(), t.clone()))).collect();
-    for (k, (x, ty)) in takes.iter().enumerate() {
-        if k > 0 {
-            f.push(sym(",", at));
-        }
-        f.push(word(x, at));
-        f.push(sym(":", at));
-        f.extend(ty.iter().cloned());
-    }
-    f.extend([sym(")", at), sym("->", at), word("ok", at), sym(":", at)]);
     let truths = thens.len().max(1);
-    if truths > 1 {
-        f.push(sym("(", at));
-    }
-    for k in 0..truths {
-        if k > 0 {
-            f.push(sym(",", at));
+    let tuple = |item: &str| -> Toks {
+        let mut out = vec![];
+        if truths > 1 {
+            out.push(sym("(", at));
         }
-        f.push(word("bool", at));
-    }
-    if truths > 1 {
-        f.push(sym(")", at));
-    }
-    f.push(sym("{", at));
-    f.extend(body);
+        for k in 0..truths {
+            if k > 0 {
+                out.push(sym(",", at));
+            }
+            out.push(word(item, at));
+        }
+        if truths > 1 {
+            out.push(sym(")", at));
+        }
+        out
+    };
+    let gives = tuple("bool");
+    let mut block = vec![sym("{", at)];
+    block.extend(body);
     if thens.is_empty() {
-        f.push(word("true", at));
+        block.push(word("true", at));
     } else {
         if truths > 1 {
-            f.push(sym("(", at));
+            block.push(sym("(", at));
         }
         for (k, t) in thens.iter().enumerate() {
             if k > 0 {
-                f.push(sym(",", at));
+                block.push(sym(",", at));
             }
-            f.push(sym("(", at));
-            f.extend(t.iter().cloned());
-            f.push(sym(")", at));
+            block.push(sym("(", at));
+            block.extend(t.iter().cloned());
+            block.push(sym(")", at));
         }
         if truths > 1 {
-            f.push(sym(")", at));
+            block.push(sym(")", at));
         }
     }
-    f.extend([sym("}", at), word("where", at), sym("{", at), word("examples", at), sym("{", at)]);
+    block.push(sym("}", at));
+    let mut rows = vec![];
     for (n, line) in lines.iter().enumerate() {
-        if n > 0 {
-            f.push(sym(",", at));
-        }
         // A table's parameters may be named in a given.
         let mut gs = givens.clone();
         for ((p, _), v) in table_ps.iter().zip(line) {
             gs = gs.iter().map(|g| replace(g, p, v)).collect();
         }
-        if !gs.is_empty() {
-            f.push(word("given", at));
-            for (k, g) in gs.iter().enumerate() {
-                if k > 0 {
-                    f.push(sym(",", at));
-                }
-                f.extend(g.iter().cloned());
-            }
-        }
-        f.push(word("when", at));
-        f.push(sym("(", at));
-        let values: Vec<&Toks> = line.iter().chain(inputs.iter().map(|(_, _, v)| v)).collect();
-        for (k, v) in values.iter().enumerate() {
+        let mut given = vec![];
+        for (k, g) in gs.iter().enumerate() {
             if k > 0 {
-                f.push(sym(",", at));
+                given.push(sym(",", at));
             }
-            f.extend(v.iter().cloned());
+            given.extend(g.iter().cloned());
         }
-        f.push(sym(")", at));
-        f.push(word("then", at));
-        if truths > 1 {
-            f.push(sym("(", at));
-        }
-        for k in 0..truths {
+        let takes: Vec<Toks> = line.iter().chain(inputs.iter().map(|(_, _, v)| v)).cloned().collect();
+        let mut rs = vec![];
+        for (k, route) in routes.iter().enumerate() {
             if k > 0 {
-                f.push(sym(",", at));
+                rs.push(sym(",", at));
             }
-            f.push(word("true", at));
+            rs.extend(route.iter().cloned());
         }
-        if truths > 1 {
-            f.push(sym(")", at));
-        }
-        for route in &routes {
-            f.push(sym(",", at));
-            f.extend(route.iter().cloned());
-        }
+        let line = test.table.as_ref().map(|_| n + 1);
+        rows.push(LoweredRow { given, takes, gives: tuple("true"), routes: rs, line });
     }
-    f.extend([sym("}", at), sym("}", at)]);
-    Ok(f)
+    Ok(Lowered { name: test.name.clone(), at, takes, gives, body: block, rows })
 }

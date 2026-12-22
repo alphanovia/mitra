@@ -99,7 +99,7 @@ fn a_place_out_of_range_has_no_value() {
     let out = agreed(&wrong, &Settings::default());
     assert!(
         out.iter()
-            .any(|o| o.contains("example 0: fails at xs = []")),
+            .any(|o| o.contains("fact 0: fails at xs = []")),
         "{out:?}"
     );
     // Read where it has no value, a claim is broken there.
@@ -185,7 +185,7 @@ fn the_type_of_an_empty_sequence_is_told_from_where_it_goes() {
     // a type not told; `None` likewise.
     for row in ["([]) -> 0", "(None) -> 0"] {
         let text = format!(
-            "subject enum Option<T> {{ None, Some(T) }} subject s {{ fn f(x: integer) -> y: integer {{ x }} where {{ examples {{ {row} }} }} }}"
+            "subject enum Option<T> {{ None, Some(T) }} subject s {{ fn f(x: integer) -> y: integer {{ x }} where {{ fact {row}; }} }}"
         );
         let out = errors(&text);
         assert_eq!(out.len(), 1, "{out:?}");

@@ -38,8 +38,8 @@ fn a_row_down_another_path_fails() {
     assert_eq!(
         found,
         [
-            "finding[A014]: example 0: fails: no value for `Disk::big(3)`: the run calls it, and nothing gives it there; give it in the example (`given Disk::big(3) -> …`), or give `Disk::big` a body\n --> R::route",
-            "finding[A015]: example 0: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`\n --> R::route",
+            "finding[A014]: fact 0: fails: no value for `Disk::big(3)`: the run calls it, and nothing gives it there; give it in the example (`given Disk::big(3) -> …`), or give `Disk::big` a body\n --> R::route",
+            "finding[A015]: fact 0: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`\n --> R::route",
         ]
     );
     // The right way round: it holds, and nothing is said.
@@ -47,7 +47,7 @@ fn a_row_down_another_path_fails() {
     assert_eq!(right, Vec::<String>::new());
     // Other arguments to the same function: no value at those.
     let off = findings("    fn route(n: integer) -> r: integer { Disk::small(n + 1) } where {\n        fact given Disk::small(3) -> 30 when (3) then 30;\n    }");
-    assert!(off.iter().any(|f| f.starts_with("finding[A014]: example 0: fails: no value for `Disk::small(4)`")), "{off:?}");
+    assert!(off.iter().any(|f| f.starts_with("finding[A014]: fact 0: fails: no value for `Disk::small(4)`")), "{off:?}");
     assert!(off.iter().any(|f| f.starts_with("finding[A015]")), "{off:?}");
 }
 
@@ -77,7 +77,7 @@ fn what_gives_a_value() {
 fn a_callee_claim_refuses_the_value() {
     assert_eq!(
         findings("    fn e(n: integer) -> r: integer { Disk::neg(n) } where {\n        fact (3) -> 30;\n    }"),
-        ["finding[A017]: example 0: fails: `Disk::neg(3)` has no value here, and the claim `Disk::neg::below` keeps the run from giving 30\n --> R::e"]
+        ["finding[A017]: fact 0: fails: `Disk::neg(3)` has no value here, and the claim `Disk::neg::below` keeps the run from giving 30\n --> R::e"]
     );
     let found = findings("    fn e(n: integer) -> r: integer { Disk::neg(n) } where {\n        fact (3) -> -30;\n    }");
     assert!(found.iter().all(|f| f.starts_with("finding[A014]")) && !found.is_empty(), "{found:?}");
@@ -109,18 +109,18 @@ fn an_input_known_in_part_is_not_one_run() {
     assert!(found.iter().all(|f| !f.starts_with("finding[A014]")), "{found:?}");
 }
 
-/// A row of the whole model is one run too: its outputs fail as a
-/// function's examples do, and a given it never calls is A015.
+/// A test of an `evals` block is one run too: it fails as a function's
+/// facts do, and a given it never calls is A015.
 // mitra: supports agree::examples
 #[test]
-fn a_row_of_the_model_is_one_run() {
-    let text = format!("{DISK}    fn route(n: integer) -> r: integer {{ if n > 10 {{ Disk::small(n) }} else {{ Disk::big(n) }} }}\n}}\nexamples {{\n    given Disk::small(3) -> 30 when R::route(3) then 30\n}}");
+fn a_test_is_one_run() {
+    let text = format!("{DISK}    fn route(n: integer) -> r: integer {{ if n > 10 {{ Disk::small(n) }} else {{ Disk::big(n) }} }}\n    evals routing {{\n        stub Disk;\n        test thirty {{ given Disk::small(3) -> 30; when let r = R::route(3); then r == 30; }}\n    }}\n}}");
     let m = parse(&text).unwrap();
     assert_eq!(check(&m), vec![], "{text}");
     let (_, found) = agree(&m, &Settings::default());
     let found: Vec<String> = found.iter().map(|f| f.to_string()).collect();
-    assert!(found.iter().any(|f| f.starts_with("finding[A014]: `R::route::r`: fails: no value for `Disk::big(3)`")), "{found:?}");
-    assert!(found.iter().any(|f| f.starts_with("finding[A015]: the example: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`")), "{found:?}");
+    assert!(found.iter().any(|f| f.starts_with("finding[A014]: the scenario of test `thirty`: fails: no value for `Disk::big(3)`")), "{found:?}");
+    assert!(found.iter().any(|f| f.starts_with("finding[A015]: the scenario of test `thirty`: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`")), "{found:?}");
     assert!(!found.iter().any(|f| f.starts_with("finding[A007]") || f.starts_with("finding[A009]")), "{found:?}");
 }
 
@@ -137,9 +137,9 @@ fn what_is_not_one_run_stays_unknown() {
     assert_eq!(
         found,
         [
-            "finding[A007]: example 0: unknown, no value for `Disk::small` here\n --> R::f",
-            "finding[A007]: example 0: unknown, no value for the fields of `S` the model does not state (`..`) here\n --> R::g",
-            "finding[A014]: example 0: fails: no value for `Disk::small(4)`: the run calls it, and nothing gives it there; give it in the example (`given Disk::small(4) -> …`), or give `Disk::small` a body\n --> R::h",
+            "finding[A007]: fact 0: unknown, no value for `Disk::small` here\n --> R::f",
+            "finding[A007]: fact 0: unknown, no value for the fields of `S` the model does not state (`..`) here\n --> R::g",
+            "finding[A014]: fact 0: fails: no value for `Disk::small(4)`: the run calls it, and nothing gives it there; give it in the example (`given Disk::small(4) -> …`), or give `Disk::small` a body\n --> R::h",
         ]
     );
 }
@@ -164,27 +164,23 @@ fn shop(rest: &str) -> Vec<String> {
 }
 
 /// Finding 39 F: a value given that a claim of its function refuses is
-/// said, naming both, in each form of example; one a claim cannot decide
+/// said, naming both, in a fact and in a test; one a claim cannot decide
 /// (`_` where the claim reads it) is quiet.
 // mitra: supports agree::givens_kept
 #[test]
 fn a_given_the_callee_rules_out_is_said() {
     assert_eq!(
         shop("    fn f(n: integer) -> t: integer { total(n) } where {\n        fact given Shop::price(3) -> -5 when (3) then -10;\n    }\n}"),
-        ["finding[A018]: example 0: `given Shop::price(3) -> -5` breaks claim `Shop::price::positive`: the world given is one the model rules out\n --> R::f"]
+        ["finding[A018]: fact 0: `given Shop::price(3) -> -5` breaks claim `Shop::price::positive`: the world given is one the model rules out\n --> R::f"]
     );
     assert_eq!(
-        shop("}\nexamples {\n    given Shop::price(3) -> -5 when R::total(3) then -10\n}"),
-        ["finding[A018]: the example: `given Shop::price(3) -> -5` breaks claim `Shop::price::positive`: the world given is one the model rules out\n --> examples::0"]
-    );
-    assert_eq!(
-        shop("}\nexamples {\n    (R::total::n = 3, Shop::price::n = 3, Shop::price::r = -5) -> R::total::t = -10\n}"),
-        ["finding[A018]: `Shop::price::r`: `given Shop::price(3) -> -5` breaks claim `Shop::price::positive`: the world given is one the model rules out\n --> examples::0"]
+        shop("    evals buying {\n        stub Shop;\n        test three { given Shop::price(3) -> -5; when let t = R::total(3); then t == -10; }\n    }\n}"),
+        ["finding[A018]: the scenario of test `three`: `given Shop::price(3) -> -5` breaks claim `Shop::price::positive`: the world given is one the model rules out\n --> R::three"]
     );
     // Its input read too: at 3, 5000 breaks `cap`; at 200 it keeps it.
     let found = shop("    fn f(n: integer) -> t: integer { total(n) } where {\n        fact given Shop::price(3) -> 5000 when (3) then 10000; fact given Shop::price(200) -> 5000 when (200) then 10000;\n    }\n}");
-    assert_eq!(found, ["finding[A018]: example 0: `given Shop::price(3) -> 5000` breaks claim `Shop::price::cap`: the world given is one the model rules out\n --> R::f"]);
+    assert_eq!(found, ["finding[A018]: fact 0: `given Shop::price(3) -> 5000` breaks claim `Shop::price::cap`: the world given is one the model rules out\n --> R::f"]);
     // `_`: `cap` reads `n`, not known, and is quiet; `positive` is not.
     let found = shop("    fn f(n: integer) -> t: integer { total(n) } where {\n        fact given Shop::price(_) -> 5000 when (3) then 10000; fact given Shop::price(_) -> 0 when (4) then 0;\n    }\n}");
-    assert_eq!(found, ["finding[A018]: example 1: `given Shop::price(_) -> 0` breaks claim `Shop::price::positive`: the world given is one the model rules out\n --> R::f"]);
+    assert_eq!(found, ["finding[A018]: fact 1: `given Shop::price(_) -> 0` breaks claim `Shop::price::positive`: the world given is one the model rules out\n --> R::f"]);
 }

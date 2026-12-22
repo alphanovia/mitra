@@ -30,7 +30,7 @@
 //! function to generate is always a test of the code generated for it.
 
 use crate::agree::{Agreed, Agreement};
-use crate::catalogue::{Code, Error, Finding, A001, A002, A003, A004, A005, A006, A013, A017, A018, A023, A024, A025, A030, G001, G002, G003};
+use crate::catalogue::{Code, Error, Finding, A001, A002, A003, A004, A005, A013, A017, A018, A023, A024, A025, A030, G001, G002, G003};
 use crate::expression::Expression;
 use crate::holes::{hole_of, is_hole};
 use crate::model::{Kind, Model, Part, Path};
@@ -95,15 +95,14 @@ pub enum Proof {
 }
 
 /// What a gate finds that stops the writing (the user's V1, 2026-12-19):
-/// the model contradicts itself. A body breaks a claim (A001) or an
-/// example (A002), an example breaks a claim (A003), claims no value
-/// keeps (A004), a contract's law (A005), an example the model does not
-/// give (A006), a loop that never ends (A013), an example a callee's
+/// the model contradicts itself. A body breaks a claim (A001) or a fact
+/// (A002), a fact breaks a claim (A003), claims no value keeps (A004),
+/// a contract's law (A005), a loop that never ends (A013), a fact a callee's
 /// claims refuse (A017), a given breaking its function's claim (A018), a
 /// route broken (A023), a symbolic run breaking a claim (A024), a body
 /// with no value at some inputs, an overflow no claim reads (A030). What
 /// is only undecided is no block: it is tested on the code.
-pub const BLOCKING: [Code; 12] = [A001, A002, A003, A004, A005, A006, A013, A017, A018, A023, A024, A030];
+pub const BLOCKING: [Code; 11] = [A001, A002, A003, A004, A005, A013, A017, A018, A023, A024, A030];
 
 /// The whole plan: the entries (a program each), each step in the model's order, and what
 /// refuses it.
@@ -297,7 +296,7 @@ fn against(model: &Model, part: &Part, name: &str) -> (usize, usize, usize) {
         .filter_map(|i| model.contracts.iter().find(|c| c.name == i.contract))
         .map(|c| c.claims.len())
         .sum();
-    (f.claims.len(), f.examples.len(), laws)
+    (f.claims.len(), f.facts.len(), laws)
 }
 
 /// `g` as a call of the world: a function of an environment, or a

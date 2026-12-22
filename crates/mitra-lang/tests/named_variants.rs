@@ -36,7 +36,7 @@ fn a_variant_names_what_it_holds_and_runs_as_any() {
     let model = parse(STEP).unwrap();
     assert_eq!(check(&model), vec![]);
     let (agreed, _) = agree(&model, &Settings::default());
-    let examples: Vec<_> = agreed.iter().filter(|a| a.against.to_string().contains("example")).collect();
+    let examples: Vec<_> = agreed.iter().filter(|a| a.against.to_string().starts_with("fact")).collect();
     assert_eq!(examples.len(), 5, "{agreed:?}");
     for a in examples {
         assert!(matches!(a.agreement, Agreement::Holds), "{} {}: {:?}", a.at, a.against, a.agreement);
@@ -50,7 +50,7 @@ fn it_is_written_back_as_declared() {
     assert!(printed.contains("enum Step { Move { x: integer, y: integer }, Stop }"), "{printed}");
     let again = parse(&printed).unwrap();
     assert_eq!(print(&again), printed);
-    let v = model.parts[1].functions[1].examples[0].gives.as_ref().unwrap();
+    let v = model.parts[1].functions[1].facts[0].gives.as_ref().unwrap();
     assert_eq!(mitra_lang::print::value(v), "Move { x: 3, y: 0 }");
 }
 

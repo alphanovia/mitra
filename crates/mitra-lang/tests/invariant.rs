@@ -111,7 +111,7 @@ fn n_is_the_length_folded_at_the_end() {
     let found = findings(&model(&wrong));
     assert!(
         found.iter().any(|f| f.starts_with(
-            "finding[A003]: example 0 against claim `counted`: false at xs = [4, 5], giving 3"
+            "finding[A003]: fact 0 against claim `counted`: false at xs = [4, 5], giving 3"
         )),
         "{found:?}"
     );

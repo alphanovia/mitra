@@ -349,13 +349,13 @@ pub const CATALOGUE: &[Entry] = &[
         M020,
         "an impl that does not fit its contract, or names no function",
     ),
-    entry(
+    retired(
         M021,
         "a model example that names no input or output, or states no output",
     ),
     entry(
         M022,
-        "a model example not of its types, or missing an input",
+        "a given or a call of a row not of its function's types",
     ),
     entry(M023, "a correct, all or any a rule cannot write"),
     entry(M024, "two examples at one point that differ"),
@@ -403,11 +403,11 @@ pub const CATALOGUE: &[Entry] = &[
     entry(A003, "an example that breaks a claim"),
     entry(A004, "claims no value keeps together"),
     entry(A005, "a contract claim a function that fits breaks"),
-    entry(A006, "an example of the model the model does not give"),
+    retired(A006, "an example of the model the model does not give"),
     entry(A007, "a comparison not decided"),
     // Now M024: a model with it is not well formed.
     retired(A008, "two examples at one point that differ"),
-    entry(A009, "an input of a model example no output reads"),
+    retired(A009, "an input of a model example no output reads"),
     entry(
         A010,
         "a comparison that holds given the claims of a function with no body",

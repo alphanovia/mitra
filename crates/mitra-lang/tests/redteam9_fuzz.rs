@@ -95,7 +95,7 @@ fn agree_on_finite_domains() {
         let mut r = Rng::new(seed);
         let body = expr(&mut r, 3, false);
         let claims: Vec<String> = (0..1 + r.below(2)).map(|_| expr(&mut r, 3, true)).collect();
-        // The body's value at some points, as examples, a point at times twice.
+        // The body's value at some points, as facts, a point at times twice.
         let text0 = format!(
             "subject s {{ fn f(a: bool, b: bool, p: (bool, bool)) -> r: bool {{ {body} }} }}"
         );
@@ -114,7 +114,7 @@ fn agree_on_finite_domains() {
             let v = eval(&exact, &values(p), &body_e).unwrap();
             let Value::Truth(v) = v else { unreachable!() };
             let row = format!(
-                "({}, {}, ({}, {})) -> {}",
+                "fact ({}, {}, ({}, {})) -> {};",
                 b(p[0]),
                 b(p[1]),
                 b(p[2]),
@@ -131,12 +131,9 @@ fn agree_on_finite_domains() {
             .enumerate()
             .map(|(i, c)| format!("claim c{i}: {c};"))
             .collect();
-        let examples = match rows.is_empty() {
-            true => String::new(),
-            false => format!("examples {{ {} }}", rows.join(", ")),
-        };
+        let facts = rows.join(" ");
         let text = format!(
-            "subject s {{ fn f(a: bool, b: bool, p: (bool, bool)) -> r: bool {{ {body} }} where {{ {} {examples} }} }}",
+            "subject s {{ fn f(a: bool, b: bool, p: (bool, bool)) -> r: bool {{ {body} }} where {{ {} {facts} }} }}",
             claims_text.join(" ")
         );
         let model = parse(&text).unwrap();

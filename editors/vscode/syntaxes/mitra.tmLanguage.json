@@ -93,7 +93,7 @@
       }
     },
     "store": {
-      "comment": "A store's lines (evidence.mitra), and BDD rows of a store or of examples (given, when, then): words the parser reads in place, not keywords.",
+      "comment": "A store's lines (evidence.mitra), and BDD rows of a store, of facts or of evals tests (given, when, then): words the parser reads in place, not keywords.",
       "patterns": [
         { "name": "keyword.other.store.mitra", "match": "^\\s*(measure|review|tie)\\b" },
         { "name": "keyword.other.store.mitra", "match": "\\b(holds|fails|failed)(?=\\s+by\\b)|\\b(seeing)(?=\\s*\")|\\b(count)(?=\\s+\\d)" },
@@ -109,7 +109,7 @@
     },
     "keyword-clause": {
       "name": "keyword.other.clause.mitra",
-      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(require|ensure|claim|rule|examples|fact|evals|steps|where|at|from|by)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
+      "match": "(?<!\\.)(?<!::)(?<!r#)\\b(require|ensure|claim|rule|fact|evals|steps|where|at|from|by)\\b(?!\\s*:(?!:))(?!::)(?!\\s*[}),;])"
     },
     "keyword-control": {
       "name": "keyword.control.mitra",

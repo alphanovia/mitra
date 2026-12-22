@@ -76,8 +76,8 @@ fn an_update_keeps_the_rest_and_an_example_is_compared_on_what_it_states() {
     let found = agreements(HEATER);
     let example = found
         .iter()
-        .find(|(w, _)| w == "example 0")
-        .expect("example 0");
+        .find(|(w, _)| w == "fact 0")
+        .expect("fact 0");
     assert_eq!(example.1, Agreement::Holds, "{found:?}");
     assert!(
         found

@@ -185,7 +185,7 @@ fn a_generic_function_takes_a_function_over_its_type_parameter() {
 // mitra: supports higher::generic_inputs
 #[test]
 fn a_row_of_a_generic_function_runs_the_function_it_names_at_its_types() {
-    let wrong = COUNT.replace("([1, -2, 3], S::is_pos) -> 2, ", "([1, -2, 3], S::is_pos) -> 3, ");
+    let wrong = COUNT.replace("([1, -2, 3], S::is_pos) -> 2; fact ([true", "([1, -2, 3], S::is_pos) -> 3; fact ([true");
     let found = findings(&wrong);
     assert!(
         found.iter().any(|f| f.contains("A002") && f.contains("count<integer><S.is_pos>") && f.contains("gives 2")),

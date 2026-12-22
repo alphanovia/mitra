@@ -5,7 +5,7 @@
 
 use crate::catalogue::{
     Code, Error, M001, M002, M003, M004, M005, M006, M007, M008, M009, M011, M012, M013,
-    M014, M015, M016, M017, M019, M020, M021, M022, M023, M024, M025, M026, M027, M028, M029,
+    M014, M015, M016, M017, M019, M020, M022, M023, M024, M025, M026, M027, M028, M029,
     M030, M031, M032, M033, M034, M035, M036, M037, M038, M039, M040, M041, M042,
 };
 use crate::expression::Reading;
@@ -111,7 +111,7 @@ pub fn check(model: &Model) -> Vec<Error> {
                     ));
                 }
             }
-            let of_types = |e: &crate::model::Example| {
+            let of_types = |e: &crate::model::Fact| {
                 e.takes.len() == function.takes.len()
                     && e.takes
                         .iter()
@@ -121,16 +121,17 @@ pub fn check(model: &Model) -> Vec<Error> {
                         .as_ref()
                         .is_none_or(|v| Exact::default().has_type(v, &function.gives.1))
             };
-            // Each range holds a number (M025); each example lies in them (M026).
+            // Each range holds a number (M025); each fact lies in them (M026).
             errors.extend(empty_ranges(function, &here));
-            for (i, example) in function.examples.iter().enumerate() {
+            for (i, example) in function.facts.iter().enumerate() {
                 let named = function.takes.iter().map(|(n, _)| n).zip(&example.takes);
                 let gives = example.gives.iter().map(|v| (&function.gives.0, v));
                 for (n, v) in named.chain(gives) {
                     if let Some(range) = range_of(function, n) {
                         if !range.holds(v) && matches!(v, Value::Int(_)) {
                             let message = format!(
-                                "example {i} has `{n}` = {}, outside its range {range}",
+                                "{} has `{n}` = {}, outside its range {range}",
+                                example.named(i),
                                 crate::print::value(v)
                             );
                             errors.push(error(M026, &here, message));
@@ -139,7 +140,7 @@ pub fn check(model: &Model) -> Vec<Error> {
                 }
                 let fits = of_types(example);
                 if known && !fits {
-                    let message = format!("example {i} is not of the types of `{}`", function.name);
+                    let message = format!("{} is not of the types of `{}`", example.named(i), function.name);
                     errors.push(error(M015, &here, message));
                 }
                 let given = example.given.0.iter().flat_map(|(_, args, v)| args.iter().flatten().chain([v]));
@@ -147,36 +148,38 @@ pub fn check(model: &Model) -> Vec<Error> {
                 let routes = example.effects.1.iter().flat_map(|r| &r.values);
                 let all = example.takes.iter().chain(&example.gives).chain(given).chain(effects).chain(routes);
                 for message in named_wrong(&index, all) {
-                    errors.push(error(M038, &here, format!("example {i}: {message}")));
+                    errors.push(error(M038, &here, format!("{}: {message}", example.named(i))));
                 }
                 let row = example.takes.iter().chain(&example.gives);
                 if !row.into_iter().all(|v| value_made(&index, v)) {
-                    let message = format!("example {i} makes a record other than as declared");
+                    let message = format!("{} makes a record other than as declared", example.named(i));
                     errors.push(error(M004, &here, message));
                 }
-                // A function gives one value at a point (of examples of
-                // its types: M015 says the rest).
+                // A function gives one value at a point (of facts of its
+                // types: M015 says the rest).
                 // Each later one against the first at its point.
                 // Each row of its world, what a function with no body gave,
                 // as it takes and gives (finding 16).
                 for message in given_wrong(&index, &example.given) {
-                    errors.push(error(M022, &here, format!("example {i}: {message}")));
+                    errors.push(error(M022, &here, format!("{}: {message}", example.named(i))));
                 }
                 for message in effects_wrong(&index, &example.effects) {
-                    errors.push(error(M022, &here, format!("example {i}: {message}")));
+                    errors.push(error(M022, &here, format!("{}: {message}", example.named(i))));
                 }
                 // In one world: two worlds may give two values.
-                let first = function.examples[..i]
+                let first = function.facts[..i]
                     .iter()
                     .all(|e| e.takes != example.takes || e.given != example.given);
-                let others = function.examples.iter().enumerate().skip(i + 1);
+                let others = function.facts.iter().enumerate().skip(i + 1);
                 for (j, other) in others.filter(|(_, o)| first && fits && of_types(o)) {
                     let (Some(a), Some(b)) = (&example.gives, &other.gives) else {
                         continue;
                     };
                     if other.takes == example.takes && other.given == example.given && a != b {
                         let message = format!(
-                            "examples {i} and {j} are both at {}, giving {} and {}",
+                            "{} and {} are both at {}, giving {} and {}",
+                            example.named(i),
+                            other.named(j),
                             crate::print::values(&example.takes),
                             crate::print::value(a),
                             crate::print::value(b),
@@ -273,9 +276,6 @@ pub fn check(model: &Model) -> Vec<Error> {
         }
     }
     // A tie is not the model's: the store's of nothing is R015 (M010 retired).
-    for (i, example) in model.examples.iter().enumerate() {
-        errors.extend(model_example(&index, i, example));
-    }
     errors.extend(entries(model));
     errors.extend(calls_itself(model));
     errors.extend(inductions(model));
@@ -1092,7 +1092,7 @@ pub(crate) fn working(model: &Model, part: &Part) -> bool {
 }
 
 /// M028 for a part holding parts that holds more than parts, requires,
-/// ensures and examples; M030 for each `self` that is not the first of a
+/// ensures and evals; M030 for each `self` that is not the first of a
 /// method of a part with its own record.
 fn nesting(model: &Model, part: &Part, at: &Path) -> Vec<Error> {
     let mut errors = vec![];
@@ -1106,7 +1106,7 @@ fn nesting(model: &Model, part: &Part, at: &Path) -> Vec<Error> {
         }
         // `main`, the program's entry, may sit in the part holding the
         // others, as Rust's `fn main` sits at its crate's root (M041).
-        if part.functions.iter().any(|f| f.name != MAIN) {
+        if part.functions.iter().any(|f| f.name != MAIN && !part.tests.contains(&f.name)) {
             held.push("a function");
         }
         if !part.uses.is_empty() {
@@ -1117,7 +1117,7 @@ fn nesting(model: &Model, part: &Part, at: &Path) -> Vec<Error> {
         }
         if !held.is_empty() {
             let message = format!(
-                "`{}` holds parts, and also {}: a part holding parts holds only them, requires, ensures and examples; move the rest into one of its parts",
+                "`{}` holds parts, and also {}: a part holding parts holds only them, requires, ensures and evals; move the rest into one of its parts",
                 part.name,
                 held.join(", ")
             );
@@ -1834,10 +1834,6 @@ pub(crate) fn misfit(index: &Index, part: &Part, i: &Implements) -> Option<Strin
     None
 }
 
-/// M021 and M022 for the example of the model at `i`: each input what a
-/// function takes, or what one with no body gives; each output what a
-/// function gives; each once, of its type; and each argument of a
-/// function an output or an input reads given.
 /// The range of what `f` takes or gives named `n`, if it has one.
 fn range_of<'f>(f: &'f Function, n: &str) -> Option<&'f simulation::Range> {
     match &f.ranges.gives {
@@ -1864,147 +1860,6 @@ fn empty_ranges(f: &Function, here: &Path) -> Vec<Error> {
         .collect()
 }
 
-fn model_example(index: &Index, i: usize, example: &crate::model::ModelExample) -> Vec<Error> {
-    let at = Path::to(&["examples", &i.to_string()]);
-    let mut errors = Vec::new();
-    // `when f(x)` left as written: `f` is no function taking as many.
-    let named = |f: &Path, n: usize| {
-        index
-            .functions
-            .get(f.to_string().as_str())
-            .is_some_and(|g| g.takes.len() == n)
-    };
-    if let Some((f, args, _)) = example.when.as_ref().filter(|(f, a, _)| !named(f, a.len())) {
-        let message = format!(
-            "`when {f}{}`: `{f}` is no function of the model taking {} arguments",
-            crate::print::values(args),
-            args.len()
-        );
-        errors.push(error(M021, &at, message));
-        return errors;
-    }
-    for message in given_wrong(index, &example.given) {
-        errors.push(error(M022, &at, message));
-    }
-    {
-        let given = example.given.0.iter().flat_map(|(_, args, v)| args.iter().flatten().chain([v]));
-        let effects = example.effects.0.iter().flat_map(|(_, args)| args.iter().flatten());
-        let routes = example.effects.1.iter().flat_map(|r| &r.values);
-        let ports = example.inputs.iter().chain(&example.outputs).map(|(_, v)| v);
-        let when = example.when.iter().flat_map(|(_, args, out)| args.iter().chain(out));
-        let all = ports.chain(when).chain(given).chain(effects).chain(routes);
-        for message in named_wrong(index, all) {
-            errors.push(error(M038, &at, message));
-        }
-    }
-    for message in effects_wrong(index, &example.effects) {
-        errors.push(error(M022, &at, message));
-    }
-    // The function of a port, and the type of the port; whether it is
-    // what the function gives.
-    let port = |p: &Path| -> Option<(&Function, Path, Type, bool)> {
-        let [part, f, name] = p.names.as_slice() else {
-            return None;
-        };
-        let function = *index.functions.get(&format!("{part}::{f}"))?;
-        let takes = function.takes.iter().find(|(n, _)| n == name);
-        match takes {
-            Some((_, t)) => Some((function, Path::to(&[part, f]), t.clone(), false)),
-            None if &function.gives.0 == name => Some((
-                function,
-                Path::to(&[part, f]),
-                function.gives.1.clone(),
-                true,
-            )),
-            None => None,
-        }
-    };
-    if example.outputs.is_empty() && example.effects.0.is_empty() && example.effects.1.is_empty() {
-        let message =
-            "it states no output: an example of the model says what the model gives, or calls";
-        errors.push(error(M021, &at, message.to_string()));
-    }
-    // What the model is given is not what it gives: a value on both
-    // sides would be its own expected value.
-    let outputs: BTreeSet<&Path> = example.outputs.iter().map(|(p, _)| p).collect();
-    for (p, _) in &example.inputs {
-        if outputs.contains(p) {
-            let message =
-                format!("`{p}` is both an input and an output: it would be its own expected value");
-            errors.push(error(M021, &at, message));
-        }
-    }
-    let mut given = BTreeSet::new();
-    let mut needs: Vec<(Path, &Function)> = Vec::new();
-    for (side, ports) in [("input", &example.inputs), ("output", &example.outputs)] {
-        let mut seen = BTreeSet::new();
-        for (p, v) in ports.iter() {
-            let Some((function, f, t, gives)) = port(p) else {
-                errors.push(error(
-                    M021,
-                    &at,
-                    format!("`{p}` is nothing a function takes or gives"),
-                ));
-                continue;
-            };
-            if !seen.insert(p.clone()) {
-                errors.push(error(M021, &at, format!("`{p}` is given twice")));
-            }
-            match (side, gives) {
-                ("input", true) if function.body.is_some() => {
-                    let message = format!("`{p}` is what `{f}` gives, and the model computes it: an output, not an input");
-                    errors.push(error(M021, &at, message));
-                }
-                ("output", false) => {
-                    let message =
-                        format!("`{p}` is what `{f}` takes: an output is what a function gives");
-                    errors.push(error(M021, &at, message));
-                }
-                _ => {}
-            }
-            if side == "input" {
-                given.insert(p.clone());
-            }
-            // What the model must compute: an output, or a value the
-            // world gave, at the point its function was given.
-            if gives && (side == "output" || function.body.is_none()) {
-                needs.push((f, function));
-            }
-            if known(index, &t) && !Exact::default().has_type(v, &t) {
-                errors.push(error(
-                    M022,
-                    &at,
-                    format!("the value of `{p}` is not of its type"),
-                ));
-            }
-            let name = p.names.last().map(String::as_str).unwrap_or_default();
-            if let Some(range) = range_of(function, name) {
-                if matches!(v, Value::Int(_)) && !range.holds(v) {
-                    let message = format!(
-                        "`{p}` = {}, outside its range {range}",
-                        crate::print::value(v)
-                    );
-                    errors.push(error(M026, &at, message));
-                }
-            }
-            if !value_made(index, v) {
-                errors.push(error(
-                    M004,
-                    &at,
-                    format!("the value of `{p}` makes a record other than as declared"),
-                ));
-            }
-        }
-    }
-    for (f, function) in needs {
-        for (name, _) in &function.takes {
-            if !given.contains(&f.then(name)) {
-                errors.push(error(M022, &at, format!("`{f}::{name}` is not given")));
-            }
-        }
-    }
-    errors
-}
 
 /// M023 and M008 for a proposition written in the rule at `at`: where
 /// functions of its part are correct, at points of their arguments, or

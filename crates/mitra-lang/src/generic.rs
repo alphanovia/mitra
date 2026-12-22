@@ -14,7 +14,7 @@
 //!   function keeps the claims, which each row is read against.
 
 use crate::expression::{Arg, Expression};
-use crate::model::{Claim, Example, Function, Law, Model, Signature};
+use crate::model::{Claim, Fact, Function, Law, Model, Signature};
 use crate::simulation::{Bound, Enum, Op, Record, Type, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -230,9 +230,9 @@ pub fn instances(model: &mut Model) {
         }
     }
     // Each row of a generic function, by the types it is written at.
-    let mut rows: BTreeMap<(String, Vec<Type>), Vec<Example>> = BTreeMap::new();
+    let mut rows: BTreeMap<(String, Vec<Type>), Vec<Fact>> = BTreeMap::new();
     for (path, g) in &generics {
-        for e in &g.function.examples {
+        for e in &g.function.facts {
             let mut learnt = BTreeMap::new();
             for ((_, t), v) in g.function.takes.iter().zip(&e.takes) {
                 learn(t, &value_type(model, v), &mut learnt);
@@ -242,7 +242,7 @@ pub fn instances(model: &mut Model) {
             }
             let types = g.types(&learnt);
             let given = g.given(&types, &tables);
-            let row = Example {
+            let row = Fact {
                 takes: e.takes.iter().map(|v| fit_value(v, &given)).collect(),
                 gives: e.gives.as_ref().map(|v| fit_value(v, &given)),
                 ..e.clone()
@@ -256,7 +256,7 @@ pub fn instances(model: &mut Model) {
     for (path, g) in &generics {
         let stand = g.stand_types();
         let mut f = fitter.function(g, &stand, g.function.name.clone(), true);
-        f.examples = rows.remove(&(path.clone(), stand.clone())).unwrap_or_default();
+        f.facts = rows.remove(&(path.clone(), stand.clone())).unwrap_or_default();
         made.insert((path.clone(), stand.clone()), f);
         if g.function.params.iter().any(|(_, b)| *b == Bound::Number) {
             let real: Vec<Type> = g
@@ -291,7 +291,7 @@ pub fn instances(model: &mut Model) {
     }
     for ((path, types), f) in made.iter_mut() {
         if let Some(r) = rows.remove(&(path.clone(), types.clone())) {
-            f.examples.extend(r);
+            f.facts.extend(r);
         }
     }
     // In each part, the function in place of the generic one, the
@@ -503,7 +503,7 @@ impl Fitter<'_> {
             takes: f.takes.iter().map(|(n, t)| (n.clone(), t.given(&given))).collect(),
             gives: (f.gives.0.clone(), f.gives.1.given(&given)),
             body: f.body.as_ref().map(|b| self.fit(b, &given)),
-            examples: vec![],
+            facts: vec![],
             claims: match claims {
                 true => f
                     .claims
@@ -627,7 +627,7 @@ impl Fitter<'_> {
                     .collect(),
                 gives: (sig.gives.0.clone(), sig.gives.1.given(&at)),
                 body: None,
-                examples: vec![],
+                facts: vec![],
                 claims: vec![],
                 rules: vec![],
                 ranges: Default::default(),

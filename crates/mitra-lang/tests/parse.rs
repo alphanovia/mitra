@@ -12,7 +12,7 @@ use mitra_lang::expression::{Arg, Expression};
 use mitra_lang::judgement::{self, Prop, Set};
 use mitra_lang::location::Location;
 use mitra_lang::model::{
-    Claim, Ensure, Example, Function, Kind, Model, Part, Path, Record, Require, Rule, Source, Term,
+    Claim, Ensure, Fact, Function, Kind, Model, Part, Path, Record, Require, Rule, Source, Term,
     Tie,
 };
 use mitra_lang::parse::{parse, parse_prop, parse_row};
@@ -56,7 +56,7 @@ fn function(name: &str, takes: &str, gives: (&str, Type)) -> Function {
         takes: vec![(takes.to_string(), Type::Real)],
         gives: (gives.0.to_string(), gives.1),
         body: None,
-        examples: vec![],
+        facts: vec![],
         claims: vec![],
         rules: vec![],
         ranges: Default::default(),
@@ -93,6 +93,7 @@ fn sun() -> Part {
         idle_uses: vec![],
         tests: vec![],
         worlds: vec![],
+        evals: vec![],
         enums: vec![],
         name: "sun".to_string(),
         kind: Kind::Environment,
@@ -156,11 +157,12 @@ fn stone() -> Part {
     speed.claims = vec![claim("slow", under("v2", 400))];
     // What it gives at 5 m: 2·9.81·5.
     let real = |n, d| Value::Real(Rational::new(n, d).unwrap());
-    speed.examples = vec![Example {
+    speed.facts = vec![Fact {
         takes: vec![real(5, 1)],
         gives: Some(real(981, 10)),
         given: Default::default(),
         effects: Default::default(),
+        origin: None,
     }];
     Part {
         inner: vec![],
@@ -169,6 +171,7 @@ fn stone() -> Part {
         idle_uses: vec![],
         tests: vec![],
         worlds: vec![],
+        evals: vec![],
         enums: vec![],
         name: "stone".to_string(),
         kind: Kind::Subject,
@@ -199,7 +202,6 @@ fn fall() -> Model {
     Model {
         parts: vec![sun(), stone()],
         contracts: vec![],
-        examples: vec![],
         // Its tie is in its store, examples/fall/evidence.mitra.
         ties: vec![],
         arithmetic: Default::default(),
@@ -247,15 +249,16 @@ fn div_reads_checks_and_comes_back() {
         div.takes,
         vec![("a".to_string(), Type::Int), ("b".to_string(), Type::Int)]
     );
-    assert_eq!(div.examples.len(), 4);
+    assert_eq!(div.facts.len(), 4);
     let int = |n: i64| Value::Int(n.into());
     assert_eq!(
-        div.examples[0],
-        Example {
+        div.facts[0],
+        Fact {
             takes: vec![int(6), int(2)],
             gives: Some(int(3)),
             given: Default::default(),
             effects: Default::default(),
+            origin: None,
         }
     );
     // Its tie is in its store, not in the model.
@@ -369,7 +372,7 @@ subject geo {
         rule any_point: flip::back |- flip::pair
             by intro[all x in (a: 0..3): correct(flip, x)](|p| instance[all x in (a: 0..3): correct(flip, x)](reductio[correct(flip, x in (a: 0..3) where a != 1)](flip::back), p));
         fact (Point { y: 2.0, x: 1.0 }) -> Point { x: 2.0, y: 1.0 };
-        fact (Point { x: 0.0, y: 0.0 }) -> Point { x: 0.0, y: 0.0 },;
+        fact (Point { x: 0.0, y: 0.0 }) -> Point { x: 0.0, y: 0.0 };
     }
     fn pair(a: integer, b: (integer, bool)) -> c: Pair;
     fn constant() -> c: rational { (1.5,) }
@@ -384,11 +387,6 @@ subject geo {
     impl Monotone<rational> for rise;
     impl Same<integer, rational> for (later, rise);
     ensure ok: "flip flips" from (flip::back, flip::pair) | (lamp) | (crate::geo);
-}
-
-examples {
-    (geo::later::d = 1, lab::clock::t = 5) -> geo::later::t = 6,
-    (geo::rise::h = 1.0) -> (geo::rise::v = 2.0, geo::rise2::v = 1.0),
 }
 "#;
 
@@ -481,11 +479,11 @@ fn the_text_keeps_what_check_finds() {
     assert!(codes.contains(&"M011 at lab::lit".to_string()), "{codes:?}");
 }
 
-/// Uses, calls, contracts, impls, examples of the model, and
+/// Uses, calls, contracts, impls, and
 /// propositions as rule terms read as the model layer writes them.
 #[test]
 fn uses_calls_and_contracts() {
-    use mitra_lang::model::{Implements, ModelExample, Use};
+    use mitra_lang::model::{Implements, Use};
     let m = read(EVERY_FORM);
     let geo = m.parts.iter().find(|p| p.name == "geo").unwrap();
     assert_eq!(
@@ -543,21 +541,6 @@ fn uses_calls_and_contracts() {
             functions: vec!["later".to_string(), "rise".to_string()],
             assoc: vec![],
             written: vec![],
-        }
-    );
-    let int = |n: i64| Value::Int(n.into());
-    assert_eq!(
-        m.examples[0],
-        ModelExample {
-            given: Default::default(),
-            when: None,
-            effects: Default::default(),
-            within: None,
-            inputs: vec![
-                (path("geo::later::d"), int(1)),
-                (path("lab::clock::t"), int(5))
-            ],
-            outputs: vec![(path("geo::later::t"), int(6))],
         }
     );
     let rule = &later.rules[0];
@@ -649,7 +632,6 @@ fn numbers_read_and_print_exactly() {
     let m = Model {
         parts: vec![],
         contracts: vec![],
-        examples: vec![],
         ties: vec![],
         arithmetic: Default::default(),
         generics: Default::default(),
@@ -896,7 +878,7 @@ fn in_a_model(holds: E) -> Model {
         ],
         gives: ("g".to_string(), Type::Int),
         body: None,
-        examples: vec![],
+        facts: vec![],
         claims: vec![claim("c", holds)],
         rules: vec![],
         ranges: Default::default(),
@@ -909,6 +891,7 @@ fn in_a_model(holds: E) -> Model {
             idle_uses: vec![],
             tests: vec![],
             worlds: vec![],
+            evals: vec![],
             enums: vec![],
             name: "s".to_string(),
             kind: Kind::Subject,
@@ -921,7 +904,6 @@ fn in_a_model(holds: E) -> Model {
             claims: vec![],
         }],
         contracts: vec![],
-        examples: vec![],
         ties: vec![],
         arithmetic: Default::default(),
         generics: Default::default(),

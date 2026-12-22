@@ -45,7 +45,7 @@ fn every_code_is_documented() {
         let page = std::fs::read_to_string(&file).unwrap_or_else(|_| panic!("no page {file}"));
         let title = format!("# {}: {}", entry.code, entry.title);
         assert_eq!(page.lines().next(), Some(title.as_str()));
-        assert!(page.contains("\n## Example\n"), "{file}: no example");
+        assert!(page.contains("\n## Fact\n"), "{file}: no example");
         assert!(page.contains("\n## Fix\n"), "{file}: no fix");
         assert!(page.lines().count() < 200, "{file}: too long");
     }

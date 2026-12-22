@@ -5,10 +5,9 @@
 mod common;
 
 use common::apply;
-use mitra_lang::agree::{agree, Settings};
 use mitra_lang::check::check;
 use mitra_lang::expression::{eval, Expression};
-use mitra_lang::model::{calls, Model};
+use mitra_lang::model::calls;
 use mitra_lang::parse::parse;
 use mitra_lang::simulation::{covers, Callee, Calls, Exact, Op, Ranges, Type, Value};
 use num_bigint::BigInt;
@@ -23,12 +22,6 @@ fn codes(text: &str) -> Vec<String> {
         .iter()
         .map(|e| format!("{} at {}", e.code, e.at))
         .collect()
-}
-
-fn model(text: &str) -> Model {
-    let model = parse(text).unwrap();
-    assert_eq!(check(&model), vec![], "{text}");
-    model
 }
 
 /// Equal values written differently are one value: 1/2 and 0.5 at one
@@ -88,12 +81,12 @@ fn held_check_accepts_exactly_what_the_library_takes() {
             let a = values[next(values.len())];
             let b = values[next(values.len())];
             let q = values[next(values.len())];
-            rows.push(format!("({a}, {b}) -> {q}"));
+            rows.push(format!("fact ({a}, {b}) -> {q};"));
         }
         let body = if round % 2 == 0 { "" } else { "{ a }" };
         let text = format!(
-            "subject s {{ fn f(a: integer, b: rational) -> q: integer {body} where {{ examples {{ {} }} }} }}",
-            rows.join(", ")
+            "subject s {{ fn f(a: integer, b: rational) -> q: integer {body} where {{ {} }} }}",
+            rows.join(" ")
         );
         let Ok(m) = parse(&text) else { continue };
         let ok = check(&m).is_empty();
@@ -104,33 +97,6 @@ fn held_check_accepts_exactly_what_the_library_takes() {
         assert_eq!(ok, calls(&m).is_ok(), "{text}: {:?}", check(&m));
     }
     assert!(accepted > 20 && refused > 20, "{accepted} {refused}");
-}
-
-/// A value of the world a model example gives, against the function's own
-/// example there: still compared (A006), as before the change.
-#[test]
-fn held_a_model_example_against_the_functions_own_example() {
-    let text = r#"
-environment sun { fn light() -> w: rational where { fact () -> 3.0; } }
-subject stone {
-    use sun::light;
-    fn speed(h: rational) -> v2: rational { 2.0 * h * light() }
-}
-examples { (sun::light::w = 2.0, stone::speed::h = 5.0) -> stone::speed::v2 = 20.0 }
-"#;
-    let (agreed, findings) = agree(&model(text), &Settings::default());
-    let shown: Vec<String> = findings.iter().map(|f| f.to_string()).collect();
-    assert!(
-        shown
-            .iter()
-            .any(|f| f.contains("A006") && f.contains("against example 0")),
-        "{shown:?}"
-    );
-    // The output is computed with the example's 2.0, not the function's 3.0.
-    assert!(
-        !shown.iter().any(|f| f.contains("`stone::speed::v2`")),
-        "{shown:?} {agreed:?}"
-    );
 }
 
 fn int(n: i64) -> E {

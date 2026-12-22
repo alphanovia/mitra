@@ -61,7 +61,7 @@ fn a_claim_that_rests_on_a_hole_names_it() {
 #[test]
 fn a_row_no_hole_can_give_is_contradicted() {
     let found = findings(&WHO.replace("(false, 1) -> Person { role: Role::Stranger }", "(false, 1) -> Person { role: Role::Owner }"));
-    assert!(found.iter().any(|f| f.contains("A002") && f.contains("example 1")), "{found:?}");
+    assert!(found.iter().any(|f| f.contains("A002") && f.contains("fact 1")), "{found:?}");
     // Through an `if _`: no value of the hole gives `Ok(2)`.
     let found = findings(
         "subject S {
@@ -76,7 +76,7 @@ fn a_row_no_hole_can_give_is_contradicted() {
         found.iter().any(|f| f.contains("A002") && f.contains("whatever its `_` give") && f.contains("never Ok(2)")),
         "{found:?}"
     );
-    assert!(!found.iter().any(|f| f.contains("example 0")), "{found:?}");
+    assert!(!found.iter().any(|f| f.contains("fact 0")), "{found:?}");
 }
 
 // mitra: supports holes::rows_for_some

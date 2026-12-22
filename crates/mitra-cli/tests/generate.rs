@@ -676,7 +676,7 @@ fn a_task_answered_in_mitra_is_checked_in_the_model() {
     assert_eq!(code, Some(3), "{text}");
     assert!(text.contains("task    Twice::double: failed its check"), "{text}");
     let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/twice__double.md")).unwrap();
-    assert!(task.contains("finding[A002]: example 0: the body gives 3 at x = 2"), "{task}");
+    assert!(task.contains("finding[A002]: fact 0: the body gives 3 at x = 2"), "{task}");
     assert!(task.contains("error[G003]"), "{task}");
     // Right: accepted, compiled, kept.
     std::fs::write(&body, stub.replace("    _\n", "    x + x\n")).unwrap();

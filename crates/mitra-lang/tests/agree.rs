@@ -40,12 +40,15 @@ subject stone {
     fn lit(on: bool) -> off: bool { !on } where {
         claim flips: off != on;
     }
+    evals falling {
+        stub sun;
+        test bright { given sun::light() -> 2.0; when let v2 = stone::speed(5.0); then v2 == 196.2; }
+    }
 }
 contract Monotone<T: Number> {
     fn f(x: T) -> y: T;
     claim rises(a: T, b: T): !(a <= b) || f(a) <= f(b);
 }
-examples { (sun::light::w = 2.0, stone::speed::h = 5.0) -> stone::speed::v2 = 196.2 }
 "#;
 
 /// Each finding as its code and where.
@@ -83,7 +86,7 @@ fn the_fall_agrees_where_it_can_tell() {
     );
     // `flips` at both of its points; the example against the body and
     // the claim; each function's claims together, at a point that keeps
-    // them; the example of the model, through the call.
+    // them; the test of the evals block, through the call.
     let holds: Vec<String> = agreed
         .iter()
         .filter(|a| a.agreement == Agreement::Holds)
@@ -92,12 +95,12 @@ fn the_fall_agrees_where_it_can_tell() {
     let expected = [
         "stone::speed its claims together",
         "stone::square claim `small`",
-        "stone::square example 0",
-        "stone::square example 0 against claim `small`",
+        "stone::square fact 0",
+        "stone::square fact 0 against claim `small`",
         "stone::square its claims together",
         "stone::lit claim `flips`",
         "stone::lit its claims together",
-        "examples::0 `stone::speed::v2`",
+        "stone::bright the scenario of test `bright`",
     ];
     assert_eq!(holds, expected);
 }
@@ -133,19 +136,13 @@ fn each_finding_is_given() {
             "A005 at stone::square::Monotone::rises",
         ),
         (
-            changed("stone::speed::v2 = 196.2", "stone::speed::v2 = 98.1"),
-            "A006 at examples::0",
+            // A test's `then` the model's run breaks.
+            changed("then v2 == 196.2;", "then v2 == 98.1;"),
+            "A002 at stone::bright",
         ),
         (
-            changed("(sun::light::w = 2.0, ", "("),
-            "A014 at examples::0",
-        ),
-        (
-            changed(
-                "stone::speed::h = 5.0)",
-                "stone::speed::h = 5.0, stone::square::h = 1.0)",
-            ),
-            "A009 at examples::0",
+            changed("given sun::light() -> 2.0; ", ""),
+            "A014 at stone::bright",
         ),
     ];
     let mut given = std::collections::BTreeSet::new();
@@ -177,16 +174,20 @@ fn each_finding_is_given() {
     );
     given.insert("A010".to_string());
     // A call `then` lists that the run does not make.
-    let text = FALL.replace(
-        "fn light() -> w: rational;",
-        "fn light() -> w: rational;\n    fn mark(n: integer) -> ok: ();",
-    )
-        + "\nexamples {\n    given sun::light() -> 2.0 when stone::speed(5.0) then sun::mark(1)\n}";
+    let text = FALL
+        .replace(
+            "fn light() -> w: rational;",
+            "fn light() -> w: rational;\n    fn mark(n: integer) -> ok: ();",
+        )
+        .replace(
+            "claim slow: !(h <= 20.0) || v2 < 400.0;",
+            "claim slow: !(h <= 20.0) || v2 < 400.0;\n        fact given sun::light() -> 2.0 when (5.0) then sun::mark(1);",
+        );
     let (_, found) = agree(&model(&text), &Settings::default());
     let found: Vec<String> = found.iter().map(|f| f.to_string()).collect();
     assert!(
         found.iter().any(|f| f.starts_with(
-            "finding[A011]: the call `sun::mark(1)`: the run does not make it; it calls `sun::light()`"
+            "finding[A011]: fact 0: the call `sun::mark(1)`: the run does not make it; it calls `sun::light()`"
         )),
         "{found:?}"
     );
@@ -198,7 +199,7 @@ fn each_finding_is_given() {
         &Settings::default(),
     );
     let found: Vec<String> = found.iter().map(|f| f.to_string()).collect();
-    assert_eq!(found, ["finding[A012]: example 0: `s` = S { lo: 3, hi: 1 } breaks record claim `S::ordered`\n --> S::lo"]);
+    assert_eq!(found, ["finding[A012]: fact 0: `s` = S { lo: 3, hi: 1 } breaks record claim `S::ordered`\n --> S::lo"]);
     given.insert("A012".to_string());
     // A loop that never ends (more in tests/endless.rs).
     let (_, found) = agree(
@@ -206,7 +207,7 @@ fn each_finding_is_given() {
         &Settings::default(),
     );
     let found: Vec<String> = found.iter().map(|f| f.to_string()).collect();
-    assert_eq!(found, ["finding[A013]: example 0: fails, at n = 4, the `until` in `S::halve` never ends: what it carries, 4, came back after 1 turn\n --> S::halve"]);
+    assert_eq!(found, ["finding[A013]: fact 0: fails, at n = 4, the `until` in `S::halve` never ends: what it carries, 4, came back after 1 turn\n --> S::halve"]);
     given.insert("A013".to_string());
     // An example is one run (finding 39 B, more in tests/one_run.rs).
     let disk = "environment Disk {\n    fn small(n: integer) -> r: integer;\n    fn big(n: integer) -> r: integer where { claim below: r < 0; }\n}\nsubject R {\n    use Disk::small;\n    use Disk::big;\n    fn route(n: integer) -> r: integer { if n > 10 { small(n) } else { big(n) } } where {\n        fact given Disk::small(3) -> 30 when (3) then 30;\n    }\n    fn count(n: integer) -> c: integer { until((k: n, s: 0), k <= 1) { (k, s + 1) }.s } where { fact (4) -> 2; }\n}";
@@ -217,12 +218,12 @@ fn each_finding_is_given() {
     let (_, found) = agree(&model(disk), &small);
     let found: Vec<String> = found.iter().map(|f| f.to_string()).collect();
     assert_eq!(found, [
-        "finding[A016]: example 0: fails, at n = 4, the step budget, 100 turns of `until`, reached before the run gave a value\n --> R::count",
-        "finding[A015]: example 0: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`\n --> R::route",
-        "finding[A017]: example 0: fails: `Disk::big(3)` has no value here, and the claim `Disk::big::below` keeps the run from giving 30\n --> R::route",
+        "finding[A016]: fact 0: fails, at n = 4, the step budget, 100 turns of `until`, reached before the run gave a value\n --> R::count",
+        "finding[A015]: fact 0: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`\n --> R::route",
+        "finding[A017]: fact 0: fails: `Disk::big(3)` has no value here, and the claim `Disk::big::below` keeps the run from giving 30\n --> R::route",
     ]);
     let (_, found) = agree(&model(&disk.replace(" where { claim below: r < 0; }", ";")), &small);
-    assert!(found.iter().any(|f| f.to_string().starts_with("finding[A014]: example 0: fails: no value for `Disk::big(3)`")));
+    assert!(found.iter().any(|f| f.to_string().starts_with("finding[A014]: fact 0: fails: no value for `Disk::big(3)`")));
     // A claim not decided stays unknown.
     let (_, found) = agree(
         &model("subject s {\n    fn count(n: integer) -> c: integer { until((k: n, s: 0), k <= 1) { (k, s + 1) }.s } where {\n        claim some: c >= 0;\n    }\n}"),
@@ -232,7 +233,7 @@ fn each_finding_is_given() {
     given.insert("A007".to_string());
     // A18: a given a claim of its function refuses (more in tests/one_run.rs).
     let (_, found) = agree(&model(&disk.replace("given Disk::small(3) -> 30", "given Disk::small(3) -> 30, Disk::big(3) -> 5")), &small);
-    assert!(found.iter().any(|f| f.to_string().starts_with("finding[A018]: example 0: `given Disk::big(3) -> 5` breaks claim `Disk::big::below`")), "{found:?}");
+    assert!(found.iter().any(|f| f.to_string().starts_with("finding[A018]: fact 0: `given Disk::big(3) -> 5` breaks claim `Disk::big::below`")), "{found:?}");
     // A019, A020, A021: in tests/static_gaps.rs; A022 to A026 in
     // tests/dry_run.rs.
     // A027 in tests/partial_bodies.rs; A028 in tests/uses.rs; A029 in

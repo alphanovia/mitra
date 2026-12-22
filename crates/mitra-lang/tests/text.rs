@@ -65,7 +65,7 @@ fn claims_on_text_are_decided() {
     assert!(out.iter().all(|o| !o.contains("fails")), "{out:?}");
     assert!(
         out.iter()
-            .any(|o| o.contains("example 0 against claim `starts`: holds")),
+            .any(|o| o.contains("fact 0 against claim `starts`: holds")),
         "{out:?}"
     );
     // Joined the other way round: it no longer starts with the greeting.

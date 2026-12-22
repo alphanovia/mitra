@@ -16,7 +16,7 @@ use crate::expression::{Arg, Expression};
 use crate::judgement::{self, Prop, Set};
 use crate::location::Location;
 use crate::model::{
-    Contract, Ensure, Function, Implements, Kind, Model, ModelExample, Part, Path, Record, Require,
+    Contract, Ensure, Function, Implements, Kind, Model, Part, Path, Record, Require,
     Rule, Source, Term, Tie, Use,
 };
 use crate::parse::Calling;
@@ -66,26 +66,6 @@ pub fn print(model: &Model) -> String {
         if part.file.is_none() {
             blocks.push(out);
         }
-    }
-    let loose: Vec<&ModelExample> = model
-        .examples
-        .iter()
-        .filter(|e| e.within.is_none())
-        .collect();
-    if !loose.is_empty() {
-        let w = Writer {
-            part: None,
-            items: &items,
-            calling: &calling,
-            contract: None,
-        };
-        let rows: Vec<String> = loose.iter().map(|e| w.model_example(e)).collect();
-        blocks.push(format!(
-            "examples {{\n{}}}\n",
-            rows.iter()
-                .map(|r| format!("    {r},\n"))
-                .collect::<String>()
-        ));
     }
     let mut out = blocks.join("\n");
     let loose: Vec<&Tie> = model
@@ -279,30 +259,6 @@ impl Writer<'_> {
         s
     }
 
-    /// `(sun::light::w = 850.0, stone::speed::h = 5.0) -> stone::speed::v2 = 98.1`.
-    fn model_example(&self, e: &ModelExample) -> String {
-        let port = |(p, v): &(Path, Value)| format!("{} = {}", self.path_of(p), value(v));
-        let inputs: Vec<String> = e.inputs.iter().map(port).collect();
-        let outputs: Vec<String> = e.outputs.iter().map(port).collect();
-        let outputs = match outputs.len() {
-            1 => outputs[0].clone(),
-            _ => format!("({})", outputs.join(", ")),
-        };
-        let given = match e.given.0.is_empty() {
-            true => String::new(),
-            false => format!("{} ", givens(&e.given).trim_start()),
-        };
-        match &e.when {
-            Some((f, args, gives)) => format!(
-                "{given}when {}{} then {}",
-                self.path_of(f),
-                values(args),
-                then(gives.as_ref(), &e.effects)
-            ),
-            None => format!("{given}({}) -> {outputs}", inputs.join(", ")),
-        }
-    }
-
     fn local(&self, name: &str) -> bool {
         self.part
             .and_then(|p| self.items.get(p))
@@ -467,6 +423,14 @@ impl Writer<'_> {
             }
         };
         for f in &part.functions {
+            // A test is printed as the `evals` block that wrote it, where
+            // its first test stands.
+            if let Some(e) = part.evals.iter().find(|e| e.tests.contains(&f.name)) {
+                if e.tests.first() == Some(&f.name) {
+                    blocks.push(indent(&e.text));
+                }
+                continue;
+            }
             let block = part.implements.iter().position(|i| i.written.contains(&f.name));
             if let Some(k) = block {
                 if printed_impls.insert(k) {
@@ -499,16 +463,7 @@ impl Writer<'_> {
         if !claims.is_empty() {
             blocks.push(claims);
         }
-        // Its examples of the whole, then its parts, one level in.
-        let rows: Vec<String> = model
-            .examples
-            .iter()
-            .filter(|e| e.within.as_deref() == Some(part.name.as_str()))
-            .map(|e| format!("        {},\n", self.model_example(e)))
-            .collect();
-        if !rows.is_empty() {
-            blocks.push(format!("    examples {{\n{}    }}\n", rows.concat()));
-        }
+        // Then its parts, one level in.
         for name in &part.inner {
             if let Some(inner) = model.parts.iter().find(|p| &p.name == name) {
                 let w = Writer {
@@ -616,9 +571,9 @@ impl Writer<'_> {
         if let Some(body) = &f.body {
             s.push_str(&format!(" {{ {} }}", block_in(&self.cx(), body)));
         }
-        let said = !f.claims.is_empty() || !f.rules.is_empty() || !f.examples.is_empty();
+        let said = !f.claims.is_empty() || !f.rules.is_empty() || !f.facts.is_empty();
         let rows: Vec<String> = f
-            .examples
+            .facts
             .iter()
             .map(
                 |e| match (e.given.0.is_empty() && e.effects.0.is_empty(), &e.gives) {
@@ -665,18 +620,8 @@ impl Writer<'_> {
         for r in rules {
             s.push_str(&self.rule(r));
         }
-        if !rows.is_empty() {
-            let one = format!("        examples {{ {} }}\n", rows.join(", "));
-            match one.len() <= 100 {
-                true => s.push_str(&one),
-                false => {
-                    s.push_str("        examples {\n");
-                    for row in rows {
-                        s.push_str(&format!("            {row},\n"));
-                    }
-                    s.push_str("        }\n");
-                }
-            }
+        for row in rows {
+            s.push_str(&format!("        fact {row};\n"));
         }
         s.push_str("    }\n");
         s
@@ -1160,6 +1105,51 @@ fn params(ps: &[(String, crate::simulation::Bound)]) -> String {
         })
         .collect();
     format!("<{}>", ps.join(", "))
+}
+
+/// `text` one level in, each line, ending with a line end.
+fn indent(text: &str) -> String {
+    text.lines().map(|l| if l.is_empty() { "\n".to_string() } else { format!("    {l}\n") }).collect()
+}
+
+/// Text as tokens were written: each on its line, at its column from the
+/// first's, with a space between tokens of a line but where Rust writes
+/// none. Comments are not kept.
+pub(crate) fn written(toks: &[(crate::parse::Tok, crate::parse::Pos)]) -> String {
+    use crate::parse::Tok;
+    let base = toks.first().map(|(_, p)| p.column).unwrap_or(0);
+    let mut out = String::new();
+    let mut line = toks.first().map(|(_, p)| p.line).unwrap_or(0);
+    let mut last: Option<&Tok> = None;
+    for (t, at) in toks {
+        if matches!(t, Tok::End) {
+            break;
+        }
+        if at.line != line {
+            out.push('\n');
+            out.push_str(&" ".repeat(at.column.saturating_sub(base)));
+            line = at.line;
+        } else if let Some(l) = last {
+            let tight_after = matches!(l, Tok::Sym("(" | "[" | "." | "::" | "#" | "!" | ".."));
+            let tight_before = matches!(t, Tok::Sym(")" | "]" | "," | ";" | ":" | "." | "::"))
+                || (matches!(t, Tok::Sym("(" | "[")) && matches!(l, Tok::Word(_) | Tok::Raw(_) | Tok::Sym(")" | "]" | ">")));
+            if !tight_after && !tight_before {
+                out.push(' ');
+            }
+        }
+        out.push_str(&match t {
+            Tok::Word(w) => w.clone(),
+            Tok::Raw(w) => format!("r#{w}"),
+            Tok::Int(n) => n.to_string(),
+            Tok::Real(r) => real(r),
+            Tok::Str(s) => quoted(s, '"'),
+            Tok::Char(c) => char_literal(c),
+            Tok::Sym(s) => s.to_string(),
+            Tok::End => String::new(),
+        });
+        last = Some(t);
+    }
+    out
 }
 
 /// `9.81`, `2.0`, `-0.5`; a ratio no decimal writes, `1/3`.

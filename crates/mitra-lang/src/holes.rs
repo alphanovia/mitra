@@ -83,7 +83,7 @@ pub fn settle_holes(model: &mut Model) {
                     takes: inputs.clone(),
                     gives: ("v".to_string(), t),
                     body: None,
-                    examples: vec![],
+                    facts: vec![],
                     claims: vec![],
                     rules: vec![],
                     ranges: Default::default(),

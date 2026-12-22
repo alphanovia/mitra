@@ -83,11 +83,11 @@ fn a_literal_out_of_its_machine_type_is_refused() {
 #[test]
 fn a_route_row_holds_and_breaks() {
     let text = format!(
-        "{DISK}subject Notes {{\n    fn save(text: [~char]) -> n: integer {{\n        if Disk::exists(\"notes.txt\") {{ 0 }} else {{ let _w = Disk::write(\"notes.txt\", text); text.len() }}\n    }} where {{\n        fact \n given Disk::exists(_) -> false, Disk::write(_, _) -> true when (\"hi\") then 2, once Disk::write(_, \"hi\"); fact \n given Disk::exists(_) -> true when (\"hi\") then 0, once Disk::write(_, _)\n;\n    }}\n}}"
+        "{DISK}subject Notes {{\n    fn save(text: [~char]) -> n: integer {{\n        if Disk::exists(\"notes.txt\") {{ 0 }} else {{ let _w = Disk::write(\"notes.txt\", text); text.len() }}\n    }} where {{\n        fact given Disk::exists(_) -> false, Disk::write(_, _) -> true when (\"hi\") then 2, once Disk::write(_, \"hi\");\n        fact given Disk::exists(_) -> true when (\"hi\") then 0, once Disk::write(_, _);\n    }}\n}}"
     );
     let found = findings(&text);
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].starts_with("finding[A023]: example 1"), "{found:?}");
+    assert!(found[0].starts_with("finding[A023]: fact 1"), "{found:?}");
 }
 
 #[test]
@@ -320,13 +320,22 @@ subject N {
 }
 
 #[test]
-fn an_empty_sequence_in_a_model_row_settles_for_its_routes() {
+fn an_empty_sequence_in_a_test_settles_for_its_routes() {
     let text = format!("{DISK}subject N {{
     fn f(xs: [[~char]]) -> n: integer {{ let ys = xs ++ [\"b\"]; ys.fold(n: 0) {{ y -> {{ let _w = Disk::write(y, y); n + 1 }} }} }}
-}}
-examples {{ given Disk::write(_, _) -> true when N::f([]) then 1, once Disk::write(\"b\", _) }}");
+    evals writing {{
+        stub Disk;
+        test empty {{
+            given Disk::write(_, _) -> true;
+            let xs: [[~char]] = [];
+            when let n = N::f(xs);
+            then n == 1;
+            then once Disk::write(\"b\", _);
+        }}
+    }}
+}}");
     let found = findings(&text);
-    assert!(found.iter().all(|f| !f.contains("examples::0")), "{found:?}");
+    assert!(found.iter().all(|f| !f.contains("N::empty")), "{found:?}");
 }
 
 #[test]
@@ -514,7 +523,7 @@ fn a_trace_reads_as_a_tree_with_where_each_function_is() {
     let text = search::trace_text(&m, &traces[0], &site);
     assert_eq!(
         text,
-        "Shop::total::example 0
+        "Shop::total::fact 0
 fn Shop::total       #0 Shop::total(n: 7) -> t: 23
 in Shop::total 2:42     #1 Shop::price(n: 7) -> p: 21
 in Shop::total 2:57     #2 Shop::price(n: 7) -> p: 21
@@ -564,14 +573,14 @@ subject Notes {
 
 #[test]
 fn a_row_with_underscores_holds_for_every_value_there() {
-    let rows = "fact \n given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 1, b: _ }) then 1; fact \n given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 4, b: _ }) then 3\n;";
+    let rows = "fact given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 1, b: _ }) then 1;\n        fact given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 4, b: _ }) then 3;";
     let found = findings(&SAVE.replace("ROWS", rows));
-    let rows: Vec<&String> = found.iter().filter(|f| f.contains("example")).collect();
+    let rows: Vec<&String> = found.iter().filter(|f| f.contains("fact ")).collect();
     assert_eq!(rows.len(), 2, "{found:?}");
-    assert!(rows.iter().any(|f| f.contains("example 1: the body gives 4 at text = _, p = P { a: 4, b: _ }")), "{found:?}");
-    // Example 0 holds; example 1 breaks the claim too.
-    assert!(rows.iter().any(|f| f.contains("example 1 against claim `small`")), "{found:?}");
-    assert!(!found.iter().any(|f| f.contains("example 0")), "{found:?}");
+    assert!(rows.iter().any(|f| f.contains("fact 1: the body gives 4 at text = _, p = P { a: 4, b: _ }")), "{found:?}");
+    // Fact 0 holds; fact 1 breaks the claim too.
+    assert!(rows.iter().any(|f| f.contains("fact 1 against claim `small`")), "{found:?}");
+    assert!(!found.iter().any(|f| f.contains("fact 0")), "{found:?}");
 }
 
 #[test]
@@ -582,7 +591,7 @@ fn mc_writes_underscore_for_what_a_path_never_read_and_the_row_pastes_back() {
     assert!(shown[0].contains(row), "{shown:?}");
     let pasted = "fact given Disk::exists(\"notes.txt\") -> false, Disk::write(\"notes.txt\", _) -> _ when (_, P { a: 2, b: _ }) then 2;";
     let found = findings(&SAVE.replace("ROWS", pasted));
-    assert!(found.iter().any(|f| f.starts_with("finding[A003]: example 0 against claim `small`: false at text = _, p = P { a: 2, b: _ }")), "{found:?}");
+    assert!(found.iter().any(|f| f.starts_with("finding[A003]: fact 0 against claim `small`: false at text = _, p = P { a: 2, b: _ }")), "{found:?}");
 }
 
 #[test]
@@ -662,9 +671,9 @@ subject Shop {
     let found = findings(text);
     assert_eq!(found.len(), 4, "{found:?}");
     // In the order written.
-    assert!(found.iter().any(|f| f.contains("A026") && f.contains("example 0: fails: two givens with `_` match `Store::price(1, 1)`, giving 3 and 2")), "{found:?}");
+    assert!(found.iter().any(|f| f.contains("A026") && f.contains("fact 0: fails: two givens with `_` match `Store::price(1, 1)`, giving 3 and 2")), "{found:?}");
     // At (2, 2) neither matches: no value, said as before (A014).
-    assert!(found.iter().any(|f| f.contains("A014") && f.contains("example 1") && f.contains("Store::price(2, 2)")), "{found:?}");
+    assert!(found.iter().any(|f| f.contains("A014") && f.contains("fact 1") && f.contains("Store::price(2, 2)")), "{found:?}");
 }
 
 /// Whole numbers alone beside a machine integer in a comparison are of

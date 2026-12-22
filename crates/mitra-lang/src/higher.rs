@@ -12,7 +12,7 @@
 //! the contract that bounds it (E).
 
 use crate::expression::{Arg, Expression};
-use crate::model::{Claim, Example, Function, Model, Signature};
+use crate::model::{Claim, Fact, Function, Model, Signature};
 use crate::simulation::{Op, Site, Type, Value};
 use std::collections::BTreeMap;
 
@@ -177,10 +177,10 @@ pub fn instances(model: &mut Model) -> Result<(), Refused> {
             stubs.push((h.part, stub));
         }
         let mut own = maker.function(h, &sub, f.name.clone(), &file);
-        own.examples = vec![];
+        own.facts = vec![];
         made.insert((path.clone(), vec![]), own);
         // Its rows, each at the functions it names.
-        for e in &f.examples {
+        for e in &f.facts {
             let given: Vec<String> = h
                 .places
                 .iter()
@@ -193,7 +193,7 @@ pub fn instances(model: &mut Model) -> Result<(), Refused> {
                 continue;
             }
             maker.asked.push((path.clone(), given.clone(), Site::default()));
-            let row = Example {
+            let row = Fact {
                 takes: e
                     .takes
                     .iter()
@@ -223,7 +223,7 @@ pub fn instances(model: &mut Model) -> Result<(), Refused> {
         let name = instance_name(&h.function.name, &given);
         let mut f = maker.function(h, &sub, name, &file);
         if let Some(rows) = made.remove(&key) {
-            f.examples = rows.examples;
+            f.facts = rows.facts;
         }
         made.insert(key, f);
     }
@@ -261,7 +261,7 @@ pub fn instances(model: &mut Model) -> Result<(), Refused> {
 
 /// The rows waiting for the function `path` made at `given`: kept in a
 /// function with no name until it is made.
-fn pending_rows<'a>(made: &'a mut BTreeMap<(String, Vec<String>), Function>, path: &str, given: &[String]) -> &'a mut Vec<Example> {
+fn pending_rows<'a>(made: &'a mut BTreeMap<(String, Vec<String>), Function>, path: &str, given: &[String]) -> &'a mut Vec<Fact> {
     &mut made
         .entry((path.to_string(), given.to_vec()))
         .or_insert_with(|| Function {
@@ -272,13 +272,13 @@ fn pending_rows<'a>(made: &'a mut BTreeMap<(String, Vec<String>), Function>, pat
             takes: vec![],
             gives: (String::new(), Type::Truth),
             body: None,
-            examples: vec![],
+            facts: vec![],
             claims: vec![],
             rules: vec![],
             ranges: Default::default(),
             steps: None,
         })
-        .examples
+        .facts
 }
 
 /// The name of `name` made at the functions `given`: `twice<Prices.with_tax>`.
@@ -326,7 +326,7 @@ fn stub(model: &Model, f: &Function, n: &str, t: &Type) -> Function {
         takes,
         gives,
         body: None,
-        examples: vec![],
+        facts: vec![],
         claims,
         rules: vec![],
         ranges: Default::default(),
@@ -360,7 +360,7 @@ impl Maker<'_> {
                 .collect(),
             gives: f.gives.clone(),
             body: f.body.as_ref().map(|b| self.fit(b, sub, file)),
-            examples: vec![],
+            facts: vec![],
             claims: f
                 .claims
                 .iter()

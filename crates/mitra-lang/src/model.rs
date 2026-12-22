@@ -67,8 +67,6 @@ impl std::fmt::Display for Path {
 pub struct Model {
     pub parts: Vec<Part>,
     pub contracts: Vec<Contract>,
-    /// What the model gives across parts, end to end.
-    pub examples: Vec<ModelExample>,
     pub ties: Vec<Tie>,
     /// What whole-number arithmetic does: `[model]` in `mitra.toml`.
     pub arithmetic: simulation::Arithmetic,
@@ -119,6 +117,16 @@ pub struct Part {
     /// How each test's world is played on the system, as its `evals`
     /// block says: the test, the environment, and how.
     pub worlds: Vec<(String, String, World)>,
+    /// Each `evals` block as written, for the printer: its tests are
+    /// functions of the part, and the block is what reads them back.
+    pub evals: Vec<Evals>,
+}
+
+/// An `evals` block as written: its text, and the tests it holds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Evals {
+    pub tests: Vec<String>,
+    pub text: String,
 }
 
 /// How an environment a test reaches is played when the test runs on the
@@ -359,29 +367,6 @@ pub struct Implements {
     pub written: Vec<String>,
 }
 
-/// A row of the model as a whole: at these inputs, the model gives these
-/// outputs. Each is named by its function and the name of what it takes
-/// or gives, `stone::speed::h`, as in a measurement. An input is what a
-/// function takes, or what one with no body gives (`sun::light::w`, the
-/// world's value here); an output is what a function gives. The spec of
-/// an end-to-end test: through calls, the model computes the outputs.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ModelExample {
-    pub inputs: Vec<(Path, Value)>,
-    pub outputs: Vec<(Path, Value)>,
-    /// What the environment gave, as BDD says it (finding 30): read
-    /// first, `_` any argument.
-    pub given: Given,
-    /// `when Harness::serve(…) then …`, as written, until the model is
-    /// read whole: then its inputs and its output (`settle_worlds`).
-    pub when: Option<(Path, Vec<Value>, Option<Value>)>,
-    /// What the run does to the world, as `then` lists it.
-    pub effects: Effects,
-    /// The part holding parts it is written in, if any: it is written
-    /// there again.
-    pub within: Option<String>,
-}
-
 /// Data. `fields` is `None` when they are not known: the record is
 /// opaque. Its type is named by the record, so record names are unique
 /// in a model.
@@ -493,7 +478,7 @@ pub struct Function {
     pub takes: Vec<(String, Type)>,
     pub gives: (String, Type),
     pub body: Option<Expression<simulation::Op>>,
-    pub examples: Vec<Example>,
+    pub facts: Vec<Fact>,
     pub claims: Vec<Claim>,
     pub rules: Vec<Rule>,
     /// The range types among what it takes and gives (`a: 0..=9`): each
@@ -510,7 +495,7 @@ pub struct Function {
 /// order, what it gives. The model's answer at that point, beside the
 /// body if there is one, or in its place.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Example {
+pub struct Fact {
     pub takes: Vec<simulation::Value>,
     /// What it gives; `None` when `then` lists only calls (BDD step 2).
     pub gives: Option<simulation::Value>,
@@ -520,6 +505,37 @@ pub struct Example {
     /// What the run does to the world, after the value in `then`:
     /// `then 0, Disk::write("a.txt", "x")` (BDD step 2).
     pub effects: Effects,
+    /// Where it was written: a `fact` (`None`), or a test of an `evals`
+    /// block.
+    pub origin: Option<Origin>,
+}
+
+/// A row read from a test of an `evals` block: the block, the test, and
+/// the line of its table (`None`, a test with no table).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Origin {
+    pub block: String,
+    pub test: String,
+    pub line: Option<usize>,
+}
+
+impl Fact {
+    /// How a finding names the row `i` of its function: `fact 2`, or
+    /// `the scenario of test \`five\``, `line 3 of test \`table\``.
+    pub fn named(&self, i: usize) -> String {
+        match &self.origin {
+            None => format!("fact {i}"),
+            Some(Origin { test, line: None, .. }) => format!("the scenario of test `{test}`"),
+            Some(Origin { test, line: Some(n), .. }) => format!("line {n} of test `{test}`"),
+        }
+    }
+    /// Whether `said` is how a row is named (`named`), and nothing more.
+    pub fn is_named(said: &str) -> bool {
+        let fact = said.strip_prefix("fact ").is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()));
+        let test = said.starts_with("the scenario of test `") && said.ends_with('`');
+        let line = said.starts_with("line ") && said.contains(" of test `") && said.ends_with('`');
+        fact || test || line
+    }
 }
 
 /// Calls a run makes to functions with no body, as `then` lists them
@@ -722,7 +738,7 @@ pub fn levels(model: &Model) -> Vec<(Path, Level)> {
                 .implements
                 .iter()
                 .any(|i| i.functions.first() == Some(&f.name));
-            let said = !f.claims.is_empty() || !f.rules.is_empty() || !f.examples.is_empty();
+            let said = !f.claims.is_empty() || !f.rules.is_empty() || !f.facts.is_empty();
             levels.push((at.then(&f.name), level(f.body.is_some(), said || fits)));
         }
     }
@@ -1337,7 +1353,7 @@ pub fn calls(model: &Model) -> Result<Calls, BTreeSet<String>> {
         for f in &part.functions {
             // A row in a world is what it gave there only.
             let rows = f
-                .examples
+                .facts
                 .iter()
                 .filter(|e| e.given.0.is_empty())
                 .filter_map(|e| Some((e.takes.clone(), e.gives.clone()?)));
@@ -1403,6 +1419,28 @@ pub fn defs_of(model: &Model) -> judgement::Definitions {
 /// Each function a world of an example names by its name alone, `light`,
 /// by its whole path, `sun::light`, when one function of the model has
 /// that name (finding 16): check says the rest.
+/// Each environment an `evals` block plays, by its whole path: `stub
+/// Llm;` in `Assistant` is `Assistant::Llm` when that part is nested
+/// there, the nearest enclosing part first.
+pub fn settle_played(model: &mut Model) {
+    let names: BTreeSet<String> = model.parts.iter().map(|p| p.name.clone()).collect();
+    for part in &mut model.parts {
+        let segments: Vec<&str> = part.name.split("::").collect();
+        for (_, env, _) in &mut part.worlds {
+            if names.contains(env.as_str()) {
+                continue;
+            }
+            let found = (1..=segments.len())
+                .rev()
+                .map(|k| format!("{}::{env}", segments[..k].join("::")))
+                .find(|whole| names.contains(whole));
+            if let Some(whole) = found {
+                *env = whole;
+            }
+        }
+    }
+}
+
 pub fn settle_worlds(model: &mut Model) {
     let mut paths: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for part in &model.parts {
@@ -1487,44 +1525,10 @@ pub fn settle_worlds(model: &mut Model) {
     };
     for part in &mut model.parts {
         for f in &mut part.functions {
-            for e in &mut f.examples {
+            for e in &mut f.facts {
                 settle(&mut e.given);
                 settle_calls(&mut e.effects);
             }
-        }
-    }
-    // A row `when f(x) then y` of the model: the inputs of `f` and its
-    // output, as ports. One that names no function stays: check says so.
-    for e in &mut model.examples {
-        settle(&mut e.given);
-        settle_calls(&mut e.effects);
-        let Some((f, args, gives)) = &e.when else {
-            continue;
-        };
-        let Some((takes, out)) = functions.get(&f.to_string()) else {
-            continue;
-        };
-        if takes.len() != args.len() {
-            continue;
-        }
-        let mut settled = Vec::new();
-        for ((n, t), v) in takes.iter().zip(args) {
-            let v = crate::parse::settle_value(v.clone(), t);
-            e.inputs.push((f.then(n), v.clone()));
-            settled.push(v);
-        }
-        // The run `then`'s calls are read of takes them settled too: an
-        // empty `[]` unsettled stops `++` (finding U).
-        let f = f.clone();
-        let gives = gives.clone();
-        if let Some(gives) = &gives {
-            let v = crate::parse::settle_value(gives.clone(), &out.1);
-            e.outputs.push((f.then(&out.0), v));
-        }
-        e.when = Some((f, settled, gives));
-        // What it calls is read by running `when` again: it stays.
-        if e.effects.0.is_empty() && e.effects.1.is_empty() {
-            e.when = None;
         }
     }
 }
@@ -1568,7 +1572,7 @@ pub fn hypotheses(model: &Model) -> Vec<(String, Calls)> {
                     .expect("there");
                 g.body = None;
                 g.claims = vec![c.clone()];
-                g.examples = vec![];
+                g.facts = vec![];
                 if let Ok(calls) = calls(&hypothesis) {
                     out.push((path.then(&c.name).to_string(), calls));
                 }
@@ -1614,7 +1618,7 @@ pub fn invariants(model: &Model) -> Vec<(String, Calls)> {
                         invariant: None,
                     }],
                     rules: vec![],
-                    examples: vec![],
+                    facts: vec![],
                     ranges: f.ranges.clone(),
                     steps: None,
                 };

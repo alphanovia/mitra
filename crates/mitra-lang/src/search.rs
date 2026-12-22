@@ -541,13 +541,13 @@ fn witness_text(v: &Value) -> String {
     print::value(v)
 }
 
-/// An example of the model: where it is, the function `when` calls,
-/// its inputs, and its world.
+/// A fact of a function: where it is, the function, its inputs, and its
+/// world.
 type Row = (Path, String, Vec<Value>, crate::model::Given);
 
-/// Every example of the model with its inputs known: each function's,
-/// then the model's own, end to end.
-fn rows_of(model: &Model, index: &Index) -> Vec<Row> {
+/// Every fact with its inputs known, of each function with a body (a
+/// test of an evals block among them).
+fn rows_of(model: &Model) -> Vec<Row> {
     let mut rows: Vec<(Path, String, Vec<Value>, crate::model::Given)> = Vec::new();
     for part in &model.parts {
         if part.file.as_deref().is_some_and(|f| f.starts_with("std/")) {
@@ -558,37 +558,12 @@ fn rows_of(model: &Model, index: &Index) -> Vec<Row> {
                 continue;
             }
             let at = Path::to(&[&part.name, &f.name]);
-            for (i, e) in f.examples.iter().enumerate() {
+            for (i, e) in f.facts.iter().enumerate() {
                 if e.takes.iter().all(crate::simulation::known) {
-                    rows.push((at.then(&format!("example {i}")), at.to_string(), e.takes.clone(), e.given.clone()));
+                    rows.push((at.then(&format!("fact {i}")), at.to_string(), e.takes.clone(), e.given.clone()));
                 }
             }
         }
-    }
-    for (i, e) in model.examples.iter().enumerate() {
-        let Some((f, args, _)) = &e.when else {
-            // Read once settled: its inputs as ports of one function.
-            let mut by: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();
-            for (p, v) in &e.inputs {
-                let names = p.to_string();
-                if let Some((f, n)) = names.rsplit_once("::") {
-                    by.entry(f.to_string()).or_default().push((n.to_string(), v.clone()));
-                }
-            }
-            for (f, named) in by {
-                let Some(function) = index.functions.get(f.as_str()) else { continue };
-                let args: Option<Vec<Value>> = function
-                    .takes
-                    .iter()
-                    .map(|(n, _)| named.iter().find(|(m, _)| m == n).map(|(_, v)| v.clone()))
-                    .collect();
-                if let Some(args) = args {
-                    rows.push((Path::to(&["examples", &i.to_string()]), f, args, e.given.clone()));
-                }
-            }
-            continue;
-        };
-        rows.push((Path::to(&["examples", &i.to_string()]), f.to_string(), args.clone(), e.given.clone()));
     }
     rows
 }
@@ -612,10 +587,9 @@ pub fn traces(model: &Model, settings: &Settings, only: Option<&str>) -> Vec<Tra
     let Ok(library) = calls(model) else {
         return vec![];
     };
-    let index = Index::of(model);
     let library = library.budget(settings.budget);
     let mut out = Vec::new();
-    for (at, f, args, given) in rows_of(model, &index) {
+    for (at, f, args, given) in rows_of(model) {
         if only.is_some_and(|o| o != f) {
             continue;
         }
@@ -729,7 +703,7 @@ pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
     let index = Index::of(model);
     let library = Arc::new(library.budget(settings.budget));
     let mut report = Report::default();
-    let rows = rows_of(model, &index);
+    let rows = rows_of(model);
     // Claims of each function with a body, by path: a route claim with
     // the body run again, traced; any other read of what the call gave.
     let claims: Claims = index

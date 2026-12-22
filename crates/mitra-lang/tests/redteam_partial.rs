@@ -189,8 +189,8 @@ subject location {
     assert_eq!(
         shown,
         [
-            "finding[A007]: example 0: unknown, no value for `Location::first` here\n --> location::first_is",
-            "finding[A007]: example 0: unknown, `Location::first` is not known, and only it could tell\n --> location::keep",
+            "finding[A007]: fact 0: unknown, no value for `Location::first` here\n --> location::first_is",
+            "finding[A007]: fact 0: unknown, `Location::first` is not known, and only it could tell\n --> location::keep",
         ]
     );
 }

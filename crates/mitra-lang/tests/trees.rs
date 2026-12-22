@@ -43,10 +43,10 @@ fn a_tree_is_an_enum_with_a_variant_that_does_not_hold_it() {
         "{SIZE} where {{ fact (Leaf) -> 0; fact (Node(Leaf, 5, Node(Leaf, 6, Leaf))) -> 2; }}"
     ));
     assert_eq!(findings(&text), Vec::<String>::new());
-    let wrong = text.replace("-> 2 }", "-> 3 }");
+    let wrong = text.replace("-> 2; }", "-> 3; }");
     assert_eq!(
         findings(&wrong),
-        ["finding[A002]: example 1: the body gives 2 at t = Node(Leaf, 5, Node(Leaf, 6, Leaf))\n --> Trees::size"]
+        ["finding[A002]: fact 1: the body gives 2 at t = Node(Leaf, 5, Node(Leaf, 6, Leaf))\n --> Trees::size"]
     );
 }
 
@@ -265,8 +265,8 @@ fn bounds_cover_the_parts_a_function_gives() {
     };
     let any = BTreeMap::from([("t".to_string(), Bounds::any(&tree))]);
     let bounds = eval(&ranges, &any, body);
-    assert_eq!(f.examples.len(), 4);
-    for e in &f.examples {
+    assert_eq!(f.facts.len(), 4);
+    for e in &f.facts {
         let at = BTreeMap::from([("t".to_string(), e.takes[0].clone())]);
         let given = eval(&exact, &at, body);
         assert_eq!(given.as_ref().ok(), e.gives.as_ref());

@@ -43,7 +43,7 @@ fn it_is_written_back_as_declared() {
     assert!(printed.contains("Id((i.0 + 1))") || printed.contains("Id(i.0 + 1)"), "{printed}");
     let again = parse(&printed).unwrap();
     assert_eq!(print(&again), printed);
-    let v = model.parts[1].functions[0].examples[0].gives.as_ref().unwrap();
+    let v = model.parts[1].functions[0].facts[0].gives.as_ref().unwrap();
     assert_eq!(mitra_lang::print::value(v), "Id(5)");
 }
 

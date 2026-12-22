@@ -21,8 +21,8 @@ use crate::expression::{check as typed, Arg, Expression};
 use crate::judgement::{self, Prop, Set};
 use crate::location::Location;
 use crate::model::{
-    rest_type, Claim, Contract, Ensure, Example, Function, Implements, Invariant, Kind, Law, Model,
-    ModelExample, Part, Path, Record, Require, Rule, Signature, Source, Term, Tie, Use, REST,
+    rest_type, Claim, Contract, Ensure, Fact, Function, Implements, Invariant, Kind, Law, Model,
+    Part, Path, Record, Require, Rule, Signature, Source, Term, Tie, Use, REST,
 };
 use crate::simulation::{self, Op, Rational, Simulation, Type, Value};
 use num_bigint::BigInt;
@@ -145,7 +145,6 @@ pub const KEYWORDS: &[&str] = &[
     "claim",
     "steps",
     "rule",
-    "examples",
     "fact",
     "evals",
     "where",
@@ -739,6 +738,10 @@ fn add_part(parts: &mut Vec<Part>, part: Part, at: Pos) -> Result<()> {
     was.implements.extend(part.implements);
     was.requires.extend(part.requires);
     was.ensures.extend(part.ensures);
+    was.claims.extend(part.claims);
+    was.tests.extend(part.tests);
+    was.worlds.extend(part.worlds);
+    was.evals.extend(part.evals);
     for i in part.inner {
         if !was.inner.contains(&i) {
             was.inner.push(i);
@@ -1442,8 +1445,6 @@ pub(crate) struct Parser<'c> {
     /// How deep the text nests here, and how deep it may (P011).
     depth: usize,
     budget: usize,
-    /// Examples of the model written in a part that holds parts.
-    examples: Vec<ModelExample>,
     /// Reading what the code printed (`mitra: row`): a record with `..`
     /// is printed whole, and read known in part.
     pub(crate) printed: bool,
@@ -1506,7 +1507,6 @@ impl<'c> Parser<'c> {
             reads: vec![],
             depth: 0,
             budget: Settings::default().depth,
-            examples: vec![],
             printed: false,
             quantified: false,
             steps_from: None,
@@ -1801,16 +1801,11 @@ impl<'c> Parser<'c> {
     /// The model, and each part its uses read, through `std::` or not,
     /// and where.
     fn model_reads(mut self) -> Result<(Model, Vec<Read>)> {
-        let (mut parts, mut contracts, mut examples) = (vec![], vec![], vec![]);
+        let (mut parts, mut contracts) = (vec![], vec![]);
         loop {
             match self.peek() {
                 Tok::End => break,
                 Tok::Word(w) if w == "contract" => contracts.push(self.contract()?),
-                Tok::Word(w) if w == "examples" => {
-                    self.bump();
-                    self.expect("{")?;
-                    examples.extend(self.list("}", |p| p.model_example())?);
-                }
                 Tok::Word(w) if w == "subject" || w == "environment" => {
                     for (part, at) in self.part_()? {
                         add_part(&mut parts, part, at)?;
@@ -1819,15 +1814,13 @@ impl<'c> Parser<'c> {
                 Tok::Word(w) if w == "tie" => return Err(self.tie_in_model()),
                 _ => {
                     return self
-                        .expected("`subject`, `environment`, `contract` or `examples`")
+                        .expected("`subject`, `environment` or `contract`")
                 }
             }
         }
-        examples.append(&mut self.examples);
         let model = Model {
             parts,
             contracts,
-            examples,
             ties: self.ties,
             arithmetic: Default::default(),
             generics: Default::default(),
@@ -2023,74 +2016,6 @@ impl<'c> Parser<'c> {
         }
     }
 
-    /// `(sun::light::w = 850.0, stone::speed::h = 5.0) -> stone::speed::v2 = 98.1`;
-    /// several outputs in parentheses. Or as BDD says it (finding 30):
-    /// `given User::message() -> "hi", Llm::inference(_, _) -> "hello"
-    /// when Harness::serve(…) then …`; `given` before the ports form too.
-    fn model_example(&mut self) -> Result<ModelExample> {
-        let given = match self.is_word("given") {
-            true => self.givens()?,
-            false => crate::model::Given::default(),
-        };
-        if self.eat_word("when") {
-            let f = Path {
-                names: self.raw_path()?,
-            };
-            let args = self.values()?;
-            self.expect_word("then")?;
-            let (gives, effects) = self.then_list()?;
-            return Ok(ModelExample {
-                inputs: vec![],
-                outputs: vec![],
-                given,
-                when: Some((f, args, gives)),
-                effects,
-                within: self.part.clone(),
-            });
-        }
-        let mut e = self.port_example()?;
-        e.given = given;
-        Ok(e)
-    }
-    fn port_example(&mut self) -> Result<ModelExample> {
-        let port = |p: &mut Self| -> Result<(Path, Value)> {
-            let path = p.path()?;
-            p.expect("=")?;
-            let at = p.pos();
-            let v = p.value()?;
-            // The type of the port: what its function takes of that
-            // name, else what it gives.
-            let want = p.context.and_then(|c| {
-                let (port, f) = path.names.split_last()?;
-                let callee = c.simulation.calls.get(&f.join("::"))?;
-                Some(match callee.takes.iter().find(|(n, _)| n == port) {
-                    Some((_, t)) => t.clone(),
-                    None => callee.gives.clone(),
-                })
-            });
-            let v = match want {
-                Some(t) => p.settled_value(v, &t, at)?,
-                None => v,
-            };
-            Ok((path, v))
-        };
-        self.expect("(")?;
-        let inputs = self.list(")", port)?;
-        self.expect("->")?;
-        let outputs = match self.eat("(") {
-            true => self.list(")", port)?,
-            false => vec![port(self)?],
-        };
-        Ok(ModelExample {
-            inputs,
-            outputs,
-            given: crate::model::Given::default(),
-            when: None,
-            effects: Default::default(),
-            within: self.part.clone(),
-        })
-    }
-
     /// `use Store::get;`, `use Store::{get, put};`, `use Store::*;` or
     /// `use Reply;` (the whole part), each perhaps `from "memory/store"`:
     /// the file or folder, from the project's root, whose part it is.
@@ -2277,6 +2202,7 @@ impl<'c> Parser<'c> {
             idle_uses: vec![],
             tests: vec![],
             worlds: vec![],
+            evals: vec![],
         };
         // Its whole path: inside a part, from that part (finding 13).
         let outer = self.part.clone();
@@ -2364,8 +2290,13 @@ impl<'c> Parser<'c> {
                 // part, its scenario as its rows (crate::evals).
                 Tok::Word(w) if w == "evals" => {
                     let r = crate::evals::rewrite(&self.tokens[self.i..])?;
-                    let end = self.i + r.taken;
-                    self.tokens.splice(self.i..end, r.tokens);
+                    let text = crate::print::written(&self.tokens[self.i..self.i + r.taken]);
+                    part.evals.push(crate::model::Evals { tests: r.tests.clone(), text });
+                    self.i += r.taken;
+                    for l in &r.lowered {
+                        let f = self.test_function(l, &r.block)?;
+                        part.functions.push(f);
+                    }
                     part.tests.extend(r.tests.iter().cloned());
                     for t in &r.tests {
                         for (env, w) in &r.worlds {
@@ -2389,14 +2320,8 @@ impl<'c> Parser<'c> {
                     }
                     nested.extend(inner);
                 }
-                Tok::Word(w) if w == "examples" => {
-                    self.bump();
-                    self.expect("{")?;
-                    let rows = self.list("}", |p| p.model_example())?;
-                    self.examples.extend(rows);
-                }
                 _ => return self.expected(
-                    "`use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `evals`, `examples` or `}`",
+                    "`use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `evals` or `}`",
                 ),
             }
         }
@@ -2546,6 +2471,84 @@ impl<'c> Parser<'c> {
 
     /// `fn speed(h: Real) -> v: Real at "…" { body } where { … }`, or
     /// with no body, or no where, or neither and then `;`.
+    /// What `f` reads from `toks` alone, as if they were the text: each
+    /// token keeps the place it was written at. All of them are read.
+    fn on<T>(&mut self, mut toks: Vec<(Tok, Pos)>, f: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        let end = toks.last().map_or(self.pos(), |t| t.1);
+        toks.push((Tok::End, end));
+        let tokens = std::mem::replace(&mut self.tokens, toks);
+        let i = std::mem::replace(&mut self.i, 0);
+        let read = f(self).and_then(|v| match self.peek() {
+            Tok::End => Ok(v),
+            _ => self.expected("the end of the step"),
+        });
+        self.tokens = tokens;
+        self.i = i;
+        read
+    }
+
+    /// A test of an `evals` block, as the function of the part it is read
+    /// as (`crate::evals`): what it takes, one truth per `then`, its steps
+    /// as the body, and a row per line of its table, each knowing it.
+    fn test_function(&mut self, l: &crate::evals::Lowered, block: &str) -> Result<Function> {
+        let mut takes = vec![];
+        for (n, t) in &l.takes {
+            takes.push((n.clone(), self.on(t.clone(), |p| p.type_())?));
+        }
+        let gives = ("ok".to_string(), self.on(l.gives.clone(), |p| p.type_())?);
+        let mut env: Env = takes.iter().map(|(n, t)| (n.clone(), Some(t.clone()))).collect();
+        let body = self.on(l.body.clone(), |p| {
+            let at = p.pos();
+            p.expect("{")?;
+            let e = p.block(&mut env)?;
+            p.settled(e, Some(&gives.1), &env, at)
+        })?;
+        let mut facts = vec![];
+        for row in &l.rows {
+            let given = match row.given.is_empty() {
+                true => crate::model::Given::default(),
+                false => {
+                    let mut toks = vec![(Tok::Word("given".to_string()), l.at)];
+                    toks.extend(row.given.iter().cloned());
+                    self.on(toks, |p| p.givens())?
+                }
+            };
+            let mut values = vec![];
+            for (v, (_, t)) in row.takes.iter().zip(&takes) {
+                let at = v.first().map_or(l.at, |x| x.1);
+                let v = self.on(v.clone(), |p| p.value())?;
+                values.push(self.settled_value(v, t, at)?);
+            }
+            let truth = self.on(row.gives.clone(), |p| p.value())?;
+            let truth = self.settled_value(truth, &gives.1, l.at)?;
+            let effects = match row.routes.is_empty() {
+                true => Default::default(),
+                false => self.on(row.routes.clone(), |p| p.then_list())?.1,
+            };
+            facts.push(Fact {
+                takes: values,
+                gives: Some(truth),
+                given,
+                effects,
+                origin: Some(crate::model::Origin { block: block.to_string(), test: l.name.clone(), line: row.line }),
+            });
+        }
+        Ok(Function {
+            name: l.name.clone(),
+            params: vec![],
+            contracts: vec![],
+            fn_inputs: vec![],
+            takes,
+            gives,
+            body: Some(body),
+            facts,
+            claims: vec![],
+            rules: vec![],
+            ranges: Default::default(),
+            steps: None,
+        })
+    }
+
     fn function(&mut self, part: &Path) -> Result<Function> {
         self.expect_word("fn")?;
         let name = self.name()?;
@@ -2682,7 +2685,7 @@ impl<'c> Parser<'c> {
             takes,
             gives,
             body,
-            examples: vec![],
+            facts: vec![],
             claims: vec![],
             rules: vec![],
             ranges,
@@ -2728,14 +2731,15 @@ impl<'c> Parser<'c> {
                     Some(v) => Some(self.settled_value(v, &function.gives.1, at)?),
                     None => None,
                 };
-                rows.push(Example {
+                rows.push(Fact {
                     takes,
                     gives,
                     given: e.given,
                     effects: e.effects,
+                    origin: None,
                 });
             }
-            function.examples = rows;
+            function.facts = rows;
         } else if function.body.is_none() {
             self.expect(";")?;
         }
@@ -2744,7 +2748,7 @@ impl<'c> Parser<'c> {
 
     /// `where { claim …; rule …; examples { … } }`.
     #[allow(clippy::type_complexity)]
-    fn where_(&mut self, env: &Env) -> Result<(Vec<Claim>, Vec<Rule>, Vec<(Example, Pos)>)> {
+    fn where_(&mut self, env: &Env) -> Result<(Vec<Claim>, Vec<Rule>, Vec<(Fact, Pos)>)> {
         self.expect_word("where")?;
         self.expect("{")?;
         let (mut claims, mut rules, mut examples) = (vec![], vec![], vec![]);
@@ -2812,14 +2816,8 @@ impl<'c> Parser<'c> {
                 let row = self.example_row()?;
                 self.expect(";")?;
                 examples.push((row, at));
-            } else if self.is_word("examples") {
-                let at = self.pos();
-                self.bump();
-                self.expect("{")?;
-                let rows = self.list("}", |p| p.example_row())?;
-                examples.extend(rows.into_iter().map(|e| (e, at)));
             } else {
-                return self.expected("`claim`, `steps from`, `rule`, `fact`, `examples` or `}`");
+                return self.expected("`claim`, `steps from`, `rule`, `fact` or `}`");
             }
         }
         Ok((claims, rules, examples))
@@ -3445,7 +3443,7 @@ impl<'c> Parser<'c> {
     /// A row of a function's examples: `(6, 2) -> 3`, or as BDD says it
     /// (finding 16), `given sun::light() -> 2.0 when (5.0) then 10.0`,
     /// `given` left out when the environment gave nothing.
-    fn example_row(&mut self) -> Result<Example> {
+    fn example_row(&mut self) -> Result<Fact> {
         let given = match self.is_word("given") {
             true => self.givens()?,
             false => crate::model::Given::default(),
@@ -3454,22 +3452,24 @@ impl<'c> Parser<'c> {
             let takes = self.values()?;
             self.expect_word("then")?;
             let (gives, effects) = self.then_list()?;
-            return Ok(Example {
+            return Ok(Fact {
                 takes,
                 gives,
                 given,
                 effects,
+                origin: None,
             });
         }
         if !given.0.is_empty() {
             return self.expected("`when`");
         }
         let (takes, gives) = self.row()?;
-        Ok(Example {
+        Ok(Fact {
             takes,
             gives: Some(gives),
             given,
             effects: Default::default(),
+            origin: None,
         })
     }
 
@@ -7158,7 +7158,7 @@ fn named_parts(model: &Model) -> BTreeSet<String> {
                 of_expr(b, &mut out);
             }
             f.claims.iter().for_each(|c| of_expr(&c.holds, &mut out));
-            for x in &f.examples {
+            for x in &f.facts {
                 x.takes.iter().for_each(|v| of_value(v, &mut out));
                 x.gives.iter().for_each(|v| of_value(v, &mut out));
                 given(&x.given, &mut out);
@@ -7185,17 +7185,6 @@ fn named_parts(model: &Model) -> BTreeSet<String> {
             of_type(&f.gives.1, &mut out);
         }
         c.claims.iter().for_each(|l| of_expr(&l.holds, &mut out));
-    }
-    for x in &model.examples {
-        x.inputs.iter().chain(&x.outputs).for_each(|(p, v)| {
-            out.insert(first(&p.to_string()));
-            of_value(v, &mut out);
-        });
-        given(&x.given, &mut out);
-        if let Some((p, vs, v)) = &x.when {
-            out.insert(first(&p.to_string()));
-            vs.iter().chain(v).for_each(|v| of_value(v, &mut out));
-        }
     }
     for t in &model.ties {
         out.insert(first(&t.item.to_string()));
@@ -7299,6 +7288,7 @@ fn parts_enums(model: &mut Model) {
             idle_uses: vec![],
             tests: vec![],
             worlds: vec![],
+            evals: vec![],
         });
     }
     model.parts.extend(added);
@@ -7537,7 +7527,6 @@ fn files(
     let mut all = Model {
         parts: vec![],
         contracts: vec![],
-        examples: vec![],
         ties: vec![],
         arithmetic: Default::default(),
         generics: Default::default(),
@@ -7556,7 +7545,6 @@ fn files(
                 .map_err(|e| failed(&f.name, &f.source, e))?;
         }
         all.contracts.extend(f.first.contracts.iter().cloned());
-        all.examples.extend(f.first.examples.iter().cloned());
         all.ties.extend(f.first.ties.iter().cloned());
     }
     let mut all = all;
@@ -7567,7 +7555,6 @@ fn files(
     let mut model = all;
     model.parts.clear();
     model.contracts.clear();
-    model.examples.clear();
     model.ties.clear();
     let sources: BTreeMap<String, String> = done
         .iter()
@@ -7584,7 +7571,6 @@ fn files(
             add_part(&mut model.parts, p, at).map_err(|e| failed(&f.name, &f.source, e))?;
         }
         model.contracts.extend(read.contracts);
-        model.examples.extend(read.examples);
         model.ties.extend(read.ties);
     }
     parts_enums(&mut model);
@@ -7653,6 +7639,7 @@ fn files(
         return Err(failed(&name, &source, error(P020, at, r.message)));
     }
     crate::model::settle_worlds(&mut model);
+    crate::model::settle_played(&mut model);
     crate::model::define_sets(&mut model, crate::simulation::Budget::default());
     Ok(model)
 }

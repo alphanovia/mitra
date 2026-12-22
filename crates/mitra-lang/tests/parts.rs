@@ -304,12 +304,15 @@ fn a_part_holding_parts_rests_on_their_ensures() {
         let out = errors(&text.replace("from (B::b, given)", wrong));
         assert!(out.iter().any(|e| e.contains(m029)), "{wrong}: {out:?}");
     }
-    // An end-to-end example belongs to the part it is written in.
+    // An evals block may sit in a part holding parts: its tests are no
+    // functions it holds (M028), and a short name plays a nested part.
     let model = parse(
-        "subject A {\n    subject B { fn f(x: integer) -> y: integer { x } }\n    examples { (B::f::x = 1) -> B::f::y = 1 }\n}",
+        "subject A {\n    subject B { fn f(x: integer) -> y: integer { x } }\n    evals whole { test one { when let y = B::f(1); then y == 1; } }\n}",
     )
     .unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(model.examples[0].within.as_deref(), Some("A"));
+    assert_eq!(check(&model), vec![]);
+    let one = model.parts.iter().find(|p| p.name == "A").unwrap().functions.iter().find(|f| f.name == "one").unwrap();
+    assert_eq!(one.facts[0].named(0), "the scenario of test `one`");
 }
 
 #[test]
@@ -338,7 +341,7 @@ fn a_part_holds_no_named_type() {
         "{out}"
     );
     let out = refused("subject P {\n    enum E { A }\n}");
-    assert!(out.contains("error[P003]: expected `use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `evals`, `examples` or `}`, found `enum`"), "{out}");
+    assert!(out.contains("error[P003]: expected `use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `evals` or `}`, found `enum`"), "{out}");
 }
 
 #[test]

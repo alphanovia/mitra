@@ -74,7 +74,7 @@ fn a_loop_reads_back_and_its_examples_hold() {
     let out = agreed(STATS);
     let examples: Vec<&Agreed> = out
         .iter()
-        .filter(|a| a.against.starts_with("example"))
+        .filter(|a| a.against.starts_with("fact"))
         .collect();
     assert_eq!(examples.len(), 14, "{out:?}");
     assert!(

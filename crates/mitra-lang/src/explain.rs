@@ -374,26 +374,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         false => crate::columns::Side::default(),
     };
     side.shown = settings.asks;
-    // The end to end examples no measured run took: first of the tests
-    // the model asks for (the user's B and E, 2026-12-06).
-    let mut e2e = end_to_end(model, ledger, &refused);
-    let never: Vec<Ask> = e2e
-        .iter()
-        .zip(&model.examples)
-        .filter(|((_, took), _)| !took)
-        .map(|((at, _), e)| Ask {
-            code: X021,
-            at: at.clone(),
-            from: None,
-            message: format!(
-                "end to end example {} of the model was never run on the system: no measured run took its inputs and givens and saw its result",
-                at.names.last().cloned().unwrap_or_default()
-            ),
-            line: row_text(e),
-            blocking: settings.e2e_blocking,
-        })
-        .collect();
-    side.asks.splice(0..0, never);
+    let mut e2e: Vec<(Path, bool)> = vec![];
     // Each test of an `evals` block is end to end too: measured when
     // every row of it was (a taking of the test), else asked for.
     let mut tests_never = vec![];
@@ -402,7 +383,11 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
             continue;
         }
         let named = Prop::Named(at.to_string());
-        let took = given.takings.iter().any(|t| t.prop == named);
+        // A run of the system: what the model's own run gives is not one.
+        let took = given
+            .takings
+            .iter()
+            .any(|t| t.prop == named && !matches!(given.sources.get(t), Some(Source::Model)));
         if !took {
             tests_never.push(Ask {
                 code: X021,
@@ -412,7 +397,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
                     "the test `{}` was never run on the system: no measured run gave each of its rows",
                     at.names.last().cloned().unwrap_or_default()
                 ),
-                line: String::new(),
+                line: format!("tied `// mitra: implements {at}`, printing each row it plays"),
                 blocking: settings.e2e_blocking,
             });
         }
@@ -575,92 +560,6 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         model_reviews,
         e2e,
         reviewed,
-    }
-}
-
-/// Each end to end example of the model, and whether a measured run of
-/// the system took it: a run that saw a value, with every input and
-/// every given of the row, and that gave what the row says (`_`, `#a`
-/// and a record known in part match what they do not contradict).
-pub fn end_to_end(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> Vec<(Path, bool)> {
-    let index = Index::of(model);
-    let fits = |said: &Value, seen: &Value| matches(seen, said) != Ok(false);
-    let has = |ports: &[(Path, Value)], p: &Path, v: &Value| ports.iter().any(|(q, w)| q == p && fits(v, w));
-    model
-        .examples
-        .iter()
-        .enumerate()
-        .map(|(i, e)| {
-            let took = ledger.measurements.iter().enumerate().any(|(j, m)| {
-                if !m.seen || refused.contains(&Path::to(&["measurements", &j.to_string()])) {
-                    return false;
-                }
-                let inputs = e.inputs.iter().all(|(p, v)| has(&m.inputs, p, v));
-                let outputs = e.outputs.iter().all(|(p, v)| has(&m.outputs, p, v));
-                // A given: what the function with no body took and gave,
-                // as the measurement's inputs hold it, or one row of its
-                // table when the run called it at several arguments.
-                let givens = e.given.0.iter().all(|(g, args, v)| {
-                    let Some(f) = index.functions.get(g.as_str()) else { return false };
-                    let at = Path::to(&g.split("::").collect::<Vec<_>>());
-                    let ported = has(&m.inputs, &at.then(&f.gives.0), v)
-                        && f.takes.iter().zip(args).all(|((n, _), a)| match a {
-                            Some(a) => has(&m.inputs, &at.then(n), a),
-                            None => true,
-                        });
-                    let row = m.world.0.iter().any(|(h, seen, w)| {
-                        h == g
-                            && fits(v, w)
-                            && seen.len() == args.len()
-                            && seen.iter().zip(args).all(|(s, a)| a.as_ref().is_none_or(|a| fits(a, s)))
-                    });
-                    ported || row
-                });
-                !e.inputs.is_empty() && inputs && outputs && givens
-            });
-            (Path::to(&["examples", &i.to_string()]), took)
-        })
-        .collect()
-}
-
-/// An end to end example as a row: `given … when f(…) then …`.
-fn row_text(e: &crate::model::ModelExample) -> String {
-    let given: Vec<String> = e
-        .given
-        .0
-        .iter()
-        .map(|(g, args, v)| {
-            let args: Vec<String> = args.iter().map(|a| a.as_ref().map_or("_".to_string(), print::value)).collect();
-            format!("{g}({}) -> {}", args.join(", "), print::value(v))
-        })
-        .collect();
-    let given = match given.is_empty() {
-        true => String::new(),
-        false => format!("given {} ", given.join(", ")),
-    };
-    match &e.when {
-        Some((f, args, gives)) => format!(
-            "{given}when {f}{}{}",
-            print::values(args),
-            gives.as_ref().map_or(String::new(), |v| format!(" then {}", print::value(v)))
-        ),
-        // Settled into ports: of one function, written as its call.
-        None => {
-            let owner = |p: &Path| Path { names: p.names[..p.names.len().saturating_sub(1)].to_vec() };
-            let f = e.inputs.first().map(|(p, _)| owner(p));
-            let one = f.as_ref().is_some_and(|f| e.inputs.iter().chain(&e.outputs).all(|(p, _)| &owner(p) == f));
-            match (f, one) {
-                (Some(f), true) => {
-                    let args: Vec<Value> = e.inputs.iter().map(|(_, v)| v.clone()).collect();
-                    let then = e.outputs.first().map_or(String::new(), |(_, v)| format!(" then {}", print::value(v)));
-                    format!("{given}when {f}{}{then}", print::values(&args))
-                }
-                _ => {
-                    let ports = |ps: &[(Path, Value)]| ps.iter().map(|(p, v)| format!("{p} = {}", print::value(v))).collect::<Vec<_>>().join(", ");
-                    format!("{given}inputs {} outputs {}", ports(&e.inputs), ports(&e.outputs))
-                }
-            }
-        }
     }
 }
 
@@ -1060,7 +959,7 @@ impl Given<'_, '_> {
                     points.insert(format!("{at:?}"));
                 }
             }
-            if f.examples.is_empty() || points.len() < f.examples.len() {
+            if f.facts.is_empty() || points.len() < f.facts.len() {
                 continue;
             }
             let first = rows[0];
@@ -1764,8 +1663,8 @@ fn observations(model: &Model, observed: Observed, findings: &mut Vec<Finding>) 
                 code: X007,
                 at: f.clone(),
                 message: format!(
-                    "`{f}` gave one value at each point measured: copy them as examples? `examples {{ {} }}`",
-                    rows.join(", ")
+                    "`{f}` gave one value at each point measured: copy them as facts? `{}`",
+                    rows.iter().map(|r| format!("fact {r};")).collect::<Vec<_>>().join(" ")
                 ),
             });
         }

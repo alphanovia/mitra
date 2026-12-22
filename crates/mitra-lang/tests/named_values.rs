@@ -49,12 +49,12 @@ fn a_given_answers_the_named_value_it_is_written_at() {
     let found = said(&run);
     // `score(#before)` is given and never called: the run scores the fixed tree.
     assert_eq!(found.len(), 2, "{found:?}");
-    assert!(found[0].starts_with("finding[A015]: example 0: `Coder::score(#before)` is given but never called"), "{found:?}");
+    assert!(found[0].starts_with("finding[A015]: fact 0: `Coder::score(#before)` is given but never called"), "{found:?}");
     // A fix that gives the same tree back: `score(#after)` is never asked.
     let same = run.replace("Coder::fix(#before) -> #after", "Coder::fix(#before) -> #before");
     let found = said(&same);
-    assert!(found[0].starts_with("finding[A002]: example 0: the body gives 1 at ()"), "{found:?}");
-    assert!(found[1].starts_with("finding[A015]: example 0: `Coder::score(#after)` is given but never called"), "{found:?}");
+    assert!(found[0].starts_with("finding[A002]: fact 0: the body gives 1 at ()"), "{found:?}");
+    assert!(found[1].starts_with("finding[A015]: fact 0: `Coder::score(#after)` is given but never called"), "{found:?}");
 }
 
 // mitra: supports simulation::named_values
@@ -71,7 +71,7 @@ fn one_name_is_one_value_and_two_names_two() {
     assert_eq!(said(&same), ["4 of 4 hold"]);
     let wrong = same.replace("(#a, #b) -> #a", "(#a, #b) -> #b");
     let found = said(&wrong);
-    assert!(found[0].starts_with("finding[A002]: example 0: the body gives #a"), "{found:?}");
+    assert!(found[0].starts_with("finding[A002]: fact 0: the body gives #a"), "{found:?}");
 }
 
 // mitra: supports simulation::named_values
@@ -103,9 +103,9 @@ subject s {
     assert_eq!(
         said(text),
         [
-            "error[M038]: example 0: `#a` is a `Tree` and a `Model`: one name is one value, of one type\n --> s::pick",
-            "error[M038]: example 0: `#a` is a value of `integer`, whose values are written: write the value itself; a name is only for a record with `..`, an opaque record or a type parameter\n --> s::twice",
-            "error[M038]: example 0: `#p` is a value of `Point`, whose values are written: write the value itself; a name is only for a record with `..`, an opaque record or a type parameter\n --> s::x",
+            "error[M038]: fact 0: `#a` is a `Tree` and a `Model`: one name is one value, of one type\n --> s::pick",
+            "error[M038]: fact 0: `#a` is a value of `integer`, whose values are written: write the value itself; a name is only for a record with `..`, an opaque record or a type parameter\n --> s::twice",
+            "error[M038]: fact 0: `#p` is a value of `Point`, whose values are written: write the value itself; a name is only for a record with `..`, an opaque record or a type parameter\n --> s::x",
         ]
     );
 }

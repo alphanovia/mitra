@@ -1,5 +1,5 @@
 //! Points in a world (finding 16): BDD rows `given … when … then …` in
-//! the store and in a function's examples. What the environment gave a
+//! the store and in a function's facts. What the environment gave a
 //! run is part of the point judged: two worlds are two points; an all
 //! over what a function takes holds in every world, so a point in a
 //! world is an instance or a witness of it, never a case.
@@ -177,14 +177,23 @@ fn a_given_the_store_refuses() {
     .is_err());
 }
 
-/// Examples in a world: compared with the body in that world; two
+/// Facts in a world: compared with the body in that world; two
 /// worlds may give two values at one point (no M024), one world may not.
 #[test]
 fn examples_in_a_world() {
     let with = |rows: &str| -> (Vec<String>, Vec<String>) {
+        let facts: Vec<String> = rows
+            .split(", given ")
+            .enumerate()
+            .map(|(i, r)| match i {
+                0 => format!("fact {r};"),
+                _ => format!("fact given {r};"),
+            })
+            .collect();
+        let rows = facts.join(" ");
         let text = MODEL.replace(
             "fn cool(h: rational) -> e: rational { h }",
-            &format!("fn cool(h: rational) -> e: rational {{ h }}\n    fn warm(h: rational) -> e: rational {{ h * light() }} where {{\n        examples {{ {rows} }}\n    }}"),
+            &format!("fn cool(h: rational) -> e: rational {{ h }}\n    fn warm(h: rational) -> e: rational {{ h * light() }} where {{\n        {rows}\n    }}"),
         );
         let m = parse(&text).unwrap();
         let errors = check(&m).iter().map(|e| e.to_string()).collect();
@@ -200,7 +209,7 @@ fn examples_in_a_world() {
     assert!(
         findings
             .iter()
-            .any(|f| f.starts_with("finding[A002]: example 0")),
+            .any(|f| f.starts_with("finding[A002]: fact 0")),
         "{findings:?}"
     );
     let (errors, _) = with("given sun::light() -> 2.0 when (5.0) then 10.0, given sun::light() -> 2.0 when (5.0) then 11.0");
@@ -213,14 +222,14 @@ fn examples_in_a_world() {
     assert!(
         errors
             .iter()
-            .any(|e| e.starts_with("error[M024]: examples 1 and 2")),
+            .any(|e| e.starts_with("error[M024]: fact 1 and fact 2")),
         "{errors:?}"
     );
     let (errors, _) = with("given stone::cool(1.0) -> 1.0 when (5.0) then 10.0");
     assert!(
         errors
             .iter()
-            .any(|e| e.starts_with("error[M022]: example 0: `stone::cool(1.0) -> 1.0`")),
+            .any(|e| e.starts_with("error[M022]: fact 0: `stone::cool(1.0) -> 1.0`")),
         "{errors:?}"
     );
     // The model prints the rows as written, and reads them back.
@@ -348,9 +357,18 @@ fn an_example_in_a_world_is_no_row() {
 #[test]
 fn any_arguments() {
     let with = |rows: &str| -> (Vec<String>, Vec<String>) {
+        let facts: Vec<String> = rows
+            .split(", given ")
+            .enumerate()
+            .map(|(i, r)| match i {
+                0 => format!("fact {r};"),
+                _ => format!("fact given {r};"),
+            })
+            .collect();
+        let rows = facts.join(" ");
         let text = MODEL.replace(
             "fn cool(h: rational) -> e: rational { h }",
-            &format!("fn cool(h: rational) -> e: rational {{ h }}\n    fn warm(h: integer) -> e: integer {{ h * sun::hour(1) + sun::hour(2) }} where {{\n        examples {{ {rows} }}\n    }}"),
+            &format!("fn cool(h: rational) -> e: rational {{ h }}\n    fn warm(h: integer) -> e: integer {{ h * sun::hour(1) + sun::hour(2) }} where {{\n        {rows}\n    }}"),
         );
         let m = parse(&text).unwrap();
         let errors = check(&m).iter().map(|e| e.to_string()).collect();
@@ -376,7 +394,7 @@ fn any_arguments() {
     assert!(
         findings
             .iter()
-            .any(|f| f.starts_with("finding[A002]: example 0")),
+            .any(|f| f.starts_with("finding[A002]: fact 0")),
         "{findings:?}"
     );
     // `_` still takes the count of arguments, and a written one its type.
@@ -384,7 +402,7 @@ fn any_arguments() {
     assert!(
         errors
             .iter()
-            .any(|e| e.starts_with("error[M022]: example 0: `sun::hour(_, _) -> 3`")),
+            .any(|e| e.starts_with("error[M022]: fact 0: `sun::hour(_, _) -> 3`")),
         "{errors:?}"
     );
     let (errors, _) = with("given sun::hour(true) -> 3 when (5) then 18");
@@ -408,62 +426,54 @@ subject stone {
     fn heat(h: rational) -> e: rational { h * light() + h * light() }
 }";
 
-fn whole(rows: &str) -> (Vec<String>, Vec<String>) {
-    let m = parse(&format!("{WHOLE}\nexamples {{ {rows} }}")).unwrap();
+/// The model with one `evals` test of `stone`, `test` its steps.
+fn whole(test: &str) -> (Vec<String>, Vec<String>) {
+    let m = parse(&whole_text(test)).unwrap();
     let errors = check(&m).iter().map(|e| e.to_string()).collect();
     let agreed = mitra_lang::agree::agree(&m, &Default::default());
     (errors, agreed.1.iter().map(|f| f.to_string()).collect())
 }
 
-/// A row of the model, end to end: `given` the environment, `when` a
+fn whole_text(test: &str) -> String {
+    let open = WHOLE.trim_end_matches('}');
+    format!("{open}    evals heating {{\n        stub sun;\n        test t {{ {test} }}\n    }}\n}}")
+}
+
+/// A test of the model, end to end: `given` the environment, `when` a
 /// function of the model is called, `then` what it gives.
 #[test]
-fn rows_of_the_model() {
+fn a_test_of_the_model() {
     assert_eq!(
-        whole("given sun::light() -> 2.0 when stone::heat(5.0) then 20.0"),
+        whole("given sun::light() -> 2.0; when let e = stone::heat(5.0); then e == 20.0;"),
         (vec![], vec![])
     );
     // A bare name is the one function of that name.
     assert_eq!(
-        whole("given light() -> 2.0 when stone::heat(5.0) then 20.0"),
+        whole("given light() -> 2.0; when let e = stone::heat(5.0); then e == 20.0;"),
         (vec![], vec![])
     );
-    let (_, findings) = whole("given sun::light() -> 2.0 when stone::heat(5.0) then 21.0");
+    let (_, findings) = whole("given sun::light() -> 2.0; when let e = stone::heat(5.0); then e == 21.0;");
     assert!(
         findings
             .iter()
-            .any(|f| f.starts_with("finding[A006]: `stone::heat::e`")),
+            .any(|f| f.starts_with("finding[A002]: the scenario of test `t`")),
         "{findings:?}"
     );
-    // `given` in front of the ports form too.
-    assert_eq!(
-        whole("given sun::light() -> 2.0 (stone::heat::h = 5.0) -> stone::heat::e = 20.0"),
-        (vec![], vec![])
-    );
-    // A `when` that names no function of the model.
-    let (errors, _) = whole("when stone::boil(5.0) then 20.0");
-    assert!(
-        errors.iter().any(|e| e.starts_with("error[M021]")),
-        "{errors:?}"
-    );
     // A `given` that is not what the environment gives.
-    let (errors, _) = whole("given sun::light() -> true when stone::heat(5.0) then 20.0");
+    let (errors, _) = whole("given sun::light() -> true; when let e = stone::heat(5.0); then e == 20.0;");
     assert!(
         errors.iter().any(|e| e.starts_with("error[M022]")),
         "{errors:?}"
     );
     // A given row no run reads: the run never calls it (finding 39 B).
     let (_, findings) =
-        whole("given sun::light() -> 2.0, sun::hour(_) -> 3 when stone::heat(5.0) then 20.0");
+        whole("given sun::light() -> 2.0, sun::hour(_) -> 3; when let e = stone::heat(5.0); then e == 20.0;");
     assert!(
-        findings.iter().any(|f| f.starts_with("finding[A015]: the example: `sun::hour(_)` is given but never called")),
+        findings.iter().any(|f| f.starts_with("finding[A015]: the scenario of test `t`: `sun::hour(_)` is given but never called")),
         "{findings:?}"
     );
     // Printed as written, read back.
-    let m = parse(&format!(
-        "{WHOLE}\nexamples {{ given sun::hour(_) -> 3, sun::light() -> 2.0 when stone::heat(5.0) then 20.0 }}"
-    ))
-    .unwrap();
+    let m = parse(&whole_text("given sun::hour(_) -> 3, sun::light() -> 2.0; when let e = stone::heat(5.0); then e == 20.0;")).unwrap();
     let printed = print(&m);
     assert_eq!(parse(&printed).unwrap(), m, "{printed}");
 }
@@ -480,10 +490,11 @@ environment sky {
 subject walk {
     use sky::now;
     fn go(_n: integer) -> g: bool { match now() { Weather::Sun => true, Weather::Rain => false } }
-}
-examples {
-    given sky::now() -> Rain when walk::go(1) then false,
-    given now() -> Sun when walk::go(2) then true
+    evals walking {
+        stub sky;
+        test rain { given sky::now() -> Rain; when let g = walk::go(1); then !g; }
+        test sun { given now() -> Sun; when let g = walk::go(2); then g; }
+    }
 }",
     )
     .unwrap();
@@ -496,25 +507,25 @@ examples {
 }
 
 /// One answer for each call in a row: two for the same arguments are
-/// M022, in a function's examples and in the model's.
+/// M022, in a function's facts and in a test.
 #[test]
 fn a_call_given_twice_in_a_row() {
     let (errors, _) =
-        whole("given sun::light() -> 2.0, sun::light() -> 3.0 when stone::heat(5.0) then 10.0");
+        whole("given sun::light() -> 2.0, sun::light() -> 3.0; when let e = stone::heat(5.0); then e == 10.0;");
     assert!(
         errors
             .iter()
-            .any(|e| e.starts_with("error[M022]: `sun::light()` is given twice in one row")),
+            .any(|e| e.starts_with("error[M022]: the scenario of test `t`: `sun::light()` is given twice in one row")),
         "{errors:?}"
     );
-    let (errors, _) = whole("given sun::hour(_) -> 1, sun::hour(_) -> 2, sun::light() -> 2.0 when stone::heat(5.0) then 20.0");
+    let (errors, _) = whole("given sun::hour(_) -> 1, sun::hour(_) -> 2, sun::light() -> 2.0; when let e = stone::heat(5.0); then e == 20.0;");
     assert!(
         errors
             .iter()
-            .any(|e| e.starts_with("error[M022]: `sun::hour(_)` is given twice in one row")),
+            .any(|e| e.starts_with("error[M022]: the scenario of test `t`: `sun::hour(_)` is given twice in one row")),
         "{errors:?}"
     );
     // Two arguments, two calls: no error.
-    let (errors, _) = whole("given sun::hour(1) -> 1, sun::hour(2) -> 2, sun::hour(_) -> 3, sun::light() -> 2.0 when stone::heat(5.0) then 20.0");
+    let (errors, _) = whole("given sun::hour(1) -> 1, sun::hour(2) -> 2, sun::hour(_) -> 3, sun::light() -> 2.0; when let e = stone::heat(5.0); then e == 20.0;");
     assert!(!errors.iter().any(|e| e.contains("twice")), "{errors:?}");
 }
