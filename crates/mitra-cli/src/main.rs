@@ -1901,7 +1901,13 @@ fn emit_out(
         settings.library.crate_type(),
         // A body in Mitra accepted is compiled, but counted generated; a
         // function overridden is generated.
-        count(mitra_lang::plan::Way::Compile) - overridden - outcomes.values().filter(|o| matches!(o, bodies::Outcome::Accepted { .. })).count(),
+        // (An accepted body overridden is counted once, overridden.)
+        count(mitra_lang::plan::Way::Compile)
+            - overridden
+            - outcomes
+                .iter()
+                .filter(|(id, o)| matches!(o, bodies::Outcome::Accepted { .. }) && !plan.steps.iter().any(|s| s.overridden.is_some() && mitra_lang::emit::task_id(&s.path) == **id))
+                .count(),
         count(mitra_lang::plan::Way::Link),
         done.locked + done.pending + done.failed + done.held,
         match overridden {

@@ -332,6 +332,12 @@ pub fn run(
     crates: &Crates,
 ) -> Result<Done, String> {
     let mut lock = read_lock(dir);
+    // A body in Mitra accepted, then overridden (its Rust refused by a
+    // check): the body is the oracle now, the Rust written the answer,
+    // read as any override's (ouivibe's 58: it was never read).
+    let overridden: BTreeSet<&str> = tasks.iter().filter(|t| !t.draft.is_empty()).map(|t| t.id.as_str()).collect();
+    let bodies: BTreeMap<String, crate::bodies::Outcome> = bodies.iter().filter(|(id, _)| !overridden.contains(id.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let bodies = &bodies;
     // Named by the task's id, the model's path (`wc__lines`): not Rust's
     // snake case, said so on each.
     let mods: String = tasks.iter().map(|t| format!("#[allow(non_snake_case)]\npub mod {};\n", t.id)).collect();

@@ -710,6 +710,20 @@ fn a_task_answered_in_mitra_is_checked_in_the_model() {
     let work = std::fs::read_to_string(project.join(".mitra/generate/model/m.mitra")).unwrap();
     assert!(work.contains("fn double(x: integer) -> y: integer {\n    x + x\n} where {"), "{work}");
     assert!(!std::fs::read_to_string(project.join("m.mitra")).unwrap().contains("x + x"));
+    // The accepted body overridden (as when a check refuses its Rust):
+    // the Rust written is read, the body its oracle (ouivibe's 58: it was
+    // "to write" for ever).
+    let (code, text) = generate(&["--override", "Twice::double"]);
+    assert_eq!(code, Some(3), "{text}");
+    let written = std::fs::read_to_string(&rust).unwrap();
+    let sig = written.lines().find(|l| l.starts_with("pub fn double")).unwrap().to_string();
+    std::fs::write(&rust, format!("use crate::*;\n\n// why: the test overrides the body\n{sig}\n    x.clone() + x\n}}\n")).unwrap();
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("locked  Twice::double: its code builds"), "{text}");
+    assert!(text.contains("(0 compiled, 0 linked, 1 generated, 1 of them overridden: 1 locked"), "{text}");
+    let (code, text) = generate(&["--compile", "Twice::double"]);
+    assert_eq!(code, Some(0), "{text}");
     // The work folder deleted: the body is kept.
     std::fs::remove_dir_all(project.join(".mitra")).unwrap();
     let (code, text) = generate(&[]);
