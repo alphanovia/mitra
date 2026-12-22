@@ -300,6 +300,7 @@ pub const G009: Code = generate(9);
 pub const G010: Code = generate(10);
 pub const G011: Code = generate(11);
 pub const G012: Code = generate(12);
+pub const G013: Code = generate(13);
 
 const fn entry(code: Code, title: &'static str) -> Entry {
     Entry {
@@ -569,6 +570,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(G010, "a record of the model tied to a trait of your code"),
     entry(G011, "a record of the model tied to a struct whose fields your code keeps private"),
     entry(G012, "a check of the toolchain fails on code Mitra wrote"),
+    entry(G013, "a derive asked of every type written names a crate mitra.toml does not allow"),
 ];
 
 /// The entry of `code`, `None` when the catalogue has none.

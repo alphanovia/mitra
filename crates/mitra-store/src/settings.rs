@@ -213,6 +213,10 @@ impl Default for Project {
 pub struct Generate {
     pub name: Option<String>,
     pub library: Library,
+    /// `derives`: what every record and enum written derives besides
+    /// Mitra's own (`serde::Serialize`), each a derive macro's path; one
+    /// of another crate needs that crate in `[dependencies]` (gap 56).
+    pub derives: Vec<String>,
 }
 
 /// A Rust library (`rlib`, the default), a static one for other
@@ -249,7 +253,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ),
     ("blame", &["diagnoses", "tries"]),
     ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach", "order", "values"]),
-    ("generate", &["name", "library"]),
+    ("generate", &["name", "library", "derives"]),
     ("project", &["exclude", "language"]),
     ("text", &["unicode"]),
     // Its keys are the crates' names.
@@ -462,6 +466,28 @@ pub fn read(text: &str) -> Result<Settings> {
                 ("generate", "library") => {
                     let ways = [("rlib", Library::Rust), ("staticlib", Library::Static), ("cdylib", Library::Dynamic)];
                     s.generate.library = one_of(value, &at, &ways, &fail)?
+                }
+                ("generate", "derives") => {
+                    let path = |p: &str| !p.is_empty() && p.split("::").all(|s| s.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+                    let paths = match value.get_ref() {
+                        DeValue::Array(all) => all
+                            .iter()
+                            .map(|d| match d.get_ref() {
+                                DeValue::String(d) if path(d) => Some(d.to_string()),
+                                _ => None,
+                            })
+                            .collect::<Option<Vec<String>>>(),
+                        _ => None,
+                    };
+                    s.generate.derives = paths.ok_or_else(|| {
+                        fail(
+                            value.span(),
+                            format!(
+                                "`generate.derives` lists the derive macros every record and enum written takes, each its path: `[\"serde::Serialize\", \"Hash\"]`, not `{}`",
+                                shown(value)
+                            ),
+                        )
+                    })?;
                 }
                 ("generate", _) => {
                     let name = match value.get_ref() {

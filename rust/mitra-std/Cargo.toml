@@ -8,4 +8,10 @@ license.workspace = true
 [dependencies]
 num-bigint = "0.4"
 num-rational = "0.4"
+serde = { version = "1", features = ["derive"], optional = true }
 unicode-segmentation = "1"
+
+[features]
+# Serialize and Deserialize on std's types, for a project whose
+# `[generate] derives` names serde's (gap 56).
+serde = ["dep:serde", "num-bigint/serde", "num-rational/serde"]

@@ -1156,6 +1156,38 @@ fn compiled_bodies_read_as_written_by_hand() {
     assert!(lib.contains("#[allow(clippy::too_many_arguments)] // the model's signature\n    fn pair("), "{lib}");
 }
 
+/// `[generate] derives` puts its macros on every type written, the
+/// crates they come from allowed by mitra.toml (ouivibe's gap 56).
+#[test]
+fn every_type_written_takes_the_derives_asked() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("derives");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(
+        project.join("tally.mitra"),
+        "subject enum Kind { Open, Shut }\n\nsubject Tally {\n    record { count: integer, kind: Kind }\n\n    fn more(self) -> t: Tally {\n        Tally { count: self.count + 1, kind: self.kind }\n    }\n}\n",
+    )
+    .unwrap();
+    let derives = "[generate]\nderives = [\"serde::Serialize\", \"serde::Deserialize\", \"Hash\"]\n";
+    std::fs::write(project.join("mitra.toml"), derives).unwrap();
+    let run = || {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "tally.mitra", "--out", "gen"]).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    let (code, text) = run();
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("error[G013]: `[generate] derives` asks `serde::Serialize` of every type written, and `serde` is not in mitra.toml's `[dependencies]`"), "{text}");
+    std::fs::write(project.join("mitra.toml"), format!("[dependencies]\nserde = \"1\"\n\n{derives}")).unwrap();
+    let (code, text) = run();
+    assert_eq!(code, Some(0), "{text}");
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    assert!(lib.contains("#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Hash)]\npub struct Tally"), "{lib}");
+    assert!(lib.contains("serde::Deserialize, Hash)]\npub enum Kind"), "{lib}");
+    // `integer` is mitra-std's BigInt: serde's feature of it is on.
+    let cargo = std::fs::read_to_string(project.join("gen/Cargo.toml")).unwrap();
+    assert!(cargo.contains("features = [\"serde\"] }\nserde = { version = \"1\", features = [\"derive\"] }"), "{cargo}");
+}
+
 /// A carried value read once is moved into the next step, not cloned.
 #[test]
 fn a_fold_moves_what_it_carries() {

@@ -201,7 +201,10 @@ pub fn emit(
     borrows: &BTreeMap<String, Vec<String>>,
     copies: &BTreeSet<String>,
     root: &str,
+    derives: &[String],
 ) -> Emitted {
+    // What mitra.toml has every type written derive besides (gap 56).
+    let more: String = derives.iter().map(|d| format!(", {d}")).collect();
     // Names: last segment when unique.
     let mut all: Vec<String> = vec![];
     for p in &model.parts {
@@ -320,7 +323,7 @@ pub fn emit(
     let derives = |cx: &Cx, n: &str| {
         let copy = if cx.copies.contains(n) { "Copy, " } else { "" };
         let eq = if eqs.contains(n) { ", Eq" } else { "" };
-        format!("#[derive(Clone, {copy}Debug, PartialEq{eq})]")
+        format!("#[derive(Clone, {copy}Debug, PartialEq{eq}{more})]")
     };
     let mut out = String::new();
     let mut todo: Vec<Task> = vec![];
@@ -489,7 +492,7 @@ pub fn emit(
             }
         }
         if !own && (!inherent.is_empty() || !impls.is_empty()) {
-            body.push_str(&format!("#[derive(Clone, Debug, Default, PartialEq)]\npub struct {rust} {{}}\n\n"));
+            body.push_str(&format!("#[derive(Clone, Debug, Default, PartialEq{more})]\npub struct {rust} {{}}\n\n"));
         }
         // A type of another crate (the code its part is tied to) takes no
         // methods of this one: they are a trait's, `{rust}Model`, which
@@ -529,7 +532,7 @@ pub fn emit(
         let ps: Vec<String> = (0..labels.len()).map(|k| format!("T{k}")).collect();
         let fields: Vec<String> = labels.iter().zip(&ps).map(|(l, p)| format!("    pub {}: {p},\n", ident(l))).collect();
         body.push_str(&format!(
-            "/// A labelled tuple of the model.\n#[derive(Clone, Debug, PartialEq)]\npub struct {}<{}> {{\n{}}}\n\n",
+            "/// A labelled tuple of the model.\n#[derive(Clone, Debug, PartialEq{more})]\npub struct {}<{}> {{\n{}}}\n\n",
             labelled_name(&labels),
             ps.join(", "),
             fields.concat()

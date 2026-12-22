@@ -34,6 +34,7 @@ impl<T> Decoded for Vec<T> {
 
 /// How a program ends (std/process.mitra).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Exit {
     Success,
     Failure(u8),
@@ -49,6 +50,7 @@ pub fn exit_code(e: Exit) -> std::process::ExitCode {
 
 /// Why an operation on the outside world failed (std/io.mitra).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum IoError {
     NotFound,
     Denied,

@@ -324,6 +324,12 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   your tied code is in.
 - The library is a Rust one (`rlib`); `[generate] library =
   "staticlib"` or `"cdylib"` makes it a static or dynamic one too.
+- `[generate] derives` lists derive macros every record and enum written
+  takes besides Mitra's own: `["serde::Serialize", "serde::Deserialize"]`.
+  A macro of another crate (the part before `::`) needs that crate in
+  `[dependencies]`, not refused (G013); `Cargo.toml` then has it with its
+  `derive` feature, and serde's turns on mitra-std's `serde` feature
+  (`BigInt`, `Exit`).
 - A part is a struct, a contract a trait, a body a Rust function that
   gives the same result (integers are `BigInt`, checked).
 - A record or enum of the model derives `Copy` when every value it
@@ -512,7 +518,7 @@ model, not them.
 | exit | means |
 |------|-------|
 | 0 | every function is written and accepted (or none is to generate) |
-| 1 | refused: the model (G001-G004, a gate), the crate where no agent writes (G006, once no task is left to write), your code against the model (G007, G009-G011), the code against an evals test (G008), a check of the toolchain on the code Mitra wrote (G012); `--continue` with no run before for this `DIR` |
+| 1 | refused: the model (G001-G004, a gate), the crate where no agent writes (G006, once no task is left to write), your code against the model (G007, G009-G011), the code against an evals test (G008), a check of the toolchain on the code Mitra wrote (G012), a derive of a crate mitra.toml does not allow (G013); `--continue` with no run before for this `DIR` |
 | 2 | a wrong command line |
 | 3 | tasks left: write them, then run the `continue` command |
 
@@ -675,6 +681,7 @@ system = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]  # explain, 
 [generate]             # the crate `mitra generate --out` writes
 name = "wc"            # its name; the project's folder when not said
 library = "rlib"       # its library: "rlib", or also "staticlib" or "cdylib"
+derives = []           # what every record and enum written derives too: ["serde::Serialize", "Hash"]; another crate's must be in [dependencies] (G013)
 [project]
 language = "rust"      # the language the system is in, whose toolchain runs; only "rust" today
 exclude = []           # what of the root's .mitra files is not read: lines as .gitignore writes them, ["experiments", "/old/*.mitra"]

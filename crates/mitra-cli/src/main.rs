@@ -655,7 +655,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                                 mitra_lang::plan::checked(&mut p, &mitra_lang::search::mc(&m, &search, None));
                                 mitra_lang::plan::checked(&mut p, &mitra_lang::search::search(&m, &search, true));
                                 let (empty, lent) = (BTreeMap::new(), BTreeMap::new());
-                                let refused = mitra_lang::emit::emit(&m, &p, &empty, &empty, &lent, &BTreeSet::new(), "").refused;
+                                let refused = mitra_lang::emit::emit(&m, &p, &empty, &empty, &lent, &BTreeSet::new(), "", &[]).refused;
                                 let said: Vec<(String, String)> = p
                                     .blocked
                                     .iter()
@@ -1617,7 +1617,23 @@ fn emit_out(
             copies.insert(item.clone());
         }
     }
-    let mut emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &copies, &root.display().to_string());
+    // What every type written derives besides Mitra's own: a derive of
+    // another crate needs that crate allowed by mitra.toml (G013).
+    for d in &settings.derives {
+        let Some((owner, _)) = d.split_once("::") else { continue };
+        if ["std", "core"].contains(&owner) {
+            continue;
+        }
+        let listed = manifest.iter().find(|m| m.name.replace('-', "_") == owner);
+        let why = match listed.map(|m| m.usage) {
+            None => format!("`{owner}` is not in mitra.toml's `[dependencies]`: list it there, `{owner} = \"1\"`"),
+            Some(mitra_store::settings::Usage::Refused) => format!("mitra.toml refuses `{owner}`: allow it, or take `{d}` out of `derives`"),
+            Some(_) => continue,
+        };
+        out!("error[{}]: `[generate] derives` asks `{d}` of every type written, and {why}", mitra_lang::catalogue::G013);
+        return Ok(ExitCode::from(1));
+    }
+    let mut emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &copies, &root.display().to_string(), &settings.derives);
     // A function overridden because a check refused its compiled Rust:
     // what the check said, in its task.
     for t in emitted.tasks.iter_mut().filter(|t| !t.draft.is_empty()) {
@@ -1713,15 +1729,21 @@ fn emit_out(
     for (program, entry, _) in &programs {
         cargo.push_str(&format!("\n# `{entry}`\n[[bin]]\nname = \"{program}\"\npath = \"src/bin/{program}.rs\"\n"));
     }
+    // The crates `[generate] derives` names, their derive macros on
+    // (gap 56); serde's turns on mitra-std's too (`BigInt`, `Exit`).
+    let derived: BTreeSet<&str> = settings.derives.iter().filter_map(|d| d.split_once("::")).map(|(c, _)| c).filter(|c| !["std", "core"].contains(c)).collect();
+    let derived: Vec<&mitra_store::settings::Dependency> = manifest.iter().filter(|m| derived.contains(m.name.replace('-', "_").as_str())).collect();
+    let std_features = if derived.iter().any(|m| m.name == "serde") { ", features = [\"serde\"]" } else { "" };
     cargo.push_str(&format!(
-        "\n[dependencies]\nmitra-std = {{ path = \"{std_crate}\" }}\n{}\n# A fault of the model (an overflow) is a panic, in release too.\n[profile.release]\noverflow-checks = true\n\n[workspace]\n",
+        "\n[dependencies]\nmitra-std = {{ path = \"{std_crate}\"{std_features} }}\n{}\n# A fault of the model (an overflow) is a panic, in release too.\n[profile.release]\noverflow-checks = true\n\n[workspace]\n",
         depends.iter().map(|(p, d)| format!("{p} = {{ path = \"{}\" }}\n", d.display())).collect::<String>()
             // The crates mitra.toml makes mandatory: always in the build.
             + &manifest
                 .iter()
-                .filter(|d| d.usage == mitra_store::settings::Usage::Mandatory)
+                .filter(|d| d.usage == mitra_store::settings::Usage::Mandatory && !derived.iter().any(|m| m.name == d.name))
                 .map(|d| format!("{} = \"{}\"\n", d.name, d.version.clone().unwrap_or_default()))
                 .collect::<String>()
+            + &derived.iter().map(|d| format!("{} = {{ version = \"{}\", features = [\"derive\"] }}\n", d.name, d.version.clone().unwrap_or_default())).collect::<String>()
     ));
     let write = |path: &Path, text: &str| -> Result<(), String> {
         if let Some(parent) = path.parent() {

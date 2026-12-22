@@ -2,3 +2,10 @@
 # (ouivibe's compile report, 2026-12-22). tests/generate.rs holds the
 # Rust they compile to to the shapes a person writes: the last match
 # found from the end, nothing cloned that is moved or `Copy`, no allow.
+
+# Every record and enum written is serde's too (ouivibe's gap 56).
+[dependencies]
+serde = "1"
+
+[generate]
+derives = ["serde::Serialize", "serde::Deserialize"]
