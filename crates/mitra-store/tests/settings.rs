@@ -46,6 +46,7 @@ tries = 7
 system = [\"cargo\", \"test\", \"--release\"]
 build = [\"cargo\", \"build\", \"--lib\", \"--release\"]
 checks = [[\"cargo\", \"clippy\"]]
+stack = 0
 ",
     )
     .unwrap();
@@ -80,6 +81,10 @@ checks = [[\"cargo\", \"clippy\"]]
     assert_eq!(t.checks, [["cargo", "clippy"]]);
     // What is not said is the language's default.
     assert_eq!(t.test, mitra_store::settings::Toolchain::of("rust").test);
+    // The tests' stack: 256 MiB by default for Rust (ouivibe's 60), 0
+    // asked here (the language's own).
+    assert_eq!(t.stack, 0);
+    assert_eq!(mitra_store::settings::Toolchain::of("rust").stack, 256 * 1024 * 1024);
 }
 
 /// Each command of a toolchain is a program and its arguments, texts in

@@ -121,6 +121,9 @@ pub struct Toolchain {
     /// Reads code on its input, writes it formatted on its output.
     pub format: Vec<String>,
     pub system: Vec<String>,
+    /// The stack, in bytes, of each thread the tests of the code written
+    /// run on (`RUST_MIN_STACK`); 0 leaves the language's own (gap 60).
+    pub stack: u64,
 }
 
 impl Toolchain {
@@ -135,8 +138,11 @@ impl Toolchain {
                 checks: vec![words(&["cargo", "clippy", "--lib", "--tests", "--", "-D", "warnings"]), words(&["cargo", "fmt", "--check"])],
                 format: words(&["rustfmt", "--edition", "2021"]),
                 system: words(&["cargo", "test", "--no-fail-fast", "--", "--show-output"]),
+                // Rust's 2 MiB is too little for a body test of a deep
+                // record (ouivibe's 60): 256 MiB, as it ran with.
+                stack: 256 * 1024 * 1024,
             },
-            _ => Toolchain { language: language.to_string(), build: vec![], test: vec![], checks: vec![], format: vec![], system: vec![] },
+            _ => Toolchain { language: language.to_string(), build: vec![], test: vec![], checks: vec![], format: vec![], system: vec![], stack: 0 },
         }
     }
 
@@ -608,7 +614,7 @@ fn toolchain(
     let language = key.get_ref().to_string();
     let mut t = Toolchain::of(&language);
     let shape = format!(
-        "`[toolchain.{language}]` has `build`, `test`, `format` and `system`, each a program and its arguments, and `checks`, a list of them: `build = [\"cargo\", \"build\", \"--lib\", \"--release\"]`, `checks = [[\"cargo\", \"clippy\"]]`"
+        "`[toolchain.{language}]` has `build`, `test`, `format` and `system`, each a program and its arguments, `checks`, a list of them, and `stack`, bytes: `build = [\"cargo\", \"build\", \"--lib\", \"--release\"]`, `checks = [[\"cargo\", \"clippy\"]]`"
     );
     let DeValue::Table(entries) = value.get_ref() else {
         return Err(fail(value.span(), shape));
@@ -639,6 +645,12 @@ fn toolchain(
             }
             "format" => t.format = command()?,
             "system" => t.system = command()?,
+            "stack" => {
+                t.stack = match v.get_ref() {
+                    DeValue::Integer(n) => n.to_string().parse::<u64>().map_err(|_| fail(v.span(), format!("`stack` of `[toolchain.{language}]` is a number of bytes, 0 or more: `268435456`")))?,
+                    _ => return Err(fail(v.span(), format!("`stack` of `[toolchain.{language}]` is a number of bytes, 0 or more: `268435456`"))),
+                }
+            }
             "checks" => {
                 t.checks = match v.get_ref() {
                     DeValue::Array(all) => all.iter().map(|c| words(c).ok_or_else(|| fail(c.span(), shape.clone()))).collect::<Result<Vec<_>>>()?,

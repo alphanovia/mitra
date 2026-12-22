@@ -714,6 +714,7 @@ test = ["cargo", "test", "--lib", "--no-fail-fast", "{filter}"]  # generate: its
 checks = [["cargo", "clippy", "--lib", "--tests", "--", "-D", "warnings"], ["cargo", "fmt", "--check"]]  # generate: run after each build that passes
 format = ["rustfmt", "--edition", "2021"]                    # generate: formats the code Mitra writes (standard input to output)
 system = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]  # explain, asks, blame: the system's tests, with no --report
+stack = 268435456                                            # generate: bytes of stack for each test thread of the code written (RUST_MIN_STACK, unless set); 0: the language's own
 [generate]             # the crate `mitra generate --out` writes
 name = "wc"            # its name; the project's folder when not said
 library = "rlib"       # its library: "rlib", or also "staticlib" or "cdylib"

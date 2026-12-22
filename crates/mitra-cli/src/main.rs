@@ -1841,6 +1841,7 @@ fn emit_out(
     // work folder too, where the agents write (the user's layout,
     // 2026-12-19: only checked code reaches `DIR`).
     let work = root.join(settings.work());
+    tasks::STACK.store(toolchain.stack, std::sync::atomic::Ordering::Relaxed);
     // What `cargo test` runs on is what `cargo build` checked: one profile
     // (the user's, 2026-12-22).
     let (built, tested) = (mitra_store::settings::Toolchain::profile(&toolchain.build), mitra_store::settings::Toolchain::profile(&toolchain.test));

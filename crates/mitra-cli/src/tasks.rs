@@ -1147,6 +1147,9 @@ fn json(s: &str) -> String {
     out
 }
 
+/// `[toolchain] stack` of this run, set once the settings are read.
+pub static STACK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// A command of the toolchain run in `dir`, `{filter}` in its words
 /// made `filter`: whether it passed, and what it said.
 pub fn command(dir: &Path, words: &[String], filter: &str) -> Result<(bool, String), String> {
@@ -1155,10 +1158,15 @@ pub fn command(dir: &Path, words: &[String], filter: &str) -> Result<(bool, Stri
         "cargo" => std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string()),
         other => other.to_string(),
     };
-    let out = std::process::Command::new(&program)
-        .args(&words[1..])
-        .current_dir(dir)
-        .env("CARGO_TERM_COLOR", "never")
+    let mut run = std::process::Command::new(&program);
+    run.args(&words[1..]).current_dir(dir).env("CARGO_TERM_COLOR", "never");
+    // The stack of the tests' threads, as `[toolchain] stack` asks,
+    // unless the environment says its own.
+    let stack = STACK.load(std::sync::atomic::Ordering::Relaxed);
+    if stack > 0 && std::env::var_os("RUST_MIN_STACK").is_none() {
+        run.env("RUST_MIN_STACK", stack.to_string());
+    }
+    let out = run
         .output()
         .map_err(|e| format!("cannot run `{}` in {}: {e}", words.join(" "), dir.display()))?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));

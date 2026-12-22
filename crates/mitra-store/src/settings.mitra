@@ -14,8 +14,10 @@ subject settings {
     // `[model]`: what the model's arithmetic does, `Arithmetic` of simulation.
     // A language's commands, each a program and its arguments: how
     // generate compiles, tests, checks and formats the code it writes, and
-    // how explain and blame run the system's tests.
-    subject record Toolchain { language: [~char], build: [[~char]], test: [[~char]], checks: [[[~char]]], format: [[~char]], system: [[~char]] }
+    // how explain and blame run the system's tests; and the stack, in
+    // bytes, each test thread of the code generate writes runs on (0: the
+    // language's own).
+    subject record Toolchain { language: [~char], build: [[~char]], test: [[~char]], checks: [[[~char]]], format: [[~char]], system: [[~char]], stack: u64 }
     fn read(text: [~char]) -> s: Settings;
     ensure sections: "mitra.toml gives each layer's settings a section by the code's names, one `[budget]` for agree and explain, parse's depth twice budget's when not said, the toolchain of the project's language the commands generate, explain and blame run; an empty file changes nothing";
     ensure nothing_unread: "a section, a key or a value Mitra does not take is P015 where it is: a count a whole number, a weight written with its point, no number made another";
