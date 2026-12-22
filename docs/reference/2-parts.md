@@ -345,7 +345,7 @@ On the system, a test of the code plays each test, tied with
 the row of each call its `when`s make (`mitra::given!`,
 `mitra::check_eq!`); explain reads the `then`s on what the system gave. A test is a
 proposition: an ensure rests on it with `from (Timer::five)`, or on all
-the tests of a block with `from (timing)`. It is explained when every
+the tests of a block, in any file of the part, with `from (timing)`. It is explained when every
 row of it was measured right, contradicted when one was measured wrong,
 and is the scenario a promise needs to be strong (X021 when never
 measured, [chapter 5](5-ties-and-evidence.md#strength-fragile-firm-strong)).

@@ -13,7 +13,7 @@ subject parse {
     ensure round_trip: "parse(print(m)) is m, ties aside" from (printed);
     ensure first_error: "a text that is not a model gives its first error, at its line and column, suit P"
         from (first_error_runs);
-    ensure files: "a part used and not declared is read from every file of the one folder of the project that declares it, Mitra's standard model the folder `std` in the binary; `from` keeps the paths ending with it, by whole names; one found nowhere is P010, one two folders declare P014, at the use";
+    ensure files: "a part used and not declared is read from every file of the one folder of the project that declares it, Mitra's standard model the folder `std` in the binary; `from` chooses that folder, by the end of its path or of a file's in it, by whole names; one found nowhere is P010, one two folders declare P014, at the use";
     ensure usable: "a proof's text writes only operations that give an opinion: `state(…)` and `&&` on states are no text";
     ensure parts: "a part given twice is one part, merged, and P012 when the kinds differ; `x.f(a)` calls the method `f` of x's part, P013 when it has none"
         from (parts_runs);

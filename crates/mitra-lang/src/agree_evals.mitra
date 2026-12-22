@@ -155,7 +155,11 @@ subject agree {
             ("subject record Tree; subject a { fn f(t: Tree, u: Tree) -> s: bool { t == u } where { claim c: !s; } }", "a::f", "claim `c`", "unknown"),
             // How long a sequence of them is, and which case one is in, need nothing of them.
             ("subject record Tree; subject a { fn f(t: Tree, u: Tree) -> n: integer { [t, u].len() } where { claim c: n == 2; } }", "a::f", "claim `c`", "holds"),
-            ("subject record Tree; subject enum R { Good(Tree), Bad } subject a { fn f(t: Tree) -> n: integer { match R::Good(t) { Good(_) => 1, Bad => 2 } } where { claim c: n == 1; } }", "a::f", "claim `c`", "holds")
+            ("subject record Tree; subject enum R { Good(Tree), Bad } subject a { fn f(t: Tree) -> n: integer { match R::Good(t) { Good(_) => 1, Bad => 2 } } where { claim c: n == 1; } }", "a::f", "claim `c`", "holds"),
+            // Claims over one fit together when two values known by their name keep them.
+            ("subject record Tree; subject a { fn f(t: Tree) -> u: Tree where { claim c: u == t; } }", "a::f", "its claims together", "holds"),
+            ("subject record Tree; subject a { fn f(t: Tree) -> u: Tree where { claim c: u != t; } }", "a::f", "its claims together", "holds"),
+            ("subject record Tree; subject a { fn f(t: Tree) -> u: Tree where { claim c: u == t; claim d: u != t; } }", "a::f", "its claims together", "unknown")
         ] {
             when let got = Mitra::agree_decides(m, at, against);
             then got == want;

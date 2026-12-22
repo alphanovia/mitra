@@ -72,3 +72,22 @@ fn a_case_made_of_an_opaque_record_is_known() {
     let wrong = case.replace("n == 1;", "n == 2;").replace("Good(_) => true, Bad => false", "Good(_) => false, Bad => true").replace("n == 3;", "n == 4;");
     assert_eq!(verdicts(&wrong).last().unwrap(), "0 held");
 }
+
+/// Claims over an opaque record fit together when values known by their
+/// name, `#a` and `#b`, keep them all: `none of 0 points` was a false
+/// alarm (the user's go, 2026-12-22). A claim itself is never decided
+/// at such values: that two names are two values would refute `u == t`.
+// mitra: supports agree::opaque_read
+#[test]
+fn claims_over_an_opaque_record_fit_together() {
+    let kept = format!("{HEAD}    fn same(t: T) -> u: T where {{\n        claim kept: u == t;\n    }}\n}}");
+    assert_eq!(verdicts(&kept), ["0 held"]);
+    let other = kept.replace("u == t", "u != t");
+    assert_eq!(verdicts(&other), ["0 held"]);
+    let clash = kept.replace("claim kept: u == t;", "claim kept: u == t;\n        claim other: u != t;");
+    let said = verdicts(&clash);
+    assert!(said.iter().any(|f| f.contains("its claims together: unknown")), "{said:?}");
+    let eq = format!("{HEAD}    fn eq(t: T, u: T) -> o: bool {{ t == u }} where {{\n        claim always: t == u;\n    }}\n}}");
+    let said = verdicts(&eq);
+    assert!(said.iter().any(|f| f.contains("claim `always`: unknown")), "{said:?}");
+}

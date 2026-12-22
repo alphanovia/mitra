@@ -218,7 +218,7 @@ only:
 
 ```text
     use Store from "memory";        // memory/store.mitra
-    use Store::get from "memory/store";  // the same file
+    use Store::get from "memory/store";  // the same folder: `Store` is read whole
 ```
 
 Two folders and no `from` is P014; a `use` naming a part no file declares,

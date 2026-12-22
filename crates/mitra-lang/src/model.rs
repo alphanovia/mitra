@@ -122,9 +122,11 @@ pub struct Part {
     pub evals: Vec<Evals>,
 }
 
-/// An `evals` block as written: its text, and the tests it holds.
+/// An `evals` block as written: its name, its text, and the tests it
+/// holds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Evals {
+    pub name: String,
     pub tests: Vec<String>,
     pub text: String,
 }
@@ -1436,6 +1438,31 @@ pub fn settle_played(model: &mut Model) {
                 .find(|whole| names.contains(whole));
             if let Some(whole) = found {
                 *env = whole;
+            }
+        }
+    }
+}
+
+/// `from (block)`: each test of the `evals` block, in a list of its own
+/// (the user's `ensure … from {factory_ends}`), whichever file of the
+/// part declares the block.
+pub fn settle_blocks(model: &mut Model) {
+    for part in &mut model.parts {
+        for ensure in &mut part.ensures {
+            for list in &mut ensure.from {
+                let mut out = vec![];
+                for p in list.drain(..) {
+                    let block = match p.names.split_last() {
+                        Some((b, of)) if of.is_empty() || of.join("::") == part.name => Some(b),
+                        _ => None,
+                    };
+                    let mut tests = part.evals.iter().filter(|e| Some(&e.name) == block).flat_map(|e| &e.tests).peekable();
+                    match tests.peek() {
+                        Some(_) => out.extend(tests.map(|t| Path::to(&[&part.name, t]))),
+                        None => out.push(p),
+                    }
+                }
+                *list = out;
             }
         }
     }

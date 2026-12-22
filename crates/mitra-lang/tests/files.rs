@@ -340,7 +340,41 @@ fn a_part_read_for_another_is_still_read_whole() {
     let model = "subject a {\n    fn f(b: Budget) -> n: integer { b.steps }\n    use sim::one;\n    fn g() -> n: integer { sim::two() }\n}";
     let m = project(model, &files).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(errors(&m), Vec::<String>::new());
-    // `from` a file keeps to that file, as it says.
-    let only = project(&model.replace("use sim::one;", "use sim::one from \"sim\";").replace("sim::two()", "1"), &files);
-    assert!(only.is_ok(), "{only:?}");
+}
+
+/// `from` chooses a folder, and the part is read whole: no other file of
+/// that folder is left out in silence. It hid a false scenario (the
+/// user's go, 2026-12-22).
+// mitra: supports parse::files
+#[test]
+fn a_part_named_from_a_file_is_read_whole() {
+    let files = [
+        ("src/stock.mitra", "subject stock {\n    fn left(n: 0..=9) -> r: 0..=9 { n }\n}"),
+        ("src/stock_more.mitra", "subject stock {\n    fn two() -> n: integer { 2 }\n}"),
+        ("old/stock.mitra", "subject stock {\n    fn gone() -> n: integer { 3 }\n}"),
+    ];
+    let model = "subject shop {\n    use stock from \"src/stock\";\n    fn f() -> n: integer { stock::two() }\n}";
+    let m = project(model, &files).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(errors(&m), Vec::<String>::new());
+    let functions = |name: &str| m.parts.iter().find(|p| p.name == name).unwrap().functions.iter().map(|f| f.name.clone()).collect::<Vec<_>>();
+    let mut read = functions("stock");
+    read.sort();
+    assert_eq!(read, ["left", "two"]);
+}
+
+/// `from (block)` names an `evals` block whichever file of the part
+/// holds it (the user's go, 2026-12-22).
+#[test]
+fn an_ensure_is_from_a_block_of_another_file_of_its_part() {
+    let tests = "subject stock {\n    evals kept_scenarios {\n        test three { when let r = stock::left(3); then r == 3; }\n        test four { when let r = stock::left(4); then r == 4; }\n    }\n}";
+    let files = [
+        ("src/stock.mitra", "subject stock {\n    fn left(n: 0..=9) -> r: 0..=9 { n }\n    ensure kept: \"The stock is counted right\" from (kept_scenarios);\n}"),
+        ("src/stock_evals.mitra", tests),
+    ];
+    let model = "subject shop {\n    require kept: stock::kept;\n}";
+    let m = project(model, &files).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(errors(&m), Vec::<String>::new());
+    let stock = m.parts.iter().find(|p| p.name == "stock").unwrap();
+    let from: Vec<String> = stock.ensures[0].from[0].iter().map(|p| p.to_string()).collect();
+    assert_eq!(from, ["stock::three", "stock::four"]);
 }

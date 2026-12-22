@@ -386,6 +386,11 @@ struct Reading<'m> {
     /// a record of no field, a single value, so bounds would find any two
     /// equal: agree reads no bounds over one, and makes none of its values.
     opaque: BTreeSet<&'m str>,
+    /// Whether a value of an opaque record worth trying is one known by
+    /// its name, `#a` or `#b`: where a point only shows that claims fit
+    /// together. Elsewhere none is made: that two names are two values
+    /// would refute a claim that calls them equal.
+    naming: std::cell::Cell<bool>,
     functions: BTreeMap<String, &'m Function>,
     /// The records of the model, by name: their claims hold of each
     /// value a function of the model gives (finding 10b).
@@ -444,6 +449,7 @@ impl<'m> Reading<'m> {
             invariant: BTreeMap::new(),
             library,
             opaque,
+            naming: Default::default(),
             functions: index.functions.clone(),
             records: index.records.clone(),
             settings,
@@ -1140,8 +1146,16 @@ impl<'m> Reading<'m> {
     /// Whether some value keeps all the claims of `f` together. False by
     /// bounds whatever the values, or at every point of a finite domain;
     /// true at a point where all hold: its facts first, then what its
-    /// body gives, then candidates; else unknown.
+    /// body gives, then candidates; else unknown. A value of an opaque
+    /// record is there one known by its name.
     fn together(&self, f: &Function, rows: &[Vec<(String, Value)>]) -> Agreement {
+        self.naming.set(true);
+        let said = self.fit(f, rows);
+        self.naming.set(false);
+        said
+    }
+
+    fn fit(&self, f: &Function, rows: &[Vec<(String, Value)>]) -> Agreement {
         let over: Vec<(String, Type)> = f.takes.iter().chain([&f.gives]).cloned().collect();
         if f.claims.is_empty() {
             return Agreement::Holds;
@@ -1229,7 +1243,7 @@ impl<'m> Reading<'m> {
             (None, None) if bounded => format!(
                 "not false by bounds, and none of {tried} points keeps them all"
             ),
-            (None, _) => format!("it reads an opaque record, which bounds cannot tell apart, and no value of which is written: none of {tried} points keeps them all"),
+            (None, _) => format!("it reads an opaque record, which bounds cannot tell apart: none of {tried} points keeps them all"),
         };
         Agreement::Unknown { why }
     }
@@ -1811,7 +1825,8 @@ impl<'m> Reading<'m> {
     /// Values of `t` worth trying: small ones, the constants, and their
     /// neighbours, in that order, each once. Of a record, every value
     /// when they are at most `Settings::points`, else the i-th value of
-    /// each field together; of an opaque record, none.
+    /// each field together; of an opaque record, none, or two known by
+    /// their names (`naming`).
     fn values_of(&self, t: &Type, constants: &Constants) -> Vec<Value> {
         self.values_in(t, constants, &[], self.settings.height)
     }
@@ -1885,7 +1900,13 @@ impl<'m> Reading<'m> {
                     }
                 }
             }
-            Type::Record(r) if self.opaque.contains(r.name.as_str()) => {}
+            Type::Record(r) if self.opaque.contains(r.name.as_str()) => {
+                if self.naming.get() {
+                    for name in ["a", "b"] {
+                        add(Value::Named(t.clone(), name.to_string()));
+                    }
+                }
+            }
             Type::Record(r) => {
                 // A field of which no value is written (an opaque record)
                 // is not known: the record is known in part (finding 2).

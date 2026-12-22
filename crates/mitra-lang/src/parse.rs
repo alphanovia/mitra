@@ -1452,8 +1452,6 @@ pub(crate) struct Parser<'c> {
     quantified: bool,
     /// `steps from start;` read in a `where`, until its function takes it.
     steps_from: Option<(Vec<String>, Pos)>,
-    /// Each `evals` block read: the part, its name and its tests.
-    pub(crate) evals: Vec<(Path, String, Vec<String>)>,
     /// The built-ins this text names a function of its own after
     /// (`fn within`, `use location::within`): there, the model's wins.
     shadowed: BTreeSet<String>,
@@ -1493,7 +1491,6 @@ impl<'c> Parser<'c> {
     pub(crate) fn new(tokens: Vec<(Tok, Pos)>, context: Option<&'c Context>) -> Parser<'c> {
         Parser {
             shadowed: shadowed(&tokens),
-            evals: vec![],
             tokens,
             i: 0,
             context,
@@ -2291,7 +2288,7 @@ impl<'c> Parser<'c> {
                 Tok::Word(w) if w == "evals" => {
                     let r = crate::evals::rewrite(&self.tokens[self.i..])?;
                     let text = crate::print::written(&self.tokens[self.i..self.i + r.taken]);
-                    part.evals.push(crate::model::Evals { tests: r.tests.clone(), text });
+                    part.evals.push(crate::model::Evals { name: r.block.clone(), tests: r.tests.clone(), text });
                     self.i += r.taken;
                     for l in &r.lowered {
                         let f = self.test_function(l, &r.block)?;
@@ -2303,7 +2300,6 @@ impl<'c> Parser<'c> {
                             part.worlds.push((t.clone(), env.clone(), w.clone()));
                         }
                     }
-                    self.evals.push((here.clone(), r.block, r.tests));
                 }
                 Tok::Word(w) if w == "use" => part.uses.push(self.use_()?),
                 Tok::Word(w) if w == "impl" => {
@@ -2323,25 +2319,6 @@ impl<'c> Parser<'c> {
                 _ => return self.expected(
                     "`use`, `require`, `ensure`, `claim`, `record`, `fn`, `impl`, a part, `evals` or `}`",
                 ),
-            }
-        }
-        // `from (block)`: each test of the block, in a list of its own
-        // (the user's `ensure … from {factory_ends}`).
-        for ensure in &mut part.ensures {
-            for list in &mut ensure.from {
-                let mut out = vec![];
-                for p in list.drain(..) {
-                    let block = match p.names.as_slice() {
-                        [b] => Some(b),
-                        [q, b] if *q == part.name => Some(b),
-                        _ => None,
-                    };
-                    match block.and_then(|b| self.evals.iter().find(|(at, n, _)| at == here && n == b)) {
-                        Some((_, _, tests)) => out.extend(tests.iter().map(|t| here.then(t))),
-                        None => out.push(p),
-                    }
-                }
-                *list = out;
             }
         }
         Ok((part, nested))
@@ -7439,7 +7416,8 @@ fn files(
             if (declared || queued) && folder.is_none() {
                 continue;
             }
-            // The files that declare it, of the folders `from` keeps.
+            // The files that declare it, of the folders `from` keeps: a
+            // folder where a file it names declares the part, read whole.
             let mut found: Vec<(String, String)> = vec![];
             for (path, t) in &index {
                 if done
@@ -7448,7 +7426,7 @@ fn files(
                 {
                     continue;
                 }
-                if from.as_ref().is_some_and(|f| !named_by(path, f)) || !t.contains(part.as_str()) {
+                if !t.contains(part.as_str()) {
                     continue;
                 }
                 if folder.as_ref().is_some_and(|f| folder_of(path) != f) {
@@ -7461,6 +7439,14 @@ fn files(
                 if declares[path].contains(&part) {
                     found.push((path.clone(), t.clone()));
                 }
+            }
+            if from.is_some() && folder.is_none() {
+                let kept: BTreeSet<String> = found
+                    .iter()
+                    .filter(|(p, _)| ok(&Some(p.clone())))
+                    .map(|(p, _)| folder_of(p).to_string())
+                    .collect();
+                found.retain(|(p, _)| kept.contains(folder_of(p)));
             }
             let folders: BTreeSet<&str> = found.iter().map(|(p, _)| folder_of(p)).collect();
             let wanted = match &from {
@@ -7509,11 +7495,20 @@ fn files(
     let path_of = |n: &Option<String>| n.clone().or(model_path.clone()).unwrap_or_default();
     for f in &done {
         for (part, from, at) in &f.from {
+            let holds = |g: &&File| g.first.parts.iter().any(|p| p.name == *part);
+            // The other files of a folder it names are the same part.
+            let kept: BTreeSet<String> = done
+                .iter()
+                .filter(holds)
+                .map(|g| path_of(&g.name))
+                .filter(|p| named_by(p, from))
+                .map(|p| folder_of(&p).to_string())
+                .collect();
             // A file with no path known (no project) is not told apart.
-            let other = done.iter().find(|g| {
-                (g.name.is_some() || model_path.is_some())
-                    && !named_by(&path_of(&g.name), from) && g.first.parts.iter().any(|p| p.name == *part)
-            });
+            let other = done
+                .iter()
+                .filter(holds)
+                .find(|g| (g.name.is_some() || model_path.is_some()) && !kept.contains(folder_of(&path_of(&g.name))));
             if let Some(g) = other {
                 let place = match g.name.is_none() {
                     true => match &model_path {
@@ -7658,6 +7653,7 @@ fn files(
         let name = Some(r.file.clone()).filter(|n| !n.is_empty());
         return Err(failed(&name, &source, error(P020, at, r.message)));
     }
+    crate::model::settle_blocks(&mut model);
     crate::model::settle_worlds(&mut model);
     crate::model::settle_played(&mut model);
     crate::model::define_sets(&mut model, crate::simulation::Budget::default());
