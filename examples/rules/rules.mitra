@@ -8,8 +8,26 @@ subject record Item { id: i64, status: Status, version: i64, text: [~char] }
 subject record File { path: [~char] }
 subject record Change { id: i64, status: Status, files: [File] }
 
+// Pairing a device: the model's signature, eight inputs, is the
+// contract (ouivibe's regression 2: clippy's too_many_arguments).
+contract Pairing {
+    fn pair(self, label: i64, url: i64, tasks: i64, key: i64, secret: i64, harness: i64, at: i64) -> ok: bool;
+}
+
 subject Store {
     record { items: [Item], changes: [Change] }
+
+    impl Pairing {
+        fn pair(self, label: i64, url: i64, tasks: i64, key: i64, secret: i64, harness: i64, at: i64) -> ok: bool {
+            label == url && tasks == key && secret == harness && at > 0
+        }
+    }
+
+    // The version of the latest item with this id, when there is one
+    // (clippy's manual_map: `match` that is `Option::map`).
+    fn version(self, id: i64) -> v: Option<i64> {
+        match self.find(id) { Some(x) => Some(x.version), None => None }
+    }
 
     // The latest item with this id.
     fn find(self, id: i64) -> v: Option<Item> {

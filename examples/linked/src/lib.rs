@@ -26,6 +26,16 @@ impl Gate {
         }
     }
 
+    // mitra: implements Gate::raised
+    pub fn raised(&self, by: i64) -> Gate {
+        Gate { max_assumed: self.max_assumed.saturating_sub(by.saturating_abs()), autonomy: self.autonomy }
+    }
+
+    // mitra: implements Gate::level
+    pub fn level(&self) -> Option<&Autonomy> {
+        (self.autonomy.n > 0).then_some(&self.autonomy)
+    }
+
     // mitra: implements Gate::allows
     pub fn allows(&self, assumed: i64) -> bool {
         self.autonomy.n > 0 && assumed <= self.max_assumed

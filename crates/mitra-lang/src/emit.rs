@@ -341,7 +341,8 @@ pub fn emit(
         for s in &c.functions {
             let takes: Vec<String> =
                 s.takes.iter().map(|(n, t)| if n == "self" { "&self".to_string() } else { format!("{}: {}", ident(n), ty(&mut cx, t)) }).collect();
-            body.push_str(&format!("    fn {}({}) -> {};\n", ident(&s.name), takes.join(", "), ty(&mut cx, &s.gives.1)));
+            let sig = format!("fn {}({}) -> {}", ident(&s.name), takes.join(", "), ty(&mut cx, &s.gives.1));
+            body.push_str(&format!("    {}{sig};\n", many_inputs(&sig)));
         }
         body.push_str("}\n\n");
     }
@@ -1586,7 +1587,29 @@ fn value(cx: &mut Cx, v: &crate::simulation::Value) -> Option<String> {
 }
 
 fn written(public: &str, (sig, code): &(String, String)) -> String {
-    format!("    {public}{sig} {}\n", braced(code))
+    format!("    {}{public}{sig} {}\n", many_inputs(sig), braced(code))
+}
+
+/// For a signature of more than 7 inputs, the allow of clippy's
+/// `too_many_arguments`: the model's signature is the contract, not the
+/// code's to change (ouivibe's regression 2).
+pub fn many_inputs(sig: &str) -> &'static str {
+    let Some(open) = sig.find('(') else { return "" };
+    let (mut depth, mut count, mut any) = (0i64, 1usize, false);
+    for c in sig[open + 1..].chars() {
+        match c {
+            '(' | '<' | '[' => depth += 1,
+            ')' | '>' | ']' if depth == 0 => break,
+            ')' | '>' | ']' => depth -= 1,
+            ',' if depth == 0 => count += 1,
+            c if !c.is_whitespace() => any = true,
+            _ => {}
+        }
+    }
+    match any && count > 7 {
+        true => "#[allow(clippy::too_many_arguments)] // the model's signature\n    ",
+        false => "",
+    }
 }
 
 /// How tightly a Rust expression binds, weakest first: an operand that
@@ -2133,6 +2156,32 @@ fn rx(cx: &mut Cx, e: &Expression<Op>) -> R {
                     None => (cx.no("a `match` of nothing"), false),
                 },
             };
+            // `match o { Some(x) => Some(e), None => None }` is
+            // `o.map(|x| e)` (clippy's `manual_map`): on a place, lent.
+            if en.name == "Option" {
+                let at = |v: &str| en.variants.iter().position(|(w, _)| w == v).and_then(|k| args.get(k + 1));
+                let variant = |e: &Expression<Op>, v: &str| match e {
+                    Expression::Apply(Op::Variant(o, k), inner) if o.name == "Option" && o.variants.get(*k).is_some_and(|(w, _)| w == v) => Some(inner.clone()),
+                    _ => None,
+                };
+                if let (Some(none), Some(some)) = (at("None"), at("Some")) {
+                    let inner = variant(&some.body, "Some").filter(|i| i.len() == 1);
+                    if let (Some(_), Some(inner), [b]) = (variant(&none.body, "None"), inner, &some.binds[..]) {
+                        let held = en.variants.iter().find(|(w, _)| w == "Some").and_then(|(_, h)| h.first().cloned());
+                        let on = match lent {
+                            true => format!("{}.as_ref()", scrutinee.trim_start_matches('&')),
+                            false => scrutinee.clone(),
+                        };
+                        let mark = cx.scope.len();
+                        cx.scope.push((b.clone(), held, lent));
+                        let body = ex(cx, &inner[0].body);
+                        cx.scope.truncate(mark);
+                        let b = binding(&some.binds, &inner[0].body).remove(0);
+                        let on = if on.contains(char::is_whitespace) { format!("({on})") } else { on };
+                        return r(format!("{on}.map(|{b}| {body})"), POST);
+                    }
+                }
+            }
             let mut arms = vec![];
             for (k, (v, held)) in en.variants.iter().enumerate() {
                 let Some(arm) = args.get(k + 1) else { continue };
@@ -2461,7 +2510,9 @@ fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
             .into_iter()
             .zip(&places)
             .map(|(i, p)| match p {
-                Some(p) if i.starts_with('&') && !i.starts_with("&mut") => p.borrowed(),
+                // `self` lent is `self` in a method, `&this` in a test,
+                // where the part's value is owned (ouivibe's regression 1).
+                Some(p) if (i.starts_with('&') && !i.starts_with("&mut")) || i == "self" => p.borrowed(),
                 _ => i,
             })
             .collect()
@@ -2497,8 +2548,15 @@ fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
 }
 
 /// `called`, a call of the code tied at `path`: a labelled tuple the
-/// model gives is a plain one in the code, made labelled.
+/// model gives is a plain one in the code, made labelled; what the code
+/// gives lent (`&T`, `Option<&T>`) is made owned, as the model gives it.
 fn labelled_from(cx: &mut Cx, path: &str, called: String) -> String {
+    let called = match cx.borrows.get(&format!("->{path}")).and_then(|g| g.first()).map(String::as_str) {
+        Some(g) if g.starts_with("Option<&str>") || g.starts_with("Option<&'") && g.ends_with("str>") => format!("{called}.map(str::to_owned)"),
+        Some(g) if g.starts_with("Option<&") => format!("{called}.cloned()"),
+        Some(_) => format!("{called}.to_owned()"),
+        None => called,
+    };
     let (part, name) = path.rsplit_once("::").unwrap_or(("", path));
     let gives = cx.model.parts.iter().find(|p| p.name == part).and_then(|p| p.functions.iter().find(|f| f.name == name)).map(|f| f.gives.1.clone());
     match gives {

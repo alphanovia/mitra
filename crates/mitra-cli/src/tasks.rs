@@ -183,9 +183,10 @@ fn stub(t: &Task, slice: Option<&Slice>) -> String {
          use crate::*;\n\
          #[allow(unused_imports)]\n\
          use mitra_std::*;\n\n\
-         {sig} {{\n{unread}    {MARK} `{path}` is to be generated\")\n}}\n",
+         {many}{sig} {{\n{unread}    {MARK} `{path}` is to be generated\")\n}}\n",
         path = t.path,
         id = t.id,
+        many = mitra_lang::emit::many_inputs(&t.signature).replace("\n    ", "\n"),
         sig = t.signature,
         // Each input, read, so that the stub (Mitra's code until the
         // agent writes the body) holds to the checks.

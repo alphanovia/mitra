@@ -1150,6 +1150,10 @@ fn compiled_bodies_read_as_written_by_hand() {
     assert!(!lib.contains(".clone()"), "{lib}");
     assert!(lib.contains("g.path == f.path"), "{lib}");
     assert!(lib.contains("pub fn highest(ls: &[Level]) -> i64"), "{lib}");
+    // A `match` that is `Option::map` (clippy's `manual_map`), and the
+    // model's eight inputs allowed as they are (`too_many_arguments`).
+    assert!(lib.contains("self.find(id).map(|x| x.version)"), "{lib}");
+    assert!(lib.contains("#[allow(clippy::too_many_arguments)] // the model's signature\n    fn pair("), "{lib}");
 }
 
 /// A carried value read once is moved into the next step, not cloned.

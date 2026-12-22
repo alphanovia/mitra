@@ -1552,6 +1552,14 @@ fn emit_out(
         if let Some(lent) = lent_inputs(&text, &segs[k + 1..]) {
             borrows.insert(item.clone(), lent);
         }
+        // What it gives, when it is lent (`&T`, `Option<&T>`): the
+        // calls of it make it owned, as the model gives it (ouivibe's 53).
+        if let Some((_, gives)) = code_signature(&text, &segs[k + 1..]) {
+            let gives = gives.replace(' ', "");
+            if gives.starts_with('&') || gives.starts_with("Option<&") {
+                borrows.insert(format!("->{item}"), vec![gives]);
+            }
+        }
     }
     // Your code linked to a function, held to the model's signature:
     // other inputs, or a number of another kind, is a disagreement of

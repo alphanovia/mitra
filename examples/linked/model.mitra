@@ -22,6 +22,18 @@ subject Gate {
         claim one_step: l.n == level.n || l.n == 0 || l.n == level.n + 1;
     }
 
+    // The gate with its bar raised by `by` (its size): what it lets go
+    // alone, the gate before let go too.
+    fn raised(self, by: i64) -> g: Gate where {
+        claim stricter: !g.allows(1) || self.allows(1);
+    }
+
+    // How far its agents may go alone, when they may at all: your code
+    // gives it lent (`Option<&Autonomy>`), the model a value.
+    fn level(self) -> a: Option<Autonomy> {
+        if self.autonomy.n > 0 { Some(self.autonomy) } else { None }
+    }
+
     // Whether a change with this many assumed findings may go alone.
     fn allows(self, assumed: i64) -> a: bool {
         self.autonomy.n > 0 && assumed <= self.max_assumed
