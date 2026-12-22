@@ -330,6 +330,10 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   and `mitra explain --code DIR` read the generated crate as the system.
   Your linked code keeps its own ties. Generate itself reads no tie from
   a file it wrote (its first line `// Written by \`mitra generate\``).
+- `DIR/Cargo.toml` names each crate on a path (mitra-std, the crate
+  your tied code is in) by its path from `DIR`, and `generate.lock`
+  locks it by its text without those paths: the crate written and its
+  lock read the same wherever the folder is checked out.
 - `[generate] derives` lists derive macros every record and enum written
   takes besides Mitra's own: `["serde::Serialize", "serde::Deserialize"]`.
   A macro of another crate (the part before `::`) needs that crate in

@@ -1197,6 +1197,10 @@ fn every_type_written_takes_the_derives_asked() {
     // `integer` is mitra-std's BigInt: serde's feature of it is on.
     let cargo = std::fs::read_to_string(project.join("gen/Cargo.toml")).unwrap();
     assert!(cargo.contains("features = [\"serde\"] }\nserde = { version = \"1\", features = [\"derive\"] }"), "{cargo}");
+    // Its crates on a path at their path from the crate (ouivibe's 47):
+    // the folder reads the same wherever it is checked out.
+    assert!(cargo.contains("mitra-std = { path = \"../"), "{cargo}");
+    assert!(!cargo.contains("path = \"/"), "{cargo}");
 }
 
 /// A carried value read once is moved into the next step, not cloned.

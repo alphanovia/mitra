@@ -146,6 +146,84 @@ pub fn started(work: &Path, dir: &Path) -> bool {
     read_state(work).0.is_some_and(|out| out == shown(dir))
 }
 
+/// `text`, a `Cargo.toml`, for `dir`: each crate on a path (mitra-std,
+/// yours) at its path from `dir`, so the crate written reads the same
+/// wherever its folder is checked out (ouivibe's gap 47).
+pub fn portable(text: &str, dir: &Path) -> String {
+    let from = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(k) = rest.find("path = \"") {
+        let (before, after) = rest.split_at(k + "path = \"".len());
+        out.push_str(before);
+        let Some(end) = after.find('"') else { break };
+        let place = Path::new(&after[..end]);
+        let shown = match place.is_absolute() {
+            true => relative(&from, place).display().to_string().replace('\\', "/"),
+            false => after[..end].to_string(),
+        };
+        out.push_str(&shown);
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `text`, a `Cargo.toml` of `dir`, for a crate elsewhere: each crate
+/// on a path from `dir` at its whole path.
+fn placed(text: &str, dir: &Path) -> String {
+    let from = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    text.lines()
+        .map(|l| {
+            let Some(k) = l.find("{ path = \"") else { return format!("{l}\n") };
+            let at = k + "{ path = \"".len();
+            let Some(end) = l[at..].find('"') else { return format!("{l}\n") };
+            let place = Path::new(&l[at..at + end]);
+            match place.is_absolute() {
+                true => format!("{l}\n"),
+                false => {
+                    let whole = std::fs::canonicalize(from.join(place)).unwrap_or_else(|_| from.join(place));
+                    format!("{}{}{}\n", &l[..at], whole.display(), &l[at + end..])
+                }
+            }
+        })
+        .collect()
+}
+
+/// The path from the folder `from` to `to`, both absolute.
+fn relative(from: &Path, to: &Path) -> PathBuf {
+    let ours: Vec<_> = from.components().collect();
+    let theirs: Vec<_> = to.components().collect();
+    let shared = ours.iter().zip(&theirs).take_while(|(a, b)| a == b).count();
+    let mut out = PathBuf::new();
+    for _ in shared..ours.len() {
+        out.push("..");
+    }
+    for c in &theirs[shared..] {
+        out.push(c.as_os_str());
+    }
+    if out.as_os_str().is_empty() {
+        out.push(".");
+    }
+    out
+}
+
+/// The hash a `Cargo.toml` is locked by: its crates' paths left out,
+/// as they say where the folders are, not what the crate is (gap 47).
+fn cargo_hash(text: &str) -> u64 {
+    let kept: String = text
+        .lines()
+        .map(|l| match l.find("path = \"") {
+            Some(k) => {
+                let tail = &l[k + "path = \"".len()..];
+                format!("{}path = \"{}\n", &l[..k], tail.find('"').map_or("", |e| &tail[e + 1..]))
+            }
+            None => format!("{l}\n"),
+        })
+        .collect();
+    hash(&kept)
+}
+
 fn shown(dir: &Path) -> String {
     std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()).display().to_string()
 }
@@ -566,8 +644,9 @@ pub fn run(
     done.faults = copy.gutted.clone();
     // `Cargo.toml` accepted with the code it built: in `DIR`, locked.
     if cargo_errors.is_empty() && broken.is_none() {
-        write(&dir.join("Cargo.toml"), &cargo_text)?;
-        lock.insert("Cargo.toml".to_string(), Accepted { path: "Cargo.toml".to_string(), slice: hash(crates.base), code: hash(&cargo_text), form: "toml".to_string() });
+        let at_dir = portable(&cargo_text, dir);
+        write(&dir.join("Cargo.toml"), &at_dir)?;
+        lock.insert("Cargo.toml".to_string(), Accepted { path: "Cargo.toml".to_string(), slice: cargo_hash(crates.base), code: cargo_hash(&at_dir), form: "toml".to_string() });
     }
     // A mandatory crate the code written uses nowhere: once no function
     // is left to write, the `Cargo.toml` task says so.
@@ -828,9 +907,9 @@ impl Copy {
 /// else Mitra's. The work crate's text, given back.
 fn cargo_files(dir: &Path, work: &Path, krate: &Path, crates: &Crates, lock: &BTreeMap<String, Accepted>, working: bool) -> Result<String, String> {
     let at_dir = std::fs::read_to_string(dir.join("Cargo.toml")).ok();
-    let accepted = lock.get("Cargo.toml").is_some_and(|a| a.slice == hash(crates.base) && at_dir.as_deref().is_some_and(|t| hash(t) == a.code));
+    let accepted = lock.get("Cargo.toml").is_some_and(|a| a.slice == cargo_hash(crates.base) && at_dir.as_deref().is_some_and(|t| cargo_hash(t) == a.code));
     if !accepted {
-        write(&dir.join("Cargo.toml"), crates.base)?;
+        write(&dir.join("Cargo.toml"), &portable(crates.base, dir))?;
     }
     if !working {
         return Ok(crates.base.to_string());
@@ -841,7 +920,7 @@ fn cargo_files(dir: &Path, work: &Path, krate: &Path, crates: &Crates, lock: &BT
         (Ok(current), Ok(old)) if current != old => merge(&old, &current, crates.base),
         // First run, or the work folder of an earlier Mitra: from `DIR`'s
         // accepted one when there is one.
-        (Ok(_), Err(_)) | (Err(_), _) if accepted => at_dir.unwrap_or_else(|| crates.base.to_string()),
+        (Ok(_), Err(_)) | (Err(_), _) if accepted => at_dir.map_or_else(|| crates.base.to_string(), |t| placed(&t, dir)),
         _ => crates.base.to_string(),
     };
     write(&file, &text)?;
