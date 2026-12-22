@@ -76,4 +76,24 @@ subject parse {
             then got == want;
         }
     }
+
+    evals files_scenarios {
+        live Mitra;
+
+        test files_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Read from every file of its folder, named by a file of it, by the folder, or by nothing.
+            ([("main.mitra", "subject shop { use stock from \"src/stock\"; fn f() -> n: integer { stock::two() } }"), ("src/stock.mitra", "subject stock { fn one() -> n: integer { 1 } }"), ("src/more.mitra", "subject stock { fn two() -> n: integer { 2 } }"), ("old/stock.mitra", "subject stock { fn two() -> n: integer { 3 } }")], "check main.mitra", "check: well formed", 1),
+            ([("main.mitra", "subject shop { use stock from \"src\"; fn f() -> n: integer { stock::two() } }"), ("src/stock.mitra", "subject stock { fn one() -> n: integer { 1 } }"), ("src/more.mitra", "subject stock { fn two() -> n: integer { 2 } }"), ("old/stock.mitra", "subject stock { fn two() -> n: integer { 3 } }")], "check main.mitra", "check: well formed", 1),
+            ([("main.mitra", "subject shop { use stock; fn f() -> n: integer { stock::two() } }"), ("src/stock.mitra", "subject stock { fn one() -> n: integer { 1 } }"), ("src/more.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check main.mitra", "check: well formed", 1),
+            // Two folders, and none chosen; found nowhere; the end of a name is no name.
+            ([("main.mitra", "subject shop { use stock; fn f() -> n: integer { stock::two() } }"), ("src/stock.mitra", "subject stock { fn one() -> n: integer { 1 } }"), ("src/more.mitra", "subject stock { fn two() -> n: integer { 2 } }"), ("old/stock.mitra", "subject stock { fn two() -> n: integer { 3 } }")], "check main.mitra", "error[P014]", 1),
+            ([("main.mitra", "subject shop { use stock from \"lib\"; fn f() -> n: integer { stock::two() } }"), ("src/stock.mitra", "subject stock { fn one() -> n: integer { 1 } }"), ("src/more.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check main.mitra", "error[P010]", 1),
+            ([("main.mitra", "subject shop { use stock from \"ock\"; fn f() -> n: integer { stock::two() } }"), ("src/stock.mitra", "subject stock { fn one() -> n: integer { 1 } }"), ("src/more.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check main.mitra", "error[P010]", 1),
+            // Mitra's own.
+            ([("main.mitra", "subject s { use Option from \"std\"; fn f(a: integer) -> b: Option<integer> { if a < 0 { None } else { Some(a) } } }")], "check main.mitra", "check: well formed", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
 }

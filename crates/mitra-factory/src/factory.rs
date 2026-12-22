@@ -311,7 +311,6 @@ mod tests {
         }
     }
 
-    // mitra: supports Factory::only_checked
     #[test]
     fn done_only_when_said_and_held() {
         let good = Tests { run: 2, ..Tests::default() };

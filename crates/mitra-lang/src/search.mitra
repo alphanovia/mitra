@@ -23,8 +23,12 @@ subject search {
     subject record Settings { shown: integer, steps: integer, reach: integer, .. }
     // Shown by tests/dry_run.rs.
     ensure exact_cases: "a symbolic run splits an unknown truth, enum, record or short sequence into every value it can be, and an unknown number or text into a few samples, marking each run that took one as sampled";
-    ensure never_all_from_samples: "a claim is said to hold on every path only when no path was sampled and every path was read to its end; otherwise it is unknown, saying why";
-    ensure mc: "`mitra mc` breaks a claim (A024) only on a path the claims of the functions with no body allow, and writes that path as a row";
-    ensure needed: "`mitra search` says a condition on opaque results a claim needs (A025) only where a path breaks the claim and no claim of a function with no body rules the path out; it guesses nothing from the rows' values";
-    ensure steps: "`mitra mc --step` runs a step function a few steps deep over every sequence of free events, and reads its claims after each step";
+    ensure never_all_from_samples: "a claim is said to hold on every path only when no path was sampled and every path was read to its end; otherwise it is unknown, saying why"
+        from (never_all_from_samples_runs);
+    ensure mc: "`mitra mc` breaks a claim (A024) only on a path the claims of the functions with no body allow, and writes that path as a row"
+        from (mc_runs, mc_ranges_runs);
+    ensure needed: "`mitra search` says a condition on opaque results a claim needs (A025) only where a path breaks the claim and no claim of a function with no body rules the path out; it guesses nothing from the rows' values"
+        from (needed_runs);
+    ensure steps: "`mitra mc --step` runs a step function a few steps deep over every sequence of free events, and reads its claims after each step"
+        from (steps_runs);
 }

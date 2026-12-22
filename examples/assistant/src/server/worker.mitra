@@ -174,25 +174,29 @@ subject Worker {
         if msg.recognised { store.history(msg.holder) } else { Conversation { turns: [] } }
     }
 
-    ensure in_order: "a device's messages are answered one at a time, oldest first";              // shown by next's examples
+    ensure in_order: "a device's messages are answered one at a time, oldest first"
+        from (in_order_runs);
     ensure recovers: "after a restart, a message cut short is answered as interrupted, never worked on twice"
-        from (durable);
+        from (durable, recovers_runs);
     ensure yes_once_after_crash: "a yes cut short by a restart is used up: the call it allowed is not held any more"
-        from (once);
+        from (once, yes_once_after_crash_runs);
     ensure told_what_began: "after a restart, the sender and the owner are told which calls had begun on the message cut short"
-        from (ahead);
-    ensure takes_up: "a message is marked as taken up, and that is written, before any model works on it";   // route: take_up, then process
+        from (ahead, told_what_began_runs);
+    ensure takes_up: "a message is marked as taken up, and that is written, before any model works on it"
+        from (takes_up_runs); // route: take_up, then process
     ensure answers_back: "every message taken up gets one reply, stored for the client it came from"
         from (address::back, address::ours, answers);
     ensure transcribes: "a voice message becomes text on the server before the assistant reads it, and both are kept"
         from (words::typed_as_is, hears, honest, append_only);
-    ensure speaks_back: "a reply to a spoken message is given in voice as well";                         // route in process
+    ensure speaks_back: "a reply to a spoken message is given in voice as well"
+        from (speaks_back_runs); // route in process
     ensure yes_by_code: "a yes to a held call is read by plain code and checked against the store, never by a model"
-        from (yes_owner);
-    ensure owner_told: "the owner's phone is told of each call held for a yes, with the code to answer";   // route in process, shown by the scenario tests
+        from (yes_owner, yes_by_code_runs);
+    ensure owner_told: "the owner's phone is told of each call held for a yes, with the code to answer"
+        from (owner_told_runs); // route in process, shown by the scenario tests
     ensure strangers_hear_nothing: "a voice that is not vouched for gets no part of the conversation before it";   // route in heard (finding A)
     ensure traced: "what each step decided about a message is noted on it, signed by that step"
-        from (noted, append_only);
+        from (noted, append_only, traced_runs);
 
     // End to end on the server: a typed message that plain code answers.
     // `given` cannot stand in for the harness, which has a body (finding S):

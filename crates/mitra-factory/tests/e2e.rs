@@ -403,7 +403,6 @@ fn failing_early(set: impl Fn(&mut World), cause: Failure, test: &str, run: fn(&
     assert_eq!(got, (true, true));
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn a_refused_model_builds_nothing() {
     failing_early(
@@ -417,13 +416,11 @@ fn a_refused_model_builds_nothing() {
     );
 }
 
-// mitra: supports Factory::equipped
 #[test]
 fn a_machine_not_ready_builds_nothing() {
     failing_early(|w| w.probe = Some(Err(Log::of("why"))), Failure::Environment, "machine_not_ready", machine_not_ready);
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn git_that_cannot_start_builds_nothing() {
     failing_early(
@@ -460,7 +457,6 @@ fn started() -> World {
     w
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn a_harness_failing_twice_fails_the_run() {
     let mut w = started();
@@ -540,7 +536,6 @@ fn print_done(w: &World, q: &Request, x: &Session) -> Log {
     l2
 }
 
-// mitra: supports Factory::only_checked
 #[test]
 fn done_on_a_clean_build_in_one_cycle() {
     let (w, x) = done_session(Ok(Branch { name: "out".into(), from: Revision("at".into()), tip: Revision("tip2".into()) }));
@@ -554,7 +549,6 @@ fn done_on_a_clean_build_in_one_cycle() {
     assert_eq!(got, (true, true));
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn a_branch_git_refuses_fails_the_run_after_its_cycle() {
     let (w, x) = done_session(Err(Log::of("why")));

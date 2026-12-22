@@ -51,7 +51,7 @@ fn ledger(ms: Vec<Measurement>) -> Ledger {
         ties: vec![],
         measurements: ms,
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     }
 }
 fn of(e: &Explanation, prop: &str) -> Option<Verdict> {
@@ -218,7 +218,7 @@ fn the_path_voice_is_mitras_own() {
             seeing: vec![],
             pin: None,
         }],
-        supports: vec![],
+        rulings: vec![],
     };
     let errors = evidence::check(&m, &l);
     assert!(

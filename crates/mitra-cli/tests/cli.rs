@@ -34,7 +34,6 @@ fn check_says_the_model_agrees() {
     );
 }
 
-// mitra: supports explain::verdict_rule
 #[test]
 fn explain_gives_a_verdict_on_each_proposition() {
     let mut args = vec!["explain", "examples/div/model.mitra"];
@@ -54,14 +53,13 @@ fn explain_gives_a_verdict_on_each_proposition() {
     assert!(out.contains("explain: 20 propositions, 10 explained, 3 assumed (2 waiting on a review), 6 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked"), "{out}");
 }
 
-// mitra: supports explain::all_asks
 #[test]
 fn asks_lists_every_ask_by_kind() {
     let mut args = vec!["asks", "examples/div/model.mitra"];
     args.extend(EVIDENCE);
     let (code, out) = mitra(&args);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("== X012: a link, or what a tied test shows, no voice reviewed (1)"), "{out}");
+    assert!(out.contains("== X012: a link, or what a checker says, no voice reviewed (1)"), "{out}");
     assert!(out.contains("ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides`"), "{out}");
     // A promise that is not strong: what would make it stronger, a first
     // scenario written from the facts it rests on.
@@ -72,7 +70,6 @@ fn asks_lists_every_ask_by_kind() {
     assert!(!out.contains("explained    "), "{out}");
 }
 
-// mitra: supports explain::ladder
 #[test]
 fn explain_and_asks_end_with_the_ladder() {
     let mut args = vec!["explain", "examples/div/model.mitra"];
@@ -82,7 +79,6 @@ fn explain_and_asks_end_with_the_ladder() {
     assert_eq!(last, "ladder: clean, tested, consistent: 6 contradicted in the system and 0 in the model, cases 0/0, reviewed 0/1, strong 0/1 (stands on tested; next: consistent)", "{out}");
 }
 
-// mitra: supports explain::end_to_end
 #[test]
 fn a_blocking_ask_exits_with_3() {
     let dir = std::env::temp_dir().join(format!("mitra-e2e-{}", std::process::id()));
@@ -103,7 +99,6 @@ fn a_blocking_ask_exits_with_3() {
     assert_eq!(code, 3);
 }
 
-// mitra: supports blame::order
 #[test]
 fn blame_doubts_the_measurement_taken_wrong_first() {
     let mut args = vec!["blame", "examples/div/model.mitra"];
@@ -323,7 +318,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     let (code, out) = mitra(&["check", "crates/mitra-cli/src/main.mitra"]);
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.contains("check: not well formed, 76 promises rest on nothing (M043); agree: 250 comparisons, 213 hold, 37 findings"),
+        out.contains("check: not well formed, 27 promises rest on nothing (M043); agree: 250 comparisons, 213 hold, 37 findings"),
         "{out}"
     );
     // Its ties (`src/simulation.rs/…`) are read from the root, not from
@@ -347,7 +342,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     // Some of its promises rest on nothing (M043).
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 206 ties")),
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 269 ties")),
         "{out}"
     );
 }
@@ -533,7 +528,7 @@ fn the_assistant_rows_end_to_end() {
     let (code, out) = mitra(&["check", path]);
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.contains("check: not well formed, 51 promises rest on nothing (M043); agree: 147 comparisons, 126 hold, 21 findings"),
+        out.contains("check: not well formed, 23 promises rest on nothing (M043); agree: 147 comparisons, 126 hold, 21 findings"),
         "{out}"
     );
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -592,61 +587,6 @@ fn a_used_function_comes_before_a_built_in() {
     let (code, out) = mitra_in(&dir, &["check", "s.mitra"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("1 hold"), "{out}");
-    std::fs::remove_dir_all(&dir).unwrap();
-}
-
-/// A test tied to an ensure (finding 1): the line names the assumption,
-/// and the summary waits on its review; failing, it is a finding.
-// mitra: supports explain::tests_tied
-#[test]
-fn a_tied_test_is_said_on_its_line() {
-    let dir = std::env::temp_dir().join(format!("mitra-supports-{}", std::process::id()));
-    std::fs::create_dir_all(dir.join("src")).unwrap();
-    std::fs::write(dir.join("mitra.toml"), "").unwrap();
-    std::fs::write(
-        dir.join("model.mitra"),
-        "subject codes {\n    ensure documented: \"every code has a page that explains it\";\n}\n",
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("src/lib.rs"),
-        "#[cfg(test)]\nmod tests {\n    // mitra: supports codes::documented\n    #[test]\n    fn every_code_has_a_page() {}\n}\n",
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("ok.txt"),
-        "test tests::every_code_has_a_page ... ok\n",
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("ko.txt"),
-        "test tests::every_code_has_a_page ... FAILED\n",
-    )
-    .unwrap();
-    let args = |report| {
-        [
-            "explain",
-            "model.mitra",
-            "--code",
-            "src",
-            "--report",
-            report,
-        ]
-    };
-    let (code, out) = mitra_in(&dir, &args("ok.txt"));
-    // Its promise rests on nothing (M043): said, and explained all the same.
-    assert_eq!(code, 1, "{out}");
-    assert!(out.contains("assumed fragile codes::documented "), "{out}");
-    assert!(
-        out.contains("assuming 1 test shows what it is tied to"),
-        "{out}"
-    );
-    assert!(out.contains("1 assumed (1 waiting on a review)"), "{out}");
-    assert!(!out.contains("R004"), "{out}");
-    let (_, out) = mitra_in(&dir, &args("ko.txt"));
-    assert!(out.contains("contradicted codes::documented "), "{out}");
-    assert!(out.contains("finding[X015]"), "{out}");
-    assert!(out.contains("1 contradicted"), "{out}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -811,7 +751,7 @@ fn m008_says_which_require_to_write() {
 
 /// A store tie to a file that is no Rust is judged by the checker whose
 /// `files` match it (gap 35): its rows are measurements and its verdicts
-/// count like a test tied to the ensure, by `checker:<name>`; a place it
+/// count for or against the ensure, by `checker:<name>`; a place it
 /// does not find, or a checker that says nothing, is loud.
 #[test]
 fn a_checker_judges_a_tied_file() {
@@ -846,7 +786,7 @@ fn a_checker_judges_a_tied_file() {
     assert!(out.contains("ran checker `compose` on deploy/compose.yaml/services/webapp: 1 rows, 0 hold, 1 fail"), "{out}");
     assert!(out.contains("  fails Deploy::Webapp::restarts: no restart key"), "{out}");
     assert!(out.contains("contradicted Deploy::Webapp::port::user_port at ()"), "{out}");
-    assert!(out.contains("finding[X015]: the checker `compose`, tied to `Deploy::Webapp::restarts`, failed"), "{out}");
+    assert!(out.contains("finding[X015]: the checker `compose` says `Deploy::Webapp::restarts` fails"), "{out}");
     assert!(out.contains("finding[R015]: `Deploy::Worker` is tied to `deploy/compose.yaml/services/worker`, and the checker `compose` finds nothing there: no key services/worker"), "{out}");
     // A checker that says nothing of its tie.
     std::fs::write(dir.join("check.sh"), "echo checking\n").unwrap();
@@ -877,7 +817,10 @@ fn options_may_come_before_the_model() {
 fn a_capture_bug_in_substitute_is_refuted() {
     let dir = std::env::temp_dir().join(format!("mitra-cli-capture-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let source = include_str!("../../mitra-lang/src/expression.mitra");
+    // The file alone: without the evals tests its sibling holds.
+    let source = include_str!("../../mitra-lang/src/expression.mitra")
+        .replace("\n        from (determinism_runs);", ";")
+        .replace("\n        from (sharing_runs);", ";");
     assert!(source.contains("let zs = renames(l, a);"));
     std::fs::write(dir.join("mitra.toml"), "").unwrap();
     let model = dir.join("expression.mitra");
@@ -891,7 +834,6 @@ fn a_capture_bug_in_substitute_is_refuted() {
 /// at those types; agree then wrote the bodies its claims call into each
 /// other, each argument at each read, until memory ran out (the dogfood
 /// explain, 2026-12-22). Bound once and under a budget, it ends.
-// mitra: supports agree::inlining
 #[test]
 fn a_claim_never_outgrows_memory_as_its_calls_are_written_in() {
     let row = r#"mitra: row expression::eval (Counting { }, Expression::Apply(Op::Pair, [Arg { binds: [], body: Expression::Apply(Op::Zero, []) }, Arg { binds: [], body: Expression::Name("n") }, Arg { binds: ["n", "x'"], body: Expression::Apply(Op::Pair, [Arg { binds: [], body: Expression::Apply(Op::IfZero, [Arg { binds: [], body: Expression::Apply(Op::Zero, []) }, Arg { binds: [], body: Expression::Name("x") }, Arg { binds: [], body: Expression::Name("x'") }]) }, Arg { binds: [], body: Expression::Apply(Op::Zero, []) }, Arg { binds: ["x'", "n"], body: Expression::Apply(Op::IfZero, [Arg { binds: [], body: Expression::Apply(Op::Zero, []) }, Arg { binds: [], body: Expression::Name("n") }, Arg { binds: [], body: Expression::Apply(Op::Zero, []) }]) }]) }]), [("n", Result::Ok(0))]) -> Result::Ok(0)"#;
@@ -908,7 +850,7 @@ fn a_claim_never_outgrows_memory_as_its_calls_are_written_in() {
 
 /// What the error on a promise that rests on nothing says: what stands on
 /// it, and what could give it, by the kind of part that promises. Neither a
-/// review of the promise nor a test that supports it lifts it, and a command
+/// review of the promise nor a test that passes lifts it, and a command
 /// it does not concern says only how many there are.
 #[test]
 fn a_promise_resting_on_nothing_says_what_could_give_it() {
@@ -923,7 +865,7 @@ fn a_promise_resting_on_nothing_says_what_could_give_it() {
     )
     .unwrap();
     std::fs::write(dir.join("e.mitra"), "review Clock::rings holds by \"human:ana\";\n").unwrap();
-    std::fs::write(dir.join("t.rs"), "// mitra: supports World::turns\n#[test]\nfn turns() {}\n").unwrap();
+    std::fs::write(dir.join("t.rs"), "#[test]\nfn turns() {}\n").unwrap();
     std::fs::write(dir.join("r.txt"), "test turns ... ok\n").unwrap();
     let want = [
         "error[M043]: the promise `World::turns` rests on nothing\n --> World::turns\n  = note: 1 promise stands on it\n  = help: say what gives it, `from (…)`: claims on this environment's functions",

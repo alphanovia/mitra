@@ -1,6 +1,17 @@
 // Evals of the part `model`. Measured by
 // crates/mitra-lang/tests/dogfood.rs.
 
+environment Mitra {
+    // The propositions of a model, each where it is said and what it says.
+    fn model_props(m: [~char]) -> ps: [[~char]];
+    // Those nothing in the model concludes, its ties in the store.
+    fn model_leaves(m: [~char], store: [~char]) -> ps: [[~char]];
+    // Those its leaves do not give, by its rules and its links.
+    fn model_unheld(m: [~char]) -> ps: [[~char]];
+    // How much of each thing it states: `opaque`, `partial`, `total`.
+    fn model_levels(m: [~char]) -> ls: [[~char]];
+}
+
 subject model {
     evals prefix_scenarios {
         // Whole names, never the letters of one.
@@ -11,6 +22,101 @@ subject model {
             (Location { path: [] }, Location { path: [] }, true)
         ] {
             when let got = model::within(a, b);
+            then got == want;
+        }
+    }
+
+    evals named_scenarios {
+        live Mitra;
+
+        test named_runs for (m: [~char], want: [[~char]]) in [
+            // Each name that says something, and nothing else.
+            ("environment sun { fn light(h: rational) -> l: rational; ensure shines: \"the sun gives light\"; } subject stone { require air: \"still air\"; require light: sun::shines; fn drop(h: rational) -> v: rational where { claim falls: v >= 0.0; claim lands: v <= 30.0; rule soft: drop::falls, air |- drop::lands; } fn speed(h: rational) -> w: rational { h } ensure slow: \"lands slowly\" from (drop::lands); ensure either: \"falls or is lit\" from (drop::falls) | (light); }", ["stone::air = stone::air", "stone::drop::falls = stone::drop::falls", "stone::drop::lands = stone::drop::lands", "stone::drop::soft = stone::drop::soft", "stone::either = stone::either", "stone::either = {stone::drop::falls} stone::either {stone::either}", "stone::either = {stone::light} stone::either {stone::either}", "stone::light = stone::light", "stone::light = {sun::shines} stone::light {stone::light}", "stone::slow = stone::slow", "stone::slow = {stone::drop::lands} stone::slow {stone::slow}", "sun::shines = sun::shines"])
+        ] {
+            when let got = Mitra::model_props(m);
+            then got == want;
+        }
+    }
+
+    evals once_scenarios {
+        live Mitra;
+
+        test once_runs for (m: [~char], want: [[~char]]) in [
+            // Two lists alike of one ensure are one link.
+            ("environment sun { fn light(h: rational) -> l: rational; ensure shines: \"the sun gives light\"; } subject stone { require air: \"still air\"; require light: sun::shines; fn drop(h: rational) -> v: rational where { claim falls: v >= 0.0; claim lands: v <= 30.0; rule soft: drop::falls, air |- drop::lands; } fn speed(h: rational) -> w: rational { h } ensure slow: \"lands slowly\" from (drop::lands); ensure either: \"falls or is lit\" from (drop::falls) | (drop::falls); }", ["stone::air = stone::air", "stone::drop::falls = stone::drop::falls", "stone::drop::lands = stone::drop::lands", "stone::drop::soft = stone::drop::soft", "stone::either = stone::either", "stone::either = {stone::drop::falls} stone::either {stone::either}", "stone::light = stone::light", "stone::light = {sun::shines} stone::light {stone::light}", "stone::slow = stone::slow", "stone::slow = {stone::drop::lands} stone::slow {stone::slow}", "sun::shines = sun::shines"])
+        ] {
+            when let got = Mitra::model_props(m);
+            then got == want;
+        }
+    }
+
+    evals rules_scenarios {
+        live Mitra;
+
+        test rules_runs for (m: [~char], want: [[~char]]) in [
+            // A rule, and each term it writes.
+            ("subject s { fn f(a: 0..=9) -> b: 0..=9 { a } where { claim big: b >= a; claim small: b <= a; rule same: f::big, { b <= a } |- { b == a }; } }", ["s::f::big = s::f::big", "s::f::same = s::f::same::1", "s::f::same = s::f::same::then", "s::f::same = s::f::same", "s::f::small = s::f::small"])
+        ] {
+            when let got = Mitra::model_props(m);
+            then got == want;
+        }
+    }
+
+    evals links_scenarios {
+        live Mitra;
+
+        test links_runs for (m: [~char], want: [[~char]]) in [
+            // Two lists, each its own way, and a require of an ensure.
+            ("subject a { ensure x: \"x\"; } subject b { require r: a::x; require w: \"w\"; ensure y: \"y\" from (r) | (r, w); }", ["a::x = a::x", "b::r = b::r", "b::r = {a::x} b::r {b::r}", "b::w = b::w", "b::y = b::y", "b::y = {b::r} b::y {b::y}", "b::y = {b::r, b::w} b::y {b::y}"])
+        ] {
+            when let got = Mitra::model_props(m);
+            then got == want;
+        }
+    }
+
+    evals leaf_scenarios {
+        live Mitra;
+
+        test leaf_runs for (m: [~char], store: [~char], want: [[~char]]) in [
+            // What a rule or a link concludes is no leaf.
+            ("environment sun { fn light(h: rational) -> l: rational; ensure shines: \"the sun gives light\"; } subject stone { require air: \"still air\"; require light: sun::shines; fn drop(h: rational) -> v: rational where { claim falls: v >= 0.0; claim lands: v <= 30.0; rule soft: drop::falls, air |- drop::lands; } fn speed(h: rational) -> w: rational { h } ensure slow: \"lands slowly\" from (drop::lands); ensure either: \"falls or is lit\" from (drop::falls) | (light); }", "", ["stone::air = stone::air", "stone::drop::falls = stone::drop::falls", "stone::drop::soft = stone::drop::soft", "stone::either = {stone::drop::falls} stone::either {stone::either}", "stone::either = {stone::light} stone::either {stone::either}", "stone::light = {sun::shines} stone::light {stone::light}", "stone::slow = {stone::drop::lands} stone::slow {stone::slow}", "sun::shines = sun::shines"])
+        ] {
+            when let got = Mitra::model_leaves(m, store);
+            then got == want;
+        }
+    }
+
+    evals tied_scenarios {
+        live Mitra;
+
+        test tied_runs for (m: [~char], store: [~char], want: [[~char]]) in [
+            // A tie, one belief, beside the ensure of its part.
+            ("subject s { fn f(a: 0..=9) -> b: 0..=9 { a } ensure e: \"e\"; }", "tie s::f at \"src/lib.rs/f\";", ["s::e = s::e", "s::f = s::f at src/lib.rs/f"])
+        ] {
+            when let got = Mitra::model_leaves(m, store);
+            then got == want;
+        }
+    }
+
+    evals held_scenarios {
+        live Mitra;
+
+        test held_runs for (m: [~char], want: [[~char]]) in [
+            ("environment sun { fn light(h: rational) -> l: rational; ensure shines: \"the sun gives light\"; } subject stone { require air: \"still air\"; require light: sun::shines; fn drop(h: rational) -> v: rational where { claim falls: v >= 0.0; claim lands: v <= 30.0; rule soft: drop::falls, air |- drop::lands; } fn speed(h: rational) -> w: rational { h } ensure slow: \"lands slowly\" from (drop::lands); ensure either: \"falls or is lit\" from (drop::falls) | (light); }", []),
+            ("subject s { fn f(a: 0..=9) -> b: 0..=9 { a } where { claim big: b >= a; claim small: b <= a; rule same: f::big, f::small |- { b == a }; } ensure alike: \"f changes nothing\" from (f::same); }", [])
+        ] {
+            when let got = Mitra::model_unheld(m);
+            then got == want;
+        }
+    }
+
+    evals read_levels_scenarios {
+        live Mitra;
+
+        test read_levels_runs for (m: [~char], want: [[~char]]) in [
+            ("environment sun { fn light(h: rational) -> l: rational; } subject stone { fn drop(h: rational) -> v: rational where { claim falls: v >= 0.0; } fn speed(h: rational) -> w: rational { h } }", ["opaque sun::light", "partial stone::drop", "total stone::speed"])
+        ] {
+            when let got = Mitra::model_levels(m);
             then got == want;
         }
     }

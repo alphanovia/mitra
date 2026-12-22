@@ -10,6 +10,9 @@ environment Mitra {
     // How the comparison `against`, one claim or one fact, of the function
     // `at` comes out: `holds`, `fails` or `unknown`.
     fn agree_decides(m: [~char], at: [~char], against: [~char]) -> a: [~char];
+    // How one claim of a model comes out when checking it may make so many
+    // calls, each so deep: `holds`, `fails`, or `unknown` and why.
+    fn agree_within(m: [~char], claim: [~char], calls: integer, deep: integer) -> how: [~char];
 }
 
 subject agree {
@@ -175,6 +178,54 @@ subject agree {
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;
+        }
+    }
+
+    evals steps_read_scenarios {
+        live Mitra;
+
+        test steps_read_runs for (m: [~char], want: [[~char]]) in [
+            // From the start it holds; of one call alone, at 5, it does not.
+            ("subject Counter { fn start() -> s: integer { 0 } fn step(s: integer, up: bool) -> t: integer { if up && s < 2 { s + 1 } else { s } } where { steps from start; claim capped: t <= 2; } }", []),
+            ("subject Counter { fn start() -> s: integer { 0 } fn step(s: integer, up: bool) -> t: integer { if up && s < 2 { s + 1 } else { s } } where { claim capped: t <= 2; } }", ["A001 Counter::step"]),
+            // Broken at the third step.
+            ("subject Counter { fn start() -> s: integer { 0 } fn step(s: integer, up: bool) -> t: integer { if up && s < 3 { s + 1 } else { s } } where { steps from start; claim capped: t <= 2; } }", ["A024 Counter::step"])
+        ] {
+            when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+    }
+
+    evals inlining_scenarios {
+        live Mitra;
+
+        test inlining_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Each call doubles what it is given, sixteen deep: read to its end, whatever the budget of nodes.
+            ([("main.mitra", "subject s { fn one(n: integer) -> a: integer { n + n } fn two(n: integer) -> b: integer { one(one(n)) } fn four(n: integer) -> c: integer { two(two(n)) } fn eight(n: integer) -> d: integer { four(four(n)) } where { claim big: n < 0 || eight(eight(n)) >= n; } }")], "check main.mitra", "check: well formed", 1),
+            ([("main.mitra", "subject s { fn one(n: integer) -> a: integer { n + n } fn two(n: integer) -> b: integer { one(one(n)) } fn four(n: integer) -> c: integer { two(two(n)) } fn eight(n: integer) -> d: integer { four(four(n)) } where { claim big: n < 0 || eight(eight(n)) >= n; } }"), ("mitra.toml", "[agree]\ninlined = 10\n")], "check main.mitra", "check: well formed", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals ends_scenarios {
+        live Mitra;
+
+        // `four` calls `three`, which calls `two`, which calls `one`.
+        test ends_runs for (m: [~char], claim: [~char], calls: integer, deep: integer, want: [~char]) in [
+            // Within its budget, a true claim holds and a false one fails.
+            ("subject s { fn one(x: integer) -> y: integer { x + 1 } fn two(x: integer) -> y: integer { one(x) + 1 } fn three(x: integer) -> y: integer { two(x) + 1 } fn four(x: 0..=9) -> y: integer { three(x) + 1 } where { claim right: y >= 4; claim wrong: y >= 5; } }", "right", 100, 100, "holds"),
+            ("subject s { fn one(x: integer) -> y: integer { x + 1 } fn two(x: integer) -> y: integer { one(x) + 1 } fn three(x: integer) -> y: integer { two(x) + 1 } fn four(x: 0..=9) -> y: integer { three(x) + 1 } where { claim right: y >= 4; claim wrong: y >= 5; } }", "wrong", 100, 100, "fails"),
+            // Out of calls: neither holds nor fails, whichever it is, and the budget is named.
+            ("subject s { fn one(x: integer) -> y: integer { x + 1 } fn two(x: integer) -> y: integer { one(x) + 1 } fn three(x: integer) -> y: integer { two(x) + 1 } fn four(x: 0..=9) -> y: integer { three(x) + 1 } where { claim right: y >= 4; claim wrong: y >= 5; } }", "right", 2, 100, "unknown: the step budget, 2 calls, reached at `s::one`"),
+            ("subject s { fn one(x: integer) -> y: integer { x + 1 } fn two(x: integer) -> y: integer { one(x) + 1 } fn three(x: integer) -> y: integer { two(x) + 1 } fn four(x: 0..=9) -> y: integer { three(x) + 1 } where { claim right: y >= 4; claim wrong: y >= 5; } }", "wrong", 2, 100, "unknown: the step budget, 2 calls, reached at `s::one`"),
+            // Too deep: the same.
+            ("subject s { fn one(x: integer) -> y: integer { x + 1 } fn two(x: integer) -> y: integer { one(x) + 1 } fn three(x: integer) -> y: integer { two(x) + 1 } fn four(x: 0..=9) -> y: integer { three(x) + 1 } where { claim right: y >= 4; claim wrong: y >= 5; } }", "right", 100, 2, "unknown: the depth budget, 2 levels of bodies through calls, reached at `s::three`"),
+            ("subject s { fn one(x: integer) -> y: integer { x + 1 } fn two(x: integer) -> y: integer { one(x) + 1 } fn three(x: integer) -> y: integer { two(x) + 1 } fn four(x: 0..=9) -> y: integer { three(x) + 1 } where { claim right: y >= 4; claim wrong: y >= 5; } }", "wrong", 100, 2, "unknown: the depth budget, 2 levels of bodies through calls, reached at `s::three`")
+        ] {
+            when let how = Mitra::agree_within(m, claim, calls, deep);
+            then how == want;
         }
     }
 }

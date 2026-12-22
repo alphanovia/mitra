@@ -2158,7 +2158,8 @@ impl Exact {
         }
         for ((n, _), v) in callee.takes.iter().zip(args) {
             match callee.ranges.takes.get(n) {
-                Some(range) if !range.holds(v) => {
+                // Read there: one not known yet, in a symbolic run, is first.
+                Some(range) if !range.holds(&self.run.resolve(v)?) => {
                     return Err(Fault::Op(Undefined::Outside(format!(
                         "`{f}` takes `{n}` in {range}, given {}",
                         crate::print::value(v)
@@ -2188,7 +2189,7 @@ impl Exact {
             let gives = self.body(f, callee, body, args);
             self.log.gave(at, &gives);
             return match (&gives, &callee.ranges.gives) {
-                (Ok(v), Some((q, range))) if !range.holds(v) => {
+                (Ok(v), Some((q, range))) if !range.holds(&self.run.resolve(v)?) => {
                     Err(Fault::Op(Undefined::Outside(format!(
                         "`{f}` gives `{q}` in {range}, and its body gives {}",
                         crate::print::value(v)

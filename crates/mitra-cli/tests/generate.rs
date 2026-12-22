@@ -45,7 +45,7 @@ fn opaque_lines(root: &std::path::Path, project: &std::path::Path) {
 
 #[test]
 fn mitra_itself() {
-    planned_but_for_promises(&["crates/mitra-cli/src/main.mitra", "--code", "crates/mitra-lang", "--code", "crates/mitra-store", "--code", "crates/mitra-cli", "--code", "rust", "--store", "evidence.mitra"], "entry `cli::main`", 76);
+    planned_but_for_promises(&["crates/mitra-cli/src/main.mitra", "--code", "crates/mitra-lang", "--code", "crates/mitra-store", "--code", "crates/mitra-cli", "--code", "rust", "--store", "evidence.mitra"], "entry `cli::main`", 27);
 }
 
 /// The factory's harnesses are values of a trait (`Rc<dyn Coder>`),
@@ -75,7 +75,7 @@ fn semver() {
 #[test]
 fn the_assistant_is_planned_with_no_function_refused() {
     // Two programs, the server and its command line, on one library.
-    planned_but_for_promises(&["examples/assistant/src/system.mitra", "--code", "examples/assistant/src", "--store", "examples/assistant/evidence.mitra"], "entries `Server::main`, `Cli::main`", 51);
+    planned_but_for_promises(&["examples/assistant/src/system.mitra", "--code", "examples/assistant/src", "--store", "examples/assistant/evidence.mitra"], "entries `Server::main`, `Cli::main`", 23);
 }
 
 /// The assistant's two programs run code of its own crate's programs

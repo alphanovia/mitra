@@ -13,7 +13,6 @@ fn scratch(name: &str) -> PathBuf {
     std::fs::canonicalize(dir).unwrap()
 }
 
-// mitra: supports cli::root
 #[test]
 fn the_nearest_mitra_toml_then_git_then_the_models_folder() {
     let dir = scratch("order");

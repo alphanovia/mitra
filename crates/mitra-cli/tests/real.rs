@@ -261,7 +261,7 @@ fn holds() {
     println!("mitra: given Dogfood::errors (#mitra) -> {e}");
     println!("mitra: given Dogfood::contradicted (#mitra) -> {c}");
     println!("mitra: given Dogfood::contradicted_in_model (#mitra) -> {m}");
-    let got = (e == 76, c == 0, m == 1);
+    let got = (e == 27, c == 0, m == 1);
     println!("mitra: row Dogfood::holds () -> ({}, {}, {})", got.0, got.1, got.2);
     assert_eq!(got, (true, true, true), "errors {e}, contradicted {c}, in the model {m}");
 }

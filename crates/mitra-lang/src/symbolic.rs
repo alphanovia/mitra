@@ -261,6 +261,15 @@ impl Handle {
         self.with(|run| run.reads.take()).flatten().unwrap_or_default()
     }
 
+    /// What `v` is on this path, its top known; `None` where no run has
+    /// read it yet. Asks for no split.
+    pub fn known(&self, v: &Value) -> Option<Value> {
+        match v {
+            Value::Unknown(id) => self.with(|run| run.fixed.get(id).cloned()).flatten(),
+            v => Some(v.clone()),
+        }
+    }
+
     /// `v`, its top known: an unknown refined, or a split. Any other
     /// value as it is.
     #[inline(never)]
@@ -740,6 +749,14 @@ fn called_in(handle: &Handle) -> Vec<(u32, Origin)> {
         .unwrap_or_default()
 }
 
+/// Why what a function with no body gave on this path cannot be: outside
+/// the range of its type, `-> m: 0..=59`.
+fn outside(f: &str, callee: &crate::simulation::Callee, handle: &Handle, id: u32) -> Option<String> {
+    let (q, range) = callee.ranges.gives.as_ref()?;
+    let gave = handle.known(&Value::Unknown(id))?;
+    (!range.holds(&gave)).then(|| format!("`{f}` gives `{q}` in {range}"))
+}
+
 /// A claim of a function with no body that the run's opaque calls
 /// already break, whatever the unknowns not yet refined: those that need
 /// a split are passed over.
@@ -748,6 +765,9 @@ fn broken_now(calls: &Arc<Calls>, handle: &Handle) -> Option<String> {
     for (id, origin) in called {
         let Origin::Call(f, args) = origin else { continue };
         let Some(callee) = calls.get(&f) else { continue };
+        if let Some(why) = outside(&f, callee, handle, id) {
+            return Some(why);
+        }
         let Some(promises) = &callee.promises else { continue };
         let mut values: BTreeMap<String, Value> =
             callee.takes.iter().map(|(n, _)| n.clone()).zip(args.iter().cloned()).collect();
@@ -783,6 +803,9 @@ fn promises(calls: &Arc<Calls>, handle: &Handle) -> Result<Option<String>, Exact
     for (id, origin) in called {
         let Origin::Call(f, args) = origin else { continue };
         let Some(callee) = calls.get(&f) else { continue };
+        if let Some(why) = outside(&f, callee, handle, id) {
+            return Ok(Some(why));
+        }
         let Some(promises) = &callee.promises else { continue };
         let mut values: BTreeMap<String, Value> =
             callee.takes.iter().map(|(n, _)| n.clone()).zip(args.iter().cloned()).collect();

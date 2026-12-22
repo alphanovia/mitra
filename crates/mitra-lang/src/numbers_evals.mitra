@@ -1,0 +1,34 @@
+// Evals of the part `numbers`: what a test gives Mitra, and what Mitra must
+// say of it. Played on the code by crates/mitra-cli/tests/evals.rs.
+
+subject numbers {
+    evals weights_scenarios {
+        live Mitra;
+
+        test weights_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Of n runs, n in n + 2: one run; eight; eight, two of them against.
+            ([("main.mitra", "subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; claim small: q <= 9; } ensure divides: \"div gives a / b rounded down\" from (div::least, div::small); }"), ("s.mitra", "tie c::div at \"src/lib.rs/div\"; measure c::div (6, 2) -> 3 by \"human:a\";")], "explain main.mitra --no-test --store s.mitra", "correct(c::div, (6, 2)) 0.67 (b 0.33, d 0.00, u 0.67", 1),
+            ([("main.mitra", "subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; claim small: q <= 9; } ensure divides: \"div gives a / b rounded down\" from (div::least, div::small); }"), ("s.mitra", "tie c::div at \"src/lib.rs/div\"; measure c::div (6, 2) -> 3 count 8 by \"human:a\";")], "explain main.mitra --no-test --store s.mitra", "correct(c::div, (6, 2)) 0.90 (b 0.80, d 0.00, u 0.20", 1),
+            ([("main.mitra", "subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; claim small: q <= 9; } ensure divides: \"div gives a / b rounded down\" from (div::least, div::small); }"), ("s.mitra", "tie c::div at \"src/lib.rs/div\"; measure c::div (6, 2) -> 3 count 6 by \"human:a\"; measure c::div (6, 2) -> 4 count 2 by \"human:b\";")], "explain main.mitra --no-test --store s.mitra", "correct(c::div, (6, 2)) 0.70 (b 0.60, d 0.20, u 0.20", 1),
+            // A voice the settings weigh as three runs; a link no one reviewed, half a run.
+            ([("main.mitra", "subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; claim small: q <= 9; } ensure divides: \"div gives a / b rounded down\" from (div::least, div::small); }"), ("s.mitra", "tie c::div at \"src/lib.rs/div\"; measure c::div (6, 2) -> 3 by \"human:a\";"), ("mitra.toml", "[numbers.voices]\n\"human:a\" = 3.0\n")], "explain main.mitra --no-test --store s.mitra", "correct(c::div, (6, 2)) 0.80 (b 0.60, d 0.00, u 0.40", 1),
+            ([("main.mitra", "subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; claim small: q <= 9; } ensure divides: \"div gives a / b rounded down\" from (div::least, div::small); }"), ("s.mitra", "")], "explain main.mitra --no-test --store s.mitra", "c::divides {c::divides} 0.60 (b 0.20, d 0.00, u 0.80", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals from_rests_scenarios {
+        live Mitra;
+
+        test from_rests_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // One claim, two chances in three; the link and both claims, all three right, 8 in 27: a fifth of the way from chance, 1 in 8, to sure.
+            ([("main.mitra", "subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; claim small: q <= 9; } ensure divides: \"div gives a / b rounded down\" from (div::least, div::small); }"), ("s.mitra", "review c::div::least holds by \"human:a\" seeing \"test:tests::ten\"; review c::div::small holds by \"human:a\" seeing \"test:tests::ten\"; review c::divides from holds by \"human:a\";"), ("src/lib.rs", "pub fn left(d: i64) -> i64 { d - 3 }\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn ten() {}\n}\n"), ("r.txt", "running 1 test\ntest tests::ten ... ok\n\nsuccesses:\n\n---- tests::ten stdout ----\n\n\nsuccesses:\n    tests::ten\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n")], "explain main.mitra --code src --report r.txt --store s.mitra", "c::div::least 0.67 (b 0.33", 1),
+            ([("main.mitra", "subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; claim small: q <= 9; } ensure divides: \"div gives a / b rounded down\" from (div::least, div::small); }"), ("s.mitra", "review c::div::least holds by \"human:a\" seeing \"test:tests::ten\"; review c::div::small holds by \"human:a\" seeing \"test:tests::ten\"; review c::divides from holds by \"human:a\";"), ("src/lib.rs", "pub fn left(d: i64) -> i64 { d - 3 }\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn ten() {}\n}\n"), ("r.txt", "running 1 test\ntest tests::ten ... ok\n\nsuccesses:\n\n---- tests::ten stdout ----\n\n\nsuccesses:\n    tests::ten\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n")], "explain main.mitra --code src --report r.txt --store s.mitra", "c::divides 0.60 (b 0.20", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+}

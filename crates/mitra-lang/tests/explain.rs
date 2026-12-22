@@ -84,7 +84,6 @@ const TIE: &str = "calc::div at src/lib.rs/div";
 /// A hundred tests, one at each point: div is correct everywhere, by
 /// its cases, from the tests alone. What the model alone says stays
 /// unsupported.
-// mitra: supports explain::by_ties
 #[test]
 fn a_hundred_tests_explain_div_everywhere() {
     let model = read("div");
@@ -127,7 +126,6 @@ fn a_hundred_tests_explain_div_everywhere() {
 /// One test fails: it contradicts div at its point, the claim that
 /// breaks there, the tie it went through, and the all with its rule.
 /// The claim that holds there is not touched.
-// mitra: supports explain::measured
 #[test]
 fn a_failed_test_contradicts_what_it_went_through() {
     let model = read("div");
@@ -135,7 +133,7 @@ fn a_failed_test_contradicts_what_it_went_through() {
         ties: vec![],
         measurements: vec![divided(7, 2, 4, true), divided(6, 2, 3, true)],
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     };
     let e = explain(&model, &ledger, &Settings::default());
     assert_eq!(e.findings, vec![]);
@@ -188,7 +186,6 @@ fn a_failed_test_contradicts_what_it_went_through() {
 }
 
 /// A failed test reads as one: what the model gives there was not seen.
-// mitra: supports explain::measured
 #[test]
 fn a_test_that_failed_where_the_model_gives_its_value() {
     let model = read("div");
@@ -196,7 +193,7 @@ fn a_test_that_failed_where_the_model_gives_its_value() {
         ties: vec![],
         measurements: vec![divided(7, 2, 3, false)],
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     };
     let e = explain(&model, &ledger, &Settings::default());
     assert!(matches!(
@@ -226,7 +223,7 @@ fn reviews_are_takings() {
         ties: vec![],
         measurements: vec![],
         reviews: vec![review("calc::div::spec", true), review("calc::div", false)],
-        supports: vec![],
+        rulings: vec![],
     };
     let e = explain(&model, &ledger, &Settings::default());
     assert_eq!(of(&e, &named("calc::div::spec")), Verdict::Explained);
@@ -375,7 +372,7 @@ fn each_finding_is_given() {
             ties: vec![],
             measurements,
             reviews: vec![],
-            supports: vec![],
+            rulings: vec![],
         };
         let e = explain(&model, &ledger, &Settings::default());
         let got: Vec<String> = e
@@ -413,7 +410,7 @@ fn each_finding_is_given() {
             true,
         )],
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     };
     let e = explain(&model, &ledger, &shallow);
     let budget: Vec<String> = e
@@ -534,7 +531,7 @@ subject location {
             true,
         )],
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     };
     let e = explain(&span, &ledger, &Settings::default());
     let shown: Vec<String> = e.findings.iter().map(|f| f.to_string()).collect();
@@ -543,7 +540,7 @@ subject location {
         ["finding[X014]: the test gave `S::lo::s` holding S { lo: 3, hi: 1 }, which breaks record claim `S::ordered`: the test, or the claim, is wrong\n --> measurements::0"]
     );
     given.insert("X014".to_string());
-    // X015, a tied test that failed: rust/mitra-rust-reader/tests/supports.rs.
+    // X015, a run that says an ensure fails: rust/mitra-rust-reader/tests/rulings.rs.
     given.insert("X015".to_string());
     // X016: a measured point at which a loop never ends (tests/endless.rs).
     let halve = parse("subject S {\n    fn halve(n: integer) -> k: integer { until(k: n, k <= 1) { k } }\n}").unwrap();
@@ -551,7 +548,7 @@ subject location {
         ties: vec![tie("S", "src/s.rs")],
         measurements: vec![measured(&[("S::halve::n", int(4))], &[("S::halve::k", int(1))], true)],
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     };
     let e = explain(&halve, &ledger, &Settings::default());
     let shown: Vec<String> = e.findings.iter().map(|f| f.to_string()).collect();
@@ -622,7 +619,6 @@ fn tie(item: &str, place: &str) -> mitra_lang::model::Tie {
 
 /// A function with no body and no row: its claims, read with what the
 /// system gave, decide. One broken: against it there; all kept: for it.
-// mitra: supports explain::measured
 #[test]
 fn the_claims_of_an_opaque_function_decide_its_measurement() {
     let model = parse("subject s {\n    fn f(x: integer) -> y: integer where {\n        claim pos: y > 0;\n    }\n}\n").unwrap();

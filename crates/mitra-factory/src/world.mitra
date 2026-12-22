@@ -216,8 +216,8 @@ subject Briefing {
     // followed, and the session says so in its summary. The model may be
     // changed where it is wrong, the change said in the summary.
     // Each brief has the asks guide: Mitra's asks sorted into those that
-    // block done (a failed test or static check, a contradiction, a test
-    // tied to a promise that failed, a case the model breaks, an
+    // block done (a failed test or static check, a contradiction, a failed
+    // test a review rests on, a case the model breaks, an
     // evals test not measured) and advice (a link or words to
     // review, a case no run took, a promise to claim, an invariant to
     // test, a test that measures nothing the model knows): blocking asks

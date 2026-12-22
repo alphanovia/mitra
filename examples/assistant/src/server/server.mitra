@@ -14,7 +14,8 @@ subject Server {
     require in_order: Worker::in_order;
 
     ensure hosts: "the assistant is deployed and running on the server";                              // assumption of the deployment
-    ensure reachable: "the clients reach the server, and the server reaches both model machines";     // assumption of the network
+    ensure reachable: "the clients reach the server, and the server reaches both model machines"
+        from (reachable_runs); // assumption of the network
     ensure messaging: "clients send and receive messages through one API, as with a messaging app"
         from (paired_only, recorded_first, retry_safe, delivers, in_order, answers_back);
     ensure memory: "the server keeps the whole conversation: each message as it came, and what was found out about it"
@@ -34,7 +35,7 @@ subject Server {
         claim within_peer: !peer_full || !ok;
     }
     ensure told_busy: "past a connection limit, a call is told at once that the server is busy, and nothing is done for it"
-        from (admits::within_cap, admits::within_peer);
+        from (admits::within_cap, admits::within_peer, told_busy_runs);
 
     // The server's program, one of the assistant's two (the CLI is the
     // other): it runs on the real terminal, which says where it listens.

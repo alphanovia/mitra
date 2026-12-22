@@ -146,7 +146,7 @@ example, and the fix. The letter says which step found it.
 - [V006](V006.md): a measurement missing an input, or with no output
 - [V007](V007.md): a voice missing, not of a kind, Mitra's own, or saying twice
 - [V008](V008.md): a measured value outside the range of its type
-- [V009](V009.md): a test tied to what is no ensure
+- [V009](V009.md): a checker's verdict on what is no ensure
 
 ## X (explain): the model against the evidence
 
@@ -161,10 +161,10 @@ example, and the fix. The letter says which step found it.
 - [X009](X009.md): a budget of steps or depth reached
 - [X010](X010.md): a value known in part, where only what is not known could tell
 - [X011](X011.md): a measured value outside the range of its type
-- [X012](X012.md): a link, or what a tied test shows, no voice reviewed
+- [X012](X012.md): a link, or what a checker says, no voice reviewed
 - [X013](X013.md): an all or an any over a set no point is in
 - [X014](X014.md): a measured value that breaks, or may break, its record's claims
-- [X015](X015.md): a test tied to an ensure that failed
+- [X015](X015.md): a run that says an ensure fails
 - [X016](X016.md): a measured point at which a loop never ends
 - [X017](X017.md): a case the model holds its claims on that no measured run took
 - [X018](X018.md): a case the model breaks: a test to keep once the model is fixed

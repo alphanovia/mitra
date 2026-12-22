@@ -13,6 +13,8 @@
 
 subject linear {
     // Shown by tests/invariant.rs.
-    ensure sound: "what linear facts decide follows from their hypotheses for every value; what they don't decide stays unknown, never false";
-    ensure reads: "a linear fact reads sums of names times numbers and the lengths of sequences, compared by `==`, `<=` and `<` under `&&`, `||` and `!`; anything else it doesn't read, and nothing is decided from it";
+    ensure sound: "what linear facts decide follows from their hypotheses for every value; what they don't decide stays unknown, never false"
+        from (sound_runs);
+    ensure reads: "a linear fact reads sums of names times numbers and the lengths of sequences, compared by `==`, `<=` and `<` under `&&`, `||` and `!`; anything else it doesn't read, and nothing is decided from it"
+        from (reads_runs);
 }

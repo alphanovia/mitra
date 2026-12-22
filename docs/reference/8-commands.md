@@ -102,7 +102,7 @@ verdict, and counts the findings, which `mitra explain` shows.
 
 ```text
 mitra asks model.mitra --code src --store evidence.mitra
-== X012: a link, or what a tied test shows, no voice reviewed (1)
+== X012: a link, or what a checker says, no voice reviewed (1)
 
 ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides` as written, with no review: what rests on it is assumed; review the link
  --> calc::divides

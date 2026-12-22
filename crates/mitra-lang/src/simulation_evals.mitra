@@ -257,4 +257,35 @@ subject simulation {
             then got == want;
         }
     }
+
+    evals named_values_scenarios {
+        live Mitra;
+
+        test named_values_runs for (m: [~char], want: [[~char]]) in [
+            // Each given answers the value it names; with the fix giving the first back, nothing scores it.
+            ("environment record Tree; environment Coder { fn code() -> t: Tree; fn fix(t: Tree) -> f: Tree; fn score(t: Tree) -> n: integer; } subject Factory { fn run() -> n: integer { Coder::score(Coder::fix(Coder::code())) } where { fact given Coder::code() -> #before, Coder::fix(#before) -> #after, Coder::score(#after) -> 3 when () then 3; } }", []),
+            ("environment record Tree; environment Coder { fn code() -> t: Tree; fn fix(t: Tree) -> f: Tree; fn score(t: Tree) -> n: integer; } subject Factory { fn run() -> n: integer { Coder::score(Coder::fix(Coder::code())) } where { fact given Coder::code() -> #before, Coder::fix(#before) -> #before, Coder::score(#after) -> 3 when () then 3; } }", ["A014 Factory::run", "A015 Factory::run"]),
+            // Itself, and no other.
+            ("environment record Tree; environment Coder { fn code() -> t: Tree; fn fix(t: Tree) -> f: Tree; fn score(t: Tree) -> n: integer; } subject s { fn same(a: Tree, b: Tree) -> s: bool { a == b } where { fact (#a, #a) -> true; fact (#a, #b) -> false; } }", []),
+            ("environment record Tree; environment Coder { fn code() -> t: Tree; fn fix(t: Tree) -> f: Tree; fn score(t: Tree) -> n: integer; } subject s { fn keep(a: Tree, _b: Tree) -> t: Tree { a } where { fact (#a, #b) -> #b; } }", ["A002 s::keep"])
+        ] {
+            when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+    }
+
+    evals budgeted_scenarios {
+        live Mitra;
+
+        test budgeted_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // Two thousand calls; then half a million, past the 100,000 of the budget: no value, never a wrong one.
+            ("subject c { fn f0(x: integer) -> y: integer { x } fn f1(x: integer) -> y: integer { f0(2 * x) + f0(2 * x + 1) } fn f2(x: integer) -> y: integer { f1(2 * x) + f1(2 * x + 1) } fn f3(x: integer) -> y: integer { f2(2 * x) + f2(2 * x + 1) } fn f4(x: integer) -> y: integer { f3(2 * x) + f3(2 * x + 1) } fn f5(x: integer) -> y: integer { f4(2 * x) + f4(2 * x + 1) } fn f6(x: integer) -> y: integer { f5(2 * x) + f5(2 * x + 1) } fn f7(x: integer) -> y: integer { f6(2 * x) + f6(2 * x + 1) } fn f8(x: integer) -> y: integer { f7(2 * x) + f7(2 * x + 1) } fn f9(x: integer) -> y: integer { f8(2 * x) + f8(2 * x + 1) } fn f10(x: integer) -> y: integer { f9(2 * x) + f9(2 * x + 1) } }", "integer", "c::f10(0)", "523776"),
+            ("subject c { fn f0(x: integer) -> y: integer { x } fn f1(x: integer) -> y: integer { f0(2 * x) + f0(2 * x + 1) } fn f2(x: integer) -> y: integer { f1(2 * x) + f1(2 * x + 1) } fn f3(x: integer) -> y: integer { f2(2 * x) + f2(2 * x + 1) } fn f4(x: integer) -> y: integer { f3(2 * x) + f3(2 * x + 1) } fn f5(x: integer) -> y: integer { f4(2 * x) + f4(2 * x + 1) } fn f6(x: integer) -> y: integer { f5(2 * x) + f5(2 * x + 1) } fn f7(x: integer) -> y: integer { f6(2 * x) + f6(2 * x + 1) } fn f8(x: integer) -> y: integer { f7(2 * x) + f7(2 * x + 1) } fn f9(x: integer) -> y: integer { f8(2 * x) + f8(2 * x + 1) } fn f10(x: integer) -> y: integer { f9(2 * x) + f9(2 * x + 1) } fn f11(x: integer) -> y: integer { f10(2 * x) + f10(2 * x + 1) } fn f12(x: integer) -> y: integer { f11(2 * x) + f11(2 * x + 1) } fn f13(x: integer) -> y: integer { f12(2 * x) + f12(2 * x + 1) } fn f14(x: integer) -> y: integer { f13(2 * x) + f13(2 * x + 1) } fn f15(x: integer) -> y: integer { f14(2 * x) + f14(2 * x + 1) } fn f16(x: integer) -> y: integer { f15(2 * x) + f15(2 * x + 1) } fn f17(x: integer) -> y: integer { f16(2 * x) + f16(2 * x + 1) } fn f18(x: integer) -> y: integer { f17(2 * x) + f17(2 * x + 1) } }", "integer", "c::f18(0)", "none: budget"),
+            // Not reached: the side of an `if` it takes is all it counts.
+            ("subject c { fn f0(x: integer) -> y: integer { x } fn f1(x: integer) -> y: integer { f0(2 * x) + f0(2 * x + 1) } fn f2(x: integer) -> y: integer { f1(2 * x) + f1(2 * x + 1) } fn f3(x: integer) -> y: integer { f2(2 * x) + f2(2 * x + 1) } fn f4(x: integer) -> y: integer { f3(2 * x) + f3(2 * x + 1) } fn f5(x: integer) -> y: integer { f4(2 * x) + f4(2 * x + 1) } fn f6(x: integer) -> y: integer { f5(2 * x) + f5(2 * x + 1) } fn f7(x: integer) -> y: integer { f6(2 * x) + f6(2 * x + 1) } fn f8(x: integer) -> y: integer { f7(2 * x) + f7(2 * x + 1) } fn f9(x: integer) -> y: integer { f8(2 * x) + f8(2 * x + 1) } fn f10(x: integer) -> y: integer { f9(2 * x) + f9(2 * x + 1) } fn f11(x: integer) -> y: integer { f10(2 * x) + f10(2 * x + 1) } fn f12(x: integer) -> y: integer { f11(2 * x) + f11(2 * x + 1) } fn f13(x: integer) -> y: integer { f12(2 * x) + f12(2 * x + 1) } fn f14(x: integer) -> y: integer { f13(2 * x) + f13(2 * x + 1) } fn f15(x: integer) -> y: integer { f14(2 * x) + f14(2 * x + 1) } fn f16(x: integer) -> y: integer { f15(2 * x) + f15(2 * x + 1) } fn f17(x: integer) -> y: integer { f16(2 * x) + f16(2 * x + 1) } fn f18(x: integer) -> y: integer { f17(2 * x) + f17(2 * x + 1) } }", "integer", "if 1 < 2 { 7 } else { c::f18(0) }", "7")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
 }

@@ -37,7 +37,7 @@ subject cli {
     require ran: cargo::reports;
     require tested: settings::sections;
     ensure answers: "check, explain and blame each answer their question; the exit code is 1 on a malformed model, evidence or mitra.toml, 2 on a wrong command line or a file it names that cannot be read, 101 on a fault of Mitra itself, else 0"
-        from (checked, agreed, explained, blamed, numbered, parsed, set);
+        from (checked, agreed, explained, blamed, numbered, parsed, set, answers_runs);
     ensure exits: "the command line ends with one of the exit codes Mitra documents: 0, 1, 2, 3 or 101" from (run::codes, usage);
     // Mitra on the repository's real projects, its own model among them
     // (generate.mitra, dogfood.mitra).
@@ -100,11 +100,52 @@ subject cli {
     ensure dry_runs: "`mc` reads each claim on every path of a symbolic run and writes a path that breaks one as a row, `search` says the conditions on opaque results the rows' claims need, and `trace` prints each row's run as a tree of its calls; none of them reads evidence"
         from (cases, counterexamples, needs);
     // Shown by crates/mitra-store/tests (review semantics-in-code, row 13).
-    ensure root: "the project's root is the nearest folder up from the model that holds `mitra.toml`, else the root of its git work tree, else the model's folder: its `.mitra` files, but those `.gitignore` leaves out and hidden folders, are what `use … from` reads, and its `mitra.toml` the settings";
+    ensure root: "the project's root is the nearest folder up from the model that holds `mitra.toml`, else the root of its git work tree, else the model's folder: its `.mitra` files, but those `.gitignore` leaves out and hidden folders, are what `use … from` reads, and its `mitra.toml` the settings"
+        from (root_runs);
     // The command is the toolchain's `system` in mitra.toml, cargo's by default;
     // `--report` gives what tests printed instead, `--no-test` runs none.
     ensure runs_tests: "unless told not to, explain and blame run the project's test command at the root of a Rust project, and say how many tests ran, passed, failed and were ignored"
         from (ran, tested);
+
+    evals answers_scenarios {
+        live Mitra;
+
+        test answers_runs for (files: [([~char], [~char])], args: [~char], want: integer) in [
+            // A good model; a malformed one; one no part of which is known.
+            ([("main.mitra", "subject s { fn f(a: integer) -> b: integer { a } where { claim same: b == a; } }")], "check main.mitra", 0),
+            ([("main.mitra", "subject s { fn f(a: integer) -> b: integer }")], "check main.mitra", 1),
+            ([("main.mitra", "subject s { fn f(a: integer) -> b: integer { a } where { claim same: b == z; } }")], "check main.mitra", 1),
+            // Evidence and settings that do not read.
+            ([("main.mitra", "subject s { fn f(a: integer) -> b: integer { a } where { claim same: b == a; } }"), ("evidence.mitra", "measure s::f (7) -> 4 by \"human:a\"")], "explain main.mitra --no-test --store evidence.mitra", 1),
+            ([("main.mitra", "subject s { fn f(a: integer) -> b: integer { a } where { claim same: b == a; } }"), ("mitra.toml", "[nothing]\nx = 1\n")], "check main.mitra", 1),
+            // A wrong command line; files that are not there.
+            ([("main.mitra", "subject s { fn f(a: integer) -> b: integer { a } where { claim same: b == a; } }")], "judge main.mitra", 2),
+            ([("main.mitra", "subject s { fn f(a: integer) -> b: integer { a } where { claim same: b == a; } }")], "check main.mitra --code src", 2),
+            ([("main.mitra", "subject s { fn f(a: integer) -> b: integer { a } where { claim same: b == a; } }")], "explain nothere.mitra", 2),
+            ([("main.mitra", "subject s { fn f(a: integer) -> b: integer { a } where { claim same: b == a; } }")], "explain main.mitra --report nothere.txt", 2),
+            // A blocking ask that stands.
+            ([("main.mitra", "subject s { fn f(a: integer) -> b: integer { a } evals fs { test five { when let b = s::f(5); then b == 5; } } }"), ("mitra.toml", "[explain]\ne2e = \"blocking\"\n")], "asks main.mitra --no-test", 3)
+        ] {
+            when let got = Mitra::exits(files, args);
+            then got == want;
+        }
+    }
+
+    evals root_scenarios {
+        live Mitra;
+
+        test root_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // The folder of the nearest `mitra.toml`; with none, the model's own.
+            ([("a/mitra.toml", ""), ("a/b/main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), ("a/lib/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check a/b/main.mitra", "check: well formed", 1),
+            ([("a/b/main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), ("a/lib/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check a/b/main.mitra", "check: well formed", 0),
+            ([("mitra.toml", ""), ("a/mitra.toml", ""), ("a/b/main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), ("lib/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check a/b/main.mitra", "check: well formed", 0),
+            // A hidden folder is left out.
+            ([("mitra.toml", ""), ("main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), (".old/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check main.mitra", "check: well formed", 0)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
 }
 
 // Mitra as it is built, its program run on what a test writes.

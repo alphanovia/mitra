@@ -334,17 +334,17 @@ subject c {
 
 /// Each source of a taking, and how far blame trusts it.
 // mitra: implements blame::trusted_runs
-// mitra: measures blame::kind (Model) -> 0
-// mitra: measures blame::kind (Measurement(0)) -> 1
-// mitra: measures blame::kind (Review(0)) -> 2
-// mitra: measures blame::kind (Proof) -> 4
-// mitra: measures blame::kind (Written) -> 3
-// mitra: measures blame::kind (Link) -> 0
-// mitra: measures blame::kind (Named) -> 4
-// mitra: measures blame::kind (Path(0)) -> 0
-// mitra: measures blame::kind (Support(0)) -> 1
-// mitra: measures blame::kind (Shows) -> 0
-// mitra: measures blame::kind (Lent) -> 0
+// mitra: measures blame::kind (blame::Source::Model) -> 0
+// mitra: measures blame::kind (blame::Source::Measurement(0)) -> 1
+// mitra: measures blame::kind (blame::Source::Review(0)) -> 2
+// mitra: measures blame::kind (blame::Source::Proof) -> 4
+// mitra: measures blame::kind (blame::Source::Written) -> 3
+// mitra: measures blame::kind (blame::Source::Link) -> 0
+// mitra: measures blame::kind (blame::Source::Named) -> 4
+// mitra: measures blame::kind (blame::Source::Path(0)) -> 0
+// mitra: measures blame::kind (blame::Source::Ruling(0)) -> 1
+// mitra: measures blame::kind (blame::Source::Shows) -> 0
+// mitra: measures blame::kind (blame::Source::Lent) -> 0
 #[test]
 fn dogfood_kind() {
     use mitra_lang::blame::{kind, Suspect};
@@ -358,7 +358,7 @@ fn dogfood_kind() {
         (Source::Link, 0),
         (Source::Named, 4),
         (Source::Path(0), 0),
-        (Source::Support(0), 1),
+        (Source::Ruling(0), 1),
         (Source::Shows, 0),
         (Source::Lent, 0),
     ] {

@@ -29,7 +29,8 @@ subject Reporter {
     fn interrupted(begun: [Call]) -> reply: Reply;
     // The owner is told that calls may have run for another device.
     fn begun(cs: [Call], from: Holder) -> reply: Reply;
-    ensure explains_failure: "a failure or a refusal is told as what was not done, and why";   // rule, measured
+    ensure explains_failure: "a failure or a refusal is told as what was not done, and why"
+        from (explains_failure_runs); // rule, measured
     ensure clear: "plain words, one point at a time: what was done, and what was not";       // quality, measured
 
     // Names from the other files.

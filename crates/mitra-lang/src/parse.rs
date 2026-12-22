@@ -7411,7 +7411,12 @@ fn files(
                 false => done
                     .iter()
                     .filter(|f| ok(&f.name) && declares_part(&f.first, &part))
-                    .find_map(|f| f.name.as_deref().map(|n| folder_of(n).to_string())),
+                    .find_map(|f| f.name.as_deref().map(|n| folder_of(n).to_string()))
+                    // Or one still to read, for another thing it declares.
+                    .or_else(|| {
+                        let mut waiting = todo.iter().filter(|(n, t)| ok(n) && declared_in(t).is_ok_and(|d| d.contains(&part)));
+                        waiting.find_map(|(n, _)| n.as_deref().map(|n| folder_of(n).to_string()))
+                    }),
             };
             if (declared || queued) && folder.is_none() {
                 continue;

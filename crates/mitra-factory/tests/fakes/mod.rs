@@ -16,6 +16,8 @@ use std::rc::Rc;
 #[derive(Default)]
 pub struct World {
     pub dirty: bool,
+    /// The model a session reworded: the folder keeps it from then on.
+    pub reworded: Option<Model>,
     pub revisions: usize,
     /// Each commit made: its message.
     pub commits: Vec<String>,
@@ -104,7 +106,13 @@ impl Coder for FakeCoder {
         // An empty script: the session changes nothing and does not say done.
         let p = self.script.borrow_mut().pop_front().unwrap_or_else(|| session(false, Says { run: 1, ..Says::default() }, false));
         w.dirty |= p.changes;
-        p.result
+        p.result.map(|mut x| {
+            if x.model != request().model {
+                w.reworded = Some(x.model.clone());
+            }
+            x.model = w.reworded.clone().unwrap_or(x.model);
+            x
+        })
     }
     fn name(&self) -> String {
         format!("fake {:?}", self.role)

@@ -47,7 +47,7 @@ subject explain {
         if by == "model" { if in_words { Voice::Said } else { Voice::Model } }
         else { if by == "assumed:link" { Voice::Link }
         else { if by == "assumed:path" { Voice::Path }
-        else { if by == "assumed:test" { Voice::Test } else { Voice::Evidence } } } }
+        else { if by == "assumed:judge" { Voice::Test } else { Voice::Evidence } } } }
     } where {
         fact ("machine:mitra-check", false) -> Voice::Evidence;
         fact ("test:div", false) -> Voice::Evidence;
@@ -140,21 +140,25 @@ subject explain {
     ensure by_ties: "a measurement holds a function correct at its point only through the ties of every function its run went through, so a missing tie weakens it; a claim at the point the same, through the ties of what the claim reads"
         from (by_ties_runs);
     // Shown by tests/redteam8.rs (finding B1).
-    ensure same_runs: "measurements alike, by one voice, with the same inputs, outputs and calls, are read as one, their counts added";
+    ensure same_runs: "measurements alike, by one voice, with the same inputs, outputs and calls, are read as one, their counts added"
+        from (same_runs_runs);
     // Shown by tests/links.rs.
-    ensure leaves_taken: "what only the model says is taken true once with no weight; a rule its proof shows, and a require that names an ensure, by Mitra's checker; an ensure's link by `assumed:link` until a review answers it";
-    // Shown by tests/explain.rs and tests/cli.rs (finding 1).
-    ensure tests_tied: "a test tied to an ensure that passed holds it, one that failed counts against it, X015, each assuming the test shows the ensure until a review seeing the test says so";
-
+    ensure leaves_taken: "what only the model says is taken true once with no weight; a rule its proof shows, and a require that names an ensure, by Mitra's checker; an ensure's link by `assumed:link` until a review answers it"
+        from (leaves_taken_runs);
     // Shown by tests/model_column.rs (the user's A to I, 2026-12-05).
-    ensure model_column: "what Mitra's runs on the model say is kept in a column of its own and never moves the system's verdict, but for a claim the model proves, which counts for the system, as assumed, once a measured run agreeing with the model took each of its cases; and the model asks for the tests that would check the system matches it";
+    ensure model_column: "what Mitra's runs on the model say is kept in a column of its own and never moves the system's verdict, but for a claim the model proves, which counts for the system, as assumed, once a measured run agreeing with the model took each of its cases; and the model asks for the tests that would check the system matches it"
+        from (model_column_runs);
     // Shown by tests/end_to_end.rs and tests/cli.rs (the user's A to E, 2026-12-06).
-    ensure end_to_end: "a test of an evals block runs on the system when a test of the code tied to it measured each call of its whens in its world, its thens read on what the system gave, or printed its own rows; each test no such run took is asked for, first of all, and blocks when the project says so";
-    ensure ladder: "explain ends with how far the evidence climbs, rung by rung, each counted only once those below are complete: clean, tested, consistent, cases, reviewed, strong";
+    ensure end_to_end: "a test of an evals block runs on the system when a test of the code tied to it measured each call of its whens in its world, its thens read on what the system gave, or printed its own rows; each test no such run took is asked for, first of all, and blocks when the project says so"
+        from (end_to_end_runs);
+    ensure ladder: "explain ends with how far the evidence climbs, rung by rung, each counted only once those below are complete: clean, tested, consistent, cases, reviewed, strong"
+        from (ladder_runs);
     // Shown by tests/strength.rs (settled with the user, 2026-12-22).
-    ensure strength: "a promise explained or assumed is fragile, firm or strong by the kinds of evidence under it (proof, measure, its own scenario run on the system) and the distinct voices that reviewed its from, never stronger than what it rests on; X023 says what would make it stronger, and a promise with no evals of its own measured on the system is never strong";
+    ensure strength: "a promise explained or assumed is fragile, firm or strong by the kinds of evidence under it (proof, measure, its own scenario run on the system) and the distinct voices that reviewed its from, never stronger than what it rests on; X023 says what would make it stronger, and a promise with no evals of its own measured on the system is never strong"
+        from (strength_runs);
     // Shown by tests/cli.rs.
-    ensure all_asks: "`mitra asks` lists every ask explain makes, by kind, none left out";
+    ensure all_asks: "`mitra asks` lists every ask explain makes, by kind, none left out"
+        from (all_asks_runs);
 
     ensure asks: "explain asks for a review of each link no review answers, from what an ensure rests on to the ensure, and of each ensure said only in words, with the line to write once reviewed; a require that names an ensure is that ensure, so it is never asked"
         from (linked);

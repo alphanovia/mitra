@@ -6,9 +6,11 @@ subject Purpose {
     fn context(a: Ask, conversation: Conversation) -> c: Context;
     require local: LocalLlm::serves;
     require kept: ConversationStore::kept;
-    ensure pinned: "the ask is what the last message asks, read with what came before it";      // measured
+    ensure pinned: "the ask is what the last message asks, read with what came before it"
+        from (pinned_runs);
     ensure relevant: "the context holds what the ask needs, and little else";                    // quality, measured
-    ensure asks_back: "an unclear ask is marked so, never guessed";                              // rule, measured
+    ensure asks_back: "an unclear ask is marked so, never guessed"
+        from (asks_back_runs); // rule, measured
     // C5: the local model judges what is easy.
     ensure judged_easy: "an ask is marked easy only when our model can do it as well as the frontier one"; // quality, measured
 
@@ -34,7 +36,8 @@ subject Composer {
         claim fits: i64::narrow(request.len()) + llm.reserve <= llm.window;
     }
     require relevant: Purpose::relevant;
-    ensure keeps_pin: "the request holds the ask whole";                          // measured
+    ensure keeps_pin: "the request holds the ask whole"
+        from (keeps_pin_runs);
     ensure fits_window: "the request, with room for the answer, fits the window of the model it is for"
         from (compose::fits);
 

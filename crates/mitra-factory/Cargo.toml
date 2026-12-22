@@ -22,3 +22,6 @@ serde_json = "1"
 [dev-dependencies]
 # Tests that print rows and givens for `mitra explain`.
 mitra = { package = "mitra-rust-test", path = "../../rust/mitra-rust-test" }
+# The tables of the model's evals blocks, read by tests/evals.rs.
+mitra-lang = { path = "../mitra-lang" }
+mitra-store = { path = "../mitra-store" }

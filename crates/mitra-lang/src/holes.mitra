@@ -14,8 +14,12 @@
 
 subject holes {
     // Shown by tests/partial_bodies.rs.
-    ensure same_inputs: "each `_` gives one value for the same inputs of its function";
-    ensure claims_for_every: "a claim of a partial body holds only when it holds whatever its holes give, and one that rests on a hole names it";
-    ensure rows_for_some: "a row of a partial body, or a given of it in a caller's row, holds when some values of its holes give it, and is against the function when none can (A027); where a value was only sampled, it is unknown, never against";
-    ensure typed: "a hole whose type nothing around it tells is refused";
+    ensure same_inputs: "each `_` gives one value for the same inputs of its function"
+        from (same_inputs_runs);
+    ensure claims_for_every: "a claim of a partial body holds only when it holds whatever its holes give, and one that rests on a hole names it"
+        from (claims_for_every_runs);
+    ensure rows_for_some: "a row of a partial body, or a given of it in a caller's row, holds when some values of its holes give it, and is against the function when none can (A027); where a value was only sampled, it is unknown, never against"
+        from (rows_for_some_runs);
+    ensure typed: "a hole whose type nothing around it tells is refused"
+        from (typed_runs);
 }

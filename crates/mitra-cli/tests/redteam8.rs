@@ -126,7 +126,7 @@ fn ledger(measurements: Vec<Measurement>) -> Ledger {
         ties: vec![],
         measurements,
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     }
 }
 fn explained(model: &Model, ledger: &Ledger) -> Explanation {
@@ -345,7 +345,6 @@ subject s {
 /// diagnosis drops measurements::0, but with it gone the conflict is
 /// still there, through measurements::1. (b) Numbers count one run, not
 /// two.
-// mitra: supports explain::same_runs
 #[test]
 fn b1_identical_measurements_merge_into_one_suspect() {
     let model = div();
@@ -430,7 +429,7 @@ subject calc {
             holds: false,
             by: "human:z".to_string(),
         }],
-        supports: vec![],
+        rulings: vec![],
     };
     let e = explained(&model, &given);
     let b = blame(&model, &e, &BSettings::default());
@@ -899,7 +898,6 @@ fn held_numbers_invariants() {
 /// Claim 3 held on seeded ledgers: every diagnosis meets every conflict
 /// and is smallest, none drops a claim of the model, sizes never fall,
 /// and `complete` is true when the search ran out.
-// mitra: supports blame::minimal
 #[test]
 fn held_blame_diagnoses_are_hitting_sets() {
     let model = div();
@@ -970,7 +968,6 @@ fn seeded(seed: u64) -> Ledger {
 }
 
 /// Claim 6 held: exit codes as documented.
-// mitra: supports cli::answers
 #[test]
 fn held_cli_exit_codes() {
     let dir = project("held");

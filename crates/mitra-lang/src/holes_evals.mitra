@@ -1,0 +1,58 @@
+// Evals of the part `holes`: what a test gives Mitra, and what Mitra must
+// say of it. Played on the code by crates/mitra-cli/tests/evals.rs.
+
+subject holes {
+    evals claims_for_every_scenarios {
+        live Mitra;
+
+        test claims_for_every_runs for (m: [~char], want: [[~char]]) in [
+            // Whatever role `_` gives; one that needs a role; the function the claim is of is known by its other claims.
+            ("subject enum Role { Owner, Guest, Stranger } subject record Person { role: Role } subject Identity { record { } fn who(recognised: bool, n: integer) -> p: Person { if recognised { Person { role: _ } } else { Person { role: Role::Stranger } } } where { claim unvouched: recognised || p.role == Role::Stranger; fact (true, 1) -> Person { role: Role::Owner }; fact (false, 1) -> Person { role: Role::Stranger }; } fn opens(recognised: bool) -> o: bool { who(recognised, 1).role == Role::Owner } where { claim stranger_shut: recognised || !o; fact given Identity::who(true, 1) -> Person { role: Role::Owner } when (true) then true; } }", []),
+            ("subject enum Role { Owner, Guest, Stranger } subject record Person { role: Role } subject Identity { record { } fn who(recognised: bool, n: integer) -> p: Person { if recognised { Person { role: _ } } else { Person { role: Role::Stranger } } } where { claim owner: !recognised || p.role == Role::Owner; fact (true, 1) -> Person { role: Role::Owner }; fact (false, 1) -> Person { role: Role::Stranger }; } fn opens(recognised: bool) -> o: bool { who(recognised, 1).role == Role::Owner } where { claim stranger_shut: recognised || !o; fact given Identity::who(true, 1) -> Person { role: Role::Owner } when (true) then true; } }", ["A007 Identity::who"])
+        ] {
+            when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+    }
+
+    evals rows_for_some_scenarios {
+        live Mitra;
+
+        test rows_for_some_runs for (m: [~char], want: [[~char]]) in [
+            // No `_` is on the way of this row; it breaks the claim too (A003).
+            ("subject enum Role { Owner, Guest, Stranger } subject record Person { role: Role } subject Identity { record { } fn who(recognised: bool, n: integer) -> p: Person { if recognised { Person { role: _ } } else { Person { role: Role::Stranger } } } where { claim unvouched: recognised || p.role == Role::Stranger; fact (true, 1) -> Person { role: Role::Owner }; fact (false, 1) -> Person { role: Role::Owner }; } fn opens(recognised: bool) -> o: bool { who(recognised, 1).role == Role::Owner } where { claim stranger_shut: recognised || !o; fact given Identity::who(true, 1) -> Person { role: Role::Owner } when (true) then true; } }", ["A002 Identity::who", "A003 Identity::who"]),
+            // A given the partial body cannot give.
+            ("subject enum Role { Owner, Guest, Stranger } subject record Person { role: Role } subject Identity { record { } fn who(recognised: bool, n: integer) -> p: Person { if recognised { Person { role: _ } } else { Person { role: Role::Stranger } } } where { claim unvouched: recognised || p.role == Role::Stranger; fact (true, 1) -> Person { role: Role::Owner }; fact (false, 1) -> Person { role: Role::Stranger }; } fn opens(recognised: bool) -> o: bool { who(recognised, 1).role == Role::Owner } where { claim stranger_shut: recognised || !o; fact given Identity::who(false, 1) -> Person { role: Role::Owner } when (false) then true; } }", ["A003 Identity::opens", "A018 Identity::opens", "A027 Identity::opens"]),
+            // `if _` gives `Ok(1)` or an error, never `Ok(2)`.
+            ("subject S { record { } fn g(_b: bool) -> r: Result<integer, bool> { if _ { Ok(1) } else { Err(_) } } where { fact (true) -> Ok(1); fact (false) -> Ok(2); } }", ["A002 S::g"])
+        ] {
+            when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+    }
+
+    evals same_inputs_scenarios {
+        live Mitra;
+
+        test same_inputs_runs for (m: [~char], want: [[~char]]) in [
+            // Two calls at the same inputs, then at others.
+            ("subject S { record { } fn g(_n: integer) -> r: integer { _ } fn f(n: integer) -> b: bool { g(n) == g(n) } where { claim alike: b; } }", []),
+            ("subject S { record { } fn g(_n: integer) -> r: integer { _ } fn f(n: integer) -> b: bool { g(n) == g(n + 1) } where { claim alike: b; } }", ["A007 S::f"])
+        ] {
+            when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+    }
+
+    evals typed_scenarios {
+        live Mitra;
+
+        test typed_runs for (t: [~char], want: [~char]) in [
+            ("subject S { record { } fn f(n: integer) -> b: bool { _ == _ } }", "P009 1:54"),
+            ("subject S { record { } fn f(n: integer) -> b: bool { _ == n } }", "")
+        ] {
+            when let got = Mitra::parse_refuses(t);
+            then got == want;
+        }
+    }
+}

@@ -209,7 +209,7 @@ fn a_review_seeing_a_test_counts_while_it_passes() {
     ] {
         let (ledger, findings) = read(&runs);
         assert_eq!(ledger.reviews, vec![]);
-        assert_eq!(ledger.supports.len(), usize::from(!against.is_empty()));
+        assert_eq!(ledger.rulings.len(), usize::from(!against.is_empty()));
         assert_eq!(
             findings[0].to_string().lines().next().unwrap(),
             format!("finding[R008]: {why}: the review of `sun::shines` by `human:ana` counts only while it passes{against}")
@@ -248,7 +248,7 @@ fn the_evidence_checks_links() {
             review("calc::halves", Some("calc::half::small")),
             review("calc::halves", Some("calc::half::small")),
         ],
-        supports: vec![],
+        rulings: vec![],
     };
     let errors: Vec<String> = check_ledger(&model(), &ledger)
         .iter()

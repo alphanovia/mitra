@@ -1415,7 +1415,6 @@ mod tests {
         }
     }
 
-    // mitra: supports judgement::rules
     /// What `experiments/verus/rests.rs` proves of what these functions
     /// mean, checked of their code on every set of rests of two takings:
     /// keeping the smallest changes nothing of what follows, `all_of`

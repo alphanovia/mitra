@@ -10,12 +10,12 @@
 //! mitra: missing no key `services/webapp`
 //! ```
 //!
-//! A row measures a function of the tied item, a verdict is a test's
-//! run tied to one of its ensures, `missing` says the place inside the
+//! A row measures a function of the tied item, a verdict is of
+//! one of its ensures, `missing` says the place inside the
 //! file is not there (R015). Each by the voice `checker:<name>`.
 
 use mitra_lang::catalogue::{R001, R007, R015, R017};
-use mitra_lang::evidence::{Measurement, Support};
+use mitra_lang::evidence::{Measurement, Ruling};
 use mitra_lang::model::{Model, Path, Tie};
 use mitra_lang::store::{finding, read_printed, ReaderFinding};
 
@@ -23,7 +23,7 @@ use mitra_lang::store::{finding, read_printed, ReaderFinding};
 #[derive(Debug, Default)]
 pub struct Checked {
     pub measurements: Vec<Measurement>,
-    pub supports: Vec<Support>,
+    pub rulings: Vec<Ruling>,
     /// Each ensure that failed, and the checker's reason.
     pub reasons: Vec<(Path, String)>,
     pub findings: Vec<ReaderFinding>,
@@ -87,7 +87,7 @@ pub fn checked(
                 if word == "fails" {
                     c.reasons.push((at.clone(), reason.trim().to_string()));
                 }
-                c.supports.push(Support { prop: at, by: voice.clone(), passed: word == "holds" });
+                c.rulings.push(Ruling { prop: at, by: voice.clone(), passed: word == "holds" });
             }
             "row" => {
                 let Some((at, values)) = rest.split_once(' ') else {

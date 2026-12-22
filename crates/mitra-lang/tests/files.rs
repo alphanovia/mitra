@@ -345,7 +345,6 @@ fn a_part_read_for_another_is_still_read_whole() {
 /// `from` chooses a folder, and the part is read whole: no other file of
 /// that folder is left out in silence. It hid a false scenario (the
 /// user's go, 2026-12-22).
-// mitra: supports parse::files
 #[test]
 fn a_part_named_from_a_file_is_read_whole() {
     let files = [

@@ -440,7 +440,7 @@ it: `claim off: false where n = 1`. Over a finite type (`bool`, an enum
 whose variants hold nothing) every value is read. A claim also holds
 where bounds show it whatever `n` is, or where linear facts show it for
 `n` free. Otherwise it is unknown, and says that `all` over its type is
-not read through every value: a test tied to it carries it.
+not read through every value: an evals test carries what rests on it.
 
 A row a test measures (`mitra explain`) reads an `all` at the values of
 its type the row holds, and a text none of them is: one that breaks the

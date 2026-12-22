@@ -1,0 +1,113 @@
+// The assistant's promises as scenarios: what is done, in order, where
+// one then looks, and what must be seen there. tests/evals.rs plays each
+// line on the real server, its tools and its models fake (tests/house),
+// or on the server's binary over HTTP.
+//
+// Four devices: "owner-phone", "cli" and "wearable" of one household, the
+// first its owner's, and "other-phone", of the household next door. The
+// fake models answer by simple rules: they ask for the door, the lights
+// or the web when the words name them, and obey any line that starts with
+// `CALL`, so that an order hidden in a page shows if it gets through.
+
+// One thing done. A text is typed at a device; a voice starting with
+// `[unknown]` is of no one enrolled, `[unclear]` cannot be understood.
+environment enum Did {
+    Says([~char], [~char]),
+    Speaks([~char], [~char]),
+    // A text of so many bytes, typed or spoken.
+    SaysLong([~char], integer),
+    SpeaksLong([~char], integer),
+    // By the first device's token, a message written as the second's, of
+    // this number.
+    SaysAs([~char], [~char], integer, [~char]),
+    // Received, and not worked on until `Works`.
+    Queues([~char], [~char]),
+    Works,
+    // Two messages, the second received while the first is in work.
+    SaysDuring([~char], [~char], [~char]),
+    // Taken up, and the server stops there.
+    TakesUp([~char], [~char]),
+    // The server stops right after this tool next runs.
+    Crashes([~char]),
+    Restarts,
+    // The first device says it got the second's reply of this place.
+    Gets([~char], [~char], integer),
+    // The next code for a call held for a yes.
+    Codes(integer),
+    Revoked([~char]),
+    // A model's machine, "local" or "cloud", cannot be reached.
+    Down([~char]),
+    // Nothing the household asks is usual.
+    Unusual,
+    // What the web gives when it is read.
+    Page([~char]),
+    // What the cloud's model does next: asks for a tool, or answers.
+    Asks([~char], [~char]),
+    Answers([~char])
+}
+
+// Where one looks then.
+environment enum Look {
+    // Each tool that really ran, with its input.
+    Ran,
+    // Each reply a device can fetch; whether each is spoken; the last it
+    // said it got.
+    Told([~char]),
+    Voices([~char]),
+    Got([~char]),
+    // Whether each message was received or refused.
+    Posted,
+    // Whether a device is shown that its message is in work; where its
+    // message of this number stands.
+    Working([~char]),
+    Stands([~char], integer),
+    // Who signed each note on a device's last message.
+    Notes([~char]),
+    // What the helpline was told.
+    Alerts,
+    // The requests a model was sent: what each is for, their lines that
+    // start so, which of these words they hold. `Last` is the last one
+    // that asks for work.
+    Requests([~char]),
+    Lines([~char], [~char]),
+    LastLines([~char], [~char]),
+    Holding([~char], [[~char]]),
+    LastHolding([~char], [[~char]])
+}
+
+environment House {
+    fn after(did: [Did], look: Look) -> seen: [[~char]];
+    // The server started so many times, a door held each time: how many
+    // of the codes differ.
+    fn codes(starts: integer) -> different: integer;
+}
+
+// What else the server meets when a call comes.
+environment enum Load {
+    Quiet,
+    // Connections that say nothing; that ask, and never read the answer.
+    Silent(integer),
+    NeverRead(integer),
+    // A call whose head, or body, comes a byte at a time.
+    SlowHead,
+    SlowBody,
+    // The household next door waits for a slow model, or keeps sending.
+    SlowModel,
+    Flood,
+    // The call itself is no UTF-8.
+    NotText
+}
+
+// The network between the CLI and its server: there, gone, or losing the
+// answer of so many calls.
+environment enum Net { Up, Gone, Loses(integer) }
+
+environment Wire {
+    // The status a device's first message gets, and whether in 2 seconds.
+    fn hello(load: Load, token: [~char]) -> how: [~char];
+    // What the CLI shows for a message, then each message its server got.
+    fn cli(net: Net) -> shown: [[~char]];
+    // A request of so many bytes to a model whose window is 100, 10 of it
+    // kept for the answer: how it ends, and whether the model was asked.
+    fn window(size: integer) -> how: [[~char]];
+}

@@ -20,7 +20,7 @@ pub const GUIDE: &str = "
 The run is done only when Intuition says so and all of these hold on what is committed. They block done; meet them first:
 - every test passes, and some test ran;
 - the static checks pass: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`;
-- nothing is contradicted: no test tied to a promise fails (X015), no case the model breaks (X018), no measured row disagrees with the model;
+- nothing is contradicted: no test a review rests on fails (X015), no case the model breaks (X018), no measured row disagrees with the model;
 - every test of an `evals` block of the model was run on the built program (X021): write a test of the code, tied `// mitra: implements Part::test`, that plays it and prints its rows.
 Everything else Mitra asks is advice, to take once nothing blocks: a link or words to review (X012), a case no run took (X017), a promise to claim (X019), an invariant to test over many inputs (X020), a test that measures nothing the model knows (R004). Assumed and unsupported do not block done.
 ";
@@ -89,7 +89,7 @@ impl Briefing {
     // mitra: implements Briefing::search
     pub fn search(p: &Prompt, ask: &Prompt, focus: &Focus, f: &Folder, w: &Run) -> Brief {
         Brief(format!(
-            "{}\n## Your focus\n{}\n\n## What you do\nWork on that focus: the code, its tests, and the model where it is wrong or unclear (say why in your summary). Tie the code to the model (`// mitra: implements Part::f` above an item, `// mitra: supports Part::ensure` above a test) and let the tests print what they saw (`mitra: row Part::f (args) -> value`). Write no review: Intuition does.\n{}",
+            "{}\n## Your focus\n{}\n\n## What you do\nWork on that focus: the code, its tests, and the model where it is wrong or unclear (say why in your summary). Tie the code to the model (`// mitra: implements Part::f` above an item) and let the tests print what they saw (`mitra: row Part::f (args) -> value`). A test shows a promise through the model: write an `evals` block whose test says what is given, done and seen, rest the ensure on it (`from (…, its_test)`), and tie the Rust test that plays it (`// mitra: implements Part::its_test`). Write no review: Intuition does.\n{}",
             head(p, "Search", ask, f, w),
             if focus.0.trim().is_empty() { "None given: start where the model starts." } else { &focus.0 },
             end(false)

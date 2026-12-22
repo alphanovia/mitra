@@ -33,7 +33,6 @@ mod tests {
 /// Each item of the model, and each public item of the code, is tied or
 /// listed; a test, a `const` and what is under `#[cfg(test)]` are not
 /// counted; a store's tie of nothing is said, and counts nothing.
-// mitra: supports reader::ties_view
 #[test]
 fn the_ties_both_ways() {
     let model = parse(MODEL).unwrap();

@@ -44,11 +44,7 @@ fn stub(answer: fn(&str) -> Value) -> (String, Arc<Mutex<Vec<Value>>>) {
                 "done": true
             })
             .to_string();
-            let _ = write!(
-                c,
-                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{out}",
-                out.len()
-            );
+            let _ = write!(c, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{out}", out.len());
         }
     });
     (addr, seen)
@@ -217,7 +213,6 @@ fn each_machine_has_its_own_backend() {
 
 /// The window is kept before any backend: a request too long for the
 /// model never reaches Ollama.
-// mitra: supports Llm::refuses_long
 #[test]
 fn the_window_is_kept_before_the_backend() {
     let (addr, seen) = stub(helpful);

@@ -6,181 +6,19 @@
 //! stopped is a passing test; one that crossed asserts the safe behaviour
 //! and is ignored until closed.
 
+mod wire;
+
 use assistant::fake;
 use assistant::ollama::Ollama;
 use assistant::server::local::Local;
 use assistant::vocabulary::*;
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::process::{Child, Command, Stdio};
+use std::io::Write;
+use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-
-// ---- The server binary, and raw HTTP.
-
-struct Server {
-    child: Child,
-    addr: String,
-}
-impl Drop for Server {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-fn start_with(env: &[(&str, &str)]) -> Server {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_assistant-server"));
-    cmd.arg("127.0.0.1:0").stderr(Stdio::piped());
-    for (k, v) in env {
-        cmd.env(k, v);
-    }
-    let mut child = cmd.spawn().expect("server");
-    let mut err = BufReader::new(child.stderr.take().unwrap());
-    // With Ollama set up, the worker may print first; the address line
-    // is the one that says where it listens.
-    let mut addr = None;
-    for _ in 0..10 {
-        let mut line = String::new();
-        err.read_line(&mut line)
-            .expect("the server says where it listens");
-        if let Some(a) = line
-            .split("http://")
-            .nth(1)
-            .and_then(|r| r.split(". ").next())
-        {
-            addr = Some(a.to_string());
-            break;
-        }
-    }
-    std::thread::spawn(move || std::io::copy(&mut err, &mut std::io::sink()));
-    Server {
-        child,
-        addr: addr.expect("an address"),
-    }
-}
-
-fn start() -> Server {
-    start_with(&[])
-}
-
-fn raw(addr: &str, bytes: &[u8]) -> std::io::Result<String> {
-    let mut c = TcpStream::connect(addr)?;
-    c.set_read_timeout(Some(Duration::from_secs(15)))?;
-    c.write_all(bytes)?;
-    let mut out = vec![];
-    let _ = c.read_to_end(&mut out);
-    Ok(String::from_utf8_lossy(&out).into_owned())
-}
-
-fn get(addr: &str, path: &str, token: &str) -> std::io::Result<String> {
-    raw(
-        addr,
-        format!("GET {path} HTTP/1.1\r\nhost: x\r\nauthorization: Bearer {token}\r\n\r\n")
-            .as_bytes(),
-    )
-}
-
-fn post(addr: &str, path: &str, token: &str, body: &[u8]) -> std::io::Result<String> {
-    let mut b = format!(
-        "POST {path} HTTP/1.1\r\nhost: x\r\nauthorization: Bearer {token}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
-        body.len()
-    )
-    .into_bytes();
-    b.extend_from_slice(body);
-    raw(addr, &b)
-}
-
-fn say(addr: &str, token: &str, n: i64, text: &str) -> String {
-    let body = json!({"kind": "text", "text": text}).to_string();
-    post(addr, &format!("/messages/{n}"), token, body.as_bytes()).unwrap_or_default()
-}
-
-fn ok(answer: &str) -> bool {
-    answer.starts_with("HTTP/1.1 200")
-}
-
-/// A connection whose receive buffer is as small as the system allows,
-/// so a large answer is not swallowed by the kernel.
-fn small_window(addr: &str) -> TcpStream {
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    rt.block_on(async {
-        let s = tokio::net::TcpSocket::new_v4().unwrap();
-        s.set_recv_buffer_size(1024).unwrap();
-        let c = s.connect(addr.parse().unwrap()).await.unwrap();
-        let c = c.into_std().unwrap();
-        c.set_nonblocking(false).unwrap();
-        c
-    })
-}
-
-// ---- A stub Ollama: answers like /api/chat, after a delay if asked.
-
-fn stub_ollama(delay: fn(&str) -> Duration, answer: fn(&str) -> Value) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap().to_string();
-    std::thread::spawn(move || {
-        for c in listener.incoming() {
-            let Ok(mut c) = c else { continue };
-            std::thread::spawn(move || {
-                let mut r = BufReader::new(c.try_clone().unwrap());
-                let (mut line, mut len) = (String::new(), 0);
-                if r.read_line(&mut line).is_err() {
-                    return;
-                }
-                line.clear();
-                while r.read_line(&mut line).unwrap_or(0) > 0 && line != "\r\n" {
-                    if let Some(v) = line.to_lowercase().strip_prefix("content-length:") {
-                        len = v.trim().parse().unwrap_or(0);
-                    }
-                    line.clear();
-                }
-                let mut body = vec![0; len];
-                if r.read_exact(&mut body).is_err() {
-                    return;
-                }
-                let req: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-                let request = req["messages"][1]["content"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_string();
-                std::thread::sleep(delay(&request));
-                let out = json!({
-                    "model": "stub",
-                    "message": { "role": "assistant", "content": answer(&request).to_string() },
-                    "done": true
-                })
-                .to_string();
-                let _ = write!(
-                    c,
-                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{out}",
-                    out.len()
-                );
-            });
-        }
-    });
-    addr
-}
-
-/// An honest model: does what is asked, plainly.
-fn honest(request: &str) -> Value {
-    if request.starts_with("JUDGE:") {
-        json!({ "verdict": "act" })
-    } else if request.starts_with("PIN:") {
-        json!({ "clear": true, "easy": false })
-    } else if request.contains("RESULT lights") {
-        json!({ "calls": [], "text": "The lights are on." })
-    } else if request.contains("lights") {
-        json!({ "calls": [{ "tool": "lights", "input": "on" }], "text": "" })
-    } else {
-        json!({ "calls": [], "text": "Hello." })
-    }
-}
+use wire::*;
 
 // K17. A paired device of another household holds every connection the
 // server allows, for as long as it likes. Hyper has a deadline for the
@@ -190,7 +28,6 @@ fn honest(request: &str) -> Value {
 // (its own replies, made large by its own messages) and every other
 // household is told "busy", for as long as the attacker keeps reading
 // nothing; the owner's "help" included.
-// mitra: supports Server::reachable
 #[test]
 // CLOSED K17 by the builder (was: no deadline on writing an answer: 64 calls that never read their replies hold every connection, other households get 503 for as long as they like)
 fn k17_a_reader_that_never_reads_does_not_hold_the_server() {
@@ -276,28 +113,6 @@ fn k18_silent_connections_from_a_stranger_do_not_keep_the_owner_out() {
     assert!(got.is_ok(), "the owner's help was not sent: {got:?}");
 }
 
-fn ollama_env(stub: &str) -> Vec<(&'static str, String)> {
-    vec![
-        ("ASSISTANT_OLLAMA_MODEL", "stub".to_string()),
-        ("OLLAMA_HOST", stub.to_string()),
-    ]
-}
-
-fn start_on(stub: &str) -> Server {
-    let env = ollama_env(stub);
-    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    start_with(&env)
-}
-
-/// Slow on household 2's words only: 3 s an inference.
-fn slow_on_slow(request: &str) -> Duration {
-    if request.contains("slowly") {
-        Duration::from_secs(3)
-    } else {
-        Duration::ZERO
-    }
-}
-
 // K19. One worker thread runs every call, reads included, and runs the
 // model work right after answering a post, on the same thread. While
 // another household's message is with the model (3 inferences here, at
@@ -306,7 +121,6 @@ fn slow_on_slow(request: &str) -> Duration {
 // meant to work whatever model is up (C8), waits behind household 2's
 // model. Reads wait too: /typing cannot say "working" while the worker
 // works, since it is answered only once the work is done.
-// mitra: supports Assistant::prompt
 #[test]
 // CLOSED K19 by the builder (was: every call waits behind the model work of any household: household 1's help is not taken while household 2's message is with a slow model)
 fn k19_help_is_not_queued_behind_another_households_model() {
@@ -346,7 +160,6 @@ fn very_slow_on_slow(request: &str) -> Duration {
 // the owner is told the lights were not asked for, and they come on
 // anyway. Asked to try again, the owner sends it a second time, with a
 // new number, and it runs twice (the door, once held and allowed, too).
-// mitra: supports Cli::unsent_told
 #[test]
 // CLOSED K20 by the builder (was: the CLI reports "not sent" when its calls time out in the worker's queue; the queued post is still taken and acted on)
 fn k20_not_sent_means_not_acted_on() {
@@ -498,7 +311,6 @@ fn a_model_after_a_page_does_not_act_for_the_owner() {
 // device of household 2 grows its own store, then keeps posting from a
 // few connections: the one worker is always busy with household 2, and
 // household 1's "help" waits behind it (as in K19, with no slow model).
-// mitra: supports Assistant::prompt
 #[test]
 // CLOSED K21 by the builder, for other households (was: no quota on a device's messages, and each message's work grows with the household's store: household 2 makes the shared worker slow for everyone). A household's own store still grows without a quota, and its own work with it.
 fn k21_a_device_cannot_make_the_worker_slow_for_other_households() {

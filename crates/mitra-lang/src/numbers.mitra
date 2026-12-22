@@ -103,16 +103,17 @@ subject numbers {
         match given {
             Some(x) => x * count,
             None => if by == "machine:mitra-check" { checker * count }
-                else { if by == "assumed:link" || by == "assumed:path" || by == "assumed:test" { link * count } else { count } },
+                else { if by == "assumed:link" || by == "assumed:path" || by == "assumed:judge" { link * count } else { count } },
         }
     } where {
         fact (1000.0, 1/2, None, "machine:mitra-check", 1.0) -> 1000.0;
-        fact (1000.0, 1/2, None, "assumed:test", 2.0) -> 1.0;
+        fact (1000.0, 1/2, None, "assumed:judge", 2.0) -> 1.0;
         fact (1000.0, 1/2, None, "test:a", 3.0) -> 3.0;
         fact (1000.0, 1/2, Some(2.0), "machine:mitra-check", 1.0) -> 2.0;
     }
     // Shown by tests/numbers.rs.
-    ensure weights: "a count weighs as many runs as the settings give its voice; with none given, Mitra's checker weighs `checker` runs (1,000), a link, path or test no one reviewed `link` runs (0.5), any other voice 1 run";
+    ensure weights: "a count weighs as many runs as the settings give its voice; with none given, Mitra's checker weighs `checker` runs (1,000), a link, a path or a checker's verdict no one reviewed `link` runs (0.5), any other voice 1 run"
+        from (weights_runs);
 
     // What a taking says: its proposition's opinion, all its takings
     // fused, or, taken false, that of its negation.
@@ -164,7 +165,8 @@ subject numbers {
     }
     // Shown by tests/numbers.rs: a test at one point is a third of a
     // belief; blame ranks the most doubtful diagnosis first.
-    ensure from_rests: "a proposition's belief is its strongest rest for, its disbelief its strongest rest against, a rest as strong as its takings' opinions multiplied; a suspect is as doubtful as its most doubtful taking, a diagnosis as the product of its suspects', and blame's diagnoses are ranked most doubtful first";
+    ensure from_rests: "a proposition's belief is its strongest rest for, its disbelief its strongest rest against, a rest as strong as its takings' opinions multiplied; a suspect is as doubtful as its most doubtful taking, a diagnosis as the product of its suspects', and blame's diagnoses are ranked most doubtful first"
+        from (from_rests_runs);
 
     ensure in_unit: "every number given is between 0 and 1, and belief, disbelief and uncertainty add to 1, up to floating point rounding"
         from (opinion::sums_to_one, opinion::in_unit, fused::clean_rate, times::in_unit, near);

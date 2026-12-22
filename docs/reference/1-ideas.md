@@ -55,8 +55,8 @@ claims live on tests and reviews.
   must give, which no review of the model lifts), or the way a measured
   run went through the functions it calls, as the model reads it
   (`assumed:path`, [chapter 5](5-ties-and-evidence.md#the-functions-a-measured-run-went-through)),
-  or that a test tied to an ensure shows it (`assumed:test`, which a
-  review seeing the test lifts, [chapter 5](5-ties-and-evidence.md#tests-that-show-an-ensure)). The line says which;
+  or that a checker shows the ensure it judged (`assumed:judge`, which a
+  review seeing the test lifts, [chapter 5](5-ties-and-evidence.md#tests-that-show-a-promise)). The line says which;
 - **contradicted**: evidence goes against it;
 - **unsupported**: only the model says it.
 

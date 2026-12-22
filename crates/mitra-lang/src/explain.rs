@@ -50,11 +50,12 @@ pub const LINK: &str = "assumed:link";
 /// so that the code went that way, as the model does, is assumed
 /// (finding 14, the user's choice of the reading by the model).
 pub const PATH: &str = "assumed:path";
-/// The voice of a test tied to an ensure that no one reviewed: the
-/// ensure is said in words, so nothing checks that the test shows it;
+/// The voice of a run that judged an ensure (`evidence::Ruling`) and no
+/// one reviewed: the ensure is said in words, so nothing checks that the
+/// run shows it;
 /// that it does is assumed (finding 1, the user's decision), until a
-/// review of the ensure, seeing the test, answers it.
-pub const SHOWS: &str = "assumed:test";
+/// review of the ensure, seeing the run, answers it.
+pub const SHOWS: &str = "assumed:judge";
 
 /// How far explain goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,7 +130,7 @@ pub enum Verdict {
         /// the point the model's run called it (`PATH`): the way the
         /// code went is assumed to be the model's (finding 14).
         paths: Vec<Prop>,
-        /// That a test shows the ensure it is tied to (`SHOWS`): the
+        /// That a checker shows the ensure it judged (`SHOWS`): the
         /// sentence is words, so it is assumed until reviewed (finding 1).
         tests: Vec<Prop>,
     },
@@ -168,10 +169,10 @@ pub enum Source {
     /// A claim of a function a measured run went through, at the point
     /// the model's run called it (`PATH`), measurement `usize`'s.
     Path(usize),
-    /// The run of a test tied to an ensure, support `usize` of the
-    /// ledger: it passed, or not, by the test's voice.
-    Support(usize),
-    /// That a test shows the ensure it is tied to, no one reviewed
+    /// What a run said of an ensure, ruling `usize` of the ledger: it
+    /// passed, or not, by the run's voice.
+    Ruling(usize),
+    /// That a run shows the ensure it judged, no one reviewed
     /// (`SHOWS`).
     Shows,
     /// A claim the model proves on every case of its function, each case
@@ -313,15 +314,15 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
             given.take(p, r.holds, 1, &r.by, Source::Review(i));
         }
     }
-    // Each test tied to an ensure: its run, and that it shows the
-    // ensure, assumed until a review of the ensure seeing it answers.
-    for (i, s) in ledger.supports.iter().enumerate() {
+    // Each run that judged an ensure: what it said, and that it shows
+    // the ensure, assumed until a review of the ensure seeing it answers.
+    for (i, s) in ledger.rulings.iter().enumerate() {
         let Some(ensure) = index.prop_at(&s.prop) else {
             continue;
         };
-        let who = supporter(&s.by);
+        let who = judge(&s.by);
         let ran = Prop::Named(format!("{who} passed"));
-        given.take(ran.clone(), s.passed, 1, &s.by, Source::Support(i));
+        given.take(ran.clone(), s.passed, 1, &s.by, Source::Ruling(i));
         let shows = Prop::Named(format!("{who} shows {}", s.prop));
         let review = ledger.reviews.iter().enumerate().find(|(j, r)| {
             r.from.is_none()
@@ -344,14 +345,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
             Prop::Not(Box::new(ensure)),
         );
         if !s.passed {
-            let kind = match s.by.starts_with("checker:") {
-                true => "checker",
-                false => "test",
-            };
-            let message = format!(
-                "{who}, tied to `{}`, failed: it counts against it, assuming the {kind} shows what it is tied to",
-                s.prop
-            );
+            let message = format!("{who} says `{}` fails: it counts against it, assuming it shows it", s.prop);
             given.finding(X015, &s.prop, message);
         }
     }
@@ -693,7 +687,7 @@ pub struct Ladder {
     pub refused: usize,
     /// The tests that ran, and those that failed; none when none ran.
     pub tests: Option<(usize, usize)>,
-    /// Tests tied to the model (rows or `supports`) that were ignored:
+    /// Tests tied to the model (their rows) that were ignored:
     /// they show nothing either way, and the rung waits on them (the
     /// user's choice, 2026-12-21, finding 45 J2).
     pub ignored: usize,
@@ -847,9 +841,9 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
                 blocking: false,
             });
         }
-        // A test tied to it: that it shows the sentence, until a
-        // review of the ensure seeing the test says so (finding 1).
-        for s in ledger.supports.iter().filter(|s| &s.prop == at) {
+        // A run that judged it: that it shows the sentence, until a
+        // review of the ensure seeing the run says so (finding 1).
+        for s in ledger.rulings.iter().filter(|s| &s.prop == at) {
             let seen = ledger.reviews.iter().enumerate().any(|(j, r)| {
                 r.from.is_none()
                     && &r.prop == at
@@ -860,10 +854,10 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
                 answered += 1;
                 continue;
             }
-            let who = supporter(&s.by);
+            let who = judge(&s.by);
             let why = match s.by.starts_with("checker:") {
                 true => "as it says",
-                false => "as its comment ties it",
+                false => "as a review saw it",
             };
             asks.push(Ask {
                 code: X012,
@@ -2325,7 +2319,7 @@ impl Judge {
 
 /// Who shows an ensure, in words: `the test `name``, or `the checker
 /// `name`` (a command that reads a file that is no Rust, gap 35).
-fn supporter(by: &str) -> String {
+fn judge(by: &str) -> String {
     match by.strip_prefix("checker:") {
         Some(name) => format!("the checker `{name}`"),
         None => format!("the test `{}`", by.trim_start_matches("test:")),

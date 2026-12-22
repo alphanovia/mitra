@@ -20,7 +20,7 @@ subject Dogfood {
         test holds {
             when let p = Repository::project("mitra");
             // Each a promise that rests on nothing. Down to 0, never up.
-            then Dogfood::errors(p) == 76;
+            then Dogfood::errors(p) == 27;
             then Dogfood::contradicted(p) == 0;
             then Dogfood::contradicted_in_model(p) == 1;
         }

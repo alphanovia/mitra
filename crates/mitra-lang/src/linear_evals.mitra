@@ -1,0 +1,49 @@
+// Evals of the part `linear`: what a test gives Mitra, and what Mitra must
+// say of it. Played on the code by crates/mitra-cli/tests/evals.rs.
+
+environment Mitra {
+    // Whether linear arithmetic shows `e` from `hs`, texts of the
+    // integers `a`, `b`, `c` and the sequence `xs`.
+    fn linear_follows(hs: [[~char]], e: [~char]) -> yes: bool;
+}
+
+subject linear {
+    evals sound_scenarios {
+        live Mitra;
+
+        test sound_runs for (hs: [[~char]], e: [~char], want: bool) in [
+            // Each follows.
+            ([], "a + 1 == 1 + a", true),
+            ([], "2 * a == a + a", true),
+            (["a == b"], "a + 1 == b + 1", true),
+            (["a < b"], "a <= b", true),
+            (["a == xs.len()"], "(xs ++ [1, 2]).len() == a + 2", true),
+            (["a <= b", "1 <= c"], "a + 1 <= b + c", true),
+            // None of these does.
+            ([], "a == b", false),
+            (["a <= b"], "b <= a", false),
+            (["a <= b"], "a < b", false),
+            (["a == b || a == c"], "a == b", false),
+            (["a <= b", "c <= 1"], "a + 1 <= b + c", false)
+        ] {
+            when let got = Mitra::linear_follows(hs, e);
+            then got == want;
+        }
+    }
+
+    evals reads_scenarios {
+        live Mitra;
+
+        test reads_runs for (hs: [[~char]], e: [~char], want: bool) in [
+            // A division, and a product of two names, are not read.
+            ([], "a / 2 <= a", false),
+            (["a == b * c"], "a == c * b", false),
+            // `!` and `&&` are.
+            (["!(a <= b)"], "b < a", true),
+            (["a == b && b <= c"], "a <= c", true)
+        ] {
+            when let got = Mitra::linear_follows(hs, e);
+            then got == want;
+        }
+    }
+}

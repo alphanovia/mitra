@@ -658,7 +658,6 @@ mitra: given sun::light () -> 7
 /// a Rust file no code read holds, or at a path that file has nothing
 /// at, is R015, at its line, and is not read. A place that is no Rust
 /// file is not code: it is read as written.
-// mitra: supports reader::store_ties
 #[test]
 fn a_store_tie_to_nothing_is_r015() {
     let model = div();

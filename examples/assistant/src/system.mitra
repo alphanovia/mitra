@@ -69,13 +69,13 @@ subject Assistant {
     ensure round_trip: "each persona gets the reply to their message on the client they used, typed or spoken"
         from (deployed, cli_sends, wearable_sends, messaging, answered_back, cli_shows, wearable_speaks);
     ensure told: "the sender always hears back: an answer, a question, or what was not done and why"
-        from (answers, answered_back, failure_told, cli_unsent, robust);
+        from (answers, answered_back, failure_told, cli_unsent, robust, told_runs);
     ensure prompt: "the sender sees at once that the message arrived, and then that it is being worked on"
-        from (recorded_first, takes_up, cli_working, wearable_light);
+        from (recorded_first, takes_up, cli_working, wearable_light, prompt_runs);
 
     // Caution.
     ensure safe: "nothing of consequence is done beyond the sender's role, for a malicious message, or on a tool's word"
-        from (spots_malice, benign_only, read_only, role_bound, confirms, owner_yes, data_only, data_never_acts, guarded, fails_closed);
+        from (spots_malice, benign_only, read_only, role_bound, confirms, owner_yes, data_only, data_never_acts, guarded, fails_closed, safe_runs);
     ensure help: "whoever calls for help is heard, and someone who can help is alerted"
         from (help_words, help_first, helps, reaches);
     ensure inclusive: "a real message of the user is rarely lost, and never without telling them"
@@ -90,7 +90,7 @@ subject Assistant {
         from (fits, composed, refuses_long);
 
     ensure private: "a household's conversation reaches only its own paired devices"
-        from (paired_only, messaging);
+        from (paired_only, messaging, private_runs);
 
     // Trust over time.
     ensure explains: "after the fact, the family can be told what the assistant did and why"

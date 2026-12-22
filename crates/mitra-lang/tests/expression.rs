@@ -234,7 +234,6 @@ fn letting() {
 /// An argument binds the names its operation binds there, no more and
 /// no fewer, for its own body only. Where it does not, the expression
 /// does not check, and evaluating it is stuck.
-// mitra: supports expression::binding
 #[test]
 fn binding() {
     // let (x, y) = (n + 1, 0); if y == 0 { x } else { y }
@@ -389,7 +388,6 @@ impl Reading for Tally {
 }
 
 /// What a let binds is evaluated once, however often it is read.
-// mitra: supports expression::sharing
 #[test]
 fn a_let_is_evaluated_once() {
     let twice = succ(succ(n()));
@@ -449,9 +447,6 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(3000))]
 
     /// S2 and S4 on Counting.
-    // mitra: supports expression::preservation
-    // mitra: supports expression::progress
-    // mitra: supports expression::determinism
     #[test]
     fn preservation_progress_determinism(seed in any::<u64>(), v in any::<u64>(), depth in 0u32..8) {
         let e = random(&mut Rng::new(seed), depth, &mut vec![], &["n"]);
@@ -465,7 +460,6 @@ proptest! {
     /// gives what `e₂` gives with `x` standing for what `e₁` gives, and
     /// the same type. The names of `e₁` are those the binders of `e₂`
     /// bind, so a substitution that caught one would show.
-    // mitra: supports expression::substitution
     #[test]
     fn substitution(seed in any::<u64>(), values in proptest::array::uniform4(0u64..3), depth in 0u32..7) {
         let mut rng = Rng::new(seed);
@@ -483,7 +477,6 @@ proptest! {
 
     /// S6 on Counting: a let gives what the expression with every let
     /// written out gives, faults included, and that checks too.
-    // mitra: supports expression::sharing
     #[test]
     fn a_let_shares(seed in any::<u64>(), v in 0u64..4, depth in 0u32..8) {
         let e = random(&mut Rng::new(seed), depth, &mut vec![], &["n"]);

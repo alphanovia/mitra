@@ -37,7 +37,6 @@ mod tests {
         Tally { explained: 2, assumed: a, contradicted: c, unsupported: u, unmeasured, said: Log::default() }
     }
 
-    // mitra: supports Judge::strict
     #[test]
     fn holds_on_a_clean_tested_consistent_validated_build() {
         let cases = [
@@ -53,7 +52,6 @@ mod tests {
         }
     }
 
-    // mitra: supports Judge::bounded
     #[test]
     fn the_budget_stops_the_run() {
         let b = Budget { cycles: 4, tokens: 1000, seconds: 600, stall: 2 };

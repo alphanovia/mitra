@@ -31,8 +31,6 @@ fn state(tip: &str) -> Run {
     }
 }
 
-// mitra: supports Factory::only_checked
-// mitra: supports Factory::traced
 #[test]
 fn done_when_intuition_says_so_and_all_holds() {
     let (f, w) = factory(
@@ -51,7 +49,6 @@ fn done_when_intuition_says_so_and_all_holds() {
     assert_eq!(d.report.spent, Spent { tokens: 40, seconds: 4 });
 }
 
-// mitra: supports Factory::only_checked
 #[test]
 fn advice_does_not_block_done() {
     let advice = Says { unsupported: 5, ..passing() };
@@ -61,7 +58,6 @@ fn advice_does_not_block_done() {
     assert_eq!(d.report.tally.unsupported, 5);
 }
 
-// mitra: supports Factory::only_checked
 #[test]
 fn a_done_said_on_what_blocks_goes_on() {
     let blocks = [
@@ -93,7 +89,6 @@ fn verdict_done_only_held() {
     }
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn a_refused_model_a_machine_not_ready_or_git_stop_before_any_session() {
     /// What breaks, and the failure it gives.
@@ -112,7 +107,6 @@ fn a_refused_model_a_machine_not_ready_or_git_stop_before_any_session() {
     }
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn a_branch_that_cannot_be_pushed_is_a_git_failure() {
     let (f, w) = factory(budget(1, 10_000, 3), vec![], vec![], vec![]);
@@ -123,7 +117,6 @@ fn a_branch_that_cannot_be_pushed_is_a_git_failure() {
     assert_eq!(r.cycles, 1);
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn a_commit_that_fails_stops_the_run_as_git() {
     let (f, w) = factory(budget(5, 10_000, 3), vec![session(false, passing(), true)], vec![], vec![]);
@@ -135,7 +128,6 @@ fn a_commit_that_fails_stops_the_run_as_git() {
     assert_eq!(roles(&w), [Role::Intuition]);
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn cycles_that_change_nothing_stall() {
     let (f, w) = factory(budget(10, 1_000_000, 2), vec![], vec![session(false, passing(), true)], vec![]);
@@ -145,7 +137,6 @@ fn cycles_that_change_nothing_stall() {
     assert_eq!(w.borrow().commits.len(), 1);
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn a_harness_failing_twice_stops_the_run_and_both_are_paid() {
     let (f, w) = factory(budget(5, 10_000, 3), vec![fault("asleep", 3, 7), fault("still asleep", 4, 8)], vec![], vec![]);
@@ -157,7 +148,6 @@ fn a_harness_failing_twice_stops_the_run_and_both_are_paid() {
     assert_eq!(roles(&w), [Role::Intuition, Role::Intuition]);
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn a_harness_failing_once_is_tried_again() {
     let (f, w) = factory(budget(5, 10_000, 3), vec![fault("asleep", 3, 7), session(true, passing(), false)], vec![], vec![]);
@@ -169,7 +159,6 @@ fn a_harness_failing_once_is_tried_again() {
     assert_eq!(roles(&w), [Role::Intuition, Role::Intuition]);
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn tokens_pass_the_budget_by_one_session_at_most() {
     // Each session spends 10 tokens: past 25 after the third, none starts.
@@ -180,7 +169,6 @@ fn tokens_pass_the_budget_by_one_session_at_most() {
     assert_eq!(d.report.spent.tokens, 30);
 }
 
-// mitra: supports Factory::robust
 #[test]
 fn a_cycle_is_counted_and_one_that_changed_nothing_stalls() {
     let after = |tip: &str| Run { cycles: 7, ..state(tip) };
@@ -191,7 +179,6 @@ fn a_cycle_is_counted_and_one_that_changed_nothing_stalls() {
     assert_eq!((moved.cycles, moved.stall), (3, 0));
 }
 
-// mitra: supports Factory::focused
 #[test]
 fn each_role_is_told_its_state_and_the_asks_guide() {
     let mut i = session(false, Says { failed: 1, unsupported: 2, ..Says::default() }, false);
@@ -213,7 +200,6 @@ fn each_role_is_told_its_state_and_the_asks_guide() {
     assert!(compress.contains("## What the last search changed") && compress.contains("r1..c1"));
 }
 
-// mitra: supports Factory::traced
 #[test]
 fn the_report_traces_the_run() {
     let (f, w) = factory(

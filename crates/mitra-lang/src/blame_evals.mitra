@@ -34,12 +34,25 @@ subject blame {
 
         test trusted_runs for (s: blame::Source, want: integer) in [
             (blame::Source::Model, 0), (blame::Source::Link, 0), (blame::Source::Path(0), 0), (blame::Source::Shows, 0), (blame::Source::Lent, 0),
-            (blame::Source::Measurement(0), 1), (blame::Source::Support(0), 1),
+            (blame::Source::Measurement(0), 1), (blame::Source::Ruling(0), 1),
             (blame::Source::Review(0), 2),
             (blame::Source::Written, 3),
             (blame::Source::Proof, 4), (blame::Source::Named, 4)
         ] {
             when let got = blame::kind(s);
+            then got == want;
+        }
+    }
+
+    evals claims_held_scenarios {
+        live Mitra;
+
+        test claims_held_runs for (m: [~char], store: [~char], want: [[~char]]) in [
+            // A review against a claim: the review, never the claim. A run against it: the run, its tie, or that the tie carries what the model says to the system there; never `least` itself.
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; claim small: q <= 9; } ensure divides: \"div gives a / b rounded down\" from (div::least, div::small); }", "review c::div::least fails by \"human:a\" seeing \"test:t\";", ["human:a"]),
+            ("subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; claim small: q <= 9; } ensure divides: \"div gives a / b rounded down\" from (div::least, div::small); }", "tie c::div at \"src/lib.rs/div\"; measure c::div (6, 2) -> 7 by \"human:a\";", ["c::div at src/lib.rs/div", "human:a", "c::div at (6, 2), by its ties + c::div::least at (6, 2), by its ties"])
+        ] {
+            when let got = Mitra::blame_doubted(m, store);
             then got == want;
         }
     }

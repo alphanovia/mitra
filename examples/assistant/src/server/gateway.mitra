@@ -13,7 +13,7 @@ environment Accounts {
     fn owner(household: i64) -> h: Holder;
     require paired: "the owner pairs each device of the household once, and revokes a lost one";
     ensure known: "a token names one device of one household until it is revoked, and an unknown token names none"
-        from (paired);
+        from (paired, known_runs);
 }
 
 subject Gateway {
@@ -143,17 +143,23 @@ subject Gateway {
     }
 
     ensure paired_only: "only a paired device of the household can send or fetch, and only as itself"
-        from (may_post::as_itself, known);
-    ensure own_household: "a device reaches only the conversation of its own household";   // route in admits and fetch (finding A)
-    ensure one_meaning: "an id once used names one message: other words under the same id are refused";   // shown by conflicts' examples
-    ensure sized: "a message longer than the size limit, typed or spoken, is refused at the door";   // route in admits (finding A)
+        from (may_post::as_itself, known, paired_only_runs);
+    ensure own_household: "a device reaches only the conversation of its own household"
+        from (own_household_runs); // route in admits and fetch (finding A)
+    ensure one_meaning: "an id once used names one message: other words under the same id are refused"
+        from (one_meaning_runs);
+    ensure sized: "a message longer than the size limit, typed or spoken, is refused at the door"
+        from (sized_runs); // route in admits (finding A)
     ensure recorded_first: "a message is stored before its receipt goes back, so a receipt always means it is kept"
         from (receive::stored_first, kept);
-    ensure receipts: "a client can ask where its own message stands: received, taken up, or its reply delivered";   // shown by stage's examples and the tests
+    ensure receipts: "a client can ask where its own message stands: received, taken up, or its reply delivered"
+        from (receipts_runs);
     ensure retry_safe: "a client unsure that its message arrived can safely send it again"
         from (receive::same_twice, once);
-    ensure delivers: "each client can fetch, in order, every reply meant for it that it has not seen yet";   // shown by replies' examples
-    ensure shows_work: "while the assistant works on a message, the client that sent it can see so";          // shown by typing's examples
+    ensure delivers: "each client can fetch, in order, every reply meant for it that it has not seen yet"
+        from (delivers_runs);
+    ensure shows_work: "while the assistant works on a message, the client that sent it can see so"
+        from (shows_work_runs);
 
     evals posting {
         stub Accounts, Limits;

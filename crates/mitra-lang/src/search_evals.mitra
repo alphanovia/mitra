@@ -1,0 +1,70 @@
+// Evals of the part `search`: what a test gives Mitra, and what Mitra must
+// say of it. Played on the code by crates/mitra-cli/tests/evals.rs.
+
+subject search {
+    evals mc_scenarios {
+        live Mitra;
+
+        test mc_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // A path where the write fails breaks `wrote`, and is written as a row; `once` holds on all.
+            ([("main.mitra", "environment Disk { fn write(name: [~char], text: [~char]) -> ok: bool; fn exists(name: [~char]) -> b: bool; } subject Notes { fn save(text: [~char]) -> n: integer { if Disk::exists(\"n\") { 0 } else { let _w = Disk::write(\"n\", text); 1 } } where { claim once: at most 1 Disk::write(_, _); claim wrote: n == 0 || calls(Disk::write).any { c -> c.gives }; } }")], "mc main.mitra", "finding[A024]", 1),
+            ([("main.mitra", "environment Disk { fn write(name: [~char], text: [~char]) -> ok: bool; fn exists(name: [~char]) -> b: bool; } subject Notes { fn save(text: [~char]) -> n: integer { if Disk::exists(\"n\") { 0 } else { let _w = Disk::write(\"n\", text); 1 } } where { claim once: at most 1 Disk::write(_, _); claim wrote: n == 0 || calls(Disk::write).any { c -> c.gives }; } }")], "mc main.mitra", "Disk::write(\"n\", _) -> false", 1),
+            // A claim of the disk rules that path out.
+            ([("main.mitra", "environment Disk { fn write(name: [~char], text: [~char]) -> ok: bool where { claim works: ok; } fn exists(name: [~char]) -> b: bool; } subject Notes { fn save(text: [~char]) -> n: integer { if Disk::exists(\"n\") { 0 } else { let _w = Disk::write(\"n\", text); 1 } } where { claim once: at most 1 Disk::write(_, _); claim wrote: n == 0 || calls(Disk::write).any { c -> c.gives }; } }")], "mc main.mitra", "finding[A024]", 0)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+
+        test mc_ranges_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // What it takes and what the world gives stay in their ranges.
+            ([("main.mitra", "subject c { fn left(a: 0..=9) -> q: integer { 9 - a } where { claim some: q >= 0; claim most: q <= 9; } }")], "mc main.mitra", "finding[A024]", 0),
+            ([("main.mitra", "environment Clock { fn minute() -> m: 0..=59; } subject c { fn left() -> q: integer { 59 - Clock::minute() } where { claim some: q >= 0; claim most: q <= 59; } }")], "mc main.mitra", "finding[A024]", 0),
+            ([("main.mitra", "subject c { fn left(a: 0..=9) -> q: integer { 9 - a } where { claim less: q <= 8; } }")], "mc main.mitra", "finding[A024]", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals needed_scenarios {
+        live Mitra;
+
+        test needed_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // `within` needs a clock that never goes below 0; once the clock says so, nothing.
+            ([("main.mitra", "environment Clock { fn now() -> t: integer; } subject Timer { fn left(d: integer) -> l: integer { d - Clock::now() } where { claim within: l <= d; fact given Clock::now() -> 3 when (10) then 7; } }")], "search main.mitra", "needs `Clock::now()` to give at least 0", 1),
+            ([("main.mitra", "environment Clock { fn now() -> t: integer where { claim after: t >= 0; } } subject Timer { fn left(d: integer) -> l: integer { d - Clock::now() } where { claim within: l <= d; fact given Clock::now() -> 3 when (10) then 7; } }")], "search main.mitra", "finding[A025]", 0),
+            // The least the claim needs, not what the fact gives.
+            ([("main.mitra", "environment Clock { fn now() -> t: integer; } subject Timer { fn left(d: integer) -> l: integer { d - Clock::now() } where { claim within: l <= d - 100; fact given Clock::now() -> 300 when (1000) then 700; } }")], "search main.mitra", "needs `Clock::now()` to give at least 100", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals never_all_from_samples_scenarios {
+        live Mitra;
+
+        test never_all_from_samples_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Every path read: holds. A sequence has no last length: no more than unknown.
+            ([("main.mitra", "subject s { fn abs(n: integer) -> a: integer { if n < 0 { 0 - n } else { n } } where { claim up: a >= 0; } }")], "mc main.mitra", "holds", 1),
+            ([("main.mitra", "subject s { fn sum(xs: [integer]) -> n: integer { xs.fold(n: 0) { x -> if x > 0 { n + 1 } else { n } } } where { claim few: n <= xs.len(); } }")], "mc main.mitra", "unknown", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals steps_scenarios {
+        live Mitra;
+
+        test steps_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Two writes in a row lose one; one step alone cannot.
+            ([("main.mitra", "subject enum Event { ReadA, WriteA } subject record Shared { count: u8, a: u8, done: u8 } subject Counter { fn start() -> s: Shared { Shared { count: 0, a: 0, done: 0 } } fn step(s: Shared, e: Event) -> t: Shared { match e { ReadA => Shared { count: s.count, a: s.count, done: s.done }, WriteA => Shared { count: s.a + 1, a: s.a, done: s.done + 1 } } } where { claim none_lost: t.count == t.done; } }")], "mc main.mitra --step Counter::step --init Counter::start", "the steps: e1 = ", 1),
+            ([("main.mitra", "subject enum Event { ReadA, WriteA } subject record Shared { count: u8, a: u8, done: u8 } subject Counter { fn start() -> s: Shared { Shared { count: 0, a: 0, done: 0 } } fn step(s: Shared, e: Event) -> t: Shared { match e { ReadA => Shared { count: s.count, a: s.count, done: s.done }, WriteA => Shared { count: s.a + 1, a: s.a, done: s.done + 1 } } } where { claim none_lost: t.count == t.done; } }"), ("mitra.toml", "[symbolic]\ndepth = 1\n")], "mc main.mitra --step Counter::step --init Counter::start", "finding[A024]", 0)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+}

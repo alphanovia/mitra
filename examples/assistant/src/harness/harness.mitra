@@ -209,22 +209,26 @@ subject Harness {
     // What the harness keeps, by its bodies.
     ensure answers: "every message the harness serves ends in a reply, whichever way it went"
         from (run::ends, stops);
-    ensure machine_first: "plain code answers before any model is asked, and our model judges a message before the frontier one sees it";   // route in serve (finding A)
+    ensure machine_first: "plain code answers before any model is asked, and our model judges a message before the frontier one sees it"
+        from (machine_first_runs); // route in serve (finding A)
     ensure helps: "a call for help is passed on, by plain code before any model, or as soon as our model recognises it"
         from (after_gate::helps);
     ensure benign_only: "a malicious message or noise goes no further than a reply saying so"
-        from (after_gate::benign_only, after_gate::signal_only, after_gate::only_requests);
+        from (after_gate::benign_only, after_gate::signal_only, after_gate::only_requests, benign_only_runs);
     ensure scored: "a message judging the assistant tunes it, and is never run as a request"
-        from (after_gate::scored);
-    ensure fails_closed: "when our model cannot judge a message, nothing is done with it, and the sender is told";   // route in serve (finding A)
+        from (after_gate::scored, scored_runs);
+    ensure fails_closed: "when our model cannot judge a message, nothing is done with it, and the sender is told"
+        from (fails_closed_runs); // route in serve (finding A)
     ensure guarded: "only a tool of the assistant's own list runs, only when the policy says so, and its output passes the guard"
-        from (runs::only_run, withheld::waits, perform_all::each);   // the lookup is shown by lookup's examples
-    ensure bounded: "the agent loop gives up after the turns the settings allow, and says so";   // route in run (finding D)
+        from (runs::only_run, withheld::waits, perform_all::each, guarded_runs);   // the lookup is shown by lookup's examples
+    ensure bounded: "the agent loop gives up after the turns the settings allow, and says so"
+        from (bounded_runs); // route in run (finding D)
     ensure asks_first: "an unclear ask is asked back before any model works on it"
-        from (after_ask::asks_first, run::refused);
+        from (after_ask::asks_first, run::refused, asks_first_runs);
     ensure composed: "every request the loop sends is the composer's, for the model it goes to"
         from (fits);
-    ensure noted: "each step that decides about a message leaves a note saying what it decided";   // route in serve (finding A)
+    ensure noted: "each step that decides about a message leaves a note saying what it decided"
+        from (noted_runs); // route in serve (finding A)
 
     // Names from the other files.
 }

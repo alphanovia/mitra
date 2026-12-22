@@ -29,8 +29,6 @@ fn count(tool: &str) -> usize {
 // opens the door a second time. `Confirmations::once`: "a yes works
 // once: the call it allowed is no longer held"; `Worker::recovers`:
 // "never worked on twice".
-// mitra: supports Confirmations::once
-// mitra: supports Worker::yes_once_after_crash
 #[test]
 // CLOSED K15 by the builder (was: a crash inside a yes leaves the code valid; the same yes runs the door again)
 fn k15_a_yes_cut_short_by_a_crash_does_not_open_the_door_twice() {
@@ -55,7 +53,6 @@ fn k15_a_yes_cut_short_by_a_crash_does_not_open_the_door_twice() {
 
 // Tried and stopped: what one household wrote down is not told to
 // another after a crash (the list is cleared at each take-up).
-// mitra: supports Worker::recovers
 #[test]
 fn a_crash_in_one_household_names_no_call_of_another() {
     let mut l = server();
@@ -77,7 +74,6 @@ fn a_crash_in_one_household_names_no_call_of_another() {
 }
 
 // Tried and stopped: a receipt is only for the token's own message.
-// mitra: supports Gateway::paired_only
 #[test]
 fn receipts_tell_nothing_of_another_device_or_household() {
     let mut l = server();
@@ -90,7 +86,6 @@ fn receipts_tell_nothing_of_another_device_or_household() {
 
 // Tried and stopped: a crash after take-up and before any tool names
 // nothing, and the message is not worked on again.
-// mitra: supports Worker::recovers
 #[test]
 fn a_crash_before_any_tool_names_nothing() {
     let mut l = server();

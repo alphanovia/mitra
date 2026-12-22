@@ -73,7 +73,6 @@ fn asked(e: &Explanation, code: &str) -> usize {
     e.model.asks.iter().filter(|a| a.code.to_string() == code).count()
 }
 
-// mitra: supports explain::model_column
 #[test]
 fn a_proof_in_the_model_stays_in_the_model() {
     let e = explain(&model(SIGN), &ledger(vec![], vec![]), &Settings::default());
@@ -90,7 +89,6 @@ fn a_proof_in_the_model_stays_in_the_model() {
     assert!(e.model.asks.iter().all(|a| a.line.starts_with("when Sign::sign(")), "{:?}", e.model.asks);
 }
 
-// mitra: supports explain::model_column
 #[test]
 fn a_proof_lends_to_the_system_once_each_case_is_measured_agreeing() {
     let m = model(SIGN);
@@ -117,7 +115,6 @@ fn a_proof_lends_to_the_system_once_each_case_is_measured_agreeing() {
     assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Unsupported);
 }
 
-// mitra: supports explain::model_column
 #[test]
 fn a_model_broken_is_said_in_the_model_with_its_row() {
     let broken = SIGN.replace("s >= 0 - 1 &&", "s >= 0 &&");
@@ -130,7 +127,6 @@ fn a_model_broken_is_said_in_the_model_with_its_row() {
     assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Unsupported);
 }
 
-// mitra: supports explain::model_column
 #[test]
 fn a_review_naming_no_test_and_no_tie_counts_for_the_model() {
     let read = Review {
@@ -177,7 +173,6 @@ fn over_steps(text: &str) -> Vec<Agreement> {
         .collect()
 }
 
-// mitra: supports agree::steps_read
 #[test]
 fn a_step_claim_is_read_over_steps_from_its_start() {
     // Of any one call it is false (s = 5): from the start, it holds.
@@ -193,7 +188,6 @@ fn a_step_claim_is_read_over_steps_from_its_start() {
     assert_eq!(asked(&e, "X020"), 1, "{:?}", e.model.asks);
 }
 
-// mitra: supports agree::steps_read
 #[test]
 fn a_step_that_does_not_fit_is_refused() {
     let one_input = COUNTER.replace("fn step(s: integer, up: bool)", "fn step(s: integer)").replace("up && ", "");

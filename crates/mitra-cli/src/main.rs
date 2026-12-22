@@ -966,7 +966,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 out!("{line}");
             }
             ledger.measurements.extend(found.measurements);
-            ledger.supports.extend(found.supports);
+            ledger.rulings.extend(found.rulings);
             reader_findings.extend(found.findings);
             ties.extend(found.ties);
         }
@@ -1198,7 +1198,7 @@ fn rest_summary(rest: Option<&std::collections::BTreeSet<Taking>>) -> (u64, Vec<
             continue;
         }
         // Said on its own: a way the code went, as the model reads it,
-        // and a test assumed to show what it is tied to.
+        // and a run assumed to show the ensure it judged.
         if t.by == PATH || t.by == SHOWS {
             continue;
         }
@@ -1261,7 +1261,7 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
                 "assuming {n} ways the code went as the model reads it"
             )),
         };
-        // A test tied to an ensure, no one reviewed (finding 1).
+        // A run that judged an ensure, no one reviewed (finding 1).
         let tests = [r_for, r_against]
             .into_iter()
             .flatten()
@@ -1270,8 +1270,8 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
             .count();
         let tests_said = match tests {
             0 => None,
-            1 => Some("assuming 1 test shows what it is tied to".to_string()),
-            n => Some(format!("assuming {n} tests show what they are tied to")),
+            1 => Some("assuming 1 run shows the promise it judged".to_string()),
+            n => Some(format!("assuming {n} runs show the promise they judged")),
         };
         match &v.verdict {
             // What it assumes, and what a review would lift.
@@ -1552,9 +1552,9 @@ fn suspect_text(ledger: &evidence::Ledger, e: &Explanation, s: &Suspect) -> Stri
                     "read where the model's run called it: the code assumed to go that way"
                 }
                 Some(Source::Shows) => {
-                    "a test tied to an ensure, assumed to show it: no one reviewed"
+                    "a run that judged an ensure, assumed to show it: no one reviewed"
                 }
-                Some(Source::Support(_)) => "the run of a test tied to an ensure",
+                Some(Source::Ruling(_)) => "what a run said of an ensure",
                 Some(Source::Lent) => {
                     "the model proves it on every case and a measured run took each: the code assumed to decide as the model does"
                 }
@@ -2613,12 +2613,12 @@ fn run_checkers(
                 }
             };
             let got = mitra_rust_reader::checked::checked(model, &c.name, &tie, &out, store, line);
-            let holds = got.supports.iter().filter(|s| s.passed).count();
+            let holds = got.rulings.iter().filter(|s| s.passed).count();
             lines.push(format!(
                 "ran checker `{}` on {place}: {} rows, {holds} hold, {} fail",
                 c.name,
                 got.measurements.len(),
-                got.supports.len() - holds
+                got.rulings.len() - holds
             ));
             for (at, why) in &got.reasons {
                 lines.push(match why.is_empty() {
@@ -2627,7 +2627,7 @@ fn run_checkers(
                 });
             }
             all.measurements.extend(got.measurements);
-            all.supports.extend(got.supports);
+            all.rulings.extend(got.rulings);
             all.reasons.extend(got.reasons);
             all.findings.extend(got.findings);
             all.ties.extend(got.ties);

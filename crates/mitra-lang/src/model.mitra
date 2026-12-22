@@ -59,17 +59,25 @@ subject model {
     fn leaves(m: Model) -> ls: [(Path, Prop)];
     fn levels(m: Model) -> ls: [(Path, Level)];
 
-    ensure named: "props gives every proposition the model names, and only those";
-    ensure once: "props gives each proposition once, with the path of what it is about";
-    ensure leaf: "a leaf is a proposition nothing in the model concludes, so only a taking holds it";
-    ensure held: "on a model that check accepts, taking every leaf as true holds every proposition";
-    ensure tied: "a tie is one belief, that the item at its path is what is at its location, and it is always a leaf";
-    ensure read_levels: "how far a record or function is specified is read from what is written, never declared";
+    ensure named: "props gives every proposition the model names, and only those"
+        from (named_runs);
+    ensure once: "props gives each proposition once, with the path of what it is about"
+        from (once_runs);
+    ensure leaf: "a leaf is a proposition nothing in the model concludes, so only a taking holds it"
+        from (leaf_runs);
+    ensure held: "on a model that check accepts, taking every leaf as true holds every proposition"
+        from (held_runs);
+    ensure tied: "a tie is one belief, that the item at its path is what is at its location, and it is always a leaf"
+        from (tied_runs);
+    ensure read_levels: "how far a record or function is specified is read from what is written, never declared"
+        from (read_levels_runs);
     // How the model's text becomes propositions (review
     // semantics-in-code, row 2). Shown by tests/links.rs and
     // tests/model.rs.
-    ensure links: "an ensure `from` a list is concluded by the link `{list} ensure {ensure}`, and one from several lists, `from (a) | (b, c)`, by any one of them; a require that names an ensure is concluded by that ensure, through the link `{ensure} require {require}`";
-    ensure rules: "a rule is the proposition named by its path, and each term written in it is one too, named by the rule's path and its place, `0`, `1`… for a premise, `then` for its conclusion, or the term itself where it says where functions are correct; a rule with a proof is a leaf all the same, which Mitra's checker takes when the proof shows it";
+    ensure links: "an ensure `from` a list is concluded by the link `{list} ensure {ensure}`, and one from several lists, `from (a) | (b, c)`, by any one of them; a require that names an ensure is concluded by that ensure, through the link `{ensure} require {require}`"
+        from (links_runs);
+    ensure rules: "a rule is the proposition named by its path, and each term written in it is one too, named by the rule's path and its place, `0`, `1`… for a premise, `then` for its conclusion, or the term itself where it says where functions are correct; a rule with a proof is a leaf all the same, which Mitra's checker takes when the proof shows it"
+        from (rules_runs);
     ensure generic_claims: "a claim of a function made from a generic one, at other types, is the generic one's claim: one proposition, not one per type";
     ensure prefix: "a location is within another when its names begin with the other's, and every location is within itself"
         from (itself, prefix_runs);

@@ -1,0 +1,168 @@
+// The factory's promises as scenarios: each line of a table is what
+// happens, where one then looks, and what must be seen there, in the
+// words of plant.mitra. tests/evals.rs plays each line.
+
+subject Judge {
+    evals strict_scenarios {
+        live Tools;
+
+        test strict_runs for (code: Code, want: bool) in [
+            // The real build and the real Mitra on a real program.
+            (Code::Counter, true),
+            (Code::Unformatted, false),
+            (Code::Unused, false),
+            (Code::PastTheLimit, false),
+            (Code::TestFails, false),
+            (Code::NotPlayed, false),
+            (Code::Untested, false),
+            (Code::Broken, false),
+            (Code::Nothing, false)
+        ] {
+            when let done = Tools::done(code);
+            then done == want;
+        }
+    }
+
+    evals bounded_scenarios {
+        live Plant;
+
+        test bounded_runs for (b: Budget, did: [Did], look: Look, want: [[~char]]) in [
+            // Two cycles of three sessions; none at all.
+            (Budget { cycles: 2, tokens: 10000, seconds: 1000000, stall: 9 }, [], Look::Sessions, ["Intuition", "Search", "Compress", "Intuition", "Search", "Compress"]),
+            (Budget { cycles: 0, tokens: 10000, seconds: 1000000, stall: 3 }, [], Look::Sessions, []),
+            // Sessions of 10 tokens and a second each: none starts at the budget or past it.
+            (Budget { cycles: 9, tokens: 25, seconds: 1000000, stall: 9 }, [], Look::Sessions, ["Intuition", "Search", "Compress"]),
+            (Budget { cycles: 9, tokens: 20, seconds: 1000000, stall: 9 }, [], Look::Sessions, ["Intuition", "Search"]),
+            (Budget { cycles: 9, tokens: 10000, seconds: 4, stall: 9 }, [], Look::Sessions, ["Intuition", "Search", "Compress", "Intuition"]),
+            // A cycle that changes something, then two that do not.
+            (Budget { cycles: 9, tokens: 10000, seconds: 1000000, stall: 2 }, [Did::Changes(Role::Search, Left::Good)], Look::Cycles, ["3"]),
+            (Budget { cycles: 9, tokens: 10000, seconds: 1000000, stall: 2 }, [Did::Changes(Role::Search, Left::Good)], Look::Stop, ["Stalled"])
+        ] {
+            when let seen = Plant::plays(b, did, look);
+            then seen == want;
+        }
+    }
+}
+
+subject Factory {
+    evals focused_scenarios {
+        live Plant;
+
+        test focused_runs for (b: Budget, did: [Did], look: Look, want: [[~char]]) in [
+            // Search is sent where Intuition says, each time.
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Sends("build the Judge")], Look::Told(Role::Search, ["## Your focus\nbuild the Judge", "what blocks done, what is advice"]), ["## Your focus\nbuild the Judge", "what blocks done, what is advice"]),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Sends("fix the loop")], Look::Told(Role::Search, ["## Your focus\nbuild the Judge", "## Your focus\nfix the loop"]), ["## Your focus\nfix the loop"]),
+            // Intuition sees the whole state, before anything is built.
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [], Look::Told(Role::Intuition, ["Tests: 0 run, 0 failed; static checks failed: 0.", "1 explained, 0 assumed, 0 contradicted, 0 unsupported; evals tests not measured: 0.", "## The last cycle\n(none yet: the run starts)", "what blocks done, what is advice"]), ["Tests: 0 run, 0 failed; static checks failed: 0.", "1 explained, 0 assumed, 0 contradicted, 0 unsupported; evals tests not measured: 0.", "## The last cycle\n(none yet: the run starts)", "what blocks done, what is advice"])
+        ] {
+            when let seen = Plant::plays(b, did, look);
+            then seen == want;
+        }
+    }
+
+    evals only_checked_scenarios {
+        live Plant;
+
+        test only_checked_runs for (b: Budget, did: [Did], look: Look, want: [[~char]]) in [
+            // Intuition says so, and nothing blocks; what is only unsupported does not.
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::SaysDone(Left::Good)], Look::Stop, ["Done"]),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::SaysDone(Left::Unsupported(5))], Look::Stop, ["Done"]),
+            // It says so, and something blocks.
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::SaysDone(Left::NoTest)], Look::Stop, ["OutOfBudget"]),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::SaysDone(Left::TestFailed)], Look::Stop, ["OutOfBudget"]),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::SaysDone(Left::CheckFailed)], Look::Stop, ["OutOfBudget"]),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::SaysDone(Left::Contradicted)], Look::Stop, ["OutOfBudget"]),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::SaysDone(Left::Unmeasured)], Look::Stop, ["OutOfBudget"]),
+            // Nothing blocks, and Intuition does not say so.
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Changes(Role::Intuition, Left::Good), Did::Changes(Role::Search, Left::Good)], Look::Stop, ["OutOfBudget"]),
+            // The search's work is judged by the next Intuition.
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Changes(Role::Search, Left::Good), Did::SaysDone(Left::TestFailed), Did::SaysDone(Left::Good)], Look::Sessions, ["Intuition", "Search", "Compress", "Intuition"])
+        ] {
+            when let seen = Plant::plays(b, did, look);
+            then seen == want;
+        }
+    }
+
+    evals faithful_scenarios {
+        live Plant;
+
+        test faithful_runs for (b: Budget, did: [Did], look: Look, want: [[~char]]) in [
+            // The requested promise reworded, and the diff between the models.
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Rewords(Role::Search, "ensure e: \"y\";")], Look::Lost, ["ensure e: \"x\""]),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Rewords(Role::Search, "ensure e: \"y\";")], Look::Change, ["the models differ"]),
+            // Dropped; kept, with one more.
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Rewords(Role::Search, "")], Look::Lost, ["ensure e: \"x\""]),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Rewords(Role::Search, "ensure e: \"x\"; ensure f: \"z\";")], Look::Lost, []),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Rewords(Role::Search, "ensure e: \"x\"; ensure f: \"z\";")], Look::Change, ["the models differ"]),
+            // Untouched.
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [], Look::Change, [])
+        ] {
+            when let seen = Plant::plays(b, did, look);
+            then seen == want;
+        }
+    }
+
+    evals traced_scenarios {
+        live Plant;
+
+        test traced_runs for (b: Budget, did: [Did], look: Look, want: [[~char]]) in [
+            // A line per session, with its role, cost, tests, verdicts, size and summary.
+            (Budget { cycles: 3, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Looks(Role::Intuition, Left::TestFailed), Did::Changes(Role::Search, Left::Good), Did::SaysDone(Left::Good)], Look::Log, ["cycle 1 Intuition: 10 tokens, 1 s; tests 2 run, 1 failed, 0 checks failed; 1 explained, 0 assumed, 0 contradicted, 0 unsupported, 0 end-to-end unmeasured; size 7; says go on; nothing", "cycle 1 Search: 10 tokens, 1 s; tests 2 run, 0 failed, 0 checks failed; 1 explained, 0 assumed, 0 contradicted, 0 unsupported, 0 end-to-end unmeasured; size 7; changed things", "cycle 1 Compress: 10 tokens, 1 s; tests 1 run, 0 failed, 0 checks failed; 1 explained, 0 assumed, 0 contradicted, 0 unsupported, 0 end-to-end unmeasured; size 7; nothing", "cycle 2 Intuition: 10 tokens, 1 s; tests 2 run, 0 failed, 0 checks failed; 1 explained, 0 assumed, 0 contradicted, 0 unsupported, 0 end-to-end unmeasured; size 7; says done; nothing"]),
+            // Only the session that changed something is a commit.
+            (Budget { cycles: 3, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Looks(Role::Intuition, Left::TestFailed), Did::Changes(Role::Search, Left::Good), Did::SaysDone(Left::Good)], Look::Commits, ["factory: Search: changed things"]),
+            // The two models, as asked and as left.
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Rewords(Role::Search, "ensure e: \"y\";")], Look::Models, ["ensure e: \"x\"", "ensure e: \"y\""]),
+            (Budget { cycles: 3, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Looks(Role::Intuition, Left::TestFailed), Did::Changes(Role::Search, Left::Good), Did::SaysDone(Left::Good)], Look::Branch, ["out, from r0 to c1"])
+        ] {
+            when let seen = Plant::plays(b, did, look);
+            then seen == want;
+        }
+    }
+
+    evals equipped_scenarios {
+        live Plant;
+
+        test equipped_runs for (b: Budget, did: [Did], look: Look, want: [[~char]]) in [
+            // The machine, with the three harnesses, is probed before anything else.
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::SaysDone(Left::Good)], Look::Steps, ["probe 3", "check", "start", "session Intuition", "branch"]),
+            // It is not ready: no session starts.
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::NoMachine], Look::Steps, ["probe 3"]),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::NoMachine], Look::Stop, ["Failed(Environment)"])
+        ] {
+            when let seen = Plant::plays(b, did, look);
+            then seen == want;
+        }
+    }
+
+    evals robust_scenarios {
+        live Plant;
+
+        test robust_runs for (b: Budget, did: [Did], look: Look, want: [[~char]]) in [
+            // Each failure, by its name.
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Refused], Look::Stop, ["Failed(ModelRefused)"]),
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::NoMachine], Look::Stop, ["Failed(Environment)"]),
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::NoStart], Look::Stop, ["Failed(Git)"]),
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::NoCommit], Look::Stop, ["Failed(Git)"]),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::NoPush], Look::Stop, ["Failed(Git)"]),
+            // The report says why; no session ran, or the branch keeps what was committed.
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::Refused], Look::Log, ["refused"]),
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::NoStart], Look::Sessions, []),
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::NoCommit], Look::Branch, ["out, from r0 to r1"]),
+            (Budget { cycles: 1, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::NoPush], Look::Branch, []),
+            // A harness that fails is tried once more, and both are paid.
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::HarnessFails(Role::Intuition, "asleep"), Did::HarnessFails(Role::Intuition, "still asleep")], Look::Stop, ["Failed(Harness)"]),
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::HarnessFails(Role::Intuition, "asleep"), Did::HarnessFails(Role::Intuition, "still asleep")], Look::Log, ["asleep", "still asleep"]),
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::HarnessFails(Role::Intuition, "asleep"), Did::HarnessFails(Role::Intuition, "still asleep")], Look::Spent, ["6 tokens, 14 s"]),
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::HarnessFails(Role::Intuition, "asleep"), Did::SaysDone(Left::Good)], Look::Stop, ["Done"]),
+            (Budget { cycles: 5, tokens: 10000, seconds: 1000000, stall: 3 }, [Did::HarnessFails(Role::Intuition, "asleep"), Did::SaysDone(Left::Good)], Look::Spent, ["13 tokens, 8 s"]),
+            // Past the budget by one session at most.
+            (Budget { cycles: 9, tokens: 25, seconds: 1000000, stall: 9 }, [], Look::Spent, ["30 tokens, 3 s"]),
+            (Budget { cycles: 9, tokens: 25, seconds: 1000000, stall: 9 }, [], Look::Stop, ["OutOfBudget"]),
+            // Nothing changes, cycle after cycle.
+            (Budget { cycles: 9, tokens: 10000, seconds: 1000000, stall: 2 }, [], Look::Stop, ["Stalled"])
+        ] {
+            when let seen = Plant::plays(b, did, look);
+            then seen == want;
+        }
+    }
+}

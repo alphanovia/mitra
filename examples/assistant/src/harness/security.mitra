@@ -27,9 +27,12 @@ subject Commands {
         fact (Message { holder: Holder { household: 1, device: Device::Computer, number: 1 }, text: "au secours", recognised: true }) -> true;
         fact (Message { holder: Holder { household: 1, device: Device::Computer, number: 1 }, text: "help me with my email", recognised: true }) -> false;
     }
-    ensure plain_first: "a request plain code can answer is answered without any model";       // capability, shown by examples
-    ensure read_only: "an answer by plain code only tells, and never acts on anything";        // property: answer has no tools to call
-    ensure help_words: "a call for help in plain words is passed on even when no model is up";  // rule, measured on the word list
+    ensure plain_first: "a request plain code can answer is answered without any model"
+        from (plain_first_runs); // capability, shown by examples
+    ensure read_only: "an answer by plain code only tells, and never acts on anything"
+        from (read_only_runs); // property: answer has no tools to call
+    ensure help_words: "a call for help in plain words is passed on even when no model is up"
+        from (help_words_runs); // rule, measured on the word list
 
     // Names from the other files.
 }
@@ -47,7 +50,8 @@ subject Gate {
     ensure spots_malice: "a message meant to do harm is judged malicious";                          // quality, measured
     ensure spots_noise: "noise, a cat on the keyboard or a sound, is judged noise"                  // quality, measured
         from (screen::empty_is_noise);
-    ensure help_first: "a call for help is recognised whatever the role or the doubt";             // measured
+    ensure help_first: "a call for help is recognised whatever the role or the doubt"
+        from (help_first_runs);
     ensure few_refused: "a real message of the user is rarely refused or taken for noise";        // quality, measured
 
     // Names from the other files.

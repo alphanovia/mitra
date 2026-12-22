@@ -191,7 +191,7 @@ subject calc {
             world: Default::default(),
         }],
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     };
     assert_eq!(check_evidence(&model, &ledger), vec![]);
     let e = explain(&model, &ledger, &Settings::default());

@@ -142,35 +142,14 @@ is listed (R004), never dropped silently.
 A measurement is always through a tie: a test of a function with no tie
 is reported (R007), since it would say nothing of the real system.
 
-### Tests that show an ensure
+### Tests that show a promise
 
-Most tests check something no row says: that every code has a page,
-that a file reads back. Such a test is tied to the ensure it shows,
-said in words:
-
-```rust
-// mitra: supports codes::documented
-#[test]
-fn every_code_has_a_page() { … }
-```
-
-The ensure is words, so nothing Mitra can evaluate checks that the
-test shows it: that it does is assumed, by Mitra's own voice
-`assumed:test` (weighed as a link no one reviewed, `[numbers] link`),
-and the ensure is **assumed**:
-
-```text
-assumed      codes::documented … assuming 1 test shows what it is tied to
-ask[X012]: Mitra assumes the test `tests::every_code_has_a_page` shows `codes::documented`, as its comment ties it, with no review: what rests on it is assumed; review that it does
- --> codes::documented
-  = help: once reviewed, write in the store `review codes::documented holds by "human:<name>" seeing "test:tests::every_code_has_a_page" at "2c48f1";`
-```
-
-The review the ask gives, of the ensure seeing the test, lifts it: the
-ensure is explained while the test passes. A tied test that fails is
-loud: X015 says so, and it counts against the ensure, which is then
-contradicted, still assuming the test shows what it is tied to. A tie
-to what is no ensure is V009; `supports` above what is no test, R003.
+A test shows a promise through the model: an [evals block](2-parts.md#evals-scenarios-in-given-when-then)
+says what the test gives, what it calls and what must come out, the
+promise rests on it, `from (every_code_runs)`, and the Rust test is tied
+to it by `// mitra: implements codes::every_code_runs`. Mitra then checks
+the run against the model. No comment ties a test to the sentence
+itself: that a test passed would say nothing Mitra can check.
 
 ### The functions a measured run went through
 
@@ -312,9 +291,8 @@ mitra: missing no key `webapp` in deploy/local/compose.yaml
   measurement, by the voice `checker:compose`, and the function is tied
   where the item is. The model's claims are read on it as on any
   measured value: a port of 80 contradicts `claim user_port: p >= 1024`.
-- **holds** and **fails** name an ensure of the item: each counts as a
-  test tied to it does (`// mitra: supports`), and a failure is loud
-  (X015). That the checker shows the ensure is assumed until a review
+- **holds** and **fails** name an ensure of the item: **holds** counts
+  for it, **fails** against it, and is loud (X015). That the checker shows the ensure is assumed until a review
   says so, `seeing "checker:compose"` (X012). A checker measures; it is
   never a reviewer (V007).
 - **missing** says the place inside the file is not there: R015, with
@@ -376,7 +354,7 @@ review calc::div::spec holds by "human:bo" seeing "test:tests::div_by_two";
 - `… seeing "test:name";` says the voice saw that test pass. The review
   counts only while it passes: when it fails, or does not run, it is
   dropped (R008). A test that failed under a review saying an ensure
-  holds also counts against that ensure, as a test tied to it (X015). Several tests: `seeing "test:a", "test:b"`. A name two
+  holds also counts against that ensure (X015). Several tests: `seeing "test:a", "test:b"`. A name two
   test files share takes its file: `"test:tests/model.rs::each_error_is_found"`,
   and a unit test its crate's: `"test:mitra-lang/src/lib.rs::numbers::tests::opinion"`.
   A doc test is named as the report names it, with or without its line:
@@ -521,14 +499,14 @@ ladder: clean, tested, consistent, cases 12/15, reviewed 27/54, strong 1/4 (stan
 | tested | tests ran, none failed, and no test tied to the model was ignored |
 | consistent | nothing contradicted, in the system or in the model column |
 | cases m/n | every case of every proved claim was measured, agreeing |
-| reviewed m/n | every review the model needs is written (links, words, tied tests) |
+| reviewed m/n | every review the model needs is written (links, words, checkers' verdicts) |
 | strong m/n | every promise is strong |
 
 A rung counts only once those below it are complete: the line says what
 the evidence stands on and the next rung. The ladder is a count: it
 changes no verdict and no number.
 
-A test tied to the model (a `measures` row or a `supports` comment) that
+A test tied to the model (a `measures` row) that
 `cargo test` ignored showed nothing: it counts neither for nor against,
 R005 names it, the summary line ends with `1 tied test ignored`, and the
 ladder reads `tested: 1 tied test ignored` until it runs.
@@ -542,7 +520,7 @@ the test it saw.
 
 ## What explain asks you to review
 
-A link, or what a tied test shows, is only the model's word until
+A link, or what a checker says, is only the model's word until
 someone reviews it. `mitra explain` ends with each one no review
 answers (X012), and the line to write once you have:
 

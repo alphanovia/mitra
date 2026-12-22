@@ -1,18 +1,24 @@
 //! What each layer of Mitra says of a text, as the model's functions of
 //! the `*_evals.mitra` files name it.
 
-use mitra_lang::agree::{agree, Agreement};
+use mitra_lang::agree::{self, agree, Agreement};
 use mitra_lang::blame::{blame, Suspect};
 use mitra_lang::check::check;
 use mitra_lang::evidence::Ledger;
 use mitra_lang::explain::{explain, Explanation, Settings, Verdict};
 use mitra_lang::expression::{eval, Fault};
+use mitra_lang::judgement;
+use mitra_lang::linear;
 use mitra_lang::model::{self, Model};
 use mitra_lang::parse::{parse, parse_prop};
 use mitra_lang::print;
-use mitra_lang::simulation::{self, lies_in, Arithmetic, Bounds, Calls, Division, Exact, Numbers, Overflow, Ranges, Rational, Span, Type, Undefined, Value};
+use mitra_lang::simulation::{self, lies_in, Arithmetic, Bounds, Budget, Calls, Division, Exact, Numbers, Overflow, Ranges, Rational, Span, Type, Undefined, Value};
 use mitra_lang::store;
 use mitra_lang::structure::dangling;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 fn text(v: &Value) -> &str {
@@ -32,6 +38,13 @@ fn written(s: impl Into<String>) -> Value {
 }
 fn texts(of: impl IntoIterator<Item = String>) -> Value {
     Value::Seq(Type::Encoded(Box::new(Type::Char)), of.into_iter().map(Value::Text).collect())
+}
+/// The values of a sequence.
+fn items(v: &Value) -> &[Value] {
+    match v {
+        Value::Seq(_, vs) => vs,
+        _ => panic!("no sequence: {}", print::value(v)),
+    }
 }
 /// The model a table's text writes, which must be a good one: a slip in
 /// a table is said as one, not as what the layer gave.
@@ -86,6 +99,20 @@ pub fn agree_decides(a: &[Value]) -> Value {
         Agreement::Holds => "holds",
         Agreement::Unknown { .. } | Agreement::Endless { .. } => "unknown",
         _ => "fails",
+    })
+}
+
+// mitra: implements Mitra::agree_within
+/// How one claim of a model comes out with so many calls, each so deep.
+pub fn agree_within(a: &[Value]) -> Value {
+    let budget = Budget { steps: number(&a[2]) as usize, depth: number(&a[3]) as usize };
+    let (all, _) = agree(&good(text(&a[0])), &agree::Settings { budget, ..Default::default() });
+    let against = format!("claim `{}`", text(&a[1]));
+    let one = all.iter().find(|c| c.against == against).unwrap_or_else(|| panic!("no {against}: {all:?}"));
+    written(match &one.agreement {
+        Agreement::Holds => "holds".to_string(),
+        Agreement::Unknown { why } => format!("unknown: {why}"),
+        _ => "fails".to_string(),
     })
 }
 
@@ -270,4 +297,125 @@ pub fn ended(a: &[Value]) -> Value {
     let exit = i64::from(out.status.code().unwrap());
     let Type::Record(tuple) = simulation::tuple(vec![Type::Int, Type::Truth]) else { unreachable!() };
     Value::Record(tuple, vec![Value::Int(exit.into()), Value::Truth(answered)])
+}
+
+/// A folder of a table's files, taken away once its line is played.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn of(files: &Value) -> Folder {
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let root = std::env::temp_dir().join(format!("mitra-evals-{}-{}", std::process::id(), MADE.fetch_add(1, Ordering::Relaxed)));
+        for file in items(files) {
+            let Value::Record(_, of) = file else { panic!("no file: {}", print::value(file)) };
+            let at = root.join(text(&of[0]));
+            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+            std::fs::write(at, text(&of[1])).unwrap();
+        }
+        Folder(root)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// `mitra` run in a folder of these files, its command line's words
+/// apart by a space.
+fn mitra(files: &Value, args: &Value) -> Output {
+    let folder = Folder::of(files);
+    let at: &Path = &folder.0;
+    Command::new(env!("CARGO_BIN_EXE_mitra")).args(text(args).split(' ')).current_dir(at).output().unwrap()
+}
+
+// mitra: implements Mitra::exits
+/// What `mitra` exits with.
+pub fn exits(a: &[Value]) -> Value {
+    Value::Int(mitra(&a[0], &a[1]).status.code().expect("killed").into())
+}
+
+// mitra: implements Mitra::says
+/// How many of the lines `mitra` prints hold a text.
+pub fn says(a: &[Value]) -> Value {
+    let out = mitra(&a[0], &a[1]);
+    let all = String::from_utf8(out.stdout).unwrap() + &String::from_utf8(out.stderr).unwrap();
+    if std::env::var_os("MITRA_EVALS_SHOW").is_some() {
+        eprintln!("==== {} | {}\n{all}", text(&a[1]), text(&a[2]));
+    }
+    Value::Int(all.lines().filter(|l| l.contains(text(&a[2]))).count().into())
+}
+
+// mitra: implements Mitra::parse_makes
+/// The functions of a model once it is read, those made of a generic one
+/// among them.
+pub fn parse_makes(a: &[Value]) -> Value {
+    let m = good(text(&a[0]));
+    texts(m.parts.iter().flat_map(|p| p.functions.iter().map(|f| format!("{}::{}", p.name, f.name))))
+}
+
+/// Propositions, each with where it is said.
+fn said(of: Vec<(model::Path, judgement::Prop)>) -> Value {
+    texts(of.iter().map(|(at, p)| format!("{at} = {}", print::print_prop(p))))
+}
+
+// mitra: implements Mitra::model_props
+/// The propositions of a model.
+pub fn model_props(a: &[Value]) -> Value {
+    said(model::props(&good(text(&a[0]))))
+}
+
+// mitra: implements Mitra::model_leaves
+/// Those nothing in the model concludes.
+pub fn model_leaves(a: &[Value]) -> Value {
+    let (m, refused) = store::tied(&good(text(&a[0])), text(&a[1])).unwrap();
+    assert!(refused.is_empty(), "the table's store: {refused:?}");
+    said(model::leaves(&m))
+}
+
+// mitra: implements Mitra::model_unheld
+/// The propositions of a model its leaves do not give, by its rules and
+/// its links, one after the other until nothing more follows.
+pub fn model_unheld(a: &[Value]) -> Value {
+    let m = good(text(&a[0]));
+    let known = model::judgement(&m);
+    let all = model::props(&m);
+    let mut held: BTreeSet<judgement::Prop> = model::leaves(&m).into_iter().map(|(_, p)| p).collect();
+    loop {
+        let before = held.len();
+        for (_, link) in &all {
+            if let (Some(premises), Some(posts)) = (known.premises(link), known.posts(link)) {
+                if premises.iter().all(|p| held.contains(p)) {
+                    held.extend(posts.iter().cloned());
+                }
+            }
+        }
+        if held.len() == before {
+            break;
+        }
+    }
+    said(all.into_iter().filter(|(_, p)| !held.contains(p)).collect())
+}
+
+// mitra: implements Mitra::model_levels
+/// How much of each thing a model states.
+pub fn model_levels(a: &[Value]) -> Value {
+    texts(model::levels(&good(text(&a[0]))).iter().map(|(at, level)| format!("{} {at}", format!("{level:?}").to_lowercase())))
+}
+
+// mitra: implements Mitra::linear_follows
+/// Whether linear arithmetic shows the last text from the others, of the
+/// integers `a`, `b`, `c` and the sequence `xs`.
+pub fn linear_follows(a: &[Value]) -> Value {
+    let given = items(&a[0]).iter().enumerate().map(|(i, h)| format!("claim h{i}: {};", text(h)));
+    let of = format!(
+        "subject s {{ fn f(a: integer, b: integer, c: integer, xs: [integer]) -> r: integer where {{ {} claim goal: {}; }} }}",
+        given.collect::<Vec<_>>().join(" "),
+        text(&a[1])
+    );
+    let m = good(&of);
+    let claims: Vec<_> = m.parts[0].functions[0].claims.iter().map(|c| c.holds.clone()).collect();
+    let (goal, given) = claims.split_last().unwrap();
+    Value::Truth(linear::holds(given, goal))
 }

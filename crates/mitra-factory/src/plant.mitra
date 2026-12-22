@@ -1,0 +1,95 @@
+// The factory's promises as scenarios: what the tables of the `evals`
+// blocks (evals.mitra) are written in. tests/evals.rs plays each line on
+// the real factory: `Plant` with sessions that are scripted and tools
+// that are fake, `Tools` with the real git, cargo and mitra.
+
+// What a session leaves in the folder, as the build and Mitra find it.
+environment enum Left {
+    // It builds clean, two tests ran, nothing blocks done.
+    Good,
+    // The same, with this many promises Mitra finds no support for.
+    Unsupported(integer),
+    // What blocks done, one thing at a time: no test ran, one failed, a
+    // static check failed, a contradiction, an evals test not measured.
+    NoTest,
+    TestFailed,
+    CheckFailed,
+    Contradicted,
+    Unmeasured
+}
+
+// What happens in a run. The sessions of a role go in the order written;
+// one the line does not write changes nothing, leaves one passing test
+// and says nothing is done. A session costs 10 tokens and one second.
+environment enum Did {
+    // A session that changes no file, or that changes some.
+    Looks(Role, Left),
+    Changes(Role, Left),
+    // Intuition's: it says the run is done; it sends Search to a place.
+    SaysDone(Left),
+    Sends([~char]),
+    // A session that writes this promise in place of `ensure e: "x";`,
+    // the one promise of the requested model.
+    Rewords(Role, [~char]),
+    // The harness fails, saying why, after 3 tokens and 7 seconds.
+    HarnessFails(Role, [~char]),
+    // What does not work: a tool missing on the machine, the model
+    // refused, the clone, each commit, the push.
+    NoMachine,
+    Refused,
+    NoStart,
+    NoCommit,
+    NoPush
+}
+
+// Where one looks once the run has ended.
+environment enum Look {
+    // In the report: why it stopped, the cycles counted, what was spent,
+    // the log, the promises lost, the diff between the models, and the
+    // two models' promises.
+    Stop,
+    Cycles,
+    Spent,
+    Log,
+    Lost,
+    Change,
+    Models,
+    // The branch made; each commit after the request's.
+    Branch,
+    Commits,
+    // Each step on the machine, in order; the sessions alone.
+    Steps,
+    Sessions,
+    // Which of these words the first brief of a role holds.
+    Told(Role, [[~char]])
+}
+
+environment Plant {
+    // One run of the factory, on a budget.
+    fn plays(b: Budget, did: [Did], look: Look) -> seen: [[~char]];
+}
+
+// A program built from toys/counter, whose model has one evals test
+// more: as it should be, or with one thing wrong.
+environment enum Code {
+    Counter,
+    // Its code not formatted; a variable never used.
+    Unformatted,
+    Unused,
+    // `inc` goes past the limit: its test's assertion taken out, only
+    // the row it prints shows it. The same, its test failing.
+    PastTheLimit,
+    TestFails,
+    // The evals test of its model played by no test; no test at all.
+    NotPlayed,
+    Untested,
+    // It does not compile; there is nothing to build.
+    Broken,
+    Nothing
+}
+
+environment Tools {
+    // Whether the factory's judge lets a run be done on it, once the
+    // real cargo has built it and the real Mitra has judged it.
+    fn done(code: Code) -> done: bool;
+}

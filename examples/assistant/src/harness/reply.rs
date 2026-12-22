@@ -13,9 +13,7 @@ impl Reporter {
                 s("I can't reach the model that does this work right now. Nothing was done. Please try again later.")
             }
             Err(HarnessFailure::Llm(LlmFailure::TooLong)) => s("That is too long for me to work on. Nothing was done."),
-            Err(HarnessFailure::TooManyTurns) => {
-                s("I stopped: this took more steps than I am allowed. What was done so far is in the journal.")
-            }
+            Err(HarnessFailure::TooManyTurns) => s("I stopped: this took more steps than I am allowed. What was done so far is in the journal."),
         };
         Reply { text }
     }
@@ -95,10 +93,7 @@ impl Reporter {
             };
         }
         Reply {
-            text: format!(
-                "I was interrupted while working on this. These had begun and may have run: {}. Please check before asking again.",
-                calls(&begun)
-            ),
+            text: format!("I was interrupted while working on this. These had begun and may have run: {}. Please check before asking again.", calls(&begun)),
         }
     }
 

@@ -459,7 +459,7 @@ pub const CATALOGUE: &[Entry] = &[
         "a voice missing, not of a kind, Mitra's own, or saying twice",
     ),
     retired(V008, "a measured value outside the range of its type"),
-    entry(V009, "a test tied to what is no ensure"),
+    entry(V009, "a checker's verdict on what is no ensure"),
     entry(
         X001,
         "a measurement nothing in the model says what to expect of",
@@ -485,14 +485,14 @@ pub const CATALOGUE: &[Entry] = &[
     entry(X011, "a measured value outside the range of its type"),
     entry(
         X012,
-        "a link, or what a tied test shows, no voice reviewed",
+        "a link, or what a checker says, no voice reviewed",
     ),
     entry(X013, "an all or an any over a set no point is in"),
     entry(
         X014,
         "a measured value that breaks, or may break, its record's claims",
     ),
-    entry(X015, "a test tied to an ensure that failed"),
+    entry(X015, "a run that says an ensure fails"),
     entry(X016, "a measured point at which a loop never ends"),
     entry(X017, "a case the model holds its claims on that no measured run took"),
     entry(X018, "a case the model breaks: a test to keep once the model is fixed"),

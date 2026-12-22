@@ -19,7 +19,7 @@ review simulation::variants holds by "agent:anthropic/opus-5.5/dogfood" seeing "
 review check::declared holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:declarations_no_value_fits_are_m027", "test:a_tree_is_an_enum_with_a_variant_that_does_not_hold_it";
 review parse::rest holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:no_whole_value_of_a_record_with_rest_is_written", "test:a_row_of_a_record_with_rest_is_read_in_part";
 review parse::exhaustive holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:a_match_gives_each_variant_one_arm", "test:the_type_of_none_is_told_from_where_it_goes";
-review parse::files holds by "agent:anthropic/opus-5.6/evals" seeing "test:a_part_is_read_from_the_file_that_declares_it", "test:a_part_named_from_a_file_is_read_whole", "test:a_folder_is_a_name_space", "test:a_part_is_read_from_the_project", "test:only_a_file_that_declares_a_used_part_is_read" at "24f305";
+review parse::files holds by "agent:anthropic/opus-5.6/evals" seeing "test:a_part_is_read_from_the_file_that_declares_it", "test:a_part_named_from_a_file_is_read_whole", "test:a_folder_is_a_name_space", "test:a_part_is_read_from_the_project", "test:only_a_file_that_declares_a_used_part_is_read" at "3e002c";
 review settings::sections holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:each_section_sets_its_layer", "test:parse_depth_follows_the_budget_when_not_said";
 review settings::nothing_unread holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:what_mitra_does_not_take_is_p015_where_it_is", "test:a_value_is_of_its_kind_no_number_becomes_another";
 review judgement::sound holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:every_rule_preserves_truth";
@@ -45,7 +45,6 @@ review agree::no_false_none holds by "agent:anthropic/opus-5.5/dogfood" seeing "
 review simulation::kept_sound holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:what_agree_decides_by_bounds_is_true_at_points";
 review simulation::remembered holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:remembered_calls_change_no_answer";
 review simulation::budgeted holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:deep_bodies_through_calls_stop_at_the_depth_budget", "test:a_budget_reached_by_bounds_is_said";
-review agree::ends holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:deep_bodies_through_calls_stop_at_the_depth_budget", "test:a_budget_reached_by_bounds_is_said";
 review simulation::promised holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:bounded_promises_are_read_soundly";
 review agree::given_named holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:the_example_of_finding_8_holds_given_bright";
 review simulation::whole_division holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:bounds_hold_what_exact_gives";
@@ -171,7 +170,6 @@ review checks::observed holds by "agent:anthropic/opus-5.5/dogfood" seeing "test
 review judgement::set_definitions holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:a_set_without_its_definitions_fails_closed", "test:some_points_decided_are_not_every_point", "test:every_budget_is_sound";
 review explain::worlds holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:two_worlds_are_two_points", "test:one_world_wrong_is_a_witness", "test:the_kernel_reads_a_world_as_an_instance_never_a_case";
 
-review agree::ends from holds by "human:papadork";
 
 // Ties: each item of the dogfood model is what is at its place in the
 // code, by module. The model writes none, so the code is not touched:
@@ -200,7 +198,7 @@ tie check::check at "crates/mitra-lang/src/check.rs/check";
 tie Ledger::Ledger at "crates/mitra-lang/src/evidence.rs/Ledger";
 tie Measurement::Measurement at "crates/mitra-lang/src/evidence.rs/Measurement";
 tie Review::Review at "crates/mitra-lang/src/evidence.rs/Review";
-tie Support::Support at "crates/mitra-lang/src/evidence.rs/Support";
+tie Ruling::Ruling at "crates/mitra-lang/src/evidence.rs/Ruling";
 
 // crates/mitra-lang/src/explain.mitra
 tie Explanation::Explanation at "crates/mitra-lang/src/explain.rs/Explanation";
@@ -340,7 +338,11 @@ review judgement::tollens::nothing_from_nothing holds by "agent:anthropic/opus-5
 review simulation::whole_division from (simulation::divide::back, simulation::divide::smaller, simulation::divide::rounded, simulation::whole_division_runs, simulation::whole_division_set_runs, simulation::whole_division_bounds_runs) holds by "agent:anthropic/opus-5.6/evals" at "88133f";
 review simulation::arithmetic from (simulation::kept::inside, simulation::kept::unchanged, simulation::kept::fails_only_when_told, simulation::arithmetic_runs, simulation::arithmetic_set_runs, simulation::arithmetic_bounds_runs) holds by "agent:anthropic/opus-5.6/evals" at "f7ff35";
 review judgement::rules from (judgement::ponens::nothing_from_nothing, judgement::tollens::nothing_from_nothing, judgement::smallest::fewer, judgement::smallest_runs, judgement::all_of_runs, judgement::quantified_runs, judgement::ponens_runs, judgement::tollens_runs, judgement::reductio_runs) holds by "agent:anthropic/opus-5.6/evals" at "00aab9";
+review explain::verdict::contradiction_wins holds by "agent:anthropic/opus-5.6/evals" seeing "test:explain::tests::verdict_rule_runs" at "f70477";
+review explain::verdict::nothing_known holds by "agent:anthropic/opus-5.6/evals" seeing "test:explain::tests::verdict_rule_runs" at "037772";
 review explain::verdict_rule from (explain::verdict::contradiction_wins, explain::verdict::nothing_known, explain::verdict_rule_runs) holds by "agent:anthropic/opus-5.6/evals" at "cd2ff9";
+review explain::correct::failed_where_model_gives holds by "agent:anthropic/opus-5.6/evals" seeing "test:measured_runs";
+review explain::correct::unmade_against holds by "agent:anthropic/opus-5.6/evals" seeing "test:measured_runs";
 review explain::measured from (explain::correct::failed_where_model_gives, explain::correct::unmade_against, explain::measured_runs) holds by "agent:anthropic/opus-5.6/evals" at "21dc18";
-review blame::order from (blame::kind::in_order, blame::order_runs, blame::trusted_runs) holds by "agent:anthropic/opus-5.6/evals" at "06dec6";
+review blame::order from (blame::kind::in_order, blame::order_runs, blame::trusted_runs) holds by "agent:anthropic/opus-5.6/evals" at "953567";
 review model::prefix from (model::itself, model::prefix_runs) holds by "agent:anthropic/opus-5.6/evals" at "ae978e";

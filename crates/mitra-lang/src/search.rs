@@ -21,7 +21,7 @@ use crate::catalogue::{Finding, A024, A025};
 use crate::expression::{eval, Arg, Expression, Fault};
 use crate::model::{calls, Function, Index, Model, Path};
 use crate::print;
-use crate::simulation::{Calls, Exact, Op, Type, Undefined, Value};
+use crate::simulation::{Range, Calls, Exact, Op, Type, Undefined, Value};
 use crate::symbolic::{explore, Explored, Free};
 use num_bigint::BigInt;
 use std::collections::{BTreeMap, BTreeSet};
@@ -255,7 +255,7 @@ pub fn mc(model: &Model, settings: &Settings, only: Option<&str>) -> Report {
                 Op::Call(at.to_string(), crate::simulation::Site::default()),
                 f.takes.iter().map(|(n, _)| Arg { binds: vec![], body: Expression::Name(n.clone()) }).collect(),
             );
-            check_claims(&library, &at, &free, &claims, Some(&call), settings, &mut report, |inputs, path, ex| {
+            check_claims(&library, &at, &free, &f.ranges.takes, &claims, Some(&call), settings, &mut report, |inputs, path, ex| {
                 row_for(ex, path, &at, &free, inputs)
             });
         }
@@ -339,7 +339,15 @@ pub fn mc_steps(model: &Model, settings: &Settings, step: &str, init: Option<&st
     let at = Path::to(&step.split("::").collect::<Vec<_>>());
     let mut report = Report::default();
     let shown_free = free.clone();
-    check_claims(&library, &at, &free, &claims, None, settings, &mut report, |inputs, path, ex| {
+    // Each event in the range the step takes it in, and a free state.
+    let ranges: BTreeMap<String, Range> = free
+        .iter()
+        .filter_map(|(n, _)| {
+            let of = if *n == format!("{s_name}0") { s_name } else { e_name };
+            Some((n.clone(), f.ranges.takes.get(of)?.clone()))
+        })
+        .collect();
+    check_claims(&library, &at, &free, &ranges, &claims, None, settings, &mut report, |inputs, path, ex| {
         let mut said: Vec<String> = ex
             .givens(path)
             .iter()
@@ -375,6 +383,7 @@ fn check_claims(
     library: &Arc<Calls>,
     at: &Path,
     free: &Free,
+    ranges: &BTreeMap<String, Range>,
     claims: &[(String, Expression<Op>)],
     call: Option<&Expression<Op>>,
     settings: &Settings,
@@ -382,6 +391,12 @@ fn check_claims(
     row: impl Fn(&BTreeMap<String, Value>, &crate::symbolic::Path<Reads>, &Explored<Reads>) -> String,
 ) {
     let explored = explore(library, free, &settings.symbolic, &|exact, inputs| {
+        // An input outside its range, `a: 0..=9` at -1: no path of the
+        // model. One not read yet lies in it.
+        let outside = |(n, range): (&String, &Range)| inputs.get(n).and_then(|v| exact.run.known(v)).is_some_and(|v| !range.holds(&v));
+        if let Some((n, range)) = ranges.iter().find(|r| outside(*r)) {
+            return Err(Fault::Op(Undefined::Outside(format!("`{n}` is in {range}"))));
+        }
         // What the run gives, for the row; then each claim.
         let gave = match call {
             Some(call) => match eval(exact, inputs, call) {

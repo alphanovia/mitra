@@ -53,7 +53,6 @@ fn divided(a: i64, b: i64, q: i64, count: u64) -> Measurement {
 }
 
 /// 97 runs for, 3 against, a prior weight of 2.
-// mitra: supports numbers::weights
 #[test]
 fn takings_fused() {
     let s = Settings::default();
@@ -79,7 +78,6 @@ fn takings_fused() {
 
 /// Mitra's checker weighs 1,000 runs, a link, path or test no one
 /// reviewed half a run, unless the settings weigh that voice.
-// mitra: supports numbers::weights
 #[test]
 fn the_checker_and_what_is_assumed_weigh_as_set() {
     let s = Settings::default();
@@ -98,7 +96,6 @@ fn the_checker_and_what_is_assumed_weigh_as_set() {
 
 /// A proposition from its rests: one test at a point is a third of a
 /// belief; the all of a hundred points by its cases, the product.
-// mitra: supports numbers::from_rests
 #[test]
 fn propositions_from_their_rests() {
     let model = div();
@@ -139,7 +136,7 @@ fn a_contradiction_through_what_the_model_alone_says() {
         ties: vec![],
         measurements: vec![divided(7, 2, 4, 1)],
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     };
     let e = explain(&model, &ledger, &explain::Settings::default());
     let n = Numbers::of(&e, &Settings::default());
@@ -151,7 +148,6 @@ fn a_contradiction_through_what_the_model_alone_says() {
 /// Blame by doubt: one failed run is less doubtful than the tie and the
 /// rule only the model says; a failed test of one run against 97 that
 /// passed at the same point is the first suspect.
-// mitra: supports numbers::from_rests
 #[test]
 fn blame_ranked_by_doubt() {
     let model = div();
@@ -159,7 +155,7 @@ fn blame_ranked_by_doubt() {
         ties: vec![],
         measurements: vec![divided(7, 2, 4, 1), divided(6, 2, 3, 1)],
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     };
     let e = explain(&model, &ledger, &explain::Settings::default());
     let b = blame(&model, &e, &mitra_lang::blame::Settings::default());
@@ -178,7 +174,7 @@ fn blame_ranked_by_doubt() {
         ties: vec![],
         measurements: vec![divided(7, 2, 4, 1), many],
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     };
     let e = explain(&model, &ledger, &explain::Settings::default());
     let b = blame(&model, &e, &mitra_lang::blame::Settings::default());

@@ -17,7 +17,10 @@ subject generic {
     // tell apart, a third to see an order kept.
     fn stand_ins() -> n: integer { 3 }
     // Shown by tests/generic_functions.rs.
-    ensure checked_once: "a generic function is checked once, at a stand-in type of `stand_ins()` values for each parameter, and what holds there is read as holding at every type; a parameter bound `T: Number` is read at `integer`, and its claims at `rational` too";
-    ensure made_at_types: "each call and each row of a generic function at other types calls a function of its own, the same body at those types, which keeps its claims; a type nothing around a call tells is refused there";
-    ensure bounds: "a parameter bound by a contract takes only a part that fulfils it, and its methods keep the contract's claims at the stand-ins";
+    ensure checked_once: "a generic function is checked once, at a stand-in type of `stand_ins()` values for each parameter, and what holds there is read as holding at every type; a parameter bound `T: Number` is read at `integer`, and its claims at `rational` too"
+        from (checked_once_runs);
+    ensure made_at_types: "each call and each row of a generic function at other types calls a function of its own, the same body at those types, which keeps its claims; a type nothing around a call tells is refused there"
+        from (made_at_types_runs, made_at_types_refused_runs);
+    ensure bounds: "a parameter bound by a contract takes only a part that fulfils it, and its methods keep the contract's claims at the stand-ins"
+        from (bounds_runs, bounds_known_runs);
 }

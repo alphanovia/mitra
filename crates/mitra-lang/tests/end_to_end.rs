@@ -70,7 +70,6 @@ fn x021(e: &mitra_lang::explain::Explanation) -> Vec<String> {
         .collect()
 }
 
-// mitra: supports explain::end_to_end
 #[test]
 fn a_test_no_run_took_is_asked_for() {
     let m = model();
@@ -93,7 +92,6 @@ fn a_test_no_run_took_is_asked_for() {
     assert!(x021(&e)[0].starts_with("ask[X021, blocking]:"), "{:?}", x021(&e));
 }
 
-// mitra: supports explain::ladder
 #[test]
 fn the_ladder_climbs_with_measured_cases() {
     let m = model();
@@ -118,7 +116,6 @@ fn the_ladder_climbs_with_measured_cases() {
 
 // The user's choice (2026-12-21, finding 45 J2): a tied test ignored is
 // shown, counts neither way, and the ladder stops before `tested`.
-// mitra: supports explain::ladder
 #[test]
 fn an_ignored_tied_test_keeps_the_ladder_below_tested() {
     let m = model();
@@ -163,7 +160,6 @@ fn verdict_of(e: &mitra_lang::explain::Explanation, p: &str) -> String {
 /// What ouivibe found (2026-12-22): a test of the code tied to an evals
 /// test measures the call its `when` makes, and the model's `then`s read
 /// what the system gave; it need not print the evals test's own row.
-// mitra: supports explain::end_to_end
 #[test]
 fn a_tied_test_runs_an_evals_test_by_measuring_its_whens() {
     let ran = "measure given Clock::now() -> 1 when Timer::left(5) then 4 by \"test:timer::five\";";

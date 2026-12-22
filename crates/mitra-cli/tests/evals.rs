@@ -366,3 +366,328 @@ fn drift_runs() {
 fn no_points_runs() {
     play("explain::no_points_runs", "explain_found", explain_found);
 }
+
+// mitra: implements check::cases_made_runs
+#[test]
+fn cases_made_runs() {
+    play("check::cases_made_runs", "agree_found", agree_found);
+}
+
+// mitra: implements check::failures_carried_runs
+#[test]
+fn failures_carried_runs() {
+    play("check::failures_carried_runs", "agree_found", agree_found);
+}
+
+// mitra: implements check::inputs_read_runs
+#[test]
+fn inputs_read_runs() {
+    play("check::inputs_read_runs", "agree_found", agree_found);
+}
+
+// mitra: implements agree::steps_read_runs
+#[test]
+fn steps_read_runs() {
+    play("agree::steps_read_runs", "agree_found", agree_found);
+}
+
+// mitra: implements agree::inlining_runs
+#[test]
+fn inlining_runs() {
+    play("agree::inlining_runs", "says", says);
+}
+
+// mitra: implements cli::answers_runs
+#[test]
+fn answers_runs() {
+    play("cli::answers_runs", "exits", exits);
+}
+
+// mitra: implements cli::root_runs
+#[test]
+fn root_runs() {
+    play("cli::root_runs", "says", says);
+}
+
+// mitra: implements generic::made_at_types_runs
+#[test]
+fn made_at_types_runs() {
+    play("generic::made_at_types_runs", "parse_makes", parse_makes);
+}
+
+// mitra: implements generic::made_at_types_refused_runs
+#[test]
+fn made_at_types_refused_runs() {
+    play("generic::made_at_types_refused_runs", "parse_refuses", parse_refuses);
+}
+
+// mitra: implements generic::checked_once_runs
+#[test]
+fn checked_once_runs() {
+    play("generic::checked_once_runs", "agree_found", agree_found);
+}
+
+// mitra: implements generic::bounds_runs
+#[test]
+fn bounds_runs() {
+    play("generic::bounds_runs", "parse_refuses", parse_refuses);
+}
+
+// mitra: implements generic::bounds_known_runs
+#[test]
+fn bounds_known_runs() {
+    play("generic::bounds_known_runs", "agree_found", agree_found);
+}
+
+// mitra: implements higher::checked_opaque_runs
+#[test]
+fn checked_opaque_runs() {
+    play("higher::checked_opaque_runs", "agree_found", agree_found);
+}
+
+// mitra: implements higher::made_at_functions_runs
+#[test]
+fn made_at_functions_runs() {
+    play("higher::made_at_functions_runs", "agree_found", agree_found);
+}
+
+// mitra: implements higher::generic_inputs_runs
+#[test]
+fn generic_inputs_runs() {
+    play("higher::generic_inputs_runs", "agree_found", agree_found);
+}
+
+// mitra: implements higher::generic_inputs_bound_runs
+#[test]
+fn generic_inputs_bound_runs() {
+    play("higher::generic_inputs_bound_runs", "parse_refuses", parse_refuses);
+}
+
+// mitra: implements higher::only_called_runs
+#[test]
+fn only_called_runs() {
+    play("higher::only_called_runs", "parse_refuses", parse_refuses);
+}
+
+// mitra: implements holes::claims_for_every_runs
+#[test]
+fn claims_for_every_runs() {
+    play("holes::claims_for_every_runs", "agree_found", agree_found);
+}
+
+// mitra: implements holes::rows_for_some_runs
+#[test]
+fn rows_for_some_runs() {
+    play("holes::rows_for_some_runs", "agree_found", agree_found);
+}
+
+// mitra: implements holes::same_inputs_runs
+#[test]
+fn same_inputs_runs() {
+    play("holes::same_inputs_runs", "agree_found", agree_found);
+}
+
+// mitra: implements holes::typed_runs
+#[test]
+fn typed_runs() {
+    play("holes::typed_runs", "parse_refuses", parse_refuses);
+}
+
+// mitra: implements linear::sound_runs
+#[test]
+fn sound_runs() {
+    play("linear::sound_runs", "linear_follows", linear_follows);
+}
+
+// mitra: implements linear::reads_runs
+#[test]
+fn reads_runs() {
+    play("linear::reads_runs", "linear_follows", linear_follows);
+}
+
+// mitra: implements model::named_runs
+#[test]
+fn named_runs() {
+    play("model::named_runs", "model_props", model_props);
+}
+
+// mitra: implements model::once_runs
+#[test]
+fn once_runs() {
+    play("model::once_runs", "model_props", model_props);
+}
+
+// mitra: implements model::rules_runs
+#[test]
+fn rules_runs() {
+    play("model::rules_runs", "model_props", model_props);
+}
+
+// mitra: implements model::links_runs
+#[test]
+fn links_runs() {
+    play("model::links_runs", "model_props", model_props);
+}
+
+// mitra: implements model::leaf_runs
+#[test]
+fn leaf_runs() {
+    play("model::leaf_runs", "model_leaves", model_leaves);
+}
+
+// mitra: implements model::tied_runs
+#[test]
+fn tied_runs() {
+    play("model::tied_runs", "model_leaves", model_leaves);
+}
+
+// mitra: implements model::held_runs
+#[test]
+fn held_runs() {
+    play("model::held_runs", "model_unheld", model_unheld);
+}
+
+// mitra: implements model::read_levels_runs
+#[test]
+fn read_levels_runs() {
+    play("model::read_levels_runs", "model_levels", model_levels);
+}
+
+// mitra: implements expression::sharing_runs
+#[test]
+fn sharing_runs() {
+    play("expression::sharing_runs", "simulation_gives", simulation_gives);
+}
+
+// mitra: implements expression::determinism_runs
+#[test]
+fn determinism_runs() {
+    play("expression::determinism_runs", "simulation_gives", simulation_gives);
+    play("expression::determinism_runs", "simulation_gives", simulation_gives);
+}
+
+// mitra: implements numbers::weights_runs
+#[test]
+fn weights_runs() {
+    play("numbers::weights_runs", "says", says);
+}
+
+// mitra: implements numbers::from_rests_runs
+#[test]
+fn from_rests_runs() {
+    play("numbers::from_rests_runs", "says", says);
+}
+
+// mitra: implements explain::same_runs_runs
+#[test]
+fn same_runs_runs() {
+    play("explain::same_runs_runs", "says", says);
+}
+
+// mitra: implements explain::leaves_taken_runs
+#[test]
+fn leaves_taken_runs() {
+    play("explain::leaves_taken_runs", "says", says);
+}
+
+// mitra: implements explain::model_column_runs
+#[test]
+fn model_column_runs() {
+    play("explain::model_column_runs", "says", says);
+}
+
+// mitra: implements explain::all_asks_runs
+#[test]
+fn all_asks_runs() {
+    play("explain::all_asks_runs", "says", says);
+}
+
+// mitra: implements explain::end_to_end_runs
+#[test]
+fn end_to_end_runs() {
+    play("explain::end_to_end_runs", "says", says);
+}
+
+// mitra: implements explain::ladder_runs
+#[test]
+fn ladder_runs() {
+    play("explain::ladder_runs", "says", says);
+}
+
+// mitra: implements explain::strength_runs
+#[test]
+fn strength_runs() {
+    play("explain::strength_runs", "says", says);
+}
+
+// mitra: implements blame::claims_held_runs
+#[test]
+fn claims_held_runs() {
+    play("blame::claims_held_runs", "blame_doubted", blame_doubted);
+}
+
+// mitra: implements search::mc_runs
+#[test]
+fn mc_runs() {
+    play("search::mc_runs", "says", says);
+}
+
+// mitra: implements search::mc_ranges_runs
+#[test]
+fn mc_ranges_runs() {
+    play("search::mc_ranges_runs", "says", says);
+}
+
+// mitra: implements search::needed_runs
+#[test]
+fn needed_runs() {
+    play("search::needed_runs", "says", says);
+}
+
+// mitra: implements search::never_all_from_samples_runs
+#[test]
+fn never_all_from_samples_runs() {
+    play("search::never_all_from_samples_runs", "says", says);
+}
+
+// mitra: implements search::steps_runs
+#[test]
+fn steps_runs() {
+    play("search::steps_runs", "says", says);
+}
+
+// mitra: implements simulation::named_values_runs
+#[test]
+fn named_values_runs() {
+    play("simulation::named_values_runs", "agree_found", agree_found);
+}
+
+// mitra: implements parse::files_runs
+#[test]
+fn files_runs() {
+    play("parse::files_runs", "says", says);
+}
+
+// mitra: implements reader::store_ties_runs
+#[test]
+fn store_ties_runs() {
+    play("reader::store_ties_runs", "says", says);
+}
+
+// mitra: implements reader::ties_view_runs
+#[test]
+fn ties_view_runs() {
+    play("reader::ties_view_runs", "says", says);
+}
+
+// mitra: implements agree::ends_runs
+#[test]
+fn ends_runs() {
+    play("agree::ends_runs", "agree_within", agree_within);
+}
+
+// mitra: implements simulation::budgeted_runs
+#[test]
+fn budgeted_runs() {
+    play("simulation::budgeted_runs", "simulation_gives", simulation_gives);
+}

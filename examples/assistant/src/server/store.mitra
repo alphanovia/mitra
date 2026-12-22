@@ -72,7 +72,7 @@ subject Stored {
     ensure fixed_body: "a stored message keeps the body it came with, whatever is noted on it later"
         from (annotate::body_kept, annotate::id_kept);
     ensure append_only: "what a step has noted on a message is never changed or taken back"
-        from (annotate::only_grows, annotate::past_kept);
+        from (annotate::only_grows, annotate::past_kept, append_only_runs);
 
     // Names from the other files.
 }
@@ -97,7 +97,7 @@ environment Ahead {
     // worked at a time (C14). Per device or household, key it by message.
     require one_at_a_time: "one message is worked on at a time in the whole server";
     ensure kept: "a call is written down before it runs, and still read after a restart until the next message is taken up"
-        from (durable);
+        from (durable, kept_runs);
 }
 
 subject ConversationStore {

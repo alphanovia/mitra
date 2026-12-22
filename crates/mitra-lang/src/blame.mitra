@@ -14,21 +14,21 @@ subject blame {
     // Where a taking came from, as explain keeps it (`explain::Source`):
     // a leaf only the model says, a measurement, a review, a rule a proof
     // shows, a rule explain wrote, a link taken as written, a require
-    // naming an ensure, a path a run went, a tied test's run, that a test
+    // naming an ensure, a path a run went, what a checker said, that it
     // shows its ensure, a model proof lent to the system where a measured
     // run agrees with it. The numbers are places in the ledger.
     subject enum Source {
-        Model, Measurement(integer), Review(integer), Proof, Written, Link, Named, Path(integer), Support(integer), Shows, Lent
+        Model, Measurement(integer), Review(integer), Proof, Written, Link, Named, Path(integer), Ruling(integer), Shows, Lent
     }
     // How far blame trusts a taking from there: the least trusted is
     // doubted first. What only the model says, and every assumption no
-    // one reviewed (a lent proof too), 0; a measurement or a tied test's run 1; a review 2;
+    // one reviewed (a lent proof too), 0; a measurement or a checker's verdict 1; a review 2;
     // a rule explain wrote 3; Mitra's checker 4. (Rust reads the source
     // of a suspect's taking; a measurement or a review whole is 1 or 2.)
     fn kind(s: Source) -> k: integer {
         match s {
             Source::Model => 0, Source::Link => 0, Source::Path(_) => 0, Source::Shows => 0, Source::Lent => 0,
-            Source::Measurement(_) => 1, Source::Support(_) => 1,
+            Source::Measurement(_) => 1, Source::Ruling(_) => 1,
             Source::Review(_) => 2,
             Source::Written => 3,
             Source::Proof => 4, Source::Named => 4,
@@ -38,7 +38,8 @@ subject blame {
     }
     // Shown by tests/blame.rs: a failed test is blamed before what only
     // the model says, and no diagnosis drops a claim.
-    ensure claims_held: "blame never doubts a claim of the model: a conflict of the model's claims alone is B001, for agree to show, and blames nothing";
+    ensure claims_held: "blame never doubts a claim of the model: a conflict of the model's claims alone is B001, for agree to show, and blames nothing"
+        from (claims_held_runs);
     ensure order: "diagnoses come smallest first; of two as small, the one whose most trusted suspect is less trusted comes first: what only the model says and what no one reviewed, then measurements and tests, reviews, the rules explain wrote, and Mitra's checker last"
         from (kind::in_order, order_runs, trusted_runs);
     ensure minimal: "each diagnosis is a smallest set of suspects whose drop leaves nothing contradicted among the reasons explain kept"

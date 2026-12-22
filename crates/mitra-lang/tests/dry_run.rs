@@ -134,7 +134,6 @@ const NOTES: &str = "subject Notes {
     }
 }";
 
-// mitra: supports search::mc
 #[test]
 fn mc_holds_on_every_path_and_finds_a_counterexample_row() {
     let m = model(&format!("{DISK}{NOTES}"));
@@ -149,7 +148,6 @@ fn mc_holds_on_every_path_and_finds_a_counterexample_row() {
     );
 }
 
-// mitra: supports search::mc
 #[test]
 fn a_promise_rules_paths_out() {
     let promised = DISK.replace(
@@ -179,7 +177,6 @@ fn a_promise_no_path_keeps_is_said() {
 
 // The search for needed promises.
 
-// mitra: supports search::needed
 #[test]
 fn search_finds_a_needed_promise() {
     let text = "environment Clock {
@@ -223,7 +220,6 @@ fn a_claim_no_example_runs_is_said_by_search() {
 
 // Round 2.
 
-// mitra: supports search::steps
 #[test]
 fn steps_find_a_lost_update_among_interleavings() {
     let text = "subject enum Event { ReadA, WriteA, ReadB, WriteB }
@@ -268,7 +264,6 @@ subject Gauge {
     assert!(shown.iter().any(|f| f.contains("needs `Sensor::read()` to give at most 3 ")), "{shown:?}");
 }
 
-// mitra: supports search::never_all_from_samples
 #[test]
 fn search_reaches_a_bound_no_sample_holds_at() {
     let text = "environment Clock { fn now() -> t: integer; }
@@ -371,7 +366,6 @@ fn floor() -> mitra_lang::simulation::Arithmetic {
     mitra_lang::simulation::Arithmetic { division, ..Default::default() }
 }
 
-// mitra: supports simulation::arithmetic
 #[test]
 fn a_sum_past_u8_fails_wraps_or_clamps_as_the_model_says() {
     use mitra_lang::simulation::Overflow::{Clamp, Fail, Wrap};
@@ -391,7 +385,6 @@ fn a_literal_past_its_type_fails_even_where_the_model_wraps() {
     assert!(parse(text).is_err() || !check(&parse(text).unwrap()).is_empty() || !findings_with(text, overflow(Wrap)).is_empty());
 }
 
-// mitra: supports simulation::arithmetic
 #[test]
 fn bounds_follow_the_overflow_setting() {
     use mitra_lang::simulation::Overflow::{Clamp, Fail, Wrap};
@@ -418,7 +411,6 @@ fn wrapping_keeps_a_span_that_goes_around_once() {
     assert_eq!(findings_with(text, overflow(Wrap)), Vec::<String>::new());
 }
 
-// mitra: supports simulation::whole_division
 #[test]
 fn division_rounds_toward_zero_or_down_as_the_model_says() {
     let row = |q: &str, r: &str| {
@@ -436,7 +428,6 @@ fn a_floored_remainder_takes_the_sign_of_the_divisor_in_bounds() {
     assert_ne!(findings(text), Vec::<String>::new());
 }
 
-// mitra: supports simulation::whole_division
 #[test]
 fn machine_division_floors_too() {
     let text = "subject N {\n    fn half(a: i8) -> c: i8 { a / 2 } where {\n        fact (-7) -> -4;\n    }\n}";

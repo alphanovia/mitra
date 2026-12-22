@@ -268,10 +268,12 @@ subject expression {
         from (scoping);
     ensure preservation: "a value an expression gives has the type its check gave it" from (eval::preserved, agreement);
     ensure progress: "an expression that passes its check never gets stuck: it gives a value, or a fault of one of its operations, never one of the evaluator" from (eval::never_stuck, agreement);
-    ensure determinism: "an expression gives the same outcome every time, with the same values";
+    ensure determinism: "an expression gives the same outcome every time, with the same values"
+        from (determinism_runs);
     ensure substitution: "writing one expression in place of a name gives what the other gives with that name standing for the first's value, keeps its type, and catches no name"
         from (substitute::untouched, substitute::gone, substitute::free_names, eval::substituted);
-    ensure sharing: "a let computes its value once, and every read of its name sees that one value";
+    ensure sharing: "a let computes its value once, and every read of its name sees that one value"
+        from (sharing_runs);
     ensure termination: "check, free and substitute always end, each walking a finite tree; eval ends when its reading's apply and bind end";
 }
 

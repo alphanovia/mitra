@@ -34,13 +34,11 @@ mod tests {
         Counter { count, limit }
     }
 
-    // MITRA: supports Counter::bounded
     #[test]
     fn counting_stops_at_the_limit() {
         assert_eq!(c(0, 2).inc().inc().inc(), c(2, 2));
     }
 
-    // MITRA: supports Counter::printable
     #[test]
     fn prints_count_over_limit() {
         assert_eq!(c(1, 2).to_string(), "1/2");

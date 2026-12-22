@@ -30,5 +30,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "3", features = ["json"] }
 
+# The tables of the model's evals blocks, read by tests/evals.rs.
+[dev-dependencies]
+mitra-lang = { path = "../../crates/mitra-lang" }
+mitra-store = { path = "../../crates/mitra-store" }
+
 # Not part of Mitra's own build: an example project of its own.
 [workspace]

@@ -56,7 +56,6 @@ fn int(n: i64) -> Value {
     Value::Int(n.into())
 }
 
-// mitra: supports explain::end_to_end
 #[test]
 fn a_function_called_at_two_points_is_a_table() {
     let store = "measure given Clock::hour(1) -> 9, Clock::hour(2) -> 17 when Day::span(1, 2) then 8 by \"test:a\";\n";

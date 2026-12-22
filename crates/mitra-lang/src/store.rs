@@ -51,8 +51,6 @@ pub fn finding(code: Code, file: &str, line: usize, message: impl Into<String>) 
 pub enum Comment {
     Implements(Path),
     Measures(Path, Vec<Value>, Value),
-    /// `supports a::e`: the test under it shows the ensure `a::e`.
-    Supports(Path),
 }
 
 /// `implements a::b` or `measures a::f (6, 2) -> 3`, after `// mitra:`.
@@ -74,13 +72,6 @@ pub fn read_comment(said: &str, model: &Model) -> Result<Comment, String> {
         p.end().map_err(shown)?;
         return Ok(Comment::Implements(path));
     }
-    if p.eat_word("supports") {
-        let path = Path {
-            names: p.raw_path().map_err(shown)?,
-        };
-        p.end().map_err(shown)?;
-        return Ok(Comment::Supports(path));
-    }
     if p.eat_word("measures") {
         let path = Path {
             names: p.raw_path().map_err(shown)?,
@@ -89,7 +80,7 @@ pub fn read_comment(said: &str, model: &Model) -> Result<Comment, String> {
         p.end().map_err(shown)?;
         return Ok(Comment::Measures(path, takes, gives));
     }
-    Err(format!("`mitra: {said}` is no comment the reader knows: `implements a::b`, `measures a::f (6, 2) -> 3` or `supports a::e`"))
+    Err(format!("`mitra: {said}` is no comment the reader knows: `implements a::b` or `measures a::f (6, 2) -> 3`"))
 }
 
 // ---------------------------------------------------------------- tests run
@@ -645,14 +636,14 @@ fn read_with(
                 Err((code, mut message, failed)) => {
                     // A test a review of an ensure sees, that failed: the
                     // reviewer said it shows the ensure, so it counts
-                    // against it, as a tied test that failed (finding 1).
+                    // against it (finding 1).
                     let ensure = matches!(
                         index.items.get(&said.0),
                         Some(crate::model::Item::Ensure(_))
                     );
                     if let (Some(by), true, true) = (failed, said.1, ensure) {
                         message.push_str(&format!("; it counts against `{}`", said.0));
-                        ledger.supports.push(crate::evidence::Support {
+                        ledger.rulings.push(crate::evidence::Ruling {
                             prop: said.0,
                             by,
                             passed: false,

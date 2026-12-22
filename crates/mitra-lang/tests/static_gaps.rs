@@ -20,7 +20,6 @@ fn findings(text: &str) -> Vec<String> {
         .collect()
 }
 
-// mitra: supports check::cases_made
 #[test]
 fn a_case_no_body_makes_is_said() {
     let text = "subject enum Receipt { Received, Delivered, Read }
@@ -46,7 +45,6 @@ subject Store {
     assert_eq!(findings(&env), Vec::<String>::new());
 }
 
-// mitra: supports check::failures_carried
 #[test]
 fn a_failure_turned_into_a_value_is_said() {
     let base = "environment Llm {
@@ -94,7 +92,6 @@ subject Guard {
     assert_eq!(findings(&carried), Vec::<String>::new());
 }
 
-// mitra: supports check::inputs_read
 #[test]
 fn an_input_never_read_is_said() {
     let text = "subject Server {\n    fn post(store: integer, n: integer) -> r: integer { n + 1 }\n}";

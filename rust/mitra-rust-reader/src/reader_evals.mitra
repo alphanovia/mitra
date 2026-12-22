@@ -1,0 +1,37 @@
+// Evals of the part `reader`: what a test gives Mitra, and what Mitra must
+// say of it. Played on the code by crates/mitra-cli/tests/evals.rs.
+
+subject reader {
+    evals store_ties_scenarios {
+        live Mitra;
+
+        test store_ties_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // At an item, and read before a measure above it; at a bench no code holds.
+            ([("main.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; fn half(a: integer) -> h: integer; }"), ("s.mitra", "measure calc::div (6, 2) -> 3 by \"human:a\"; tie calc::div at \"src/lib.rs/calc/div\";"), ("src/lib.rs", "pub mod calc {\n    pub fn div(a: u32, b: u32) -> u32 { a / b }\n    pub fn mul(a: u32, b: u32) -> u32 { a * b }\n    fn helper() {}\n}\n")], "explain main.mitra --no-test --code src --store s.mitra", "evidence: 1 measurements, 0 reviews, 1 ties", 1),
+            ([("main.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; fn half(a: integer) -> h: integer; }"), ("s.mitra", "tie calc::div at \"lab/bench\";"), ("src/lib.rs", "pub mod calc {\n    pub fn div(a: u32, b: u32) -> u32 { a / b }\n    pub fn mul(a: u32, b: u32) -> u32 { a * b }\n    fn helper() {}\n}\n")], "explain main.mitra --no-test --code src --store s.mitra", "finding[R015]", 0),
+            // Of nothing of the model; at a file not read; at no item of the file.
+            ([("main.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; fn half(a: integer) -> h: integer; }"), ("s.mitra", "tie calc::nothing at \"src/lib.rs/calc/div\";"), ("src/lib.rs", "pub mod calc {\n    pub fn div(a: u32, b: u32) -> u32 { a / b }\n    pub fn mul(a: u32, b: u32) -> u32 { a * b }\n    fn helper() {}\n}\n")], "explain main.mitra --no-test --code src --store s.mitra", "finding[R015]", 1),
+            ([("main.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; fn half(a: integer) -> h: integer; }"), ("s.mitra", "tie calc::div at \"src/main.rs/div\";"), ("src/lib.rs", "pub mod calc {\n    pub fn div(a: u32, b: u32) -> u32 { a / b }\n    pub fn mul(a: u32, b: u32) -> u32 { a * b }\n    fn helper() {}\n}\n")], "explain main.mitra --no-test --code src --store s.mitra", "finding[R015]", 1),
+            ([("main.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; fn half(a: integer) -> h: integer; }"), ("s.mitra", "tie calc::div at \"src/lib.rs/calc/divide\";"), ("src/lib.rs", "pub mod calc {\n    pub fn div(a: u32, b: u32) -> u32 { a / b }\n    pub fn mul(a: u32, b: u32) -> u32 { a * b }\n    fn helper() {}\n}\n")], "explain main.mitra --no-test --code src --store s.mitra", "finding[R015]", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals ties_view_scenarios {
+        live Mitra;
+
+        test ties_view_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // One of two of the model; one of two public items, of three with `--all`; the tie to nothing.
+            ([("main.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; fn half(a: integer) -> h: integer; }"), ("s.mitra", "tie calc::div at \"src/lib.rs/calc/div\"; tie calc::half at \"src/lib.rs/calc/halve\";"), ("src/lib.rs", "pub mod calc {\n    pub fn div(a: u32, b: u32) -> u32 { a / b }\n    pub fn mul(a: u32, b: u32) -> u32 { a * b }\n    fn helper() {}\n}\n")], "ties main.mitra --code src --store s.mitra", "model to code: 1 of 2 items tied", 1),
+            ([("main.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; fn half(a: integer) -> h: integer; }"), ("s.mitra", "tie calc::div at \"src/lib.rs/calc/div\"; tie calc::half at \"src/lib.rs/calc/halve\";"), ("src/lib.rs", "pub mod calc {\n    pub fn div(a: u32, b: u32) -> u32 { a / b }\n    pub fn mul(a: u32, b: u32) -> u32 { a * b }\n    fn helper() {}\n}\n")], "ties main.mitra --code src --store s.mitra", "code to model: 1 of 2 items tied", 1),
+            ([("main.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; fn half(a: integer) -> h: integer; }"), ("s.mitra", "tie calc::div at \"src/lib.rs/calc/div\"; tie calc::half at \"src/lib.rs/calc/halve\";"), ("src/lib.rs", "pub mod calc {\n    pub fn div(a: u32, b: u32) -> u32 { a / b }\n    pub fn mul(a: u32, b: u32) -> u32 { a * b }\n    fn helper() {}\n}\n")], "ties main.mitra --code src --store s.mitra --all", "code to model: 1 of 3 items tied", 1),
+            ([("main.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; fn half(a: integer) -> h: integer; }"), ("s.mitra", "tie calc::div at \"src/lib.rs/calc/div\"; tie calc::half at \"src/lib.rs/calc/halve\";"), ("src/lib.rs", "pub mod calc {\n    pub fn div(a: u32, b: u32) -> u32 { a / b }\n    pub fn mul(a: u32, b: u32) -> u32 { a * b }\n    fn helper() {}\n}\n")], "ties main.mitra --code src --store s.mitra", "fn calc::mul", 1),
+            ([("main.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; fn half(a: integer) -> h: integer; }"), ("s.mitra", "tie calc::div at \"src/lib.rs/calc/div\"; tie calc::half at \"src/lib.rs/calc/halve\";"), ("src/lib.rs", "pub mod calc {\n    pub fn div(a: u32, b: u32) -> u32 { a / b }\n    pub fn mul(a: u32, b: u32) -> u32 { a * b }\n    fn helper() {}\n}\n")], "ties main.mitra --code src --store s.mitra", "finding[R015]", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+}

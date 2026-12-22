@@ -45,7 +45,6 @@ const PRICES: &str = "subject Prices {
     }
 }";
 
-// mitra: supports higher::made_at_functions
 #[test]
 fn each_call_at_a_named_function_is_a_function_of_its_own() {
     let fs = functions(PRICES);
@@ -62,7 +61,6 @@ fn each_call_at_a_named_function_is_a_function_of_its_own() {
     assert!(findings(PRICES).is_empty(), "{:?}", findings(PRICES));
 }
 
-// mitra: supports higher::made_at_functions
 #[test]
 fn a_row_runs_the_function_it_names() {
     let wrong = PRICES.replace("(Prices::with_tax, 2.0) -> 2.88", "(Prices::halve, 2.0) -> 0.6");
@@ -88,7 +86,6 @@ subject Prices {
     }
 }";
 
-// mitra: supports higher::checked_opaque
 #[test]
 fn a_bounded_function_is_known_by_its_contracts_claims() {
     assert!(findings(POSITIVE).is_empty(), "{:?}", findings(POSITIVE));
@@ -111,7 +108,6 @@ fn a_bound_takes_only_a_function_that_fulfils_it() {
     );
 }
 
-// mitra: supports higher::only_called
 #[test]
 fn functions_are_never_compared() {
     let said = refused(
@@ -120,7 +116,6 @@ fn functions_are_never_compared() {
     assert!(said.contains("P022"), "{said}");
 }
 
-// mitra: supports higher::only_called
 #[test]
 fn a_function_is_only_called_or_passed_on() {
     let held = refused(
@@ -135,7 +130,6 @@ fn a_function_is_only_called_or_passed_on() {
     assert!(typed.contains("P023"), "{typed}");
 }
 
-// mitra: supports higher::only_called
 #[test]
 fn only_a_function_input_is_called() {
     let said = refused("subject S { record { } fn call(a: integer) -> q: integer { a(1) } }");
@@ -164,7 +158,6 @@ subject S {
     }
 }";
 
-// mitra: supports higher::generic_inputs
 #[test]
 fn a_generic_function_takes_a_function_over_its_type_parameter() {
     let fs = functions(COUNT);
@@ -182,7 +175,6 @@ fn a_generic_function_takes_a_function_over_its_type_parameter() {
     assert!(findings(COUNT).is_empty(), "{:?}", findings(COUNT));
 }
 
-// mitra: supports higher::generic_inputs
 #[test]
 fn a_row_of_a_generic_function_runs_the_function_it_names_at_its_types() {
     let wrong = COUNT.replace("([1, -2, 3], S::is_pos) -> 2; fact ([true", "([1, -2, 3], S::is_pos) -> 3; fact ([true");
@@ -193,7 +185,6 @@ fn a_row_of_a_generic_function_runs_the_function_it_names_at_its_types() {
     );
 }
 
-// mitra: supports higher::generic_inputs
 #[test]
 fn a_bound_may_name_an_earlier_type_parameter() {
     let bad = COUNT.replace(

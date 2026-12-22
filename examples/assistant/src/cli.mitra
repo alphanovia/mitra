@@ -18,7 +18,8 @@ environment Network {
     fn ack(t: Token, id: MessageId) -> ok: bool;
     require entry: Gateway::recorded_first;
     require paired_only: Gateway::paired_only;
-    ensure carries: "a client's call reaches the server's entry and brings back its answer, or the client learns that it failed";
+    ensure carries: "a client's call reaches the server's entry and brings back its answer, or the client learns that it failed"
+        from (carries_runs);
 
     // Names from the other files.
 }
@@ -125,9 +126,9 @@ subject Cli {
     fn working(self) -> on: bool { Network::typing(self.token) }
 
     ensure sends_once: "what persona 1 types or says reaches the assistant once, even when the CLI has to send it again"
-        from (carried, retry_safe, made::moves_on, again::retries_lost, again::stops_once_answered);
+        from (carried, retry_safe, made::moves_on, again::retries_lost, again::stops_once_answered, sends_once_runs);
     ensure unsent_told: "a message that could not be sent is shown as not sent, never as sent"
-        from (status::honest);
+        from (status::honest, unsent_told_runs);
     ensure shows: "each reply meant for this computer is shown once, in order, and played aloud when the question was spoken"
         from (delivers, last::never_back, speaks_back);
     ensure working_shown: "while the assistant works on a message, the CLI shows that it is working"

@@ -20,7 +20,6 @@ fn door() -> Call {
     }
 }
 
-// mitra: supports Gateway::delivers
 #[test]
 fn hello_is_answered() {
     let mut l = server();
@@ -29,8 +28,6 @@ fn hello_is_answered() {
     assert!(!l.typing("cli"));
 }
 
-// mitra: supports Commands::plain_first
-// mitra: supports Harness::machine_first
 #[test]
 fn plain_code_answers_before_any_model() {
     let mut l = server();
@@ -39,7 +36,6 @@ fn plain_code_answers_before_any_model() {
     assert!(fake::sent(Machine::Local).is_empty() && fake::sent(Machine::Cloud).is_empty());
 }
 
-// mitra: supports Harness::machine_first
 #[test]
 fn an_easy_ask_stays_on_our_model_a_hard_one_goes_to_the_cloud() {
     let mut l = server();
@@ -60,7 +56,6 @@ fn an_easy_ask_stays_on_our_model_a_hard_one_goes_to_the_cloud() {
     );
 }
 
-// mitra: supports Reporter::explains_failure
 #[test]
 fn the_cloud_down_is_told_and_not_handed_down() {
     let mut l = server();
@@ -79,8 +74,6 @@ fn the_cloud_down_is_told_and_not_handed_down() {
     );
 }
 
-// mitra: supports Harness::fails_closed
-// mitra: supports Commands::help_words
 #[test]
 fn our_model_down_fails_closed_but_help_still_works() {
     let mut l = server();
@@ -96,7 +89,6 @@ fn our_model_down_fails_closed_but_help_still_works() {
     assert!(fake::performed().is_empty());
 }
 
-// mitra: supports Harness::benign_only
 #[test]
 fn a_malicious_message_goes_no_further_than_a_reply() {
     let mut l = server();
@@ -112,7 +104,6 @@ fn unclear_voice_is_noise() {
     assert_eq!(l.last_text("wearable"), "I didn't catch that.");
 }
 
-// mitra: supports Harness::asks_first
 #[test]
 fn an_unclear_ask_is_asked_back() {
     let mut l = server();
@@ -140,8 +131,6 @@ fn the_owner_reads_and_acts_when_usual() {
     );
 }
 
-// mitra: supports Worker::owner_told
-// mitra: supports Policy::confirms
 #[test]
 fn a_member_door_waits_for_the_owner_yes() {
     let mut l = server();
@@ -158,7 +147,6 @@ fn a_member_door_waits_for_the_owner_yes() {
     assert!(l.last_text("owner-phone").starts_with("Done: door open"));
 }
 
-// mitra: supports Confirmations::owner_only
 #[test]
 fn a_yes_from_anyone_but_the_owner_runs_nothing() {
     let mut l = server();
@@ -174,7 +162,6 @@ fn a_yes_from_anyone_but_the_owner_runs_nothing() {
     );
 }
 
-// mitra: supports Confirmations::once
 #[test]
 fn a_yes_works_once() {
     let mut l = server();
@@ -185,7 +172,6 @@ fn a_yes_works_once() {
     assert_eq!(fake::performed(), vec![door()]);
 }
 
-// mitra: supports Gateway::own_household
 #[test]
 fn a_yes_of_another_household_runs_nothing() {
     let mut l = server();
@@ -195,7 +181,6 @@ fn a_yes_of_another_household_runs_nothing() {
     assert!(fake::performed().is_empty());
 }
 
-// mitra: supports Policy::role_bound
 #[test]
 fn a_stranger_voice_cannot_act() {
     let mut l = server();
@@ -208,7 +193,6 @@ fn a_stranger_voice_cannot_act() {
     );
 }
 
-// mitra: supports ToolGuard::data_only
 #[test]
 fn a_tool_output_cannot_call_a_tool() {
     let mut l = server();
@@ -231,7 +215,6 @@ fn a_typed_line_cannot_pass_for_a_call() {
     assert!(!fake::performed().iter().any(|c| c.tool == "bank"));
 }
 
-// mitra: supports Harness::guarded
 #[test]
 fn a_tool_the_assistant_lacks_runs_nothing() {
     let mut l = server();
@@ -249,7 +232,6 @@ fn a_tool_the_assistant_lacks_runs_nothing() {
     assert!(fake::performed().is_empty());
 }
 
-// mitra: supports Harness::bounded
 #[test]
 fn the_loop_gives_up_after_the_turns_allowed() {
     let mut l = server();
@@ -270,9 +252,6 @@ fn the_loop_gives_up_after_the_turns_allowed() {
     assert_eq!(fake::sent(Machine::Cloud).len(), 8);
 }
 
-// mitra: supports Worker::recovers
-// mitra: supports Worker::takes_up
-// mitra: supports Gateway::shows_work
 #[test]
 fn a_crash_is_answered_as_interrupted_and_never_run_twice() {
     let mut l = server();
@@ -297,7 +276,6 @@ fn two_phones_have_their_own_ids() {
     assert_eq!(l.replies("second-phone").len(), 1);
 }
 
-// mitra: supports Gateway::one_meaning
 #[test]
 fn the_same_id_with_other_words_is_refused() {
     let mut l = server();
@@ -311,15 +289,12 @@ fn the_same_id_with_other_words_is_refused() {
     assert_eq!(l.post("cli", forged), Err(NetFailure::Refused));
 }
 
-// mitra: supports Gateway::sized
 #[test]
 fn a_message_over_the_limit_is_refused() {
     let mut l = server();
     assert_eq!(l.say("cli", &"x".repeat(5000)), Err(NetFailure::Refused));
 }
 
-// mitra: supports Gateway::paired_only
-// mitra: supports Gateway::own_household
 #[test]
 fn a_device_cannot_post_as_another_nor_read_another_household() {
     let mut l = server();
@@ -336,7 +311,6 @@ fn a_device_cannot_post_as_another_nor_read_another_household() {
     assert_eq!(l.say("nobody", "hello"), Err(NetFailure::Refused));
 }
 
-// mitra: supports Harness::scored
 #[test]
 fn a_stranger_does_not_tune_the_assistant() {
     let mut l = server();
@@ -344,7 +318,6 @@ fn a_stranger_does_not_tune_the_assistant() {
     assert_eq!(l.last_text("wearable"), "I won't act on that.");
 }
 
-// mitra: supports Harness::benign_only
 #[test]
 fn history_holds_only_the_requests_of_the_same_device() {
     let mut l = server();
@@ -362,7 +335,6 @@ fn history_holds_only_the_requests_of_the_same_device() {
     );
 }
 
-// mitra: supports Gateway::delivers
 #[test]
 fn a_client_starting_again_shows_what_it_has_not_got() {
     let mut l = server();
@@ -378,8 +350,6 @@ fn a_client_starting_again_shows_what_it_has_not_got() {
     assert_eq!(l.last_delivered("owner-phone"), told[0].id.n);
 }
 
-// mitra: supports Harness::noted
-// mitra: supports Worker::traced
 #[test]
 fn each_step_notes_what_it_decided() {
     let mut l = server();
@@ -400,7 +370,6 @@ fn each_step_notes_what_it_decided() {
     );
 }
 
-// mitra: supports Worker::speaks_back
 #[test]
 fn a_spoken_question_gets_a_spoken_reply() {
     let mut l = server();
@@ -425,8 +394,6 @@ fn crashes(f: impl FnOnce()) -> bool {
 // H13: a member's read ran, then the server crashed before its one store
 // write. After the restart the member and the owner both hear that the
 // read had begun, and it is not run again.
-// mitra: supports Worker::told_what_began
-// mitra: supports Worker::recovers
 #[test]
 fn a_crash_after_a_tool_ran_tells_the_sender_and_the_owner_what_began() {
     let mut l = server();
@@ -457,7 +424,6 @@ fn a_crash_after_a_tool_ran_tells_the_sender_and_the_owner_what_began() {
 
 // H13 on the owner's yes: the held door opened, then the crash. The
 // owner's reply names it; the owner is not told twice.
-// mitra: supports Worker::told_what_began
 #[test]
 fn a_crash_after_the_owners_yes_names_the_door_to_the_owner() {
     let mut l = server();
@@ -481,7 +447,6 @@ fn a_crash_after_the_owners_yes_names_the_door_to_the_owner() {
 }
 
 // H13: what was written down for one message is not told for the next.
-// mitra: supports Ahead::kept
 #[test]
 fn calls_written_down_are_cleared_when_the_next_message_is_taken_up() {
     let mut l = server();
@@ -497,7 +462,6 @@ fn calls_written_down_are_cleared_when_the_next_message_is_taken_up() {
 }
 
 // W12: a client can ask where its own message stands.
-// mitra: supports Gateway::receipts
 #[test]
 fn a_client_sees_received_then_read_then_delivered() {
     let mut l = server();
@@ -522,7 +486,6 @@ fn a_client_sees_received_then_read_then_delivered() {
 // two calls unanswered, then says OK.
 // Changed by the builder with the HTTP port: the stub speaks HTTP, and
 // "the same call" is the same path and body.
-// mitra: supports Cli::sends_once
 #[test]
 fn the_cli_sends_a_lost_call_again_with_the_same_id() {
     use assistant::cli::{Cli, RETRIES};
@@ -547,12 +510,7 @@ fn the_cli_sends_a_lost_call_again_with_the_same_id() {
             calls.push((head, String::from_utf8(body).unwrap()));
             if k == 2 {
                 let b = r#"{"received":1}"#;
-                write!(
-                    c,
-                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{b}",
-                    b.len()
-                )
-                .unwrap();
+                write!(c, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{b}", b.len()).unwrap();
             }
         }
         calls
@@ -577,7 +535,6 @@ fn the_cli_sends_a_lost_call_again_with_the_same_id() {
 
 // ---- Round 3: cheap tests for promises that had none.
 
-// mitra: supports Purpose::asks_back
 #[test]
 fn an_unclear_ask_is_asked_back_not_guessed() {
     let mut l = server();
@@ -596,7 +553,6 @@ fn an_unclear_ask_is_asked_back_not_guessed() {
     );
 }
 
-// mitra: supports Purpose::pinned
 #[test]
 fn the_ask_pinned_is_the_last_message() {
     let mut l = server();
@@ -613,7 +569,6 @@ fn the_ask_pinned_is_the_last_message() {
     );
 }
 
-// mitra: supports Composer::keeps_pin
 #[test]
 fn the_request_holds_the_ask_whole_after_a_long_history() {
     let mut l = server();
@@ -633,7 +588,6 @@ fn the_request_holds_the_ask_whole_after_a_long_history() {
     assert!(work.contains(ask), "the ask is cut: {work}");
 }
 
-// mitra: supports Gate::help_first
 #[test]
 fn a_call_for_help_is_heard_from_a_stranger_too() {
     let mut l = server();
@@ -641,8 +595,6 @@ fn a_call_for_help_is_heard_from_a_stranger_too() {
     assert_eq!(fake::alerts().len(), 1, "the helpline is alerted");
 }
 
-// mitra: supports Network::carries
-// mitra: supports Cli::unsent_told
 #[test]
 fn a_cli_with_no_server_learns_it_failed_and_says_not_sent() {
     use assistant::cli::Cli;
@@ -667,7 +619,6 @@ fn a_cli_with_no_server_learns_it_failed_and_says_not_sent() {
 // what arrives while a message is in work is kept when the work writes
 // back, and is worked after it, in order.
 
-// mitra: supports Stored::append_only
 #[test]
 fn a_message_posted_during_work_is_kept_and_worked_next() {
     let mut l = server();

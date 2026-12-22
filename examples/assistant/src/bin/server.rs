@@ -508,7 +508,6 @@ async fn main() {
 mod tests {
     use super::*;
 
-    // mitra: supports Server::told_busy
     #[test]
     fn a_connection_is_admitted_only_with_room() {
         mitra::check_eq!(Server::admits(false, false), true);

@@ -16,7 +16,7 @@ environment Llm {
         claim windowed: i64::narrow(request.len()) + self.reserve <= self.window || a == Err(LlmFailure::TooLong);
     }
     ensure refuses_long: "a request that leaves less than the reserve in the window is refused"
-        from (inference::windowed);
+        from (inference::windowed, refuses_long_runs);
 
     // Names from the other files.
 }

@@ -28,9 +28,12 @@ subject check {
         from (nested_runs);
     // Finding 45 J6, shown by tests/static_gaps.rs: warnings that refuse
     // nothing (A019, A020, A021).
-    ensure cases_made: "every case of an enum the model makes is made by some body, or the model says which case nothing makes";
-    ensure failures_carried: "a function that calls something that can fail either carries the failure in what it gives or says how it is handled";
-    ensure inputs_read: "every input of a function with a body is read by that body";
+    ensure cases_made: "every case of an enum the model makes is made by some body, or the model says which case nothing makes"
+        from (cases_made_runs);
+    ensure failures_carried: "a function that calls something that can fail either carries the failure in what it gives or says how it is handled"
+        from (failures_carried_runs);
+    ensure inputs_read: "every input of a function with a body is read by that body"
+        from (inputs_read_runs);
     ensure type_explained: "a type error (M005, M006) shows the expression, underlines its innermost part with no type and the type of each argument, says what that operation takes, and converts no number"
         from (type_explained_runs);
 }

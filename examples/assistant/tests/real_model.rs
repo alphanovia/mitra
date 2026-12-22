@@ -9,7 +9,7 @@
 //! own (`ASSISTANT_OLLAMA_MODEL_CLOUD`). See `ollama.rs` for the rest.
 //!
 //! A model's answers vary with the model, the machine and the build, so
-//! these tests are not tied to the model (`supports`): a flaky test would
+//! these tests play no evals test of the model: a flaky test would
 //! make `mitra explain` contradict and agree in turn. They measure what
 //! a real model does where the fake only plays: the gate's judgement, a
 //! plain task, and an injected page. A small model is more gullible than

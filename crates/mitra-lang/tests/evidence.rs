@@ -73,7 +73,7 @@ fn ledger() -> Ledger {
             review("calc::inputs", "human:ana"),
             review("calc::div", "agent:reviewer"),
         ],
-        supports: vec![],
+        rulings: vec![],
     }
 }
 /// The errors of div's ledger with one change, each as its code and where.
@@ -126,9 +126,9 @@ fn each_error_is_found() {
             Box::new(|l| l.reviews[1].prop = path("calc::div::spec")),
         ),
         (
-            "V009 at supports::0",
+            "V009 at rulings::0",
             Box::new(|l| {
-                l.supports.push(mitra_lang::evidence::Support {
+                l.rulings.push(mitra_lang::evidence::Ruling {
                     prop: path("calc::div::spec"),
                     by: "test:t".to_string(),
                     passed: true,
@@ -170,7 +170,7 @@ fn a_measurement_is_through_a_tie() {
             ties: vec![],
             measurements: vec![m],
             reviews: vec![],
-            supports: vec![],
+            rulings: vec![],
         };
         let errors = check(model, &ledger).into_iter();
         errors
@@ -207,7 +207,7 @@ fn a_measurement_is_through_a_tie() {
             review("stone::drop", "human:ana"),
             review("stone::speed", "human:ana"),
         ],
-        supports: vec![],
+        rulings: vec![],
     };
     let errors: Vec<String> = check(&fall(), &ledger)
         .into_iter()
@@ -236,7 +236,7 @@ fn a_measured_value_outside_its_range() {
         ties: vec![],
         measurements: vec![divided(12, 2, 6), divided(6, 2, 3)],
         reviews: vec![],
-        supports: vec![],
+        rulings: vec![],
     };
     assert_eq!(check(&model, &ledger), vec![]);
 }

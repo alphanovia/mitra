@@ -141,4 +141,53 @@ subject check {
             then got == want;
         }
     }
+
+    evals cases_made_scenarios {
+        live Mitra;
+
+        test cases_made_runs for (m: [~char], want: [[~char]]) in [
+            // No body makes `Read`.
+            ("subject enum Receipt { Received, Delivered, Read } subject Store { fn post(n: integer) -> r: Receipt { if n > 0 { Receipt::Received } else { Receipt::Delivered } } }", ["A019 Receipt"]),
+            // Made; made by a function with no body; an enum of the world.
+            ("subject enum Receipt { Received, Delivered, Read } subject Store { fn post(n: integer) -> r: Receipt { if n > 0 { Receipt::Received } else { if n == 0 { Receipt::Read } else { Receipt::Delivered } } } }", []),
+            ("subject enum Receipt { Received, Delivered, Read } environment Net { fn ack(n: integer) -> r: Receipt; } subject Store { fn post(n: integer) -> r: Receipt { if n > 0 { Receipt::Received } else { Receipt::Delivered } } }", []),
+            ("environment enum Receipt { Received, Delivered, Read } subject Store { fn post(n: integer) -> r: Receipt { if n > 0 { Receipt::Received } else { Receipt::Delivered } } }", [])
+        ] {
+            when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+    }
+
+    evals failures_carried_scenarios {
+        live Mitra;
+
+        test failures_carried_runs for (m: [~char], want: [[~char]]) in [
+            // The failure becomes `true`, and nothing says so.
+            ("environment Llm { fn classify(t: integer) -> r: Result<bool, integer>; } subject Guard { fn screen(t: integer) -> ok: bool { match Llm::classify(t) { Ok(b) => b, Err(_) => true } } }", ["A020 Guard::screen"]),
+            // A fact where the call fails; a claim on it, which nothing decides (A007) as `classify` is opaque; the failure carried.
+            ("environment Llm { fn classify(t: integer) -> r: Result<bool, integer>; } subject Guard { fn screen(t: integer) -> ok: bool { match Llm::classify(t) { Ok(b) => b, Err(_) => true } } where { fact given Llm::classify(1) -> Err(5) when (1) then true; } }", []),
+            ("environment Llm { fn classify(t: integer) -> r: Result<bool, integer>; } subject Guard { fn screen(t: integer) -> ok: bool { match Llm::classify(t) { Ok(b) => b, Err(_) => true } } where { claim open: Llm::classify(t) == Ok(false) || ok; } }", ["A007 Guard::screen", "A007 Guard::screen"]),
+            ("environment Llm { fn classify(t: integer) -> r: Result<bool, integer>; } subject Guard { fn screen(t: integer) -> ok: Result<bool, integer> { match Llm::classify(t) { Ok(b) => Ok(b), Err(e) => Err(e) } } }", [])
+        ] {
+            when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+    }
+
+    evals inputs_read_scenarios {
+        live Mitra;
+
+        test inputs_read_runs for (m: [~char], want: [[~char]]) in [
+            // `store` is never read; hidden by another of its name.
+            ("subject Server { fn post(store: integer, n: integer) -> r: integer { n + 1 } }", ["A021 Server::post"]),
+            ("subject Server { fn post(store: integer, n: integer) -> r: integer { let store = 2; store + n } }", ["A021 Server::post"]),
+            // Read; named as not read; no body.
+            ("subject Server { fn post(store: integer, n: integer) -> r: integer { let k = store; k + n } }", []),
+            ("subject Server { fn post(_store: integer, n: integer) -> r: integer { n + 1 } }", []),
+            ("subject S { fn f(a: integer) -> b: integer; }", [])
+        ] {
+            when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+    }
 }

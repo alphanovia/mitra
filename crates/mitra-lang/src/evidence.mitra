@@ -3,7 +3,7 @@
 // `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
 
 subject record Ledger {
-    measurements: [Measurement], reviews: [Review], supports: [Support], ties: [Tie]
+    measurements: [Measurement], reviews: [Review], rulings: [Ruling], ties: [Tie]
 }
 
 // `by` and `from` are names like any (finding 12c). What the system
@@ -16,8 +16,8 @@ subject record Review {
     prop: Path, from: Option<[Path]>, holds: bool, by: [~char], seeing: [[~char]], pin: Option<[~char]>
 }
 
-// A test tied to an ensure (finding 1).
-subject record Support { prop: Path, by: [~char], passed: bool }
+// What a checker, or a failed test a review saw, says of an ensure.
+subject record Ruling { prop: Path, by: [~char], passed: bool }
 
 subject evidence {
     require checked: check::sound;

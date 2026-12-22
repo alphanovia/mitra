@@ -36,7 +36,6 @@ environment Coder {
 }
 ";
 
-// mitra: supports simulation::named_values
 #[test]
 fn a_given_answers_the_named_value_it_is_written_at() {
     let run = format!("{CODER}subject Factory {{
@@ -57,7 +56,6 @@ fn a_given_answers_the_named_value_it_is_written_at() {
     assert!(found[1].starts_with("finding[A015]: fact 0: `Coder::score(#after)` is given but never called"), "{found:?}");
 }
 
-// mitra: supports simulation::named_values
 #[test]
 fn one_name_is_one_value_and_two_names_two() {
     let same = format!("{CODER}subject s {{
@@ -74,7 +72,6 @@ fn one_name_is_one_value_and_two_names_two() {
     assert!(found[0].starts_with("finding[A002]: fact 0: the body gives #a"), "{found:?}");
 }
 
-// mitra: supports simulation::named_values
 #[test]
 fn a_named_value_of_a_type_parameter_or_an_opaque_record() {
     let text = "environment record Secret;

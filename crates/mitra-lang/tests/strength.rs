@@ -89,7 +89,6 @@ fn x023(e: &mitra_lang::explain::Explanation, at: &str) -> Option<String> {
 }
 const COUNTS: [&str; 2] = ["Timer::twice::even", "Timer::five"];
 
-// mitra: supports explain::strength
 #[test]
 fn proof_measure_scenario_and_two_voices_make_a_promise_strong() {
     let m = model(TIMER);

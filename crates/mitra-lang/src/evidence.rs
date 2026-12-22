@@ -87,15 +87,16 @@ impl Review {
     }
 }
 
-/// A test tied to an ensure (`// mitra: supports a::e` above it, finding
-/// 1): it ran, and passed or not. The ensure is said in words, so the
-/// test measures nothing the model can evaluate: that it shows the
-/// sentence is assumed until someone reviews it, seeing the test.
+/// What a run said of an ensure, whole: a checker outside Mitra, that it
+/// holds or fails (`mitra: holds a::e`, gap 35), or a test a review of
+/// the ensure saw, that failed (finding 1). The ensure is said in words,
+/// so nothing the model can evaluate checks that the run shows it: that
+/// is assumed until someone reviews it, seeing the run.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Support {
-    /// The ensure the test is tied to.
+pub struct Ruling {
+    /// The ensure it is of.
     pub prop: Path,
-    /// The test's voice, `test:name`.
+    /// The run's voice, `checker:name` or `test:name`.
     pub by: String,
     pub passed: bool,
 }
@@ -105,8 +106,8 @@ pub struct Support {
 pub struct Ledger {
     pub measurements: Vec<Measurement>,
     pub reviews: Vec<Review>,
-    /// The tests tied to an ensure, as the report gave them.
-    pub supports: Vec<Support>,
+    /// What checkers, and failed tests a review saw, say of ensures.
+    pub rulings: Vec<Ruling>,
     /// The ties the store writes, `tie a::b at "src/lib.rs/b";`: the
     /// model writes none, and the code's are its `implements` comments.
     pub ties: Vec<Tie>,
@@ -305,14 +306,14 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
             }
         }
     }
-    for (i, s) in ledger.supports.iter().enumerate() {
-        let at = Path::to(&["supports", &i.to_string()]);
+    for (i, s) in ledger.rulings.iter().enumerate() {
+        let at = Path::to(&["rulings", &i.to_string()]);
         if !matches!(index.items.get(&s.prop), Some(Item::Ensure(_))) {
             errors.push(Error {
                 code: V009,
                 at: at.clone(),
                 message: format!(
-                    "`{}` is no ensure: a test is tied to an ensure, what it shows in words",
+                    "`{}` is no ensure: a checker says `holds` or `fails` of an ensure",
                     s.prop
                 ),
             });

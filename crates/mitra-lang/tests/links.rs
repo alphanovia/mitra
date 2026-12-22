@@ -73,7 +73,6 @@ const SOUND: &str = r#"review low::sound holds by "human:ana" seeing "test:sound
 
 /// An unreviewed link is taken by `assumed:link`, once; a require that
 /// names an ensure, by the checker; a require in words, by `model`.
-// mitra: supports explain::leaves_taken
 #[test]
 fn each_link_is_taken_by_its_voice() {
     let m = model();
@@ -94,7 +93,6 @@ fn each_link_is_taken_by_its_voice() {
 
 /// Resting on the evidence and a link no one reviewed: assumed, the
 /// link named. On a require in words too: both named, the fewest.
-// mitra: supports model::links
 #[test]
 fn what_rests_on_a_link_is_assumed() {
     let m = model();
@@ -169,7 +167,6 @@ fn what_rests_on_a_link_is_assumed() {
 /// A review of the link answers it: it is not taken as written, and
 /// what rests on it is explained. One that fails takes it false. A
 /// refused one answers nothing.
-// mitra: supports explain::leaves_taken
 #[test]
 fn a_review_answers_the_link() {
     let m = model();

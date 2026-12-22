@@ -1,0 +1,69 @@
+// Evals of the part `higher`: what a test gives Mitra, and what Mitra must
+// say of it. Played on the code by crates/mitra-cli/tests/evals.rs.
+
+subject higher {
+    evals checked_opaque_scenarios {
+        live Mitra;
+
+        test checked_opaque_runs for (m: [~char], want: [[~char]]) in [
+            // Known by its bound's claims; with no bound, it may give anything.
+            ("contract Positive { fn f(x: integer) -> y: integer; claim above(x: integer): Positive::f(x) >= 1; } subject Prices { record { } fn fee(n: integer) -> c: integer { if n > 1 { n } else { 1 } } impl Positive for fee; fn charged<F: Positive>(f: F, n: integer) -> c: integer { f(n) + 1 } where { claim paid: c >= 2; fact (Prices::fee, 3) -> 4; } }", []),
+            ("contract Positive { fn f(x: integer) -> y: integer; claim above(x: integer): Positive::f(x) >= 1; } subject Prices { record { } fn fee(n: integer) -> c: integer { if n > 1 { n } else { 1 } } impl Positive for fee; fn charged(f: fn(integer) -> integer, n: integer) -> c: integer { f(n) + 1 } where { claim paid: c >= 2; fact (Prices::fee, 3) -> 4; } }", ["A007 Prices::charged"])
+        ] {
+            when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+    }
+
+    evals made_at_functions_scenarios {
+        live Mitra;
+
+        test made_at_functions_runs for (m: [~char], want: [[~char]]) in [
+            // The facts run the function they name.
+            ("subject Prices { record { } fn halve(p: rational) -> q: rational { p / 2.0 } fn twice(f: fn(rational) -> rational, p: rational) -> q: rational { f(f(p)) } where { fact (Prices::halve, 2.0) -> 0.5; } fn four(f: fn(rational) -> rational, p: rational) -> q: rational { twice(f, twice(f, p)) } fn sixteenth(p: rational) -> q: rational { four(halve, p) } where { fact (16.0) -> 1.0; } }", []),
+            ("subject Prices { record { } fn halve(p: rational) -> q: rational { p / 2.0 } fn twice(f: fn(rational) -> rational, p: rational) -> q: rational { f(f(p)) } where { fact (Prices::halve, 2.0) -> 0.6; } fn four(f: fn(rational) -> rational, p: rational) -> q: rational { twice(f, twice(f, p)) } fn sixteenth(p: rational) -> q: rational { four(halve, p) } where { fact (16.0) -> 1.0; } }", ["A002 Prices::twice<Prices.halve>"])
+        ] {
+            when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+    }
+
+    evals generic_inputs_scenarios {
+        live Mitra;
+
+        test generic_inputs_runs for (m: [~char], want: [[~char]]) in [
+            // Made at its types, then at the function its fact names.
+            ("contract Pred<T> { fn holds(x: T) -> b: bool; } subject S { record { } fn is_pos(x: integer) -> b: bool { x > 0 } fn id(x: bool) -> b: bool { x } impl Pred<integer> for is_pos; fn count<T>(xs: [T], p: fn(T) -> bool) -> n: integer { xs.fold(n: 0) { x -> if p(x) { n + 1 } else { n } } } where { fact ([1, -2, 3], S::is_pos) -> 2; fact ([true, false], S::id) -> 1; } fn kept<T, F: Pred<T>>(xs: [T], f: F) -> n: integer { count(xs, f) } where { fact ([1, -2, 3], S::is_pos) -> 2; } }", []),
+            ("contract Pred<T> { fn holds(x: T) -> b: bool; } subject S { record { } fn is_pos(x: integer) -> b: bool { x > 0 } fn id(x: bool) -> b: bool { x } impl Pred<integer> for is_pos; fn count<T>(xs: [T], p: fn(T) -> bool) -> n: integer { xs.fold(n: 0) { x -> if p(x) { n + 1 } else { n } } } where { fact ([1, -2, 3], S::is_pos) -> 2; fact ([true, false], S::id) -> 2; } fn kept<T, F: Pred<T>>(xs: [T], f: F) -> n: integer { count(xs, f) } where { fact ([1, -2, 3], S::is_pos) -> 2; } }", ["A002 S::count<bool><S.id>"])
+        ] {
+            when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+
+        test generic_inputs_bound_runs for (t: [~char], want: [~char]) in [
+            // `id` is no `Pred<integer>`.
+            ("contract Pred<T> { fn holds(x: T) -> b: bool; } subject S { record { } fn is_pos(x: integer) -> b: bool { x > 0 } fn id(x: bool) -> b: bool { x } impl Pred<integer> for is_pos; fn count<T>(xs: [T], p: fn(T) -> bool) -> n: integer { xs.fold(n: 0) { x -> if p(x) { n + 1 } else { n } } } where { fact ([1, -2, 3], S::is_pos) -> 2; fact ([true, false], S::id) -> 1; } fn wrong(xs: [integer]) -> n: integer { kept(xs, id) } fn kept<T, F: Pred<T>>(xs: [T], f: F) -> n: integer { count(xs, f) } where { fact ([1, -2, 3], S::is_pos) -> 2; } }", "P020 1:406")
+        ] {
+            when let got = Mitra::parse_refuses(t);
+            then got == want;
+        }
+    }
+
+    evals only_called_scenarios {
+        live Mitra;
+
+        test only_called_runs for (t: [~char], want: [~char]) in [
+            // Compared, held, given back, called with itself; and what is no function called.
+            ("subject S { record { } fn same(f: fn(integer) -> integer, g: fn(integer) -> integer) -> b: bool { f == g } }", "P022 1:99"),
+            ("subject S { record { } fn h(p: integer) -> q: integer { p } fn keep(a: integer) -> q: integer { let g = h; a } }", "P023 1:97"),
+            ("subject S { record { } fn pick(a: integer) -> f: fn(integer) -> integer { a } }", "P023 1:50"),
+            ("subject S { record { } fn h(p: integer) -> q: integer { p } fn keep(a: integer) -> q: integer { h(h) } }", "P023 1:97"),
+            ("subject S { record { } fn call(a: integer) -> q: integer { a(1) } }", "P024 1:60"),
+            // Called, and passed on.
+            ("subject S { record { } fn on(f: fn(integer) -> integer, a: integer) -> q: integer { f(a) } fn pass(f: fn(integer) -> integer, a: integer) -> q: integer { on(f, a) } }", "")
+        ] {
+            when let got = Mitra::parse_refuses(t);
+            then got == want;
+        }
+    }
+}
