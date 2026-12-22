@@ -217,6 +217,33 @@ pub struct Generate {
     /// Mitra's own (`serde::Serialize`), each a derive macro's path; one
     /// of another crate needs that crate in `[dependencies]` (gap 56).
     pub derives: Vec<String>,
+    /// `[generate.crates.<key>]`: crates written beside the default one,
+    /// each from its own model (gap 46).
+    pub crates: Vec<Crate>,
+    /// The crate of `[generate.crates]` this run writes (`--crate`), none
+    /// for the default one: set by the command, not read here.
+    pub key: Option<String>,
+}
+
+/// One crate of `[generate.crates]`: its model and folder, from the root,
+/// its name (its key when none is given) and its library's kind.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Crate {
+    pub key: String,
+    pub model: String,
+    pub out: String,
+    pub name: Option<String>,
+    pub library: Library,
+}
+
+impl Generate {
+    /// The work folder of the crate this run writes, from the root.
+    pub fn work(&self) -> String {
+        match &self.key {
+            Some(k) => format!(".mitra/generate-{k}"),
+            None => ".mitra/generate".to_string(),
+        }
+    }
 }
 
 /// A Rust library (`rlib`, the default), a static one for other
@@ -253,7 +280,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ),
     ("blame", &["diagnoses", "tries"]),
     ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach", "order", "values"]),
-    ("generate", &["name", "library", "derives"]),
+    ("generate", &["name", "library", "derives", "crates"]),
     ("project", &["exclude", "language"]),
     ("text", &["unicode"]),
     // Its keys are the crates' names.
@@ -466,6 +493,34 @@ pub fn read(text: &str) -> Result<Settings> {
                 ("generate", "library") => {
                     let ways = [("rlib", Library::Rust), ("staticlib", Library::Static), ("cdylib", Library::Dynamic)];
                     s.generate.library = one_of(value, &at, &ways, &fail)?
+                }
+                ("generate", "crates") => {
+                    let shape = "`[generate.crates.<key>]` has `model` and `out`, paths from the root, and may have `name` and `library`: `model = \"model/core.mitra\"`, `out = \"gen/rules\"`".to_string();
+                    let DeValue::Table(all) = value.get_ref() else { return Err(fail(value.span(), shape)) };
+                    for (key, table) in all {
+                        let DeValue::Table(entries) = table.get_ref() else { return Err(fail(table.span(), shape)) };
+                        let mut c = Crate { key: key.get_ref().to_string(), model: String::new(), out: String::new(), name: None, library: Library::Rust };
+                        for (k, v) in entries {
+                            let text = || match v.get_ref() {
+                                DeValue::String(t) if !t.trim().is_empty() => Ok(t.to_string()),
+                                _ => Err(fail(v.span(), shape.clone())),
+                            };
+                            match k.get_ref().as_ref() {
+                                "model" => c.model = text()?,
+                                "out" => c.out = text()?,
+                                "name" => c.name = Some(text()?),
+                                "library" => {
+                                    let ways = [("rlib", Library::Rust), ("staticlib", Library::Static), ("cdylib", Library::Dynamic)];
+                                    c.library = one_of(v, &format!("generate.crates.{}.library", c.key), &ways, &fail)?
+                                }
+                                _ => return Err(fail(k.span(), format!("no key `{}` in `[generate.crates.{}]`: {shape}", k.get_ref(), c.key))),
+                            }
+                        }
+                        if c.model.is_empty() || c.out.is_empty() {
+                            return Err(fail(table.span(), format!("`[generate.crates.{}]` names no `model` or no `out`: {shape}", c.key)));
+                        }
+                        s.generate.crates.push(c);
+                    }
                 }
                 ("generate", "derives") => {
                     let path = |p: &str| !p.is_empty() && p.split("::").all(|s| s.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));

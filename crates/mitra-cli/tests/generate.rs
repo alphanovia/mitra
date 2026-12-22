@@ -1183,6 +1183,31 @@ fn compiled_bodies_read_as_written_by_hand() {
     assert!(text.contains("7 compiled, 0 linked"), "{text}");
 }
 
+/// `[generate.crates.KEY]`: one command writes the default crate and
+/// each listed one, each with its own name, folder and work folder
+/// (ouivibe's 46).
+#[test]
+fn mitra_toml_lists_more_crates() {
+    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("two-crates");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(project.join("core")).unwrap();
+    std::fs::copy(root.join("examples/rules/rules.mitra"), project.join("core/rules.mitra")).unwrap();
+    std::fs::write(project.join("app.mitra"), "subject App {\n    fn main(args: [[~char]]) -> e: Exit { Exit::Success }\n}\n").unwrap();
+    std::fs::write(project.join("mitra.toml"), "[generate.crates.rules]\nmodel = \"core/rules.mitra\"\nout = \"gen/rules\"\nname = \"app-rules\"\n").unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "app.mitra", "--out", "gen/app"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    assert!(text.contains("generate: the crate `rules` of mitra.toml (core/rules.mitra into gen/rules)"), "{text}");
+    assert!(text.contains("the rlib library `app_rules` and no program (7 compiled"), "{text}");
+    assert!(project.join("gen/app/src/bin").exists() && project.join("gen/rules/generate.lock").exists());
+    assert!(project.join(".mitra/generate-rules").exists());
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "core/rules.mitra", "--crate", "other"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(1), "{text}");
+    assert!(text.contains("`--crate other` names no crate of mitra.toml's `[generate.crates]`; it has `rules`"), "{text}");
+}
+
 /// A record holding records, lists of them and enums deeper than the
 /// points go still has points: its least values there. A claim on a
 /// function taking it is a test, not "not run yet" (ouivibe's 49).

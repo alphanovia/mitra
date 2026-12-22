@@ -9,7 +9,7 @@ mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
 mitra trace MODEL [--fn PATH]
 mitra ties MODEL [--code DIR]... [--store FILE] [--all | --missing]
-mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]
+mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--crate KEY] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]
 ```
 
 - `MODEL`: a `.mitra` file of the project. Paths in ties
@@ -340,6 +340,13 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   your tied code is in) by its path from `DIR`, and `generate.lock`
   locks it by its text without those paths: the crate written and its
   lock read the same wherever the folder is checked out.
+- `[generate.crates.KEY]` adds a crate written from another model of the
+  root (`model`, `out`, and `name`, `library`): `mitra generate MODEL
+  --out DIR` writes the default crate, then each listed one, with the
+  run's `--continue`, `--clean`, `--code` and `--store`, and ends as the
+  worst of them (1, then 3, then 0). Each has its own work folder,
+  `.mitra/generate-KEY`; `--crate KEY` writes that crate alone (`--out`
+  defaults to its `out`).
 - `[generate] derives` lists derive macros every record and enum written
   takes besides Mitra's own: `["serde::Serialize", "serde::Deserialize"]`.
   A macro of another crate (the part before `::`) needs that crate in
@@ -703,6 +710,10 @@ system = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]  # explain, 
 name = "wc"            # its name; the project's folder when not said
 library = "rlib"       # its library: "rlib", or also "staticlib" or "cdylib"
 derives = []           # what every record and enum written derives too: ["serde::Serialize", "Hash"]; another crate's must be in [dependencies] (G013)
+[generate.crates.rules] # another crate, from its own model, written by the same command (`--crate rules` writes it alone)
+model = "core/rules.mitra" # its model, from the root
+out = "gen/rules"      # its folder, from the root
+name = "wc-rules"      # its name (its key when not said); `library` as above
 [project]
 language = "rust"      # the language the system is in, whose toolchain runs; only "rust" today
 exclude = []           # what of the root's .mitra files is not read: lines as .gitignore writes them, ["experiments", "/old/*.mitra"]

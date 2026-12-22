@@ -15,7 +15,7 @@
 //!   system so that model and system are checked to match.
 //! - `mitra blame MODEL [...]`: which evidence is wrong, given the model
 //!   explains the system? The diagnoses, the most doubtful first.
-//! - `mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]`:
+//! - `mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--crate KEY] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]`:
 //!   how each function becomes code: compiled, generated, linked to the
 //!   code a tie names, the world, or a test (`plan.rs`), and what Mitra's
 //!   own kernel proves of each claim of a body to compile: proven,
@@ -72,7 +72,7 @@ const USAGE: &str = "usage:
   mitra search MODEL [--keep-givens]
   mitra trace MODEL [--fn PATH]
   mitra ties MODEL [--code DIR]... [--store FILE] [--all | --missing]
-  mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]
+  mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--crate KEY] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]
 
   MODEL      the model, a .mitra file of the project
   --code     a folder of Rust files, read for ties and measuring tests
@@ -156,6 +156,8 @@ struct Given {
     /// to be written instead of compiled; `--compile PATH` gives one back.
     overrides: Vec<String>,
     compiles: Vec<String>,
+    /// `generate --crate KEY`: the crate of `[generate.crates]` to write.
+    krate: Option<String>,
 }
 
 fn arguments(args: &[String]) -> Result<Given, String> {
@@ -187,6 +189,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         overrides: vec![],
         compiles: vec![],
         target: None,
+        krate: None,
     };
     while let Some(flag) = it.next() {
         // The model, before its options or after them (finding 33).
@@ -260,6 +263,13 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             }
             continue;
         }
+        if flag == "--crate" && given.command == "generate" {
+            let v = it.next().ok_or("`--crate` needs the key of a crate of `[generate.crates]`")?.clone();
+            if given.krate.replace(v).is_some() {
+                return Err("`--crate` is given twice".to_string());
+            }
+            continue;
+        }
         if flag == "--clean" && given.command == "generate" {
             if std::mem::replace(&mut given.clean, true) {
                 return Err("`--clean` is given twice".to_string());
@@ -321,8 +331,8 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             "`--no-test` and `--report` together: a report is of tests that ran".to_string(),
         );
     }
-    if given.command == "generate" && !given.plan && given.out.is_none() {
-        return Err("`generate` takes `--plan` (print how each function becomes code) or `--out DIR` (write it)".to_string());
+    if given.command == "generate" && !given.plan && given.out.is_none() && given.krate.is_none() {
+        return Err("`generate` takes `--plan` (print how each function becomes code), or `--out DIR` or `--crate KEY` (write it)".to_string());
     }
     if given.command == "generate" && given.plan && (given.resume || given.clean || given.target.is_some() || !given.overrides.is_empty() || !given.compiles.is_empty()) {
         return Err("`--plan` prints the plan, and writes nothing: with `--out DIR`, it reads only which functions DIR overrides".to_string());
@@ -330,13 +340,13 @@ fn arguments(args: &[String]) -> Result<Given, String> {
     if given.command == "generate" && given.resume && (!given.overrides.is_empty() || !given.compiles.is_empty()) {
         return Err("`--override` and `--compile` change what `--out DIR` writes: give them without `--continue`".to_string());
     }
-    if given.command == "generate" && given.clean && (given.out.is_none() || given.resume) {
+    if given.command == "generate" && given.clean && (given.out.is_none() && given.krate.is_none() || given.resume) {
         return Err("`--clean` starts `--out DIR` again from nothing: give `--out DIR`, and not `--continue`".to_string());
     }
-    if given.command == "generate" && given.resume && given.out.is_none() {
+    if given.command == "generate" && given.resume && given.out.is_none() && given.krate.is_none() {
         return Err("`--continue` goes on with what `--out DIR` wrote: give `--out DIR`".to_string());
     }
-    if given.command == "generate" && given.target.is_some() && given.out.is_none() {
+    if given.command == "generate" && given.target.is_some() && given.out.is_none() && given.krate.is_none() {
         return Err("`--bin` and `--lib` choose what `--out` writes: give `--out DIR`".to_string());
     }
     if given.command == "generate" && (given.report.is_some() || given.no_test) {
@@ -357,12 +367,42 @@ fn arguments(args: &[String]) -> Result<Given, String> {
 }
 
 // mitra: implements cli::run
+/// Each crate of `[generate.crates]`, written after the default one by
+/// the same command (gap 46): `mitra generate MODEL --out OUT --crate KEY`,
+/// with this run's `--continue`, `--clean`, `--code` and `--store`. The
+/// run ends as the worst of them: refused (1), work left (3), written.
+fn other_crates(args: &[String], root: &Path, crates: &[mitra_store::settings::Crate], ended: ExitCode) -> ExitCode {
+    let mut codes = vec![ended];
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("mitra"));
+    for c in crates {
+        let mut child: Vec<String> = vec!["generate".to_string(), root.join(&c.model).display().to_string(), "--out".to_string(), root.join(&c.out).display().to_string(), "--crate".to_string(), c.key.clone()];
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            match a.as_str() {
+                "--continue" if root.join(format!(".mitra/generate-{}", c.key)).exists() => child.push(a.clone()),
+                "--clean" => child.push(a.clone()),
+                "--code" | "--store" => {
+                    child.push(a.clone());
+                    child.extend(it.next().cloned());
+                }
+                _ => {}
+            }
+        }
+        out!("\ngenerate: the crate `{}` of mitra.toml ({} into {})", c.key, c.model, c.out);
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+        let code = std::process::Command::new(&exe).args(&child).status().ok().and_then(|s| s.code()).unwrap_or(1);
+        codes.push(ExitCode::from(u8::try_from(code).unwrap_or(1)));
+    }
+    let worst = |c: &ExitCode| [ExitCode::from(1), ExitCode::from(2), ExitCode::from(3)].iter().position(|w| w == c);
+    codes.into_iter().min_by_key(|c| worst(c).unwrap_or(9)).unwrap_or(ExitCode::SUCCESS)
+}
+
 fn run(args: &[String]) -> Result<ExitCode, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "-h" | "help")) {
         out!("{USAGE}");
         return Ok(ExitCode::SUCCESS);
     }
-    let given = arguments(args)?;
+    let mut given = arguments(args)?;
     let source = read(&given.model)?;
     let shown = given.model.display().to_string();
     let root = project::root(&given.model);
@@ -382,6 +422,23 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             }
         },
     };
+    // `--crate KEY`: a crate of `[generate.crates]`, its name, library,
+    // folder and work folder its own (gap 46).
+    let mut settings = settings;
+    if let Some(key) = given.krate.clone() {
+        let Some(c) = settings.generate.crates.iter().find(|c| c.key == key).cloned() else {
+            let keys: Vec<String> = settings.generate.crates.iter().map(|c| format!("`{}`", c.key)).collect();
+            out!("error: `--crate {key}` names no crate of mitra.toml's `[generate.crates]`; it has {}", if keys.is_empty() { "none".to_string() } else { keys.join(", ") });
+            return Ok(ExitCode::from(1));
+        };
+        settings.generate.name = Some(c.name.clone().unwrap_or(c.key.clone()));
+        settings.generate.library = c.library;
+        settings.generate.key = Some(key);
+        if given.out.is_none() {
+            given.out = Some(root.join(&c.out));
+        }
+    }
+    let settings = settings;
     // A part the model uses and does not declare is read from the
     // project's files that declare it.
     let project = project::project(&root, &given.model, &settings.project.exclude);
@@ -541,7 +598,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         mitra_lang::plan::checked(&mut plan, &mitra_lang::search::mc(&model, &search, None));
         mitra_lang::plan::checked(&mut plan, &mitra_lang::search::search(&model, &search, true));
         if let Some(dir) = given.out.as_ref().filter(|_| !given.plan) {
-            if given.resume && !tasks::started(&root.join(".mitra/generate"), dir) {
+            if given.resume && !tasks::started(&root.join(settings.generate.work()), dir) {
                 out!("error: nothing to continue in {}: run the command without `--continue` first", dir.display());
                 return Ok(ExitCode::from(1));
             }
@@ -561,7 +618,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             if !given.resume {
                 again.push("--continue".to_string());
             }
-            let work = root.join(".mitra/generate");
+            let work = root.join(settings.generate.work());
             if given.clean {
                 // A full restart: the work folder and the crate written.
                 if dir.exists() && !dir.join("generate.lock").exists() {
@@ -768,7 +825,11 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                     ),
                 );
             }
-            return emit_out(m, &p, &view, &root, &settings.generate, &settings.toolchain(), &settings.dependencies, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "));
+            let ended = emit_out(m, &p, &view, &root, &settings.generate, &settings.toolchain(), &settings.dependencies, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "))?;
+            if given.krate.is_some() || settings.generate.crates.is_empty() {
+                return Ok(ended);
+            }
+            return Ok(other_crates(args, &root, &settings.generate.crates, ended));
         }
         // With `--out DIR`: the functions it overrides, said.
         if let Some(dir) = &given.out {
@@ -1639,7 +1700,7 @@ fn emit_out(
     // A function overridden because a check refused its compiled Rust:
     // what the check said, in its task.
     for t in emitted.tasks.iter_mut().filter(|t| !t.draft.is_empty()) {
-        if let Ok(said) = std::fs::read_to_string(root.join(format!(".mitra/generate/overrides/{}.txt", t.id))) {
+        if let Ok(said) = std::fs::read_to_string(root.join(settings.work()).join(format!("overrides/{}.txt", t.id))) {
             t.why = said;
         }
     }
@@ -1756,7 +1817,7 @@ fn emit_out(
     // The crate: in `DIR`, and, while functions are to generate, in the
     // work folder too, where the agents write (the user's layout,
     // 2026-12-19: only checked code reaches `DIR`).
-    let work = root.join(".mitra/generate");
+    let work = root.join(settings.work());
     // What `cargo test` runs on is what `cargo build` checked: one profile
     // (the user's, 2026-12-22).
     let (built, tested) = (mitra_store::settings::Toolchain::profile(&toolchain.build), mitra_store::settings::Toolchain::profile(&toolchain.test));
