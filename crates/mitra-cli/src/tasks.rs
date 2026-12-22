@@ -1324,7 +1324,11 @@ pub fn failures(text: &str, module: &str) -> Vec<(String, String)> {
 /// What the code written is held to besides its facts: the toolchain's
 /// checks (mitra.toml's `[toolchain]`), each a command to run on it.
 fn checked_by(toolchain: &Toolchain) -> String {
-    match toolchain.checks.is_empty() {
+    // What binds the code, and what does not (ouivibe's 52, the user's:
+    // comments are no part of the trust contract, never parsed).
+    let binds = "What binds the code is the model's facts, claims and evals, each checked; its comments guide you and are checked by nothing. Where a comment says more than they do (a text to write, a limit), keep to it exactly, and say so: what it asks that nothing checks is worth a fact in the model.\n\n";
+    binds.to_string()
+        + &match toolchain.checks.is_empty() {
         true => String::new(),
         false => format!(
             "Rust is held to the checks of `[toolchain.{}]` (mitra.toml), as the code Mitra writes is: {}. Run them in the crate before `--continue`; what one says of your file fails the task.\n\n",

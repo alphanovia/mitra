@@ -1255,6 +1255,8 @@ fn a_record_of_records_has_points() {
     let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/backlog__count.md")).unwrap();
     assert!(task.contains("`mitra_facts::backlog__count__claim_never_negative`"), "{task}");
     assert!(!task.contains("not run yet"), "{task}");
+    // What binds is said; comments are guidance, never parsed (ouivibe's 52).
+    assert!(task.contains("What binds the code is the model's facts, claims and evals, each checked; its comments guide you and are checked by nothing."), "{task}");
 }
 
 /// `[generate] derives` puts its macros on every type written, the
