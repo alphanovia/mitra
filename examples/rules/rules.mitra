@@ -1,0 +1,34 @@
+// Rules a product keeps, each a body Mitra compiles: no code is tied.
+// The shapes of ouivibe's compile report (2026-12-22): the Rust they
+// compile to must read as a person writes it, and run as fast.
+
+subject enum Level { NoAccess, ReadOnly, ReadWrite }
+subject enum Status { Open, Landed, Closed }
+subject record Item { id: i64, status: Status, version: i64, text: [~char] }
+subject record File { path: [~char] }
+subject record Change { id: i64, status: Status, files: [File] }
+
+subject Store {
+    record { items: [Item], changes: [Change] }
+
+    // The latest item with this id.
+    fn find(self, id: i64) -> v: Option<Item> {
+        self.items.fold(f: None) { x -> if x.id == id { Some(x) } else { f } }
+    }
+
+    // A later landed change touches a file this one touches.
+    fn overlaid(self, q: Change) -> ok: bool {
+        self.changes.any { x -> x.id > q.id && x.status == Status::Landed && x.files.any { f -> q.files.any { g -> g.path == f.path } } }
+    }
+
+    fn rank(l: Level) -> n: i64 { match l { NoAccess => 0, ReadOnly => 1, ReadWrite => 2 } }
+
+    // The highest rank in a list.
+    fn highest(ls: [Level]) -> m: i64 {
+        ls.fold(m: 0) { l -> if rank(l) > m { rank(l) } else { m } }
+    }
+
+    fn may_write(s: Status, l: Level) -> ok: bool {
+        match s { Open => l == Level::ReadWrite, Landed => false, Closed => false }
+    }
+}

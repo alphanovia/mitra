@@ -1737,10 +1737,6 @@ fn emit_out(
     // The Rust Mitra writes, formatted as the toolchain formats: the
     // checks hold it as they hold the agents' code.
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot write {}: {e}", dir.display()))?;
-    // Formatted where the work crate is checked (under the root), so the
-    // formatter reads the configuration `cargo fmt --check` reads there.
-    let format = |text: &str| tasks::formatted(root, toolchain, text);
-    let rust = format(&emitted.rust)?;
     let mut crates = vec![dir.to_path_buf()];
     if !emitted.tasks.is_empty() || !outcomes.is_empty() {
         crates.push(work.join("crate"));
@@ -1748,17 +1744,24 @@ fn emit_out(
     // `Cargo.toml` is a task too (the user's, 2026-12-19): the agent may
     // adapt it within mitra.toml's `[dependencies]`; `tasks` writes it.
     for at in &crates {
+        // Formatted where that crate is checked, so the formatter reads
+        // the configuration `cargo fmt --check` reads there (DIR may be
+        // outside the root, the work crate is under it).
+        std::fs::create_dir_all(at).map_err(|e| format!("cannot write {}: {e}", at.display()))?;
+        let format = |text: &str| tasks::formatted(at, toolchain, text);
+        let rust = format(&emitted.rust)?;
         write(&at.join("src/lib.rs"), &rust)?;
         for (program, entry, call) in &programs {
             // `Exit` tied to the user's own type: its variants read here.
+            let call = call.replace('$', &library);
             let ended = match ties.contains_key("Exit") {
-                false => format!("mitra_std::exit_code({library}::{call}(&args))"),
+                false => format!("mitra_std::exit_code({call}(&args))"),
                 true => format!(
-                    "match {library}::{call}(&args) {{\n        {library}::Exit::Success => std::process::ExitCode::SUCCESS,\n        {library}::Exit::Failure(code) => std::process::ExitCode::from(code),\n    }}"
+                    "match {call}(&args) {{\n        {library}::Exit::Success => std::process::ExitCode::SUCCESS,\n        {library}::Exit::Failure(code) => std::process::ExitCode::from(code),\n    }}"
                 ),
             };
             let text = format!(
-                "// Written by `mitra generate` from the model: change the model, not this file.\n// The program whose entry is `{entry}`.\n\n#[allow(unused_imports)]\nuse {library}::*;\n\nfn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    {ended}\n}}\n"
+                "// Written by `mitra generate` from the model: change the model, not this file.\n// The program whose entry is `{entry}`.\n\nfn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    {ended}\n}}\n"
             );
             write(&at.join(format!("src/bin/{program}.rs")), &format(&text)?)?;
         }
@@ -1979,7 +1982,8 @@ fn blocks_of(said: &str) -> Vec<String> {
 /// The function compiled from a body that a check's fault in
 /// `src/lib.rs` is in: the method around its line, in its type's `impl`.
 fn owner(lib: &str, block: &str, compiled: &[(String, String, String)]) -> Option<String> {
-    let at = block.find("src/lib.rs:")? + "src/lib.rs:".len();
+    // A formatter's diff is of Mitra's formatting, no function's code.
+    let at = block.find("--> src/lib.rs:")? + "--> src/lib.rs:".len();
     let line: usize = block[at..].chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok()?;
     let lines: Vec<&str> = lib.lines().collect();
     let above = &lines[..line.min(lines.len())];

@@ -248,7 +248,9 @@ pub fn run(
     crates: &Crates,
 ) -> Result<Done, String> {
     let mut lock = read_lock(dir);
-    let mods: String = tasks.iter().map(|t| format!("pub mod {};\n", t.id)).collect();
+    // Named by the task's id, the model's path (`wc__lines`): not Rust's
+    // snake case, said so on each.
+    let mods: String = tasks.iter().map(|t| format!("#[allow(non_snake_case)]\npub mod {};\n", t.id)).collect();
     let mods = format!("// Written by `mitra generate`: the functions to generate, a file each.\n{mods}");
     std::fs::create_dir_all(work).map_err(|e| format!("cannot write {}: {e}", work.display()))?;
     let mods = formatted(work, crates.toolchain, &mods).unwrap_or(mods);

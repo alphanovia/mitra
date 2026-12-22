@@ -116,6 +116,10 @@ struct Cx<'a> {
     draft: Option<String>,
     /// The functions compiled from their body, as `Emitted::compiled`.
     compiled: Vec<(String, String, String)>,
+    /// Names owned where they are bound and read once: moved, not
+    /// cloned (a fold's carried value, ouivibe's compile report 1). By
+    /// their place in `scope`.
+    moved: BTreeSet<usize>,
 }
 
 impl Cx<'_> {
@@ -124,8 +128,9 @@ impl Cx<'_> {
     fn copied(&self, t: &Type) -> bool {
         match t {
             Type::Truth | Type::Machine(_) | Type::Byte => true,
-            Type::Record(r) if r.name.is_empty() => r.fields.is_empty(),
+            Type::Record(r) if r.name.is_empty() => r.fields.iter().all(|(_, t)| self.copied(t)),
             Type::Record(r) => self.copies.contains(&r.name),
+            Type::Enum(e) if e.name == "Option" || e.name == "Result" => e.args.iter().all(|t| self.copied(t)),
             Type::Enum(e) => self.copies.contains(&e.name),
             _ => false,
         }
@@ -263,7 +268,7 @@ pub fn emit(
             }
         }
     }
-    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], evals: vec![], lends, judged, scope: vec![], copies: BTreeSet::new(), overrides: BTreeSet::new(), draft: None, compiled: vec![] };
+    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], evals: vec![], lends, judged, scope: vec![], copies: BTreeSet::new(), overrides: BTreeSet::new(), draft: None, compiled: vec![], moved: BTreeSet::new() };
     cx.overrides = plan.steps.iter().filter(|s| s.overridden.is_some()).map(|s| s.path.clone()).collect();
     // The model's types tied to a type of your code that is `Copy`.
     for part in &model.parts {
@@ -278,6 +283,45 @@ pub fn emit(
             }
         }
     }
+    // The model's own records and enums that can be `Copy` (every value
+    // they hold is) and `Eq` (every value they hold is, and none is your
+    // type): derived so, read where they are, never cloned (ouivibe's
+    // compile report 3).
+    let mut eqs: BTreeSet<String> = BTreeSet::new();
+    loop {
+        let before = (cx.copies.len(), eqs.len());
+        for part in model.parts.iter().filter(|p| !std_part(p)) {
+            let tied = |n: &str| match n == part.name {
+                true => cx.linked(&part.name).is_some(),
+                false => cx.linked(&Path::to(&[&part.name, crate::model::own(n)]).to_string()).is_some(),
+            };
+            let mut found: Vec<(String, bool, bool)> = vec![];
+            for r in part.records.iter().filter(|r| r.params.is_empty() && !tied(&r.name)) {
+                let Some(fields) = r.fields.as_ref().filter(|fs| !fs.iter().any(|(n, _)| n == crate::model::REST)) else { continue };
+                found.push((r.name.clone(), fields.iter().all(|(_, t)| cx.copied(t)), fields.iter().all(|(_, t)| is_eq(t, &eqs))));
+            }
+            for e in part.enums.iter().filter(|e| e.params.is_empty() && !tied(&e.name)) {
+                let held: Vec<&Type> = e.variants.iter().flat_map(|(_, ts)| ts.iter()).collect();
+                found.push((e.name.clone(), held.iter().all(|t| cx.copied(t)), held.iter().all(|t| is_eq(t, &eqs))));
+            }
+            for (n, copy, eq) in found {
+                if copy {
+                    cx.copies.insert(n.clone());
+                }
+                if eq {
+                    eqs.insert(n);
+                }
+            }
+        }
+        if (cx.copies.len(), eqs.len()) == before {
+            break;
+        }
+    }
+    let derives = |cx: &Cx, n: &str| {
+        let copy = if cx.copies.contains(n) { "Copy, " } else { "" };
+        let eq = if eqs.contains(n) { ", Eq" } else { "" };
+        format!("#[derive(Clone, {copy}Debug, PartialEq{eq})]")
+    };
     let mut out = String::new();
     let mut todo: Vec<Task> = vec![];
     let mut body = String::new();
@@ -368,10 +412,10 @@ pub fn emit(
             // it is made `Id { 0: x }`, which Rust reads as `Id(x)`.
             if crate::simulation::positional(r.fields.iter().flatten().map(|(n, _)| n.as_str())) {
                 let holds: Vec<String> = r.fields.iter().flatten().map(|(_, t)| format!("pub {}", ty(&mut cx, t))).collect();
-                body.push_str(&format!("#[derive(Clone, Debug, PartialEq)]\npub struct {}{params}({});\n\n", cx.name(&r.name), holds.join(", ")));
+                body.push_str(&format!("{}\npub struct {}{params}({});\n\n", derives(&cx, &r.name), cx.name(&r.name), holds.join(", ")));
                 continue;
             }
-            body.push_str(&format!("#[derive(Clone, Debug, PartialEq)]\npub struct {}{params} {{\n{}}}\n\n", cx.name(&r.name), fields.concat()));
+            body.push_str(&format!("{}\npub struct {}{params} {{\n{}}}\n\n", derives(&cx, &r.name), cx.name(&r.name), fields.concat()));
         }
         for e in &part.enums {
             own |= e.name == part.name;
@@ -402,7 +446,7 @@ pub fn emit(
                     (false, None) => variants.push_str(&format!("    {v}({}),\n", ts.join(", "))),
                 }
             }
-            body.push_str(&format!("#[derive(Clone, Debug, PartialEq)]\npub enum {}{params} {{\n{variants}}}\n\n", cx.name(&e.name)));
+            body.push_str(&format!("{}\npub enum {}{params} {{\n{variants}}}\n\n", derives(&cx, &e.name), cx.name(&e.name)));
         }
         // Its functions: those a contract asks in that contract's impl.
         let in_impl: BTreeMap<&str, &str> = part.implements.iter().flat_map(|i| i.functions.iter().map(move |f| (f.as_str(), i.contract.as_str()))).collect();
@@ -472,7 +516,7 @@ pub fn emit(
         // the checks do not hold it, as it is no code of the product.
         if !oracles.is_empty() {
             let text: String = oracles.iter().map(|it| written("pub ", it)).collect();
-            body.push_str(&format!("/// The bodies of the model's functions overridden: what their code must give.\n#[cfg(test)]\n#[allow(clippy::all, clippy::pedantic)]\nimpl {rust} {{\n{text}}}\n\n"));
+            body.push_str(&format!("/// The bodies of the model's functions overridden: what their code must give.\n#[cfg(test)]\n#[allow(non_snake_case, clippy::all, clippy::pedantic)]\nimpl {rust} {{\n{text}}}\n\n"));
         }
         // The tests of its evals blocks: functions of tests only.
         if !tests_impl.is_empty() {
@@ -500,13 +544,11 @@ pub fn emit(
     }
 
     out.push_str("// Written by `mitra generate` from the model: change the model, not this file.\n");
-    out.push_str(
-        "#![allow(non_snake_case, non_camel_case_types)]\n\n",
-    );
-    // What the crate stands on, for Mitra's code and the agents' alike:
-    // a crate that needs none of it (only types tied to your code) does
-    // not use it.
-    out.push_str("#[allow(unused_imports)]\nuse mitra_std::*;\n\n");
+    out.push('\n');
+    // What the crate stands on: mitra-std's items its code names, and no
+    // other (the whole of it, `*`, would be an import some crates leave
+    // unused). Placed when the rest is written.
+    let imports_at = out.len();
     for (file, module) in &modules {
         out.push_str(&format!("#[path = \"{root}/{file}\"]\nmod {module};\n"));
     }
@@ -518,7 +560,7 @@ pub fn emit(
         out.push_str("// The functions and types to generate: each its own file, `src/generated/ID.rs`.\nmod generated;\n");
         let facts: Vec<&(String, String, String)> = todo.iter().flat_map(|t| &t.facts).collect();
         if !facts.is_empty() {
-            out.push_str("\n// The facts of the functions to generate, as tests.\n#[cfg(test)]\nmod mitra_facts {\n    use super::*;\n");
+            out.push_str("\n// The facts of the functions to generate, as tests.\n#[cfg(test)]\n#[allow(non_snake_case)] // each test named by its task, `ID__N`: `Wc::lines` is `wc__lines`\nmod mitra_facts {\n    use super::*;\n");
             for (name, code, _) in facts {
                 out.push_str(&format!("\n    #[test]\n    fn {name}() {{\n        {code}\n    }}\n"));
             }
@@ -528,7 +570,7 @@ pub fn emit(
     let links: Vec<Task> = std::mem::take(&mut cx.checks);
     let tests: Vec<&(String, String, String)> = links.iter().flat_map(|t| &t.facts).collect();
     if !tests.is_empty() {
-        out.push_str("\n// The facts and claims of the functions linked to your code, as tests of it.\n#[cfg(test)]\nmod mitra_links {\n    use super::*;\n");
+        out.push_str("\n// The facts and claims of the functions linked to your code, as tests of it.\n#[cfg(test)]\n#[allow(non_snake_case)] // each test named by its task, `ID__N`: `Wc::lines` is `wc__lines`\nmod mitra_links {\n    use super::*;\n");
         for (name, code, _) in tests {
             out.push_str(&format!("\n    #[test]\n    fn {name}() {{\n        {code}\n    }}\n"));
         }
@@ -537,7 +579,7 @@ pub fn emit(
     let evals: Vec<Task> = std::mem::take(&mut cx.evals);
     let tests: Vec<&(String, String, String)> = evals.iter().flat_map(|t| &t.facts).collect();
     if !tests.is_empty() {
-        out.push_str("\n// The tests of the evals blocks, each on the world its block plays.\n#[cfg(test)]\nmod mitra_evals {\n    use super::*;\n");
+        out.push_str("\n// The tests of the evals blocks, each on the world its block plays.\n#[cfg(test)]\n#[allow(non_snake_case)] // each test named by its task, `ID__N`: `Wc::lines` is `wc__lines`\nmod mitra_evals {\n    use super::*;\n");
         for (name, code, _) in tests {
             out.push_str(&format!("\n    #[test]\n    fn {name}() {{\n        {code}\n    }}\n"));
         }
@@ -548,13 +590,123 @@ pub fn emit(
         .iter()
         .map(|entry| {
             let (part, f) = entry.rsplit_once("::").unwrap_or(("", entry));
-            (entry.clone(), format!("{}::{}", cx.name(part), ident(f)))
+            // On your type, `main` is a function of the `{Part}Model`
+            // trait: named through it (`$` the library's name).
+            let rust = cx.name(part);
+            match cx.linked(part).is_some() && cx.model.parts.iter().any(|p| p.name == part && p.records.iter().any(|r| r.name == part)) {
+                true => (entry.clone(), format!("<$::{rust} as $::{rust}Model>::{}", ident(f))),
+                false => (entry.clone(), format!("$::{rust}::{}", ident(f))),
+            }
         })
         .collect();
+    // What the code built names, and what only its tests name: imported
+    // for tests only (`use super::*` takes them into each test module).
+    let (built, tests) = split_tests(&out[imports_at..]);
+    let imports = std_imports(&built);
+    let only_tests: Vec<&str> = std_imports(&tests).into_iter().filter(|i| !imports.contains(i)).collect();
+    let mut head = String::new();
+    if !imports.is_empty() {
+        head.push_str(&format!("use mitra_std::{{{}}};\n", imports.join(", ")));
+    }
+    if !only_tests.is_empty() {
+        head.push_str(&format!("#[cfg(test)]\nuse mitra_std::{{{}}};\n", only_tests.join(", ")));
+    }
+    if !head.is_empty() {
+        out.insert_str(imports_at, &format!("{head}\n"));
+    }
     Emitted { rust: out, mains, refused: cx.refused, tasks: todo, links, evals, compiled: cx.compiled }
 }
 
 const STD_CONTRACTS: [&str; 3] = ["Stdio", "Fs", "Clock"];
+
+/// The code of `text` outside its `#[cfg(test)]` items, and inside them.
+fn split_tests(text: &str) -> (String, String) {
+    let (mut built, mut tests) = (String::new(), String::new());
+    let mut rest = text;
+    while let Some(k) = rest.find("#[cfg(test)]") {
+        built.push_str(&rest[..k]);
+        let item = &rest[k..];
+        // The item ends at the brace that closes its first one, strings
+        // read as strings.
+        let (mut depth, mut quoted, mut escaped, mut end) = (0i64, false, false, item.len());
+        for (i, c) in item.char_indices() {
+            match (quoted, escaped, c) {
+                (true, true, _) => escaped = false,
+                (true, false, '\\') => escaped = true,
+                (true, false, '"') => quoted = false,
+                (true, ..) => {}
+                (false, _, '"') => quoted = true,
+                (false, _, '{') => depth += 1,
+                (false, _, '}') => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = i + 1;
+                        break;
+                    }
+                }
+                (false, _, ';') if depth == 0 => {
+                    end = i + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        tests.push_str(&item[..end]);
+        rest = &item[end..];
+    }
+    built.push_str(rest);
+    (built, tests)
+}
+
+/// The items of mitra-std that `text` names, to import by name: a type
+/// or a function where the text names it (not after `.` or `::`, a
+/// function before `(`), a trait where its method is called; none the
+/// text itself defines.
+fn std_imports(text: &str) -> Vec<&'static str> {
+    const TYPES: [&str; 10] = ["BigInt", "BigRational", "Exit", "IoError", "Stdio", "Fs", "Clock", "Terminal", "Disk", "SystemClock"];
+    const FNS: [&str; 7] = ["exit_code", "place", "at", "join", "items", "walk", "world"];
+    const TRAITS: [(&str, &str); 5] = [("Decoded", "decoded"), ("At", "at_place"), ("Joined", "joined"), ("Items", "items"), ("Walk", "walk")];
+    let named = |name: &str, call: bool| {
+        text.match_indices(name).any(|(k, _)| {
+            let before = text[..k].chars().next_back();
+            let after = text[k + name.len()..].chars().next();
+            let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+            let qualified = text[..k].ends_with('.') || text[..k].ends_with("::");
+            !word(before) && !word(after) && !qualified && (!call || after == Some('(') || (name == "world" && text[k..].starts_with("world::")))
+        })
+    };
+    let defined = |name: &str| ["pub struct ", "pub enum ", "pub trait ", "pub fn "].iter().any(|d| text.contains(&format!("{d}{name}"))) || text.contains(&format!(" as {name};"));
+    let mut out: Vec<&str> = vec![];
+    out.extend(TYPES.iter().filter(|t| named(t, false) && !defined(t)));
+    out.extend(FNS.iter().filter(|f| named(f, true) && !defined(f)));
+    out.extend(TRAITS.iter().filter(|(_, m)| text.contains(&format!(".{m}("))).map(|(t, _)| *t).filter(|t| !defined(t)));
+    // A contract of std's, whose methods a value of its real
+    // environment is called by (`io.write(…)` on a `Terminal`).
+    for (contract, real, only) in [("Stdio", "Terminal", ["read_all", "write_error"]), ("Fs", "Disk", ["", ""]), ("Clock", "SystemClock", ["now", ""])] {
+        let used = named(real, false) || only.iter().any(|m| !m.is_empty() && text.contains(&format!(".{m}(")));
+        if used && !out.contains(&contract) && !defined(contract) {
+            out.push(contract);
+        }
+    }
+    out.sort_by_key(|n| (n.chars().next().is_some_and(char::is_uppercase), n.to_string()));
+    out.dedup();
+    out
+}
+
+/// Whether a value of `t` is `Eq` in the Rust written: no rational (a
+/// `BigRational` is, but its `Eq` is the model's), no function, and of
+/// the model's records and enums, those `eqs` holds.
+fn is_eq(t: &Type, eqs: &BTreeSet<String>) -> bool {
+    match t {
+        Type::Truth | Type::Int | Type::Machine(_) | Type::Byte | Type::Char => true,
+        Type::Seq(i) | Type::Encoded(i) => is_eq(i, eqs),
+        Type::Record(r) if r.name.is_empty() => r.fields.iter().all(|(_, t)| is_eq(t, eqs)),
+        Type::Record(r) => eqs.contains(&r.name),
+        Type::Enum(e) if e.name == "Option" || e.name == "Result" => e.args.iter().all(|t| is_eq(t, eqs)),
+        Type::Enum(e) => eqs.contains(&e.name),
+        _ => false,
+    }
+}
 
 fn holds(t: &Type, name: &str) -> bool {
     match t {
@@ -587,7 +739,15 @@ fn ident(n: &str) -> String {
 }
 
 fn labelled_name(labels: &[String]) -> String {
-    format!("L_{}", labels.join("_"))
+    let camel: String = labels
+        .iter()
+        .flat_map(|l| l.split('_'))
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
+        })
+        .collect();
+    format!("Labelled{camel}")
 }
 
 fn machine(m: &Machine) -> String {
@@ -1581,6 +1741,9 @@ fn named(cx: &Cx, n: &str) -> R {
         return r("self.clone()".to_string(), POST);
     }
     let id = ident(n);
+    if cx.scope.iter().rposition(|(m, _, _)| m == n).is_some_and(|k| cx.moved.contains(&k)) {
+        return r(id, POST);
+    }
     match cx.bound(n) {
         Some((Some(t), true)) if cx.copied(&t) => r(format!("*{id}"), UNARY),
         Some((Some(t), false)) if cx.copied(&t) => r(id, POST),
@@ -2074,6 +2237,23 @@ fn rx(cx: &mut Cx, e: &Expression<Op>) -> R {
                     }
                 }
             }
+            // `fold(f: None) { x -> if p { Some(x) } else { f } }`: the
+            // last item such that `p`, found from the end (ouivibe's
+            // compile report 1): `p` is run on the items after it only.
+            if let ([c], Expression::Apply(Op::If, three), Some(Expression::Apply(Op::Variant(none, _), _)), true) =
+                (carried, &b.body, args.get(1).map(|a| &a.body), lent)
+            {
+                let some = |e: &Expression<Op>| matches!(e, Expression::Apply(Op::Variant(o, k), inner) if o.name == "Option" && o.variants.get(*k).is_some_and(|(v, _)| v == "Some") && matches!(inner.first().map(|i| &i.body), Some(Expression::Name(n)) if n == x));
+                let none_start = none.name == "Option" && init.ends_with("None");
+                if let (true, [p, then, other]) = (none_start, &three[..]) {
+                    if some(&then.body) && matches!(&other.body, Expression::Name(n) if n == c) && !mentions(&p.body, c) {
+                        let test = ex(cx, &p.body);
+                        cx.scope.truncate(mark);
+                        let at = args.first().and_then(|a| place(cx, &a.body)).map(|p| p.at).unwrap_or_default();
+                        return r(format!("{at}.iter().rev().find(|{}| {test}).cloned()", ident(x)), POST);
+                    }
+                }
+            }
             // `match found { Some(_) => found, None => … }` (a first match):
             // once found, kept; the walk stops.
             let stops = match (carried, &b.body) {
@@ -2090,10 +2270,19 @@ fn rx(cx: &mut Cx, e: &Expression<Op>) -> R {
                 }
                 _ => false,
             };
+            let from = cx.scope.len();
             bind_carried(cx, carried, init_type.clone());
+            // Each carried value is taken out of `carried` at each step:
+            // read once, it is moved into the next, not cloned.
+            for (k, c) in carried.iter().enumerate() {
+                if uses(&b.body, c) <= 1 {
+                    cx.moved.insert(from + k);
+                }
+            }
             let pattern = carried_pattern(cx, args.get(1), carried, &b.body);
             let body_type = type_of(cx, &b.body);
             let body = ex(cx, &b.body);
+            cx.moved.retain(|k| *k < from);
             cx.scope.truncate(mark);
             let x = if mentions(&b.body, x) { ident(x) } else { "_".to_string() };
             let stop = if stops { "if carried.is_some() { break; } " } else { "" };
@@ -2184,6 +2373,41 @@ fn place(cx: &Cx, e: &Expression<Op>) -> Option<Place> {
         Expression::Name(n) => Some(Place { at: ident(n), lent: cx.bound(n).is_some_and(|(_, lent)| lent) }),
         Expression::Apply(Op::Field(f), args) if args.len() == 1 => place(cx, &args[0].body).map(|p| Place { at: format!("{}.{}", p.at, ident(f)), lent: false }),
         _ => None,
+    }
+}
+
+/// How many times `e` takes the name `n` by value on one path: a read
+/// inside a function made there (a closure, an arm) counted as many; a
+/// condition's reads that only look (a field, a length, a comparison)
+/// not at all, as the condition is done before its branch moves it; of
+/// two branches, the one that takes more.
+fn uses(e: &Expression<Op>, n: &str) -> usize {
+    match e {
+        Expression::Apply(Op::If, three) if three.len() == 3 && three.iter().all(|a| a.binds.is_empty()) => {
+            consumed(&three[0].body, n) + uses(&three[1].body, n).max(uses(&three[2].body, n))
+        }
+        Expression::Name(m) => usize::from(m == n),
+        Expression::Apply(_, args) => args
+            .iter()
+            .map(|a| match (a.binds.iter().any(|b| b == n), a.binds.is_empty()) {
+                (true, _) => 0,
+                (false, true) => uses(&a.body, n),
+                (false, false) => 2 * usize::from(mentions(&a.body, n)),
+            })
+            .sum(),
+    }
+}
+
+/// How many times a condition takes `n` by value: reads that only look
+/// at it (a field, a length, a comparison of it) take nothing.
+fn consumed(e: &Expression<Op>, n: &str) -> usize {
+    match e {
+        Expression::Apply(Op::Field(_) | Op::Len, args) if matches!(args.first().map(|a| &a.body), Some(Expression::Name(m)) if m == n) => 0,
+        Expression::Apply(Op::Equal | Op::Less | Op::AtMost, args) if args.iter().all(|a| a.binds.is_empty()) => {
+            args.iter().map(|a| if matches!(&a.body, Expression::Name(m) if m == n) { 0 } else { consumed(&a.body, n) }).sum()
+        }
+        Expression::Apply(Op::Not | Op::And | Op::Or, args) if args.iter().all(|a| a.binds.is_empty()) => args.iter().map(|a| consumed(&a.body, n)).sum(),
+        _ => uses(e, n),
     }
 }
 

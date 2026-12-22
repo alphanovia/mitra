@@ -326,6 +326,21 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   "staticlib"` or `"cdylib"` makes it a static or dynamic one too.
 - A part is a struct, a contract a trait, a body a Rust function that
   gives the same result (integers are `BigInt`, checked).
+- A record or enum of the model derives `Copy` when every value it
+  holds is `Copy`, and `Eq` when every value is `Eq` (none of your
+  types): a `Copy` value is read where it is, never cloned.
+- A value a fold carries is moved from one step to the next, not
+  cloned, when the step takes it once; `fold(f: None) { x -> if p {
+  Some(x) } else { f } }` (the last item such that `p`) is written
+  `xs.iter().rev().find(|x| p).cloned()`.
+- The crate has no crate-wide `allow`. It imports mitra-std's items by
+  name, those only its tests use under `#[cfg(test)]`. The allows left
+  are on one item each, with why: the test modules and the
+  `generated` modules, named by task id (`wc__lines`), and the bodies
+  of overridden functions, compiled for tests only.
+- `src/lib.rs` is formatted with the configuration of the crate it is
+  in (`DIR`, or the work crate under the root), as `cargo fmt --check`
+  reads it there.
 - A function of the model takes a list, a text or a record lent
   (`xs: &Vec<T>`, `t: &String`), the code written for its task too:
   a call copies none of them. Numbers, `bool`, enums and tuples are

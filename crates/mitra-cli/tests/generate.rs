@@ -1123,3 +1123,57 @@ subject Store {
     assert!(text.contains("(1 compiled, 0 linked, 0 generated"), "{text}");
     assert!(!std::fs::read_to_string(project.join("gen/generate.lock")).unwrap().contains("override"));
 }
+
+/// The Rust compiled from bodies reads as a person writes it (ouivibe's
+/// compile report, 2026-12-22): the last match found from the end, a
+/// carried value moved, `Copy` and `Eq` derived where they can be and
+/// nothing `Copy` cloned, mitra-std's items imported by name, no
+/// crate-level allow.
+#[test]
+fn compiled_bodies_read_as_written_by_hand() {
+    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("rules");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::copy(root.join("examples/rules/rules.mitra"), project.join("rules.mitra")).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "rules.mitra", "--out", "gen"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    assert!(lib.contains("self.items.iter().rev().find(|x| x.id == id).cloned()"), "{lib}");
+    assert!(lib.contains("#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub enum Level"), "{lib}");
+    assert!(lib.contains("#[derive(Clone, Debug, PartialEq, Eq)]\npub struct Item"), "{lib}");
+    assert!(lib.contains("Store::rank(*l)"), "{lib}");
+    assert!(lib.contains("use mitra_std::walk;"), "{lib}");
+    assert!(!lib.contains("#!["), "{lib}");
+    assert!(!lib.contains(".clone()"), "{lib}");
+    assert!(lib.contains("g.path == f.path"), "{lib}");
+    assert!(lib.contains("pub fn highest(ls: &[Level]) -> i64"), "{lib}");
+}
+
+/// A carried value read once is moved into the next step, not cloned.
+#[test]
+fn a_fold_moves_what_it_carries() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("fold-moves");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        project.join("names.mitra"),
+        "subject Names {
+    // The names, each after the one before, longest kept.
+    fn longest(ns: [[~char]]) -> l: [~char] {
+        ns.fold(l: \"\") { n -> if n.len() > l.len() { n } else { l } }
+    }
+}
+",
+    )
+    .unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "names.mitra", "--out", "gen"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    assert!(lib.contains("let l = carried;"), "{lib}");
+    assert!(!lib.contains("l.clone()"), "{lib}");
+}

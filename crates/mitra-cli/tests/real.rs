@@ -80,6 +80,7 @@ fn project(name: &str) -> Project {
         "assistant" => ("examples/assistant", vec!["src/system.mitra", "--code", "src", "--store", "evidence.mitra"]),
         "linked" => ("examples/linked", vec!["model.mitra", "--code", "."]),
         "evals-only" => ("examples/evals-only", vec!["model.mitra"]),
+        "rules" => ("examples/rules", vec!["rules.mitra"]),
         // wc, `lines` overridden: in a copy, whose work folder is its own.
         "wc, its lines overridden" => {
             let folder = root.join("examples/wc-overridden");
@@ -174,10 +175,11 @@ fn generate(p: &Project) -> Ending {
 /// is asserted, so that a failure says every row.
 #[test]
 fn ends() {
-    let rows: [(&str, Ending); 13] = [
+    let rows: [(&str, Ending); 14] = [
         ("wc", Ending::TasksLeft(1)),
         ("wc, held to clippy's pedantic lints", Ending::Refused(vec!["G012".into()])),
         ("wc, its lines overridden", Ending::TasksLeft(2)),
+        ("rules", Ending::Written),
         ("linked", Ending::Written),
         ("evals-only", Ending::TasksLeft(2)),
         ("linked, its earn changed", Ending::Refused(vec!["G007".into()])),
