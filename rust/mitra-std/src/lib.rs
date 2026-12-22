@@ -272,7 +272,21 @@ impl<T: Clone> At for Vec<T> {
     }
 }
 
-pub fn at<S: At>(xs: &S, i: &BigInt) -> S::Item {
+impl At for str {
+    type Item = u8;
+    fn at_place(&self, i: usize) -> u8 {
+        self.as_bytes()[i]
+    }
+}
+
+impl<T: Clone> At for [T] {
+    type Item = T;
+    fn at_place(&self, i: usize) -> T {
+        self[i].clone()
+    }
+}
+
+pub fn at<S: At + ?Sized>(xs: &S, i: &BigInt) -> S::Item {
     xs.at_place(place(i))
 }
 
@@ -353,8 +367,27 @@ impl<T> Walk for Vec<T> {
     }
 }
 
+/// A text lent (`&str`): its bytes.
+impl Walk for str {
+    type Item<'a> = u8;
+    fn walk(&self) -> impl Iterator<Item = u8> {
+        self.bytes()
+    }
+}
+
+/// A list lent (`&[T]`): its values, each by reference.
+impl<T> Walk for [T] {
+    type Item<'a>
+        = &'a T
+    where
+        T: 'a;
+    fn walk(&self) -> impl Iterator<Item = &T> {
+        self.iter()
+    }
+}
+
 /// A list lent to a function is walked as the list.
-impl<S: Walk> Walk for &S {
+impl<S: Walk + ?Sized> Walk for &S {
     type Item<'a>
         = S::Item<'a>
     where
@@ -364,6 +397,6 @@ impl<S: Walk> Walk for &S {
     }
 }
 
-pub fn walk<S: Walk>(s: &S) -> impl Iterator<Item = S::Item<'_>> {
+pub fn walk<S: Walk + ?Sized>(s: &S) -> impl Iterator<Item = S::Item<'_>> {
     s.walk()
 }

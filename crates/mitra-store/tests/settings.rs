@@ -42,8 +42,10 @@ link = 0.25
 [blame]
 diagnoses = 3
 tries = 7
-[test]
-command = [\"cargo\", \"test\", \"--release\"]
+[toolchain.rust]
+system = [\"cargo\", \"test\", \"--release\"]
+build = [\"cargo\", \"build\", \"--lib\", \"--release\"]
+checks = [[\"cargo\", \"clippy\"]]
 ",
     )
     .unwrap();
@@ -72,25 +74,33 @@ command = [\"cargo\", \"test\", \"--release\"]
     assert_eq!(s.numbers.link, 0.25);
     assert_eq!(s.numbers.voices["human:ana"], 2.5);
     assert_eq!((s.blame.diagnoses, s.blame.tries), (3, 7));
-    assert_eq!(s.test.command, ["cargo", "test", "--release"]);
+    let t = s.toolchain();
+    assert_eq!(t.system, ["cargo", "test", "--release"]);
+    assert_eq!(t.build, ["cargo", "build", "--lib", "--release"]);
+    assert_eq!(t.checks, [["cargo", "clippy"]]);
+    // What is not said is the language's default.
+    assert_eq!(t.test, mitra_store::settings::Toolchain::of("rust").test);
 }
 
-/// The tests run are a program and its arguments, texts in a list.
+/// Each command of a toolchain is a program and its arguments, texts in
+/// a list; `checks` a list of them; the language one Mitra writes.
 #[test]
-fn the_test_command_is_a_list_of_texts() {
+fn a_toolchain_command_is_a_list_of_texts() {
     for wrong in [
-        "command = \"cargo test\"",
-        "command = []",
-        "command = [\"cargo\", 1]",
+        "system = \"cargo test\"",
+        "build = []",
+        "test = [\"cargo\", 1]",
+        "checks = [\"cargo\", \"clippy\"]",
     ] {
-        let found = fails(&format!("[test]\n{wrong}\n"));
-        assert!(
-            found.starts_with(
-                "error[P015]: `test.command` is the program and its arguments, texts in a list"
-            ),
-            "{wrong}: {found}"
-        );
+        let found = fails(&format!("[toolchain.rust]\n{wrong}\n"));
+        assert!(found.starts_with("error[P015]: `[toolchain.rust]` has `build`, `test`, `format` and `system`"), "{wrong}: {found}");
     }
+    let found = fails("[toolchain.rust]\ntest = [\"cargo\", \"test\"]\n");
+    assert!(found.starts_with("error[P015]: `test` of `[toolchain.rust]` has no `{filter}`"), "{found}");
+    let found = fails("[toolchain.rust]\nlint = []\n");
+    assert!(found.starts_with("error[P015]: no setting `lint` in `[toolchain.rust]`"), "{found}");
+    let found = fails("[project]\nlanguage = \"go\"\n");
+    assert!(found.starts_with("error[P015]: `project.language` is the language the system is in, and Mitra writes only `\"rust\"` today"), "{found}");
 }
 
 #[test]
@@ -113,7 +123,7 @@ fn what_mitra_does_not_take_is_p015_where_it_is() {
 "
     );
     let out = fails("[check]\npoints = 3\n");
-    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic`, `test`, `generate`, `project`, `text`, `dependencies` and `checkers`"), "{out}");
+    assert!(out.contains("no section `check`: mitra.toml has `model`, `parse`, `agree`, `budget`, `explain`, `numbers`, `blame`, `symbolic`, `generate`, `project`, `text`, `dependencies`, `checkers` and `toolchain`"), "{out}");
     assert!(out.contains("mitra.toml:1:2"), "{out}");
     let out = fails("points = 3\n");
     assert!(out.contains("no section `points`"), "{out}");

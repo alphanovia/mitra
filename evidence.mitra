@@ -312,7 +312,7 @@ tie Counting at "crates/mitra-lang/tests/expression.rs/Counting";
 // crates/mitra-store/src/settings.mitra
 tie settings::Settings::Settings at "crates/mitra-store/src/settings.rs/Settings";
 tie settings::Search::Search at "crates/mitra-lang/src/search.rs/Settings";
-tie settings::Test::Test at "crates/mitra-store/src/settings.rs/Test";
+tie settings::Toolchain::Toolchain at "crates/mitra-store/src/settings.rs/Toolchain";
 tie settings::read at "crates/mitra-store/src/settings.rs/read";
 
 // crates/mitra-lang/src/generic.mitra

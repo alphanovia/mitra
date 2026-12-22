@@ -27,7 +27,7 @@
 //! model or the crate refuses, 2 a wrong command line.
 
 use mitra_lang::emit::Task;
-use mitra_store::settings::{Dependency, Usage};
+use mitra_store::settings::{Dependency, Toolchain, Usage};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -45,6 +45,12 @@ pub struct Done {
     pub held: usize,
     /// What `Cargo.toml` breaks of mitra.toml's `[dependencies]`: a task.
     pub cargo: Vec<String>,
+    /// The toolchain's checks that fail on code Mitra wrote (G012): the
+    /// check, and what it said of that code.
+    pub checks: Vec<(String, String)>,
+    /// What they said of your code tied to the model, which the crate
+    /// builds as it is (`#[path]`): the check, and what it said.
+    pub yours: Vec<(String, String)>,
     /// One line per task, for the command's output.
     pub lines: Vec<String>,
 }
@@ -82,6 +88,19 @@ pub struct Slice {
 }
 
 const MARK: &str = "todo!(\"mitra generate:";
+
+/// Code with no space, and no comma before a closing bracket: what a
+/// formatter changes left out, so a signature or a mark is found however
+/// the code is formatted.
+fn squeezed(text: &str) -> String {
+    let s: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    s.replace(",)", ")").replace(",>", ">").replace(",}", "}").replace(",]", "]")
+}
+
+/// The file still holds Mitra's `todo!`: nothing written yet.
+fn pending(text: &str) -> bool {
+    squeezed(text).contains(&squeezed(MARK))
+}
 
 /// FNV-1a, 64 bits: the same on every machine and every Rust.
 pub fn hash(text: &str) -> u64 {
@@ -164,11 +183,39 @@ fn stub(t: &Task, slice: Option<&Slice>) -> String {
          use crate::*;\n\
          #[allow(unused_imports)]\n\
          use mitra_std::*;\n\n\
-         {sig} {{\n    {MARK} `{path}` is to be generated\")\n}}\n",
+         {sig} {{\n{unread}    {MARK} `{path}` is to be generated\")\n}}\n",
         path = t.path,
         id = t.id,
         sig = t.signature,
+        // Each input, read, so that the stub (Mitra's code until the
+        // agent writes the body) holds to the checks.
+        unread = inputs(&t.signature).iter().map(|n| format!("    let _ = &{n};\n")).collect::<String>(),
     )
+}
+
+/// The names of the inputs a signature takes, `self` left out.
+fn inputs(signature: &str) -> Vec<String> {
+    let Some(open) = signature.find('(') else { return vec![] };
+    let (mut depth, mut names, mut current) = (0i64, vec![], String::new());
+    for c in signature[open + 1..].chars() {
+        match c {
+            '(' | '<' | '[' => depth += 1,
+            ')' if depth == 0 => break,
+            ')' | '>' | ']' => depth -= 1,
+            ',' if depth == 0 => {
+                names.push(std::mem::take(&mut current));
+                continue;
+            }
+            _ => {}
+        }
+        current.push(c);
+    }
+    names.push(current);
+    names
+        .iter()
+        .filter_map(|p| p.split_once(':').map(|(n, _)| n.trim().trim_start_matches("mut ").to_string()))
+        .filter(|n| !n.is_empty() && n != "self" && n != "_")
+        .collect()
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
@@ -187,6 +234,8 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 pub struct Crates<'a> {
     pub manifest: &'a [Dependency],
     pub base: &'a str,
+    /// The language's commands (`[toolchain.rust]` of mitra.toml).
+    pub toolchain: &'a Toolchain,
 }
 
 pub fn run(
@@ -201,9 +250,10 @@ pub fn run(
     let mut lock = read_lock(dir);
     let mods: String = tasks.iter().map(|t| format!("pub mod {};\n", t.id)).collect();
     let mods = format!("// Written by `mitra generate`: the functions to generate, a file each.\n{mods}");
+    let mods = formatted(dir, crates.toolchain, &mods).unwrap_or(mods);
     write(&dir.join("src/generated/mod.rs"), &mods)?;
     // The bodies in Mitra accepted: kept in the crate written, locked.
-    let mut done = Done { locked: 0, pending: 0, failed: 0, broken: None, faults: vec![], held: 0, cargo: vec![], lines: vec![] };
+    let mut done = Done { locked: 0, pending: 0, failed: 0, broken: None, faults: vec![], held: 0, cargo: vec![], checks: vec![], yours: vec![], lines: vec![] };
     let mut status = vec![];
     for (id, outcome) in bodies {
         let crate::bodies::Outcome::Accepted { text } = outcome else { continue };
@@ -238,6 +288,16 @@ pub fn run(
         return Ok(done);
     }
     write(&krate.join("src/generated/mod.rs"), &mods)?;
+    // Each function's file as Mitra writes it, the `todo!` the agent
+    // replaces: formatted as the toolchain formats (a stub is Mitra's
+    // code, held to the checks).
+    let stubs: BTreeMap<String, String> = tasks
+        .iter()
+        .map(|t| {
+            let text = stub(t, slices.get(&t.path));
+            (t.id.clone(), formatted(dir, crates.toolchain, &text).unwrap_or(text))
+        })
+        .collect();
     write(&work.parent().unwrap_or(work).join(".gitignore"), "# Mitra's work folder (`mitra generate`): never committed.\n*\n")?;
     let (out, mut state) = read_state(work);
     if out.is_some_and(|o| o != shown(dir)) {
@@ -262,7 +322,7 @@ pub fn run(
         if accepted.is_none() {
             // The crate written builds: its file holds the `todo!` until
             // code is accepted.
-            write(&accepted_file, &stub(t, slices.get(&t.path)))?;
+            write(&accepted_file, &stubs[&t.id])?;
         }
         // The body in Mitra the agent may write instead.
         let mitra = work.join(format!("bodies/{}.mitra", t.id));
@@ -275,7 +335,7 @@ pub fn run(
             Err(_) => {
                 let text = match &accepted {
                     Some(_) => accepted_text.clone().unwrap_or_default(),
-                    None => stub(t, slices.get(&t.path)),
+                    None => stubs[&t.id].clone(),
                 };
                 write(&file, &text)?;
                 text
@@ -287,7 +347,7 @@ pub fn run(
             Some(a) if a.slice == h && a.code == hash(&text) => {
                 kept.state = "locked".to_string();
             }
-            _ if text.contains(MARK) => kept.state = "pending".to_string(),
+            _ if pending(&text) => kept.state = "pending".to_string(),
             _ => to_check.push(t),
         }
     }
@@ -302,8 +362,7 @@ pub fn run(
     let mut errors: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for t in &to_check {
         let text = std::fs::read_to_string(krate.join(format!("src/generated/{}.rs", t.id))).unwrap_or_default();
-        let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-        if !one_line(&text).contains(&one_line(&t.signature)) {
+        if !squeezed(&text).contains(&squeezed(&t.signature)) {
             errors.entry(t.id.clone()).or_default().push(format!("the signature is not the one Mitra wrote; keep it as it is:\n    {}", t.signature));
         }
         if text.contains("todo!(") || text.contains("unimplemented!(") {
@@ -317,12 +376,11 @@ pub fn run(
         }
     }
     let mut live: BTreeSet<String> = to_check.iter().map(|t| t.id.clone()).chain(was_locked.iter().cloned()).filter(|id| !errors.contains_key(id)).collect();
-    let stubs: BTreeMap<String, String> = tasks.iter().map(|t| (t.id.clone(), stub(t, slices.get(&t.path)))).collect();
     // `Cargo.toml`, as the agent left it, held to mitra.toml: a crate not
     // listed or refused, another version, or a refused crate anywhere in
     // what Cargo resolves. Broken, the check builds on Mitra's own.
     let mut cargo_errors = held_to(crates, &cargo_text);
-    let mut copy = Copy::new(&krate, &work.join("check"), stubs, &cargo_text)?;
+    let mut copy = Copy::new(&krate, &work.join("check"), stubs.clone(), &cargo_text, &crates.toolchain.build)?;
     if !cargo_errors.is_empty() {
         copy.cargo_toml = crates.base.to_string();
     } else if crates.manifest.iter().any(|d| d.usage == Usage::Refused) {
@@ -341,7 +399,7 @@ pub fn run(
     let mut broken = None;
     let mut tested = String::new();
     loop {
-        let (ok, text) = copy.cargo(&live, &["build", "--lib", "--color", "never"])?;
+        let (ok, text) = copy.command(&live, &crates.toolchain.build, "")?;
         if ok {
             break;
         }
@@ -368,7 +426,7 @@ pub fn run(
         // be their cause (a type it gives the library uses wrongly), found
         // by halves. If the crate does not build with every file a stub,
         // it is Mitra's own fault: held to the functions it is in.
-        if !live.is_empty() && copy.cargo(&BTreeSet::new(), &["build", "--lib", "--color", "never"])?.0 {
+        if !live.is_empty() && copy.command(&BTreeSet::new(), &crates.toolchain.build, "")?.0 {
             for (id, blocks) in copy.culprits(live.iter().cloned().collect())? {
                 errors.entry(id.clone()).or_default().extend(blocks);
                 live.remove(&id);
@@ -380,9 +438,49 @@ pub fn run(
             break;
         }
     }
+    // The toolchain's checks (clippy and fmt by default; the user's,
+    // 2026-12-22) on the crate that builds: what one says of an agent's
+    // file fails that function, as a build error does; what it says of
+    // the code Mitra wrote is Mitra's fault (G012).
+    if broken.is_none() && copy.gutted.is_empty() {
+        for check in &crates.toolchain.checks {
+            loop {
+                let (ok, text) = copy.command(&live, check, "")?;
+                if ok {
+                    break;
+                }
+                let mut theirs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+                let (mut mine, mut yours) = (vec![], vec![]);
+                for (file, block) in check_blocks(&work.join("check"), &text) {
+                    match live.iter().find(|id| file == format!("src/generated/{id}.rs")) {
+                        Some(id) => theirs.entry(id.clone()).or_default().push(block),
+                        None if outside(&file) => yours.push(block),
+                        None if !file.is_empty() => mine.push(block),
+                        None => {}
+                    }
+                }
+                if !yours.is_empty() {
+                    done.yours.push((check.join(" "), yours.join("\n\n")));
+                }
+                if theirs.is_empty() && mine.is_empty() && done.yours.is_empty() {
+                    return Err(format!("the check `{}` of `[toolchain.{}]` fails on no file of the crate:\n{}", check.join(" "), crates.toolchain.language, text.trim_end()));
+                }
+                if !mine.is_empty() {
+                    done.checks.push((check.join(" "), mine.join("\n\n")));
+                }
+                if theirs.is_empty() {
+                    break;
+                }
+                for (id, blocks) in theirs {
+                    errors.entry(id.clone()).or_default().push(format!("`{}` fails on it:\n{}", check.join(" "), blocks.join("\n\n")));
+                    live.remove(&id);
+                }
+            }
+        }
+    }
     if broken.is_none() && !live.is_empty() {
         loop {
-            let (ok, text) = copy.cargo(&live, &["test", "--lib", "--color", "never", "--no-fail-fast", "mitra_facts::"])?;
+            let (ok, text) = copy.command(&live, &crates.toolchain.test, "mitra_facts::")?;
             if ok || text.contains("\nrunning ") {
                 if !ok && failures(&text, "mitra_facts").is_empty() {
                     // The tests ran, and failed with no test said: Mitra's.
@@ -438,7 +536,7 @@ pub fn run(
             if before {
                 // Locked, and broken now: no longer accepted.
                 lock.remove(&t.id);
-                write(&dir.join(format!("src/generated/{}.rs", t.id)), &stub(t, slices.get(&t.path)))?;
+                write(&dir.join(format!("src/generated/{}.rs", t.id)), &stubs[&t.id])?;
             }
         } else if before {
             kept.state = "locked".to_string();
@@ -466,7 +564,7 @@ pub fn run(
     let written: Vec<String> = tasks
         .iter()
         .filter_map(|t| std::fs::read_to_string(krate.join(format!("src/generated/{}.rs", t.id))).ok())
-        .filter(|text| !text.contains(MARK))
+        .filter(|text| !pending(text))
         .collect();
     let mut unused = vec![];
     for d in crates.manifest.iter().filter(|d| d.usage == Usage::Mandatory) {
@@ -594,18 +692,33 @@ struct Copy {
     to: PathBuf,
     stubs: BTreeMap<String, String>,
     lib: String,
+    /// The toolchain's `build`.
+    build: Vec<String>,
     /// Each function of `src/lib.rs` put out, with its errors.
     gutted: Vec<(String, String)>,
 }
 
 impl Copy {
-    fn new(from: &Path, to: &Path, stubs: BTreeMap<String, String>, cargo_toml: &str) -> Result<Copy, String> {
+    fn new(from: &Path, to: &Path, stubs: BTreeMap<String, String>, cargo_toml: &str, build: &[String]) -> Result<Copy, String> {
         let lib = std::fs::read_to_string(from.join("src/lib.rs")).map_err(|e| format!("cannot read {}: {e}", from.join("src/lib.rs").display()))?;
-        Ok(Copy { cargo_toml: cargo_toml.to_string(), from: from.to_path_buf(), to: to.to_path_buf(), stubs, lib, gutted: vec![] })
+        Ok(Copy { cargo_toml: cargo_toml.to_string(), from: from.to_path_buf(), to: to.to_path_buf(), stubs, lib, build: build.to_vec(), gutted: vec![] })
     }
 
     /// Cargo in the copy, `live` the functions whose code is in.
     fn cargo(&self, live: &BTreeSet<String>, args: &[&str]) -> Result<(bool, String), String> {
+        self.put_in(live)?;
+        cargo(&self.to, args)
+    }
+
+    /// A command of the toolchain in the copy, `live` the functions whose
+    /// code is in.
+    fn command(&self, live: &BTreeSet<String>, words: &[String], filter: &str) -> Result<(bool, String), String> {
+        self.put_in(live)?;
+        command(&self.to, words, filter)
+    }
+
+    /// The copy made, `live` the functions whose code is in.
+    fn put_in(&self, live: &BTreeSet<String>) -> Result<(), String> {
         self.sync(&self.from, &self.to)?;
         for (id, stub) in &self.stubs {
             let text = match live.contains(id) {
@@ -615,8 +728,7 @@ impl Copy {
             put(&self.to.join(format!("src/generated/{id}.rs")), &text)?;
         }
         put(&self.to.join("src/lib.rs"), &self.lib)?;
-        put(&self.to.join("Cargo.toml"), &self.cargo_toml)?;
-        cargo(&self.to, args)
+        put(&self.to.join("Cargo.toml"), &self.cargo_toml)
     }
 
     /// Every file of `from` into `to`, but the target, the functions'
@@ -644,14 +756,14 @@ impl Copy {
     /// does not), found by halves, each with its errors. Code that fails
     /// only with another's: each of them, with the errors of both.
     fn culprits(&self, set: Vec<String>) -> Result<Vec<(String, Vec<String>)>, String> {
-        let (_, text) = self.cargo(&set.iter().cloned().collect(), &["build", "--lib", "--color", "never"])?;
+        let (_, text) = self.command(&set.iter().cloned().collect(), &self.build, "")?;
         if set.len() == 1 {
             return Ok(vec![(set[0].clone(), diagnostics(&text))]);
         }
         let (left, right) = set.split_at(set.len() / 2);
         let mut found = vec![];
         for half in [left, right] {
-            if !self.cargo(&half.iter().cloned().collect(), &["build", "--lib", "--color", "never"])?.0 {
+            if !self.command(&half.iter().cloned().collect(), &self.build, "")?.0 {
                 found.extend(self.culprits(half.to_vec())?);
             }
         }
@@ -883,6 +995,124 @@ fn json(s: &str) -> String {
     out
 }
 
+/// A command of the toolchain run in `dir`, `{filter}` in its words
+/// made `filter`: whether it passed, and what it said.
+pub fn command(dir: &Path, words: &[String], filter: &str) -> Result<(bool, String), String> {
+    let words: Vec<String> = words.iter().map(|w| w.replace("{filter}", filter)).collect();
+    let program = match words[0].as_str() {
+        "cargo" => std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string()),
+        other => other.to_string(),
+    };
+    let out = std::process::Command::new(&program)
+        .args(&words[1..])
+        .current_dir(dir)
+        .env("CARGO_TERM_COLOR", "never")
+        .output()
+        .map_err(|e| format!("cannot run `{}` in {}: {e}", words.join(" "), dir.display()))?;
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
+    Ok((out.status.success(), text))
+}
+
+/// Rust Mitra writes, put through the toolchain's `format` (its text on
+/// standard input, the formatted text on standard output), run in `dir`
+/// so that the formatter reads the configuration the checks will.
+pub fn formatted(dir: &Path, toolchain: &Toolchain, text: &str) -> Result<String, String> {
+    use std::io::Write;
+    let shown = toolchain.format.join(" ");
+    let mut child = std::process::Command::new(&toolchain.format[0])
+        .args(&toolchain.format[1..])
+        .current_dir(dir)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot run `{shown}` (`format` of `[toolchain.{}]`): {e}", toolchain.language))?;
+    let mut input = child.stdin.take().ok_or_else(|| format!("cannot write to `{shown}`"))?;
+    let given = text.to_string();
+    let writer = std::thread::spawn(move || input.write_all(given.as_bytes()));
+    let out = child.wait_with_output().map_err(|e| format!("cannot run `{shown}`: {e}"))?;
+    let _ = writer.join();
+    match out.status.success() {
+        true => Ok(String::from_utf8_lossy(&out.stdout).to_string()),
+        false => Err(format!("`{shown}` (`format` of `[toolchain.{}]`) refused the code Mitra wrote:\n{}", toolchain.language, String::from_utf8_lossy(&out.stderr))),
+    }
+}
+
+/// The toolchain's checks on a crate where no agent writes: what each
+/// that fails says of it (G012, Mitra's). A check that fails on no file
+/// of the crate could not run: said as an error.
+pub fn mitra_checks(dir: &Path, toolchain: &Toolchain) -> Result<(Vec<(String, String)>, Vec<(String, String)>), String> {
+    let (mut found, mut yours) = (vec![], vec![]);
+    for check in &toolchain.checks {
+        let (ok, text) = command(dir, check, "")?;
+        if ok {
+            continue;
+        }
+        let blocks = check_blocks(dir, &text);
+        let theirs: Vec<String> = blocks.iter().filter(|(file, _)| outside(file)).map(|(_, b)| b.clone()).collect();
+        let mine: Vec<String> = blocks.iter().filter(|(file, _)| !file.is_empty() && !outside(file)).map(|(_, b)| b.clone()).collect();
+        if mine.is_empty() && theirs.is_empty() {
+            return Err(format!("the check `{}` of `[toolchain.{}]` fails on no file of the crate:\n{}", check.join(" "), toolchain.language, text.trim_end()));
+        }
+        if !mine.is_empty() {
+            found.push((check.join(" "), mine.join("\n\n")));
+        }
+        if !theirs.is_empty() {
+            yours.push((check.join(" "), theirs.join("\n\n")));
+        }
+    }
+    Ok((found, yours))
+}
+
+/// A file outside the crate: your code it builds where it is (`#[path]`).
+fn outside(file: &str) -> bool {
+    file.starts_with('/') || file.starts_with("..") || file.contains(":\\")
+}
+
+/// What a failing check said, a block each, each with the file of the
+/// crate it is about (`src/generated/ID.rs` the agent's, every other
+/// Mitra's): a compiler's or a linter's message (`error…`, `warning…`,
+/// its `--> file:line`), or a formatter's (`Diff in file:line`).
+pub fn check_blocks(dir: &Path, text: &str) -> Vec<(String, String)> {
+    let mut blocks: Vec<String> = vec![];
+    for line in text.lines() {
+        let starts = line.starts_with("error") || line.starts_with("warning") || line.starts_with("Diff in ");
+        let summary = line.starts_with("error: could not compile")
+            || line.starts_with("error: aborting")
+            || line.starts_with("warning: build failed")
+            || (line.starts_with("warning: `") && line.contains("generated"))
+            || line.starts_with("error: Could not compile");
+        if starts {
+            blocks.push(String::new());
+            if summary {
+                continue;
+            }
+        }
+        if let Some(b) = blocks.last_mut() {
+            if !b.is_empty() || starts {
+                b.push_str(line);
+                b.push('\n');
+            }
+        }
+    }
+    let shown = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    blocks
+        .into_iter()
+        .filter(|b| !b.trim().is_empty())
+        .map(|b| {
+            let b = b.replace(&format!("{}/", shown.display()), "").replace(&format!("{}/", dir.display()), "");
+            let file = b
+                .lines()
+                .find_map(|l| {
+                    let l = l.trim_start();
+                    l.strip_prefix("--> ").or_else(|| l.strip_prefix("Diff in ")).map(|r| r.split(':').next().unwrap_or("").to_string())
+                })
+                .unwrap_or_default();
+            (file, b.trim_end().to_string())
+        })
+        .collect()
+}
+
 pub fn cargo(dir: &Path, args: &[&str]) -> Result<(bool, String), String> {
     let out = std::process::Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string()))
         .args(args)
@@ -939,6 +1169,19 @@ pub fn failures(text: &str, module: &str) -> Vec<(String, String)> {
     out
 }
 
+/// What the code written is held to besides its facts: the toolchain's
+/// checks (mitra.toml's `[toolchain]`), each a command to run on it.
+fn checked_by(toolchain: &Toolchain) -> String {
+    match toolchain.checks.is_empty() {
+        true => String::new(),
+        false => format!(
+            "Rust is held to the checks of `[toolchain.{}]` (mitra.toml), as the code Mitra writes is: {}. Run them in the crate before `--continue`; what one says of your file fails the task.\n\n",
+            toolchain.language,
+            toolchain.checks.iter().map(|c| format!("`{}`", c.join(" "))).collect::<Vec<_>>().join(", ")
+        ),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn task_text(
     t: &Task,
@@ -979,6 +1222,7 @@ fn task_text(
     if !t.why.is_empty() {
         s.push_str(&format!("Its part is tied to code of yours, but {}: it is generated here.\n\n", t.why));
     }
+    s.push_str(&checked_by(crates.toolchain));
     s.push_str(&format!("## The signature\n\n```rust\n{}\n```\n\n", t.signature));
     if let Some(sl) = slice {
         s.push_str(&format!("In Mitra:\n\n```mitra\n{}\n```\n\n", sl.signature));
@@ -1028,6 +1272,7 @@ fn record_text(t: &Task, code_file: &Path, errors: &[String], attempts: u32, sta
     if stale {
         s.push_str("The model of this type changed since its last task: this task is the new one. Code already written is checked against it.\n\n");
     }
+    s.push_str(&checked_by(crates.toolchain));
     s.push_str(&format!("## The type\n\n```rust\n{} {{ … }}\n```\n\n", t.signature));
     if !t.untested.is_empty() {
         s.push_str("The model states these fields (`record { …, .. }`): the type holds each, public, as written here; the rest is yours.\n\n");
@@ -1067,7 +1312,7 @@ mod tests {
     #[test]
     fn a_fault_in_the_library_is_held_to_its_function() {
         let lib = "impl Wc {\n    pub fn lines(t: String) -> BigInt {\n        wrong(t)\n    }\n    pub fn shown(n: BigInt) -> String {\n        n.to_string()\n    }\n}\n";
-        let mut copy = Copy { cargo_toml: String::new(), from: PathBuf::new(), to: PathBuf::new(), stubs: BTreeMap::new(), lib: lib.to_string(), gutted: vec![] };
+        let mut copy = Copy { cargo_toml: String::new(), from: PathBuf::new(), to: PathBuf::new(), stubs: BTreeMap::new(), build: vec![], lib: lib.to_string(), gutted: vec![] };
         assert!(copy.gut(&["error[E0425]: cannot find function `wrong`\n --> src/lib.rs:3:9".to_string()]));
         assert_eq!(copy.gutted[0].0, "lines");
         assert!(copy.lib.contains("    pub fn lines(t: String) -> BigInt {\n        todo!(\"mitra generate: G006: Mitra wrote `lines` wrong\")\n    }\n    pub fn shown"), "{}", copy.lib);

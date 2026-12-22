@@ -1,4 +1,7 @@
+# Mitra's own project: its toolchain.
+[toolchain.rust]
 # What explain runs with no --report: release, since debug overflows the
 # stack in tests/simulation.rs (finding 31).
-[test]
-command = ["cargo", "test", "--release", "--no-fail-fast", "--", "--show-output"]
+system = ["cargo", "test", "--release", "--no-fail-fast", "--", "--show-output"]
+# What generate holds the code it writes to (the user's, 2026-12-22).
+checks = [["cargo", "clippy", "--lib", "--tests", "--", "-D", "warnings"], ["cargo", "fmt", "--check"]]

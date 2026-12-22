@@ -121,7 +121,7 @@ mitra explain model.mitra --code src
 ran `cargo test --no-fail-fast -- --show-output` in …: 3 tests, 3 passed, 0 failed, 0 ignored
 ```
 
-The command is `[test] command` in `mitra.toml`. In CI, run the tests
+The command is `system` of the project's toolchain in `mitra.toml`, `[toolchain.rust] system = ["cargo", "test", "--release", "--no-fail-fast", "--", "--show-output"]` for one built for release. In CI, run the tests
 yourself and give what they printed, `--report report.txt`; `--no-test`
 runs none. A test binary that crashed before its result is listed
 (R009): its tests after the crash measured nothing.

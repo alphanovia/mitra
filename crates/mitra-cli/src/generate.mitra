@@ -35,6 +35,10 @@ subject Generate {
         live Repository;
         test ends for (name: [~char], ending: Ending) in [
             ("wc", Ending::TasksLeft(1)),
+            // The same, its mitra.toml asking clippy's pedantic lints of
+            // the code: the code Mitra writes is held to the project's
+            // checks as an agent's is, and does not keep these yet.
+            ("wc, held to clippy's pedantic lints", Ending::Refused(["G012"])),
             // Your code tied to bodies, as a real product ties it: your
             // `Gate::earn` beside the model's (ouivibe's 38).
             ("linked", Ending::Written),

@@ -6,15 +6,17 @@ subject settings {
     // The settings of every layer, each its part's: as Rust has them;
     // the project's, the generated crate's and the checkers' not modelled yet.
     subject record Settings {
-        parse: parse::Settings, agree: agree::Settings, explain: explain::Settings, numbers: numbers::Settings, blame: blame::Settings, test: Test, search: Search, arithmetic: Arithmetic, ..
+        parse: parse::Settings, agree: agree::Settings, explain: explain::Settings, numbers: numbers::Settings, blame: blame::Settings, search: Search, arithmetic: Arithmetic, toolchains: [Toolchain], ..
     }
     // `mitra mc` and `mitra search`'s (dry run): the symbolic run's and
     // the budget not modelled yet.
     subject record Search { shown: integer, steps: integer, reach: integer, .. }
     // `[model]`: what the model's arithmetic does, `Arithmetic` of simulation.
-    // The program run, and its arguments.
-    subject record Test { command: [[~char]] }
+    // A language's commands, each a program and its arguments: how
+    // generate compiles, tests, checks and formats the code it writes, and
+    // how explain and blame run the system's tests.
+    subject record Toolchain { language: [~char], build: [[~char]], test: [[~char]], checks: [[[~char]]], format: [[~char]], system: [[~char]] }
     fn read(text: [~char]) -> s: Settings;
-    ensure sections: "mitra.toml gives each layer's settings a section by the code's names, one `[budget]` for agree and explain, parse's depth twice budget's when not said, `[test] command` what explain runs with no report; an empty file changes nothing";
+    ensure sections: "mitra.toml gives each layer's settings a section by the code's names, one `[budget]` for agree and explain, parse's depth twice budget's when not said, the toolchain of the project's language the commands generate, explain and blame run; an empty file changes nothing";
     ensure nothing_unread: "a section, a key or a value Mitra does not take is P015 where it is: a count a whole number, a weight written with its point, no number made another";
 }

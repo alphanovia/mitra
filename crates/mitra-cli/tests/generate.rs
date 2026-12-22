@@ -228,14 +228,15 @@ fn what_is_left_to_generate_is_a_task() {
     assert!(text.contains("--continue`"), "{text}");
     let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap();
     assert!(lib.contains("generated::wc__lines::lines(t)"), "{lib}");
-    assert!(lib.contains("fn wc__lines__1() {\n        assert_eq!(Wc::lines(&String::from(\"a\")), BigInt::from(1i64), \"{}\", \"fact (\\\"a\\\") -> 1\");"), "{lib}");
-    assert!(lib.contains("pub fn run<S: Clone + PartialEq + std::fmt::Debug + Stdio>(io: &S, _args: &Vec<String>) -> Exit"), "{lib}");
+    assert!(lib.contains("fn wc__lines__1() {\n        assert_eq!(Wc::lines(\"a\"), BigInt::from(1i64), \"{}\", \"fact (\\\"a\\\") -> 1\");"), "{lib}");
+    // A list or a text lent as a slice (clippy's `ptr_arg`).
+    assert!(lib.contains("pub fn run<S: Clone + PartialEq + std::fmt::Debug + Stdio>(io: &S, _args: &[String]) -> Exit"), "{lib}");
     // Its claim, a test at points of what it takes.
-    assert!(lib.contains("fn wc__lines__claim_counted() {\n        for (t,) in vec![(String::from(\"\"),), "), "{lib}");
+    assert!(lib.contains("fn wc__lines__claim_counted() {\n        for (t,) in [\n            (String::from(\"\"),),"), "{lib}");
     // The work: the agent's file, its task, the status, the model as read.
     let work = project.join(".mitra/generate");
     let code = std::fs::read_to_string(work.join("crate/src/generated/wc__lines.rs")).unwrap();
-    assert!(code.contains("pub fn lines(t: &String) -> BigInt {\n    todo!(\"mitra generate:"), "{code}");
+    assert!(code.contains("pub fn lines(t: &str) -> BigInt {\n    let _ = &t;\n    todo!(\"mitra generate:"), "{code}");
     let task = std::fs::read_to_string(work.join("tasks/wc__lines.md")).unwrap();
     assert!(task.contains("fn lines(t: [~char]) -> n: integer where {"), "{task}");
     assert!(task.contains("- `(\"a\\nb\") -> 2` (`mitra_facts::wc__lines__3`)"), "{task}");
@@ -500,11 +501,12 @@ fn the_code_written_reads_in_place_and_stops_early() {
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.status.code(), Some(0), "{text}");
     let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
-    assert!(lib.contains("(false || walk(&self.items).any(|x| (x.id.clone() == id.clone())))"), "{lib}");
-    assert!(lib.contains("(true && walk(&self.items).all(|x| "), "{lib}");
-    assert!(lib.contains("for x in walk(&self.items) { if carried.is_some() { break; } "), "{lib}");
-    assert!(lib.contains("match (self).find(id.clone())"), "{lib}");
-    assert!(lib.contains("x.effort.clone()"), "{lib}");
+    // Read in place: no copy of the list, nor of a number (clippy's
+    // `clone_on_copy`); a literal start (`false ||`) left out.
+    assert!(lib.contains("walk(&self.items).any(|x| x.id == id)"), "{lib}");
+    assert!(lib.contains("walk(&self.items).all(|x| 0i64 < x.effort)"), "{lib}");
+    assert!(lib.contains("for x in walk(&self.items) {\n            if carried.is_some() {\n                break;\n            }"), "{lib}");
+    assert!(lib.contains("match self.find(id)"), "{lib}");
     assert!(!lib.contains("self.clone()"), "{lib}");
     let run = Command::new("cargo").current_dir(project.join("gen")).args(["test", "--quiet"]).output().unwrap();
     assert!(run.status.success(), "{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
@@ -615,8 +617,8 @@ fn the_users_crate_is_called_as_it_is_written() {
     let text = String::from_utf8(o.stdout).unwrap();
     assert_eq!(o.status.code(), Some(0), "{text}");
     let lib = std::fs::read_to_string(project.join("app/src/lib.rs")).unwrap();
-    assert!(lib.contains("pub use shop::Color as Color;"), "{lib}");
-    assert!(lib.contains("pub use shop::Light as Light;"), "{lib}");
+    assert!(lib.contains("pub use shop::Color;"), "{lib}");
+    assert!(lib.contains("pub use shop::Light;"), "{lib}");
     assert!(lib.contains("pub trait LightModel {"), "{lib}");
     assert!(lib.contains("shop::shout(words)"), "{lib}");
     let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
@@ -664,7 +666,7 @@ fn a_task_answered_in_mitra_is_checked_in_the_model() {
     let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/twice__double.md")).unwrap();
     assert!(task.contains("say why it is in Rust on a line `// why: …`"), "{task}");
     // Rust, said why, that breaks the claim at a point: the claim's test.
-    std::fs::write(&rust, r.replacen("pub fn ", "// why: the test answers in Rust\npub fn ", 1).replacen("    todo!(\"mitra generate: `Twice::double` is to be generated\")", "    if x == BigInt::from(3i64) { BigInt::from(7i64) } else { x.clone() + x }", 1)).unwrap();
+    std::fs::write(&rust, r.replacen("pub fn ", "// why: the test answers in Rust\npub fn ", 1).replacen("    todo!(\"mitra generate: `Twice::double` is to be generated\")", "    if x == BigInt::from(3i64) {\n        BigInt::from(7i64)\n    } else {\n        x.clone() + x\n    }", 1)).unwrap();
     let (code, text) = generate(&["--continue"]);
     assert_eq!(code, Some(3), "{text}");
     let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/twice__double.md")).unwrap();
@@ -688,7 +690,7 @@ fn a_task_answered_in_mitra_is_checked_in_the_model() {
     assert!(kept.contains("fn double(x: integer) -> y: integer {\n    x + x\n}"), "{kept}");
     assert!(std::fs::read_to_string(project.join("gen/generate.lock")).unwrap().contains("twice__double Twice::double "), "kept");
     let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
-    assert!(lib.contains("(x.clone() + x.clone())"), "{lib}");
+    assert!(lib.contains("x.clone() + x.clone()"), "{lib}");
     let work = std::fs::read_to_string(project.join(".mitra/generate/model/m.mitra")).unwrap();
     assert!(work.contains("fn double(x: integer) -> y: integer {\n    x + x\n} where {"), "{work}");
     assert!(!std::fs::read_to_string(project.join("m.mitra")).unwrap().contains("x + x"));
@@ -775,17 +777,17 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
     assert!(text.contains("linked  App::named: your code keeps its 1 facts and 1 claims"), "{text}");
     assert!(text.contains("linked  App::highest: your code keeps its 1 facts and 0 claims"), "{text}");
     let lib = std::fs::read_to_string(project.join("app/src/lib.rs")).unwrap();
-    assert!(lib.contains("pub use net::Network as Network;"), "{lib}");
-    assert!(lib.contains("pub use net::Level as Level;"), "{lib}");
+    assert!(lib.contains("pub use net::Network;"), "{lib}");
+    assert!(lib.contains("pub use net::Level;"), "{lib}");
     // std's `Exit` tied to the user's own: the user's, and `main` reads it.
-    assert!(lib.contains("pub use net::Exit as Exit;"), "{lib}");
+    assert!(lib.contains("pub use net::Exit;"), "{lib}");
     let bin = std::fs::read_to_string(project.join("app/src/bin/net-app.rs")).unwrap();
     assert!(bin.contains("net_app::Exit::Failure(code) => std::process::ExitCode::from(code)"), "{bin}");
     // A name lent where it is, not copied to be lent.
-    assert!(lib.contains("net::Internet::post(&net, &String::from(\"hi\"))"), "{lib}");
-    assert!(lib.contains("assert_eq!(net::named(&String::from(\"a\")), true"), "{lib}");
+    assert!(lib.contains("net::Internet::post(&net, \"hi\")"), "{lib}");
+    assert!(lib.contains("assert!(net::named(\"a\")"), "{lib}");
     // A method of the user's trait on a value bound by it: lent too.
-    assert!(lib.contains("(net).post(&String::from(\"ping\"))"), "{lib}");
+    assert!(lib.contains("net.post(\"ping\")"), "{lib}");
     let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
     let built = Command::new("cargo").current_dir(project.join("app")).env("CARGO_TARGET_DIR", &target).args(["build", "--quiet"]).output().unwrap();
     assert!(built.status.success(), "{}\n{lib}", String::from_utf8_lossy(&built.stderr));
@@ -857,15 +859,15 @@ fn a_claim_of_a_method_is_a_test() {
     };
     assert_eq!(generate(&[]).0, Some(3));
     let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
-    assert!(lib.contains("let m = Tally::bumped(&this.clone());"), "{lib}");
-    assert!(lib.contains("(m.clone() <= this.cap.clone())"), "{lib}");
+    assert!(lib.contains("let m = Tally::bumped(&this);"), "{lib}");
+    assert!(lib.contains("m <= this.cap || this.cap < this.n"), "{lib}");
     let file = project.join(".mitra/generate/crate/src/generated/tally__bumped.rs");
     let put = |body: &str| std::fs::write(&file, format!("// why: the test answers in Rust\n#[allow(unused_imports)]\nuse crate::*;\n\npub fn bumped(this: &Tally) -> i64 {{\n    {body}\n}}\n")).unwrap();
     put("this.n.saturating_add(5)");
     let (code, text) = generate(&["--continue"]);
     assert_eq!(code, Some(3), "{text}");
     assert!(text.contains("task    Tally::bumped: failed its check"), "{text}");
-    put("if this.n < this.cap { this.n + 1 } else { this.n }");
+    put("if this.n < this.cap {\n        this.n + 1\n    } else {\n        this.n\n    }");
     let (code, text) = generate(&["--continue"]);
     assert_eq!(code, Some(0), "{text}");
     assert!(text.contains("locked  Tally::bumped: its code builds and keeps its 0 facts and 1 claims"), "{text}");
@@ -939,9 +941,19 @@ fn the_product_goes_through_the_whole_loop() {
     }
     let work = project.join(".mitra/generate/crate/src/generated");
     let put = |id: &str, code: &str| std::fs::write(work.join(format!("{id}.rs")), format!("#[allow(unused_imports)]\nuse crate::*;\n\n{code}\n")).unwrap();
+    // Code the toolchain's checks refuse (mitra.toml's defaults: clippy
+    // and fmt, the user's 2026-12-22): its task fails, with what the check
+    // said; the rest is checked.
     put("product__banner", "// why: formatting is Rust's\npub fn banner(n: i64) -> String {\n    if n == 0 { String::from(\"nothing asked\\n\") } else { format!(\"{n} asked\\n\") }\n}");
     put("text", "#[derive(Clone, Debug, PartialEq)]\npub struct Text {\n    pub size: i64,\n    pub body: String,\n}");
     put("model", "#[derive(Clone, Debug, PartialEq)]\npub struct Model {\n    pub path: String,\n}");
+    let (code, text) = generate(&["--continue"]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("task    Product::banner: failed its check"), "{text}");
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/product__banner.md")).unwrap();
+    assert!(task.contains("`cargo fmt --check` fails on it:"), "{task}");
+    assert!(task.contains("Rust is held to the checks of `[toolchain.rust]`"), "{task}");
+    put("product__banner", "// why: formatting is Rust's\npub fn banner(n: i64) -> String {\n    if n == 0 {\n        String::from(\"nothing asked\\n\")\n    } else {\n        format!(\"{n} asked\\n\")\n    }\n}");
     let (code, text) = generate(&["--continue"]);
     assert_eq!(code, Some(0), "{text}");
     assert!(text.contains("locked  Product::banner: its code builds and keeps its 3 facts"), "{text}");

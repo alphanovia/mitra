@@ -78,7 +78,7 @@ subject cli {
         from (cases, counterexamples, needs);
     // Shown by crates/mitra-store/tests (review semantics-in-code, row 13).
     ensure root: "the project's root is the nearest folder up from the model that holds `mitra.toml`, else the root of its git work tree, else the model's folder: its `.mitra` files, but those `.gitignore` leaves out and hidden folders, are what `use … from` reads, and its `mitra.toml` the settings";
-    // The command is `[test] command` of mitra.toml, cargo's by default;
+    // The command is the toolchain's `system` in mitra.toml, cargo's by default;
     // `--report` gives what tests printed instead, `--no-test` runs none.
     ensure runs_tests: "unless told not to, explain and blame run the project's test command at the root of a Rust project, and say how many tests ran, passed, failed and were ignored"
         from (ran, tested);

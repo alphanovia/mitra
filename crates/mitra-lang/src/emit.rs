@@ -93,9 +93,32 @@ struct Cx<'a> {
     /// Which inputs each function the library writes takes lent: a list,
     /// a text, a record (ouivibe's 31: a caller lends, never copies).
     lends: BTreeMap<String, Vec<bool>>,
+    /// The names in scope where Rust is being written: each with its
+    /// type when known, and whether it is lent (a reference).
+    scope: Vec<(String, Option<Type>, bool)>,
+    /// The records and enums of the model tied to a type of your code
+    /// that derives `Copy`.
+    copies: BTreeSet<String>,
 }
 
 impl Cx<'_> {
+    /// Whether a value of `t` is `Copy` in the Rust written: read, not
+    /// cloned. A type of your code is when it derives `Copy`.
+    fn copied(&self, t: &Type) -> bool {
+        match t {
+            Type::Truth | Type::Machine(_) | Type::Byte => true,
+            Type::Record(r) if r.name.is_empty() => r.fields.is_empty(),
+            Type::Record(r) => self.copies.contains(&r.name),
+            Type::Enum(e) => self.copies.contains(&e.name),
+            _ => false,
+        }
+    }
+
+    /// The type of a name in scope, when known, and whether it is lent.
+    fn bound(&self, n: &str) -> Option<(Option<Type>, bool)> {
+        self.scope.iter().rev().find(|(m, _, _)| m == n).map(|(_, t, lent)| (t.clone(), *lent))
+    }
+
     fn no(&mut self, what: &str) -> String {
         let message = format!("`{}` holds {what}, which the Rust emitter does not write yet", self.at);
         if !self.refused.iter().any(|e| e.message == message) {
@@ -154,6 +177,7 @@ pub fn emit(
     ties: &BTreeMap<String, String>,
     crates: &BTreeMap<String, String>,
     borrows: &BTreeMap<String, Vec<String>>,
+    copies: &BTreeSet<String>,
     root: &str,
 ) -> Emitted {
     // Names: last segment when unique.
@@ -222,7 +246,20 @@ pub fn emit(
             }
         }
     }
-    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], evals: vec![], lends, judged };
+    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], evals: vec![], lends, judged, scope: vec![], copies: BTreeSet::new() };
+    // The model's types tied to a type of your code that is `Copy`.
+    for part in &model.parts {
+        let names = part.records.iter().map(|r| &r.name).chain(part.enums.iter().map(|e| &e.name));
+        for n in names {
+            let tied = match *n == part.name {
+                true => part.name.clone(),
+                false => Path::to(&[&part.name, crate::model::own(n)]).to_string(),
+            };
+            if copies.contains(&tied) && cx.linked(&tied).is_some() {
+                cx.copies.insert(n.clone());
+            }
+        }
+    }
     let mut out = String::new();
     let mut todo: Vec<Task> = vec![];
     let mut body = String::new();
@@ -399,7 +436,7 @@ pub fn emit(
         }
         // The tests of its evals blocks: functions of tests only.
         if !tests_impl.is_empty() {
-            let text: String = tests_impl.iter().map(|it| written("pub(crate) ", it)).collect();
+            let text: String = tests_impl.iter().map(|it| written("pub ", it)).collect();
             body.push_str(&format!("#[cfg(test)]\nimpl {rust} {{\n{text}}}\n\n"));
         }
     }
@@ -424,9 +461,12 @@ pub fn emit(
 
     out.push_str("// Written by `mitra generate` from the model: change the model, not this file.\n");
     out.push_str(
-        "#![allow(non_snake_case, non_camel_case_types, unused_parens, unused_variables, unused_braces, non_shorthand_field_patterns, unreachable_code, dead_code, clippy::all)]\n\n",
+        "#![allow(non_snake_case, non_camel_case_types)]\n\n",
     );
-    out.push_str("use mitra_std::*;\n\n");
+    // What the crate stands on, for Mitra's code and the agents' alike:
+    // a crate that needs none of it (only types tied to your code) does
+    // not use it.
+    out.push_str("#[allow(unused_imports)]\nuse mitra_std::*;\n\n");
     for (file, module) in &modules {
         out.push_str(&format!("#[path = \"{root}/{file}\"]\nmod {module};\n"));
     }
@@ -554,6 +594,35 @@ fn ty(cx: &mut Cx, t: &Type) -> String {
     }
 }
 
+/// Whether Rust `code` reads the name `n`: the word, outside text
+/// literals.
+fn reads(code: &str, n: &str) -> bool {
+    let cs: Vec<char> = code.chars().collect();
+    let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || *c == '_');
+    let ns: Vec<char> = n.chars().collect();
+    let (mut k, mut quoted) = (0, false);
+    while k < cs.len() {
+        match (quoted, cs[k]) {
+            (true, '\\') => k += 1,
+            (_, '"') => quoted = !quoted,
+            (false, _) if cs[k..].starts_with(&ns) && !word(k.checked_sub(1).and_then(|j| cs.get(j))) && !word(cs.get(k + ns.len())) && (k == 0 || cs[k - 1] != '.') => return true,
+            _ => {}
+        }
+        k += 1;
+    }
+    false
+}
+
+/// A type lent: a text as `&str`, a list as `&[T]` (what clippy asks
+/// of an input lent), any other `&T`.
+fn lent_ty(cx: &mut Cx, t: &Type) -> String {
+    match t {
+        Type::Encoded(c) if **c == Type::Char => "&str".to_string(),
+        Type::Seq(t) | Type::Encoded(t) => format!("&[{}]", ty(cx, t)),
+        _ => format!("&{}", ty(cx, t)),
+    }
+}
+
 fn with_args(name: String, args: &[String]) -> String {
     match args.is_empty() {
         true => name,
@@ -587,25 +656,30 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
         .enumerate()
         .map(|(k, (n, t))| match (n == "self", lent_here.get(k) == Some(&true)) {
             (true, _) => "&self".to_string(),
-            (_, true) => format!("{}: &{}", ident(n), ty(cx, t)),
+            (_, true) => format!("{}: {}", ident(n), lent_ty(cx, t)),
             _ => format!("{}: {}", ident(n), ty(cx, t)),
         })
         .collect();
     let gives = ty(cx, &f.gives.1);
+    // The names it takes, in scope while its Rust is written: each with
+    // its type, lent or given.
+    let outer = std::mem::replace(
+        &mut cx.scope,
+        f.takes.iter().enumerate().map(|(k, (n, t))| (n.clone(), (n != "self").then(|| t.clone()), n == "self" || lent_here.get(k) == Some(&true))).collect(),
+    );
     // To the user's code: as it takes each, from what this one was lent.
     let theirs = cx.borrows.get(path).cloned().unwrap_or_default();
     let given: Vec<String> = f
         .takes
         .iter()
         .enumerate()
-        .map(|(k, (n, _))| match (n == "self", lent_here.get(k) == Some(&true), theirs.get(k).map(String::as_str)) {
+        .map(|(k, (n, _))| match (n == "self", lent_here.get(k) == Some(&true), theirs.get(k).is_some_and(|t| t.starts_with('&'))) {
             (true, _, _) => "self.clone()".to_string(),
-            (_, true, Some("&")) => format!("__lent__{}", ident(n)),
-            (_, true, _) => format!("{}.clone()", ident(n)),
-            _ => ident(n),
+            (_, false, true) => ident(n),
+            _ => named(cx, n).text,
         })
         .collect();
-    let args: Vec<String> = lent(cx, path, given).into_iter().map(|a| a.replace("&__lent__", "").replace("__lent__", "")).collect();
+    let args: Vec<String> = lent(cx, path, given);
     // Linked through its part, but the part's code has no function of its
     // name: it is to generate, not to call (the call would be itself).
     // Found: its code read where the tie points, a function to call.
@@ -662,15 +736,26 @@ fn function(cx: &mut Cx, f: &Function, path: &str, way: Way, todo: &mut Vec<Task
     let environment = cx.model.parts.iter().any(|p| p.name == part && p.kind == crate::model::Kind::Environment);
     let code = match environment && f.params.is_empty() && !f.name.contains(['.', '#', '<']) {
         true => {
-            let items: Vec<String> = f.takes.iter().map(|(n, _)| if n == "self" { "self.clone()".to_string() } else { format!("{}.clone()", ident(n)) }).collect();
+            let items: Vec<String> = f.takes.iter().map(|(n, _)| named(cx, n).text).collect();
             let shown = format!("{part}::{}", strip_instance(&f.name));
             format!(
-                "if mitra_std::world::plays({shown:?}) {{ mitra_std::world::answer({shown:?}, ({})) }} else {{ {code} }}",
-                items.iter().map(|i| format!("{i},")).collect::<String>()
+                "if mitra_std::world::plays({shown:?}) {{ mitra_std::world::answer({shown:?}, ({})) }} else {}",
+                items.iter().map(|i| format!("{i},")).collect::<String>(),
+                braced(&code)
             )
         }
         false => code,
     };
+    cx.scope = outer;
+    // An input the code written never reads is named `_x`.
+    let takes: Vec<String> = takes
+        .into_iter()
+        .zip(&f.takes)
+        .map(|(t, (n, _))| match n == "self" || n.starts_with('_') || reads(&code, &ident(n)) {
+            true => t,
+            false => format!("_{t}"),
+        })
+        .collect();
     (format!("fn {name}{generics}({}) -> {gives}", takes.join(", ")), code)
 }
 
@@ -689,7 +774,7 @@ fn task(cx: &mut Cx, f: &Function, path: &str, name: &str, generics: &str, gives
         .enumerate()
         .map(|(k, (n, t))| match (n == "self", lent_here.get(k) == Some(&true)) {
             (true, _) => format!("this: &{}", cx.name(part)),
-            (_, true) => format!("{}: &{}", ident(n), ty(cx, t)),
+            (_, true) => format!("{}: {}", ident(n), lent_ty(cx, t)),
             _ => format!("{}: {}", ident(n), ty(cx, t)),
         })
         .collect();
@@ -767,7 +852,12 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
             continue;
         };
         let call = test_call(cx, f, part, name, items);
-        let code = format!("assert_eq!({call}, {expected}, \"{{}}\", {:?});", format!("fact {shown}"));
+        let said = format!("fact {shown}");
+        let code = match expected.as_str() {
+            "true" => format!("assert!({call}, \"{{}}\", {said:?});"),
+            "false" => format!("assert!(!{}, \"{{}}\", {said:?});", paren_unary(&call)),
+            _ => format!("assert_eq!({call}, {expected}, \"{{}}\", {said:?});"),
+        };
         facts.push((format!("{id}__{k}"), code, shown));
     }
     // Its claims, each read at points of what it takes (the user's V4:
@@ -793,7 +883,11 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
         // not refused (it refuses nothing of the code).
         let before = cx.refused.len();
         // A test is no method: the part's value is `this` there.
+        // Its names in scope as the test binds them: each owned.
+        let outer = std::mem::replace(&mut cx.scope, f.takes.iter().map(|(n, t)| (n.clone(), (n != "self").then(|| t.clone()), false)).collect());
+        cx.scope.push((f.gives.0.clone(), Some(f.gives.1.clone()), false));
         let holds = renamed_self(&ex(cx, &c.holds));
+        cx.scope = outer;
         let mut rows = vec![];
         for row in product(&inputs, 64) {
             let items: Option<Vec<String>> = row.iter().map(|v| value(cx, v)).collect();
@@ -815,11 +909,15 @@ fn fact_tests(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> (V
             _ => format!("({})", names.join(", ")),
         };
         let shown: Vec<String> = f.takes.iter().map(|(n, _)| format!("{n} = {{:?}}")).collect();
-        let call = test_call(cx, f, part, name, names.iter().map(|n| format!("{n}.clone()")).collect());
+        let owned: Vec<String> = f.takes.iter().zip(&names).map(|((_, t), n)| if cx.copied(t) { n.clone() } else { format!("{n}.clone()") }).collect();
+        let call = test_call(cx, f, part, name, owned);
+        let given = match mentions(&c.holds, &f.gives.0) {
+            true => ident(&f.gives.0),
+            false => "_".to_string(),
+        };
         let code = format!(
-            "for {pattern} in vec![{}] {{\n            let {} = {call};\n            assert!({holds}, \"claim `{}` at {}\", {});\n        }}",
+            "for {pattern} in [{}] {{\n            let {given} = {call};\n            assert!({holds}, \"claim `{}` at {}\", {});\n        }}",
             rows.join(", "),
-            ident(&f.gives.0),
             c.name,
             shown.join(", "),
             names.join(", ")
@@ -895,7 +993,9 @@ fn world_test(cx: &mut Cx, e: &crate::model::Fact, worlds: &[(String, crate::mod
         None => None,
     };
     let run = call(cx, items);
-    lines.push(match expected {
+    lines.push(match expected.as_deref() {
+        Some("true") => format!("assert!({run}, \"what the row gives\");"),
+        Some("false") => format!("assert!(!{}, \"what the row gives\");", paren_unary(&run)),
         Some(x) => format!("assert_eq!({run}, {x}, \"what the row gives\");"),
         None => format!("let _ = {run};"),
     });
@@ -968,9 +1068,15 @@ fn callee_types(cx: &mut Cx, path: &str) -> Option<(Vec<String>, String)> {
 fn fits(cx: &mut Cx, args: &[Option<crate::simulation::Value>]) -> Result<String, String> {
     let mut conds = vec![];
     for (k, a) in args.iter().enumerate() {
-        if let Some(v) = a {
-            let v = value(cx, v).ok_or("an argument it names is a value not written in Rust yet")?;
-            conds.push(format!("a.{k} == {v}"));
+        match a {
+            Some(crate::simulation::Value::Truth(true)) => conds.push(format!("a.{k}")),
+            Some(crate::simulation::Value::Truth(false)) => conds.push(format!("!a.{k}")),
+            Some(crate::simulation::Value::Text(s)) | Some(crate::simulation::Value::Char(s)) => conds.push(format!("a.{k} == {s:?}")),
+            Some(v) => {
+                let v = value(cx, v).ok_or("an argument it names is a value not written in Rust yet")?;
+                conds.push(format!("a.{k} == {v}"));
+            }
+            None => {}
         }
     }
     Ok(match conds.is_empty() {
@@ -1037,7 +1143,7 @@ fn body_test(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> Res
         1 => format!("({},)", names[0]),
         _ => format!("({})", names.join(", ")),
     };
-    let owned: Vec<String> = names.iter().map(|n| format!("{n}.clone()")).collect();
+    let owned: Vec<String> = f.takes.iter().zip(&names).map(|((_, t), n)| if cx.copied(t) { n.clone() } else { format!("{n}.clone()") }).collect();
     let yours = test_call(cx, f, part, name, owned.clone());
     // The model's: the library's function; on a type of the user's, the
     // function of its `{Part}Model` trait, named through the trait, with
@@ -1045,7 +1151,7 @@ fn body_test(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> Res
     // `earn`, which Rust picks before a trait's, and the test would hold
     // your code against itself (ouivibe's 38).
     let rust = cx.name(part);
-    let lent: Vec<String> = f.takes.iter().zip(&owned).map(|((n, _), o)| if n == "self" { format!("&{o}") } else { o.clone() }).collect();
+    let lent: Vec<String> = f.takes.iter().zip(&owned).map(|((n, _), o)| if n == "self" { lend(o) } else { o.clone() }).collect();
     let lent = lends_to(cx, &format!("{part}::{}", strip_instance(&f.name)), lent, &[]);
     let model = match cx.linked(part).is_some() {
         true => format!("<{rust} as {rust}Model>::{name}({})", lent.join(", ")),
@@ -1053,7 +1159,7 @@ fn body_test(cx: &mut Cx, f: &Function, part: &str, name: &str, id: &str) -> Res
     };
     let shown: Vec<String> = f.takes.iter().map(|(n, _)| format!("{n} = {{:?}}")).collect();
     let code = format!(
-        "for {pattern} in vec![{}] {{\n            assert_eq!({yours}, {model}, \"the body of the model at {} (left: your code; right: the model's body)\", {});\n        }}",
+        "for {pattern} in [{}] {{\n            assert_eq!({yours}, {model}, \"the body of the model at {} (left: your code; right: the model's body)\", {});\n        }}",
         rows.join(", "),
         shown.join(", "),
         names.join(", ")
@@ -1159,7 +1265,7 @@ fn test_call(cx: &mut Cx, f: &Function, part: &str, name: &str, items: Vec<Strin
             return labelled_from(cx, &path, format!("{code}({})", items.join(", ")));
         }
     }
-    let items: Vec<String> = f.takes.iter().zip(items).map(|((n, _), it)| if n == "self" { format!("&{it}") } else { it }).collect();
+    let items: Vec<String> = f.takes.iter().zip(items).map(|((n, _), it)| if n == "self" { lend(&it) } else { it }).collect();
     let items = lends_to(cx, &path, items, &[]);
     format!("{}::{name}({})", cx.name(part), items.join(", "))
 }
@@ -1178,7 +1284,7 @@ fn value(cx: &mut Cx, v: &crate::simulation::Value) -> Option<String> {
         V::Text(s) => format!("String::from({s:?})"),
         V::Char(c) => char_literal(cx, c),
         V::Byte(b) => format!("{b}u8"),
-        V::Fixed(m, n) => format!("({n} as {})", machine(m)),
+        V::Fixed(m, n) => fixed(m, n).text,
         V::Seq(t, items) => {
             let items: Option<Vec<String>> = items.iter().map(|i| value(cx, i)).collect();
             let items = items?;
@@ -1227,13 +1333,74 @@ fn value(cx: &mut Cx, v: &crate::simulation::Value) -> Option<String> {
 }
 
 fn written(public: &str, (sig, code): &(String, String)) -> String {
-    format!("    {public}{sig} {{\n        {code}\n    }}\n")
+    format!("    {public}{sig} {}\n", braced(code))
 }
 
+/// How tightly a Rust expression binds, weakest first: an operand that
+/// binds less than its place asks is put in parentheses, and only then
+/// (Rust and clippy hold parentheses that change nothing as noise). A
+/// block, an `if`, a `match` are put in parentheses wherever an operand
+/// goes.
+const BLOCK: u8 = 0;
+const OR: u8 = 1;
+const AND: u8 = 2;
+const CMP: u8 = 3;
+const ADD: u8 = 4;
+const MUL: u8 = 5;
+const UNARY: u8 = 6;
+const POST: u8 = 7;
+
+/// Rust written for an expression: its text, how tightly it binds, and
+/// whether a struct literal stands in it outside any bracket (Rust reads
+/// `if x == S { .. } {` wrong: there it is put in parentheses).
+struct R {
+    text: String,
+    prec: u8,
+    bare: bool,
+}
+
+fn r(text: String, prec: u8) -> R {
+    R { text, prec, bare: false }
+}
+
+impl R {
+    /// As an operand where `need` is asked: in parentheses if it binds
+    /// less.
+    fn at(self, need: u8) -> R {
+        match self.prec < need {
+            true => r(format!("({})", self.text), POST),
+            false => self,
+        }
+    }
+}
+
+/// A place a name holds, read where it is: its Rust, and whether it is
+/// lent (a reference already: `&self`, an input taken `&str`).
+struct Place {
+    at: String,
+    lent: bool,
+}
+
+impl Place {
+    /// Lent to a call: `&x`, or `x` when it is lent already.
+    fn borrowed(&self) -> String {
+        match self.lent {
+            true => self.at.clone(),
+            false => format!("&{}", self.at),
+        }
+    }
+}
+
+
+
 fn arg(cx: &mut Cx, args: &[Arg<Op>], k: usize) -> String {
+    argr(cx, args, k).text
+}
+
+fn argr(cx: &mut Cx, args: &[Arg<Op>], k: usize) -> R {
     match args.get(k) {
-        Some(a) => ex(cx, &a.body),
-        None => cx.no("an operation missing an argument"),
+        Some(a) => rx(cx, &a.body),
+        None => r(cx.no("an operation missing an argument"), POST),
     }
 }
 
@@ -1244,70 +1411,408 @@ fn char_literal(_cx: &mut Cx, c: &str) -> String {
     format!("String::from({c:?})")
 }
 
+/// A literal of `m`: `5i64`; the lowest of a signed type by its name
+/// (`-9223372036854775808i64` reads as the negation of a literal past
+/// the range).
+fn fixed(m: &Machine, n: &num_bigint::BigInt) -> R {
+    if m.signed && *n == m.lowest() {
+        return r(format!("{}::MIN", machine(m)), POST);
+    }
+    let prec = match n.sign() == num_bigint::Sign::Minus {
+        true => UNARY,
+        false => POST,
+    };
+    r(format!("{n}{}", machine(m)), prec)
+}
+
 /// An expression as Rust: every value owned.
 fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
+    rx(cx, e).text
+}
+
+/// An expression as the condition of an `if` or the value a `match`
+/// reads: a struct literal outside brackets put in parentheses.
+fn cond(cx: &mut Cx, e: &Expression<Op>) -> String {
+    let it = rx(cx, e);
+    match it.bare {
+        true => format!("({})", it.text),
+        false => it.text,
+    }
+}
+
+/// `code` as the body of a block: a block already is one.
+fn braced(code: &str) -> String {
+    match is_block(code) {
+        true => code.to_string(),
+        false => format!("{{ {code} }}"),
+    }
+}
+
+/// Whether `code` is one block, `{ … }`, its first brace closed by its
+/// last (outside text literals).
+fn is_block(code: &str) -> bool {
+    let code = code.trim();
+    if !code.starts_with('{') || !code.ends_with('}') {
+        return false;
+    }
+    let (mut depth, mut quoted, mut escaped) = (0i64, false, false);
+    for (k, c) in code.char_indices() {
+        if quoted {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => quoted = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => quoted = true,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 && k + 1 < code.len() {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+/// A name read: a `Copy` value as it is, a value lent copied out of its
+/// reference (`to_owned`: `&str` to `String`), any other cloned.
+fn named(cx: &Cx, n: &str) -> R {
+    if n == "self" {
+        return r("self.clone()".to_string(), POST);
+    }
+    let id = ident(n);
+    match cx.bound(n) {
+        Some((Some(t), true)) if cx.copied(&t) => r(format!("*{id}"), UNARY),
+        Some((Some(t), false)) if cx.copied(&t) => r(id, POST),
+        Some((_, true)) => r(format!("{id}.to_owned()"), POST),
+        _ => r(format!("{id}.clone()"), POST),
+    }
+}
+
+/// An operand compared where it is: a place read in place (lent: what
+/// it refers to), else the value.
+fn compared(cx: &mut Cx, e: &Expression<Op>, need: u8) -> R {
+    match place(cx, e) {
+        Some(p) if p.lent => r(format!("*{}", p.at), UNARY),
+        Some(p) => r(p.at, POST),
+        None => rx(cx, e).at(need),
+    }
+}
+
+/// What a text method takes, a pattern: a literal as `"…"`, a place
+/// lent, any other value lent.
+fn pattern(cx: &mut Cx, e: &Expression<Op>) -> String {
+    match e {
+        Expression::Apply(Op::Text(s), _) | Expression::Apply(Op::Char(s), _) => format!("{s:?}"),
+        _ => match place(cx, e) {
+            Some(p) => p.borrowed(),
+            None => format!("&{}", rx(cx, e).at(UNARY).text),
+        },
+    }
+}
+
+/// `a == b` as clippy asks it written: with a literal `true`, the other
+/// side alone; with `None`, `is_none()`; with a text literal, the text
+/// compared to it as `&str`, not made a `String`.
+fn equal(cx: &mut Cx, a: &Expression<Op>, b: &Expression<Op>, negated: bool) -> R {
+    let not = |it: R| match negated {
+        true => r(format!("!{}", it.at(UNARY).text), UNARY),
+        false => it,
+    };
+    for (x, y) in [(a, b), (b, a)] {
+        match x {
+            Expression::Apply(Op::Truth(t), _) => {
+                let it = rx(cx, y);
+                return match *t != negated {
+                    true => it,
+                    false => r(format!("!{}", it.at(UNARY).text), UNARY),
+                };
+            }
+            Expression::Apply(Op::Variant(en, k), held) if en.name == "Option" && held.is_empty() && en.variants[*k].0 == "None" => {
+                let it = match place(cx, y) {
+                    Some(p) => r(p.at, POST),
+                    None => rx(cx, y).at(POST),
+                };
+                let way = if negated { "is_some" } else { "is_none" };
+                return r(format!("{}.{way}()", it.text), POST);
+            }
+            Expression::Apply(Op::Text(s), _) | Expression::Apply(Op::Char(s), _) => {
+                let it = match place(cx, y) {
+                    Some(p) => r(p.at, POST),
+                    None => rx(cx, y).at(CMP + 1),
+                };
+                let op = if negated { "!=" } else { "==" };
+                return R { text: format!("{} {op} {s:?}", it.text), prec: CMP, bare: it.bare };
+            }
+            _ => {}
+        }
+    }
+    let (l, rr) = (compared(cx, a, CMP + 1), compared(cx, b, CMP + 1));
+    let op = if negated { "!=" } else { "==" };
+    let _ = not;
+    R { text: format!("{} {op} {}", l.text, rr.text), prec: CMP, bare: l.bare || rr.bare }
+}
+
+/// `a op b`: each side in parentheses only where it binds less than
+/// `op` (the right side, and both of a comparison, where it binds as
+/// much).
+fn binary(cx: &mut Cx, args: &[Arg<Op>], op: &str, prec: u8) -> R {
+    let left = if prec == CMP { prec + 1 } else { prec };
+    let (l, rr) = match prec == CMP {
+        true => (
+            args.first().map(|a| compared(cx, &a.body, left)).unwrap_or_else(|| r(cx.no("an operation missing an argument"), POST)),
+            args.get(1).map(|a| compared(cx, &a.body, prec + 1)).unwrap_or_else(|| r(cx.no("an operation missing an argument"), POST)),
+        ),
+        false => (argr(cx, args, 0).at(left), argr(cx, args, 1).at(prec + 1)),
+    };
+    R { text: format!("{} {op} {}", l.text, rr.text), prec, bare: l.bare || rr.bare }
+}
+
+/// A pattern that binds `names`, each not read in `body` bound to `_`.
+fn binding(names: &[String], body: &Expression<Op>) -> Vec<String> {
+    names.iter().map(|n| if mentions(body, n) { ident(n) } else { "_".to_string() }).collect()
+}
+
+/// The type an expression gives, when the names it reads say it (an
+/// unknown one is cloned when read: never wrong, only a clone too many).
+fn type_of(cx: &mut Cx, e: &Expression<Op>) -> Option<Type> {
     let (op, args) = match e {
-        Expression::Name(n) if n == "self" => return "self.clone()".to_string(),
-        Expression::Name(n) => return format!("{}.clone()", ident(n)),
+        Expression::Name(n) => return cx.bound(n).and_then(|(t, _)| t),
+        Expression::Apply(op, args) => (op, args),
+    };
+    let first = |cx: &mut Cx, k: usize| args.get(k).and_then(|a| type_of(cx, &a.body));
+    match op {
+        Op::Truth(_) | Op::Not | Op::And | Op::Or | Op::Less | Op::AtMost | Op::Equal | Op::StartsWith | Op::EndsWith | Op::Contains => Some(Type::Truth),
+        Op::Int(_) | Op::Len | Op::Widen(None) | Op::As(None) => Some(Type::Int),
+        Op::Real(_) => Some(Type::Real),
+        Op::Fixed(m, _) | Op::Widen(Some(m)) | Op::As(Some(m)) | Op::Narrow(m) => Some(Type::Machine(*m)),
+        Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Rem | Op::Join => first(cx, 0).or_else(|| first(cx, 1)),
+        Op::If => first(cx, 1).or_else(|| first(cx, 2)),
+        Op::Make(rec) => Some(Type::Record(rec.clone())),
+        Op::Field(n) => match first(cx, 0) {
+            Some(Type::Record(rec)) => rec.fields.iter().find(|(f, _)| f == n).map(|(_, t)| t.clone()),
+            _ => None,
+        },
+        Op::Let => {
+            let value = first(cx, 0);
+            let b = args.get(1)?;
+            let mark = cx.scope.len();
+            match (b.binds.len(), value) {
+                (1, value) => cx.scope.push((b.binds[0].clone(), value, false)),
+                (_, Some(Type::Record(rec))) if rec.fields.len() == b.binds.len() => {
+                    for (n, (_, t)) in b.binds.iter().zip(rec.fields.iter()) {
+                        cx.scope.push((n.clone(), Some(t.clone()), false));
+                    }
+                }
+                _ => cx.scope.extend(b.binds.iter().map(|n| (n.clone(), None, false))),
+            }
+            let t = type_of(cx, &b.body);
+            cx.scope.truncate(mark);
+            t
+        }
+        Op::Call(path, _) => {
+            let path = strip_instance(path);
+            let (part, name) = path.rsplit_once("::")?;
+            let f = cx.model.parts.iter().find(|p| p.name == part)?.functions.iter().find(|f| strip_instance(&f.name) == name)?;
+            Some(f.gives.1.clone()).filter(|t| !matches!(t, Type::Param { .. }))
+        }
+        Op::Variant(en, _) => Some(Type::Enum(en.clone())),
+        Op::Match(en) => {
+            for (k, (_, held)) in en.variants.iter().enumerate() {
+                let Some(arm) = args.get(k + 1) else { continue };
+                let mark = cx.scope.len();
+                cx.scope.extend(arm.binds.iter().zip(held.iter()).map(|(n, t)| (n.clone(), Some(t.clone()), false)));
+                let t = type_of(cx, &arm.body);
+                cx.scope.truncate(mark);
+                if t.is_some() {
+                    return t;
+                }
+            }
+            None
+        }
+        Op::Seq(t) => Some(Type::Seq(Box::new(t.clone()))),
+        Op::Index => match first(cx, 0) {
+            Some(Type::Seq(t)) => Some(*t),
+            Some(Type::Encoded(_)) => Some(Type::Byte),
+            _ => None,
+        },
+        Op::Text(_) => Some(Type::Encoded(Box::new(Type::Char))),
+        Op::Char(_) => Some(Type::Char),
+        Op::Decoded => match first(cx, 0) {
+            Some(Type::Encoded(t)) => Some(Type::Seq(t)),
+            t => t,
+        },
+        Op::Fold => first(cx, 1),
+        Op::Until => first(cx, 0),
+        _ => None,
+    }
+}
+
+/// The type of a field of `self`, the value of the part whose function
+/// is being written.
+fn self_field(cx: &Cx, n: &str) -> Option<Type> {
+    let (part, _) = cx.at.rsplit_once("::")?;
+    let p = cx.model.parts.iter().find(|p| p.name == part)?;
+    let r = p.records.iter().find(|r| r.name == p.name)?;
+    r.fields.as_ref()?.iter().find(|(f, _)| f == n).map(|(_, t)| t.clone())
+}
+
+/// The type of what a list or a text holds, each item of a walk.
+fn item_of(t: Option<Type>) -> Option<Type> {
+    match t {
+        Some(Type::Seq(t)) => Some(*t),
+        Some(Type::Encoded(_)) => Some(Type::Byte),
+        _ => None,
+    }
+}
+
+fn rx(cx: &mut Cx, e: &Expression<Op>) -> R {
+    let (op, args) = match e {
+        Expression::Name(n) => return named(cx, n),
         Expression::Apply(op, args) => (op, args),
     };
     let a = |cx: &mut Cx, k: usize| arg(cx, args, k);
     match op {
-        Op::Truth(b) => b.to_string(),
+        Op::Truth(b) => r(b.to_string(), POST),
         Op::Int(n) => match i64::try_from(n) {
-            Ok(v) => format!("BigInt::from({v}i64)"),
-            Err(_) => format!("\"{n}\".parse::<BigInt>().unwrap()"),
+            Ok(v) => r(format!("BigInt::from({v}i64)"), POST),
+            Err(_) => r(format!("\"{n}\".parse::<BigInt>().unwrap()"), POST),
         },
-        Op::Real(r) => format!("BigRational::new(\"{}\".parse::<BigInt>().unwrap(), \"{}\".parse::<BigInt>().unwrap())", r.numer(), r.denom()),
-        Op::Not => format!("!({})", a(cx, 0)),
-        Op::And => format!("({} && {})", a(cx, 0), a(cx, 1)),
-        Op::Or => format!("({} || {})", a(cx, 0), a(cx, 1)),
-        Op::Add => format!("({} + {})", a(cx, 0), a(cx, 1)),
-        Op::Sub => format!("({} - {})", a(cx, 0), a(cx, 1)),
-        Op::Mul => format!("({} * {})", a(cx, 0), a(cx, 1)),
-        Op::Div => format!("({} / {})", a(cx, 0), a(cx, 1)),
-        Op::Rem => format!("({} % {})", a(cx, 0), a(cx, 1)),
-        Op::Less => format!("({} < {})", a(cx, 0), a(cx, 1)),
-        Op::AtMost => format!("({} <= {})", a(cx, 0), a(cx, 1)),
-        Op::Equal => format!("({} == {})", a(cx, 0), a(cx, 1)),
-        Op::If => format!("if {} {{ {} }} else {{ {} }}", a(cx, 0), a(cx, 1), a(cx, 2)),
-        Op::Make(r) if r.name.is_empty() => {
-            let labels: Vec<String> = r.fields.iter().map(|(n, _)| n.clone()).collect();
+        Op::Real(q) => r(format!("BigRational::new(\"{}\".parse::<BigInt>().unwrap(), \"{}\".parse::<BigInt>().unwrap())", q.numer(), q.denom()), POST),
+        Op::Not => {
+            // `!(a == b)` is `a != b`, `!(a < b)` is `b <= a`, `!!a` is `a`.
+            match args.first().map(|x| &x.body) {
+                Some(Expression::Apply(Op::Equal, two)) if two.len() == 2 => equal(cx, &two[0].body, &two[1].body, true),
+                Some(Expression::Apply(Op::Less, two)) if two.len() == 2 => binary(cx, &[two[1].clone(), two[0].clone()], "<=", CMP),
+                Some(Expression::Apply(Op::AtMost, two)) if two.len() == 2 => binary(cx, &[two[1].clone(), two[0].clone()], "<", CMP),
+                Some(Expression::Apply(Op::Not, one)) if one.len() == 1 => rx(cx, &one[0].body),
+                _ => {
+                    let it = argr(cx, args, 0).at(UNARY);
+                    R { text: format!("!{}", it.text), prec: UNARY, bare: it.bare }
+                }
+            }
+        }
+        Op::And => binary(cx, args, "&&", AND),
+        Op::Or => binary(cx, args, "||", OR),
+        Op::Add => binary(cx, args, "+", ADD),
+        Op::Sub => binary(cx, args, "-", ADD),
+        Op::Mul => binary(cx, args, "*", MUL),
+        Op::Div => binary(cx, args, "/", MUL),
+        Op::Rem => binary(cx, args, "%", MUL),
+        Op::Less => binary(cx, args, "<", CMP),
+        Op::AtMost => binary(cx, args, "<=", CMP),
+        Op::Equal => match (args.first(), args.get(1)) {
+            (Some(x), Some(y)) => equal(cx, &x.body, &y.body, false),
+            _ => r(cx.no("an operation missing an argument"), POST),
+        },
+        Op::If => {
+            let c = args.first().map(|x| &x.body);
+            let (yes, no) = (args.get(1).map(|x| &x.body), args.get(2).map(|x| &x.body));
+            // `if c { true } else { false }` is `c`.
+            match (yes, no) {
+                (Some(Expression::Apply(Op::Truth(true), _)), Some(Expression::Apply(Op::Truth(false), _))) => return argr(cx, args, 0),
+                (Some(Expression::Apply(Op::Truth(false), _)), Some(Expression::Apply(Op::Truth(true), _))) => {
+                    let it = argr(cx, args, 0).at(UNARY);
+                    return r(format!("!{}", it.text), UNARY);
+                }
+                _ => {}
+            }
+            let c = match c {
+                Some(c) => cond(cx, c),
+                None => cx.no("an `if` with no condition"),
+            };
+            let yes = braced(&a(cx, 1));
+            // `else if`, not `else { if … }`.
+            let no = match no {
+                Some(Expression::Apply(Op::If, _)) => a(cx, 2),
+                _ => braced(&a(cx, 2)),
+            };
+            r(format!("if {c} {yes} else {no}"), BLOCK)
+        }
+        Op::Make(rec) if rec.name.is_empty() => {
+            let labels: Vec<String> = rec.fields.iter().map(|(n, _)| n.clone()).collect();
             let items: Vec<String> = (0..args.len()).map(|k| a(cx, k)).collect();
             if labels.iter().enumerate().all(|(k, l)| *l == k.to_string()) {
-                return match items.len() {
-                    0 => "()".to_string(),
-                    1 => format!("({},)", items[0]),
-                    _ => format!("({})", items.join(", ")),
-                };
+                return r(
+                    match items.len() {
+                        0 => "()".to_string(),
+                        1 => format!("({},)", items[0]),
+                        _ => format!("({})", items.join(", ")),
+                    },
+                    POST,
+                );
             }
             cx.labelled.insert(labels.clone());
-            let fields: Vec<String> = labels.iter().zip(&items).map(|(l, v)| format!("{}: {v}", ident(l))).collect();
-            format!("{} {{ {} }}", labelled_name(&labels), fields.join(", "))
+            R { text: format!("{} {{ {} }}", labelled_name(&labels), fields_made(&labels, &items)), prec: POST, bare: true }
         }
-        Op::Make(r) => {
-            if r.fields.iter().any(|(n, _)| n == crate::model::REST) {
-                return cx.no("a record made in part (`..`)");
+        Op::Make(rec) => {
+            if rec.fields.iter().any(|(n, _)| n == crate::model::REST) {
+                return r(cx.no("a record made in part (`..`)"), POST);
             }
-            let fields: Vec<String> = r.fields.iter().enumerate().map(|(k, (n, _))| format!("{}: {}", ident(n), a(cx, k))).collect();
-            format!("{} {{ {} }}", cx.name(&r.name), fields.join(", "))
+            let labels: Vec<String> = rec.fields.iter().map(|(n, _)| n.clone()).collect();
+            let items: Vec<String> = (0..args.len()).map(|k| a(cx, k)).collect();
+            R { text: format!("{} {{ {} }}", cx.name(&rec.name), fields_made(&labels, &items)), prec: POST, bare: true }
         }
         // A field of a name read in place, only the field copied (ouivibe's
         // 31: not the whole record).
-        Op::Field(n) => match args.first().and_then(|x| place(&x.body)) {
-            Some(at) => format!("{at}.{}.clone()", ident(n)),
-            None => format!("({}).{}", a(cx, 0), ident(n)),
-        },
+        Op::Field(n) => {
+            let held = args.first().and_then(|x| type_of(cx, &x.body));
+            let field = match (&held, args.first().map(|x| &x.body)) {
+                (Some(Type::Record(rec)), _) => rec.fields.iter().find(|(f, _)| f == n).map(|(_, t)| t.clone()),
+                (None, Some(Expression::Name(s))) if s == "self" => self_field(cx, n),
+                _ => None,
+            };
+            let copy = field.as_ref().is_some_and(|t| cx.copied(t));
+            match args.first().and_then(|x| place(cx, &x.body)) {
+                Some(p) if copy => r(format!("{}.{}", p.at, ident(n)), POST),
+                Some(p) => r(format!("{}.{}.clone()", p.at, ident(n)), POST),
+                None => {
+                    let it = argr(cx, args, 0).at(POST);
+                    R { text: format!("{}.{}", it.text, ident(n)), prec: POST, bare: it.bare }
+                }
+            }
+        }
         Op::Let => {
             let value = a(cx, 0);
-            let Some(b) = args.get(1) else { return cx.no("a `let` with no body") };
-            let pattern = match b.binds.len() {
-                1 => ident(&b.binds[0]),
-                _ => format!("({})", b.binds.iter().map(|n| ident(n)).collect::<Vec<_>>().join(", ")),
+            let Some(b) = args.get(1) else { return r(cx.no("a `let` with no body"), POST) };
+            let held = args.first().and_then(|x| type_of(cx, &x.body));
+            // `let x = v; x` is `v`.
+            if let ([n], Expression::Name(m)) = (b.binds.as_slice(), &b.body) {
+                if n == m {
+                    return argr(cx, args, 0);
+                }
+            }
+            let mark = cx.scope.len();
+            match (b.binds.len(), held) {
+                (1, held) => cx.scope.push((b.binds[0].clone(), held, false)),
+                (_, Some(Type::Record(rec))) if rec.fields.len() == b.binds.len() => {
+                    for (n, (_, t)) in b.binds.iter().zip(rec.fields.iter()) {
+                        cx.scope.push((n.clone(), Some(t.clone()), false));
+                    }
+                }
+                _ => cx.scope.extend(b.binds.iter().map(|n| (n.clone(), None, false))),
+            }
+            let names = binding(&b.binds, &b.body);
+            let pattern = match names.len() {
+                1 => names[0].clone(),
+                _ => format!("({})", names.join(", ")),
             };
-            format!("{{ let {pattern} = {value}; {} }}", ex(cx, &b.body))
+            let body = ex(cx, &b.body);
+            cx.scope.truncate(mark);
+            let body = match is_block(&body) {
+                true => body.trim()[1..body.trim().len() - 1].trim().to_string(),
+                false => body,
+            };
+            r(format!("{{ let {pattern} = {value}; {body} }}"), BLOCK)
         }
-        Op::Call(path, _) => call(cx, path, args),
+        Op::Call(path, _) => r(call(cx, path, args), POST),
         Op::Variant(en, k) => {
             let (v, holds) = &en.variants[*k];
             let items: Vec<String> = (0..args.len()).map(|j| a(cx, j)).collect();
@@ -1316,80 +1821,146 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
                 _ => format!("{}::{v}", cx.name(&en.name)),
             };
             match (holds.is_empty(), en.fields_of(*k)) {
-                (true, _) => head,
-                (false, Some(fields)) => {
-                    let fields: Vec<String> = fields.iter().zip(&items).map(|(f, v)| format!("{}: {v}", ident(f))).collect();
-                    format!("{head} {{ {} }}", fields.join(", "))
-                }
-                (false, None) => format!("{head}({})", items.join(", ")),
+                (true, _) => r(head, POST),
+                (false, Some(fields)) => R { text: format!("{head} {{ {} }}", fields_made(fields, &items)), prec: POST, bare: true },
+                (false, None) => r(format!("{head}({})", items.join(", ")), POST),
+            }
+        }
+        // `match x { Ok(_) => true, Err(_) => false }` is `x.is_ok()`.
+        Op::Match(en) if (en.name == "Option" || en.name == "Result") && args.len() == 3 && args[1..].iter().all(|a| matches!(a.body, Expression::Apply(Op::Truth(_), _)) && a.binds.iter().all(|b| !mentions(&a.body, b))) && !matches!((&args[1].body, &args[2].body), (Expression::Apply(Op::Truth(x), _), Expression::Apply(Op::Truth(y), _)) if x == y) => {
+            let first = matches!(args[1].body, Expression::Apply(Op::Truth(true), _));
+            let second = matches!(args[2].body, Expression::Apply(Op::Truth(true), _));
+            let at = match args.first().and_then(|x| place(cx, &x.body)) {
+                Some(p) => p.at,
+                None => argr(cx, args, 0).at(POST).text,
+            };
+            let (v0, v1) = (en.variants[0].0.as_str(), en.variants[1].0.as_str());
+            let way = |v: &str| match v {
+                "Ok" => "is_ok",
+                "Err" => "is_err",
+                "Some" => "is_some",
+                _ => "is_none",
+            };
+            let _ = second;
+            match first {
+                true => r(format!("{at}.{}()", way(v0)), POST),
+                false => r(format!("{at}.{}()", way(v1)), POST),
             }
         }
         Op::Match(en) => {
-            let scrutinee = a(cx, 0);
+            // A place is matched where it is, not copied: as it is when no
+            // arm binds a value of it, else lent, each value bound lent.
+            let binds = args.iter().skip(1).any(|arm| arm.binds.iter().any(|b| mentions(&arm.body, b)));
+            let (scrutinee, lent) = match (args.first().and_then(|x| place(cx, &x.body)), binds) {
+                (Some(p), false) if p.lent => (format!("*{}", p.at), false),
+                (Some(p), false) => (p.at, false),
+                (Some(p), true) => (p.borrowed(), true),
+                (None, _) => match args.first() {
+                    Some(x) => (cond(cx, &x.body), false),
+                    None => (cx.no("a `match` of nothing"), false),
+                },
+            };
             let mut arms = vec![];
-            for (k, (v, _)) in en.variants.iter().enumerate() {
+            for (k, (v, held)) in en.variants.iter().enumerate() {
                 let Some(arm) = args.get(k + 1) else { continue };
                 let head = match en.name.as_str() {
                     "Option" | "Result" => v.clone(),
                     _ => format!("{}::{v}", cx.name(&en.name)),
                 };
+                let binds = binding(&arm.binds, &arm.body);
                 let pattern = match (arm.binds.is_empty(), en.fields_of(k)) {
                     (true, _) => head,
                     (false, Some(fields)) => {
-                        let fields: Vec<String> = fields.iter().zip(&arm.binds).map(|(f, b)| match f == b {
-                            true => ident(f),
-                            false => format!("{}: {}", ident(f), ident(b)),
-                        }).collect();
+                        let fields: Vec<String> = fields
+                            .iter()
+                            .zip(&binds)
+                            .map(|(f, b)| match ident(f) == *b {
+                                true => b.clone(),
+                                false => format!("{}: {b}", ident(f)),
+                            })
+                            .collect();
                         format!("{head} {{ {} }}", fields.join(", "))
                     }
-                    (false, None) => format!("{head}({})", arm.binds.iter().map(|n| ident(n)).collect::<Vec<_>>().join(", ")),
+                    (false, None) => format!("{head}({})", binds.join(", ")),
                 };
-                arms.push(format!("{pattern} => {{ {} }}", ex(cx, &arm.body)));
+                let mark = cx.scope.len();
+                cx.scope.extend(arm.binds.iter().zip(held.iter()).map(|(n, t)| (n.clone(), Some(t.clone()), lent)));
+                let body = ex(cx, &arm.body);
+                cx.scope.truncate(mark);
+                arms.push(format!("{pattern} => {}", braced(&body)));
             }
-            format!("match {scrutinee} {{ {} }}", arms.join(", "))
+            r(format!("match {scrutinee} {{ {} }}", arms.join(", ")), BLOCK)
         }
         Op::Seq(t) => {
             let items: Vec<String> = (0..args.len()).map(|k| a(cx, k)).collect();
             match items.is_empty() {
-                true => format!("Vec::<{}>::new()", ty(cx, t)),
-                false => format!("vec![{}]", items.join(", ")),
+                true => r(format!("Vec::<{}>::new()", ty(cx, t)), POST),
+                false => r(format!("vec![{}]", items.join(", ")), POST),
             }
         }
-        Op::Len => match args.first().and_then(|x| place(&x.body)) {
-            Some(at) => format!("BigInt::from({at}.len())"),
-            None => format!("BigInt::from(({}).len())", a(cx, 0)),
+        Op::Len => match args.first().and_then(|x| place(cx, &x.body)) {
+            Some(p) => r(format!("BigInt::from({}.len())", p.at), POST),
+            None => r(format!("BigInt::from({}.len())", argr(cx, args, 0).at(POST).text), POST),
         },
-        Op::Index => format!("at(&{}, &{})", a(cx, 0), a(cx, 1)),
-        Op::Text(s) => format!("String::from({s:?})"),
-        Op::Char(c) => char_literal(cx, c),
-        Op::Join => format!("join({}, {})", a(cx, 0), a(cx, 1)),
-        Op::StartsWith => match args.first().and_then(|x| place(&x.body)) {
-            Some(at) => format!("{at}.starts_with(&{})", a(cx, 1)),
-            None => format!("({}).starts_with(&{})", a(cx, 0), a(cx, 1)),
-        },
-        Op::EndsWith => format!("({}).ends_with(&{})", a(cx, 0), a(cx, 1)),
-        // `String::contains` takes a pattern: a `&str`.
-        Op::Contains => format!("({}).contains({}.as_str())", a(cx, 0), a(cx, 1)),
+        Op::Index => {
+            let xs = match args.first().and_then(|x| place(cx, &x.body)) {
+                Some(p) => p.borrowed(),
+                None => format!("&{}", argr(cx, args, 0).at(UNARY).text),
+            };
+            r(format!("at({xs}, &{})", argr(cx, args, 1).at(UNARY).text), POST)
+        }
+        Op::Text(s) => r(format!("String::from({s:?})"), POST),
+        Op::Char(c) => r(char_literal(cx, c), POST),
+        Op::Join => r(format!("join({}, {})", a(cx, 0), a(cx, 1)), POST),
+        Op::StartsWith | Op::EndsWith | Op::Contains => {
+            let way = match op {
+                Op::StartsWith => "starts_with",
+                Op::EndsWith => "ends_with",
+                _ => "contains",
+            };
+            let on = match args.first().and_then(|x| place(cx, &x.body)) {
+                Some(p) => p.at,
+                None => argr(cx, args, 0).at(POST).text,
+            };
+            let what = match args.get(1) {
+                Some(x) => pattern(cx, &x.body),
+                None => cx.no("an operation missing an argument"),
+            };
+            r(format!("{on}.{way}({what})"), POST)
+        }
         Op::Fold => {
             // A list a name holds is walked where it is, each item lent
             // (every use of a name copies what it uses), not copied whole.
-            let xs = match args.first().and_then(|x| place(&x.body)) {
-                Some(at) => format!("walk(&{at})"),
-                None => format!("items({})", a(cx, 0)),
+            let list = args.first().and_then(|x| type_of(cx, &x.body));
+            let (xs, lent) = match args.first().and_then(|x| place(cx, &x.body)) {
+                Some(p) => (format!("walk({})", p.borrowed()), !matches!(list, Some(Type::Encoded(_)))),
+                None => (format!("items({})", a(cx, 0)), false),
             };
+            let item = item_of(list);
+            let init_type = args.get(1).and_then(|x| type_of(cx, &x.body));
             let init = a(cx, 1);
-            let Some(b) = args.get(2) else { return cx.no("a fold with no body") };
-            let Some((x, carried)) = b.binds.split_first() else { return cx.no("a fold binding nothing") };
+            let Some(b) = args.get(2) else { return r(cx.no("a fold with no body"), POST) };
+            let Some((x, carried)) = b.binds.split_first() else { return r(cx.no("a fold binding nothing"), POST) };
+            let mark = cx.scope.len();
+            cx.scope.push((x.clone(), item.clone(), lent));
             // `found || p`, `ok && p` (`any`, `all`): once decided, no other
             // item changes it, and `p` is not run on them: the walk stops.
             if let ([c], Expression::Apply(op @ (Op::Or | Op::And), two)) = (carried, &b.body) {
                 if let (Some(Expression::Name(held)), Some(p)) = (two.first().map(|a| &a.body), two.get(1)) {
                     if held == c && !mentions(&p.body, c) {
-                        let (way, joined) = match op {
-                            Op::Or => ("any", "||"),
-                            _ => ("all", "&&"),
+                        let (way, joined, prec) = match op {
+                            Op::Or => ("any", "||", OR),
+                            _ => ("all", "&&", AND),
                         };
-                        return format!("({init} {joined} {xs}.{way}(|{}| {}))", ident(x), ex(cx, &p.body));
+                        let test = ex(cx, &p.body);
+                        cx.scope.truncate(mark);
+                        let start = args.get(1).map(|x| rx(cx, &x.body)).unwrap_or_else(|| r(init.clone(), POST)).at(prec);
+                        let x = if mentions(&p.body, x) { ident(x) } else { "_".to_string() };
+                        // A literal start decides nothing: `false || p` is `p`.
+                        return match (start.text.as_str(), *op == Op::Or) {
+                            ("false", true) | ("true", false) => r(format!("{xs}.{way}(|{x}| {test})"), POST),
+                            _ => r(format!("{} {joined} {xs}.{way}(|{x}| {test})", start.text), prec),
+                        };
                     }
                 }
             }
@@ -1409,45 +1980,99 @@ fn ex(cx: &mut Cx, e: &Expression<Op>) -> String {
                 }
                 _ => false,
             };
-            let pattern = carried_pattern(cx, args.get(1), carried);
+            bind_carried(cx, carried, init_type.clone());
+            let pattern = carried_pattern(cx, args.get(1), carried, &b.body);
+            let body_type = type_of(cx, &b.body);
+            let body = ex(cx, &b.body);
+            cx.scope.truncate(mark);
+            let x = if mentions(&b.body, x) { ident(x) } else { "_".to_string() };
             let stop = if stops { "if carried.is_some() { break; } " } else { "" };
-            format!("{{ let mut carried = {init}; for {} in {xs} {{ {stop}let {pattern} = carried; carried = From::from({}); }} carried }}", ident(x), ex(cx, &b.body))
+            // A step that gives the carried values unlabelled is made
+            // labelled; one that gives them as they are is kept.
+            let next = match init_type.is_some() && body_type == init_type {
+                true => body,
+                false => format!("From::from({body})"),
+            };
+            r(format!("{{ let mut carried = {init}; for {x} in {xs} {{ {stop}let {pattern} = carried; carried = {next}; }} carried }}"), BLOCK)
         }
         Op::Until => {
+            let init_type = args.first().and_then(|x| type_of(cx, &x.body));
             let init = a(cx, 0);
-            let (Some(d), Some(b)) = (args.get(1), args.get(2)) else { return cx.no("an `until` missing a part") };
-            let pattern = carried_pattern(cx, args.first(), &d.binds);
-            let next = carried_pattern(cx, args.first(), &b.binds);
-            format!(
-                "{{ let mut carried = {init}; loop {{ let {pattern} = carried.clone(); if {} {{ break carried; }} carried = {{ let {next} = carried; From::from({}) }}; }} }}",
-                ex(cx, &d.body),
-                ex(cx, &b.body)
-            )
+            let (Some(d), Some(b)) = (args.get(1), args.get(2)) else { return r(cx.no("an `until` missing a part"), POST) };
+            let mark = cx.scope.len();
+            bind_carried(cx, &d.binds, init_type.clone());
+            let pattern = carried_pattern(cx, args.first(), &d.binds, &d.body);
+            let done = cond(cx, &d.body);
+            cx.scope.truncate(mark);
+            bind_carried(cx, &b.binds, init_type.clone());
+            let next_pattern = carried_pattern(cx, args.first(), &b.binds, &b.body);
+            let body_type = type_of(cx, &b.body);
+            let body = ex(cx, &b.body);
+            cx.scope.truncate(mark);
+            let next = match init_type.is_some() && body_type == init_type {
+                true => body,
+                false => format!("From::from({body})"),
+            };
+            let next = match is_block(&next) {
+                true => {
+                    let t = next.trim();
+                    t[1..t.len() - 1].trim().to_string()
+                }
+                false => next,
+            };
+            r(format!("{{ let mut carried = {init}; loop {{ let {pattern} = carried.clone(); if {done} {{ break carried; }} carried = {{ let {next_pattern} = carried; {next} }}; }} }}"), BLOCK)
         }
-        Op::Fixed(m, n) => format!("({n}{})", machine(m)),
-        Op::Widen(None) => format!("BigInt::from({})", a(cx, 0)),
-        Op::Widen(Some(m)) => format!("{}::from({})", machine(m), a(cx, 0)),
+        Op::Fixed(m, n) => fixed(m, n),
+        Op::Widen(None) => r(format!("BigInt::from({})", a(cx, 0)), POST),
+        Op::Widen(Some(m)) => r(format!("{}::from({})", machine(m), a(cx, 0)), POST),
         // `x as T`: checked, never Rust's wrapping `as`.
-        Op::As(None) => format!("BigInt::from({})", a(cx, 0)),
-        Op::As(Some(m)) => format!("{}::try_from({}).expect(\"a value past the range of {}\")", machine(m), a(cx, 0), machine(m)),
-        Op::Narrow(m) => format!("{}::try_from({}).expect(\"a value past the range of {}\")", machine(m), a(cx, 0), machine(m)),
-        Op::Within => cx.no("`within`"),
+        Op::As(None) => r(format!("BigInt::from({})", a(cx, 0)), POST),
+        Op::As(Some(m)) | Op::Narrow(m) => r(format!("{}::try_from({}).expect(\"a value past the range of {}\")", machine(m), a(cx, 0), machine(m)), POST),
+        Op::Within => r(cx.no("`within`"), POST),
         // A text's graphemes, each a `String` of one grapheme.
-        Op::Decoded => format!("mitra_std::Decoded::decoded({})", a(cx, 0)),
-        Op::All => cx.no("`(lo..hi).all(…)`"),
-        Op::Generic(..) | Op::FnRef(..) | Op::CallInput(..) => cx.no("a function as a value"),
-        Op::Hole(_) => cx.no("a `_` not settled"),
-        Op::Every(_) | Op::Calls(_) | Op::Route(_) | Op::Traced => cx.no("a form that only judges"),
+        Op::Decoded => r(format!("mitra_std::Decoded::decoded({})", a(cx, 0)), POST),
+        Op::All => r(cx.no("`(lo..hi).all(…)`"), POST),
+        Op::Generic(..) | Op::FnRef(..) | Op::CallInput(..) => r(cx.no("a function as a value"), POST),
+        Op::Hole(_) => r(cx.no("a `_` not settled"), POST),
+        Op::Every(_) | Op::Calls(_) | Op::Route(_) | Op::Traced => r(cx.no("a form that only judges"), POST),
+    }
+}
+
+/// The fields of a struct literal: `label: value`, or the label alone
+/// when the value is a name of its own (`S { a }`).
+fn fields_made(labels: &[String], items: &[String]) -> String {
+    let fields: Vec<String> = labels
+        .iter()
+        .zip(items)
+        .map(|(l, v)| match ident(l) == *v {
+            true => v.clone(),
+            false => format!("{}: {v}", ident(l)),
+        })
+        .collect();
+    fields.join(", ")
+}
+
+/// The names a fold or an `until` carries, bound: each its field's type
+/// when it carries several, the type of the start when one.
+fn bind_carried(cx: &mut Cx, names: &[String], start: Option<Type>) {
+    match (names, start) {
+        ([n], t) => cx.scope.push((n.clone(), t, false)),
+        (_, Some(Type::Record(rec))) if rec.fields.len() == names.len() => {
+            for (n, (_, t)) in names.iter().zip(rec.fields.iter()) {
+                cx.scope.push((n.clone(), Some(t.clone()), false));
+            }
+        }
+        _ => cx.scope.extend(names.iter().map(|n| (n.clone(), None, false))),
     }
 }
 
 /// A name, or a field of one, as a Rust place: read where it is, not
 /// copied (`self.items`, `b.tickets`).
-fn place(e: &Expression<Op>) -> Option<String> {
+fn place(cx: &Cx, e: &Expression<Op>) -> Option<Place> {
     match e {
-        Expression::Name(n) if n == "self" => Some("self".to_string()),
-        Expression::Name(n) => Some(ident(n)),
-        Expression::Apply(Op::Field(f), args) if args.len() == 1 => place(&args[0].body).map(|at| format!("{at}.{}", ident(f))),
+        Expression::Name(n) if n == "self" => Some(Place { at: "self".to_string(), lent: cx.bound(n).is_none_or(|(_, lent)| lent) }),
+        Expression::Name(n) => Some(Place { at: ident(n), lent: cx.bound(n).is_some_and(|(_, lent)| lent) }),
+        Expression::Apply(Op::Field(f), args) if args.len() == 1 => place(cx, &args[0].body).map(|p| Place { at: format!("{}.{}", p.at, ident(f)), lent: false }),
         _ => None,
     }
 }
@@ -1462,21 +2087,28 @@ fn mentions(e: &Expression<Op>, n: &str) -> bool {
 
 /// How a fold or `until` names what it carries: one name, a tuple, or a
 /// labelled tuple's fields.
-fn carried_pattern(cx: &mut Cx, init: Option<&Arg<Op>>, names: &[String]) -> String {
+fn carried_pattern(cx: &mut Cx, init: Option<&Arg<Op>>, names: &[String], body: &Expression<Op>) -> String {
+    let bound = binding(names, body);
     if names.len() == 1 {
-        return ident(&names[0]);
+        return bound[0].clone();
     }
     let labels = match init.map(|a| &a.body) {
         Some(Expression::Apply(Op::Make(r), _)) if r.name.is_empty() => r.fields.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(),
         _ => vec![],
     };
-    let names: Vec<String> = names.iter().map(|n| ident(n)).collect();
     if !labels.is_empty() && !labels.iter().enumerate().all(|(k, l)| *l == k.to_string()) {
         cx.labelled.insert(labels.clone());
-        let fields: Vec<String> = labels.iter().zip(&names).map(|(l, n)| format!("{}: {n}", ident(l))).collect();
+        let fields: Vec<String> = labels
+            .iter()
+            .zip(&bound)
+            .map(|(l, n)| match ident(l) == *n {
+                true => n.clone(),
+                false => format!("{}: {n}", ident(l)),
+            })
+            .collect();
         return format!("{} {{ {} }}", labelled_name(&labels), fields.join(", "));
     }
-    format!("({})", names.join(", "))
+    format!("({})", bound.join(", "))
 }
 
 /// A call: a method on its first argument when the function takes
@@ -1489,13 +2121,13 @@ fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
     let items: Vec<String> = (0..args.len()).map(|k| arg(cx, args, k)).collect();
     // What a name holds, lent where it is rather than copied to be lent
     // (ouivibe's 31): `&self.items`, not `&self.items.clone()`.
-    let places: Vec<Option<String>> = args.iter().map(|a| place(&a.body)).collect();
+    let places: Vec<Option<Place>> = args.iter().map(|a| place(cx, &a.body)).collect();
     let in_place = |items: Vec<String>| -> Vec<String> {
         items
             .into_iter()
             .zip(&places)
             .map(|(i, p)| match p {
-                Some(at) if i.starts_with('&') && !i.starts_with("&mut") => format!("&{at}"),
+                Some(p) if i.starts_with('&') && !i.starts_with("&mut") => p.borrowed(),
                 _ => i,
             })
             .collect()
@@ -1522,12 +2154,11 @@ fn call(cx: &mut Cx, path: &str, args: &[Arg<Op>]) -> String {
     if cx.methods.contains(path) {
         // A method the library writes takes `&self`: its receiver lent.
         let mut items = items;
-        if let (Some(first), Some(Some(at))) = (items.first_mut(), places.first()) {
-            *first = at.clone();
+        if let (Some(first), Some(Some(p))) = (items.first_mut(), places.first()) {
+            *first = p.at.clone();
         }
         return method(name, &items);
     }
-    let _ = cx.model;
     format!("{}::{}({})", cx.name(part), ident(name), items.join(", "))
 }
 
@@ -1553,34 +2184,127 @@ fn lent(cx: &Cx, path: &str, items: Vec<String>) -> Vec<String> {
         .into_iter()
         .enumerate()
         .map(|(k, i)| match lent.get(k).map(String::as_str) {
-            Some("&") => format!("&{i}"),
-            Some("&mut ") => format!("&mut ({i}).clone()"),
+            Some("&mut ") => format!("&mut {}", owned(&i)),
+            Some(kind) if kind.starts_with('&') => lend_to(kind, &i),
             _ => i,
         })
         .collect()
 }
 
+/// `!` put before `code`: in parentheses unless it binds as tightly.
+fn paren_unary(code: &str) -> String {
+    match atom(code) {
+        true => code.to_string(),
+        false => format!("({code})"),
+    }
+}
+
+/// A value lent to the user's code, which takes `kind` (`&str`,
+/// `&String`, `&Board`): as `lend` does, but a `String` or a `Vec` it
+/// takes lent is made one.
+fn lend_to(kind: &str, i: &str) -> String {
+    let owned_kind = kind.starts_with("&String") || kind.starts_with("&Vec<") || kind.starts_with("&std::string::String");
+    if !owned_kind {
+        return lend(i);
+    }
+    if let Some(name) = i.strip_suffix(".clone()").filter(|n| simple(n)) {
+        return format!("&{name}");
+    }
+    match atom(i) {
+        true => format!("&{i}"),
+        false => format!("&({i})"),
+    }
+}
+
+/// A value lent: `&x` for `x.clone()` (the copy is not needed), `x`
+/// for `x.to_owned()` (lent already), `"…"` for a literal text, `&[…]`
+/// for a literal list, else `&` and the value.
+fn lend(i: &str) -> String {
+    if i == "self.clone()" {
+        return "self".to_string();
+    }
+    if let Some(name) = i.strip_suffix(".clone()").filter(|n| simple(n)) {
+        return format!("&{name}");
+    }
+    if let Some(name) = i.strip_suffix(".to_owned()").filter(|n| simple(n)) {
+        return name.to_string();
+    }
+    if let Some(text) = i.strip_prefix("String::from(").and_then(|t| t.strip_suffix(')')).filter(|t| t.starts_with('"') && t.ends_with('"')) {
+        return text.to_string();
+    }
+    if let Some(items) = i.strip_prefix("vec![").and_then(|t| t.strip_suffix(']')) {
+        return format!("&[{items}]");
+    }
+    match atom(i) {
+        true => format!("&{i}"),
+        false => format!("&({i})"),
+    }
+}
+
+/// A value copied to be changed: `x.clone()`, as it is, or cloned.
+fn owned(i: &str) -> String {
+    match i.ends_with(".clone()") || i.ends_with(".to_owned()") {
+        true => i.to_string(),
+        false if atom(i) => format!("{i}.clone()"),
+        false => format!("({i}).clone()"),
+    }
+}
+
+/// A name or a field of one: `x`, `self.items`.
+fn simple(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == '#')
+}
+
+/// Rust that binds as tightly as a method call: no operator or prefix
+/// outside its brackets and text literals (a struct literal is one).
+fn atom(s: &str) -> bool {
+    let s = s.trim();
+    if s.is_empty() || s.starts_with(['&', '*', '!', '-']) || s.starts_with("if ") || s.starts_with("match ") || s.starts_with('{') {
+        return false;
+    }
+    let (mut depth, mut quoted, mut escaped) = (0i64, false, false);
+    for c in s.chars() {
+        if quoted {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => quoted = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => quoted = true,
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            c if depth == 0 && "+-*/%<>=&|!".contains(c) => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
 /// `items`, the inputs of a call of the library's own function at
 /// `path`: each it takes lent (`Cx::lends`) lent, where it is when a name
 /// holds it.
-fn lends_to(cx: &Cx, path: &str, items: Vec<String>, places: &[Option<String>]) -> Vec<String> {
+fn lends_to(cx: &Cx, path: &str, items: Vec<String>, places: &[Option<Place>]) -> Vec<String> {
     let lent = cx.lends.get(path).cloned().unwrap_or_default();
     items
         .into_iter()
         .enumerate()
-        .map(|(k, i)| match (lent.get(k) == Some(&true), places.get(k).cloned().flatten()) {
-            (true, Some(at)) => format!("&{at}"),
-            (true, None) => format!("&{i}"),
+        .map(|(k, i)| match (lent.get(k) == Some(&true), places.get(k).and_then(|p| p.as_ref())) {
+            (true, Some(p)) => p.borrowed(),
+            (true, None) => lend(&i),
             _ => i,
         })
         .collect()
 }
 
 /// The receiver of a method of the user's trait: lent where it is.
-fn receiver(mut items: Vec<String>, places: &[Option<String>]) -> Vec<String> {
-    if let (Some(first), Some(Some(at))) = (items.first_mut(), places.first()) {
+fn receiver(mut items: Vec<String>, places: &[Option<Place>]) -> Vec<String> {
+    if let (Some(first), Some(Some(p))) = (items.first_mut(), places.first()) {
         if first.starts_with('&') && !first.starts_with("&mut") {
-            *first = at.clone();
+            *first = p.at.clone();
         }
     }
     items
@@ -1588,6 +2312,7 @@ fn receiver(mut items: Vec<String>, places: &[Option<String>]) -> Vec<String> {
 
 fn method(m: &str, items: &[String]) -> String {
     match items.split_first() {
+        Some((recv, rest)) if atom(recv) => format!("{recv}.{}({})", ident(m), rest.join(", ")),
         Some((recv, rest)) => format!("({recv}).{}({})", ident(m), rest.join(", ")),
         None => format!("{}()", ident(m)),
     }

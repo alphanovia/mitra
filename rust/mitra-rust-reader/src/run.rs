@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// The tests run at `root` by `command` (`[test] command`, `cargo test`
+/// The tests run at `root` by `command` (the toolchain's `system`, `cargo test`
 /// unless said), all it prints, its own lines and the tests' in the
 /// order printed. A run that built no test binary is an error: cargo's
 /// last lines say why.

@@ -48,7 +48,7 @@ mod tasks;
 use mitra_rust_reader::run::{cargo_test, rust_files};
 use mitra_store::project::{self, read};
 use mitra_store::settings;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -620,7 +620,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                                 mitra_lang::plan::checked(&mut p, &mitra_lang::search::mc(&m, &search, None));
                                 mitra_lang::plan::checked(&mut p, &mitra_lang::search::search(&m, &search, true));
                                 let (empty, lent) = (BTreeMap::new(), BTreeMap::new());
-                                let refused = mitra_lang::emit::emit(&m, &p, &empty, &empty, &lent, "").refused;
+                                let refused = mitra_lang::emit::emit(&m, &p, &empty, &empty, &lent, &BTreeSet::new(), "").refused;
                                 let said: Vec<(String, String)> = p
                                     .blocked
                                     .iter()
@@ -676,7 +676,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 (Some(m), Some(p)) => (m, p),
                 _ => (&model, &plan),
             };
-            return emit_out(m, p, &view, &root, &settings.generate, &settings.dependencies, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "));
+            return emit_out(m, p, &view, &root, &settings.generate, &settings.toolchain(), &settings.dependencies, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "));
         }
         out!("{}", mitra_lang::plan::print(&plan).trim_end());
         return Ok(match plan.refused.is_empty() && plan.blocked.is_empty() {
@@ -705,7 +705,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             }
         });
     }
-    // The report given, or `[test] command` run at the root and in the
+    // The report given, or the toolchain's `system` command run at the root and in the
     // crate of each `--code` folder outside it (the user's A,
     // 2026-12-19), their outputs one after the other; or none.
     let crates = test_crates(&root, &given.code);
@@ -713,12 +713,13 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     let (report_name, report) = match &given.report {
         Some(r) => (r.display().to_string(), Some(read(r)?)),
         None if cargo => {
+            let system = settings.toolchain().system;
             let mut text = String::new();
             for dir in &crates {
-                text.push_str(&cargo_test(dir, &settings.test.command)?);
+                text.push_str(&cargo_test(dir, &system)?);
                 text.push('\n');
             }
-            (settings.test.command.join(" "), Some(text))
+            (system.join(" "), Some(text))
         }
         None => (String::new(), None),
     };
@@ -1382,6 +1383,7 @@ fn emit_out(
     view: &mitra_rust_reader::ties::TiesView,
     root: &Path,
     settings: &mitra_store::settings::Generate,
+    toolchain: &mitra_store::settings::Toolchain,
     manifest: &[mitra_store::settings::Dependency],
     target: Option<&Option<String>>,
     dir: &Path,
@@ -1502,7 +1504,18 @@ fn emit_out(
             say(format!("gives `{gives}`, {why}"));
         }
     }
-    let emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &root.display().to_string());
+    // The types of your code tied to the model's that derive `Copy`: read
+    // where they are, not cloned (clippy's `clone_on_copy`).
+    let mut copies = BTreeSet::new();
+    for (item, place) in &ties {
+        let segs: Vec<&str> = place.split('/').collect();
+        let Some(k) = segs.iter().position(|s| s.ends_with(".rs")) else { continue };
+        let Ok(text) = std::fs::read_to_string(root.join(segs[..=k].join("/"))) else { continue };
+        if segs.last().is_some_and(|name| derives_copy(&text, name)) {
+            copies.insert(item.clone());
+        }
+    }
+    let emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &copies, &root.display().to_string());
     // A function tied to code that is to generate all the same: why.
     for t in emitted.tasks.iter().filter(|t| !t.why.is_empty()) {
         out!("note: `{}` is tied to your code, and is to generate: {}", t.path, t.why);
@@ -1611,6 +1624,20 @@ fn emit_out(
     // work folder too, where the agents write (the user's layout,
     // 2026-12-19: only checked code reaches `DIR`).
     let work = root.join(".mitra/generate");
+    // What `cargo test` runs on is what `cargo build` checked: one profile
+    // (the user's, 2026-12-22).
+    let (built, tested) = (mitra_store::settings::Toolchain::profile(&toolchain.build), mitra_store::settings::Toolchain::profile(&toolchain.test));
+    if built != tested {
+        out!(
+            "warning: `build` of `[toolchain.{}]` builds with the profile `{built}`, and `test` with `{tested}`: the code tested is not the code built",
+            toolchain.language
+        );
+    }
+    // The Rust Mitra writes, formatted as the toolchain formats: the
+    // checks hold it as they hold the agents' code.
+    std::fs::create_dir_all(dir).map_err(|e| format!("cannot write {}: {e}", dir.display()))?;
+    let format = |text: &str| tasks::formatted(dir, toolchain, text);
+    let rust = format(&emitted.rust)?;
     let mut crates = vec![dir.to_path_buf()];
     if !emitted.tasks.is_empty() || !outcomes.is_empty() {
         crates.push(work.join("crate"));
@@ -1618,7 +1645,7 @@ fn emit_out(
     // `Cargo.toml` is a task too (the user's, 2026-12-19): the agent may
     // adapt it within mitra.toml's `[dependencies]`; `tasks` writes it.
     for at in &crates {
-        write(&at.join("src/lib.rs"), &emitted.rust)?;
+        write(&at.join("src/lib.rs"), &rust)?;
         for (program, entry, call) in &programs {
             // `Exit` tied to the user's own type: its variants read here.
             let ended = match ties.contains_key("Exit") {
@@ -1630,10 +1657,10 @@ fn emit_out(
             let text = format!(
                 "// Written by `mitra generate` from the model: change the model, not this file.\n// The program whose entry is `{entry}`.\n\n#[allow(unused_imports)]\nuse {library}::*;\n\nfn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    {ended}\n}}\n"
             );
-            write(&at.join(format!("src/bin/{program}.rs")), &text)?;
+            write(&at.join(format!("src/bin/{program}.rs")), &format(&text)?)?;
         }
     }
-    let done = tasks::run(dir, &work, &emitted.tasks, slices, outcomes, again, &tasks::Crates { manifest, base: &cargo })?;
+    let done = tasks::run(dir, &work, &emitted.tasks, slices, outcomes, again, &tasks::Crates { manifest, base: &cargo, toolchain })?;
     for line in &done.lines {
         out!("{line}");
     }
@@ -1677,10 +1704,37 @@ fn emit_out(
     if !done.faults.is_empty() && done.pending + done.failed == 0 && done.cargo.is_empty() {
         return Ok(ExitCode::from(1));
     }
+    // No function to generate: the crate is Mitra's alone, built and
+    // held to the toolchain's checks here.
+    let (mut checks, mut yours) = (done.checks.clone(), done.yours.clone());
+    if emitted.tasks.is_empty() {
+        let (ok, text) = tasks::command(dir, &toolchain.build, "")?;
+        if !ok {
+            out!(
+                "\nerror[{}]: the crate written in {} does not build: a fault of Mitra's emitter\n\n{}",
+                mitra_lang::catalogue::G006,
+                dir.display(),
+                text.trim_end()
+            );
+            return Ok(ExitCode::from(1));
+        }
+        (checks, yours) = tasks::mitra_checks(dir, toolchain)?;
+    }
+    // Your code the crate builds where it is: what a check says of it is
+    // yours to settle, said, not refused (Mitra does not write it).
+    for (check, said) in &yours {
+        out!("\nnote: `{check}` fails on your code tied to the model, which the crate builds where it is: yours to fix, in your crate's own checks\n\n{said}");
+    }
+    for (check, said) in &checks {
+        out!("\nerror[{}]: `{check}` fails on code Mitra wrote, a fault of Mitra's emitter: Mitra's code is held to the checks the agents' code is\n\n{said}", mitra_lang::catalogue::G012);
+    }
+    if !checks.is_empty() {
+        return Ok(ExitCode::from(1));
+    }
     // Every function written: the facts and claims of those linked to
     // the user's code run on it (the user's V3): a disagreement refuses.
     if done.pending + done.failed == 0 && done.faults.is_empty() && done.cargo.is_empty() && emitted.links.iter().any(|l| !l.facts.is_empty()) {
-        let tested = tasks::cargo(dir, &["test", "--lib", "--color", "never", "--no-fail-fast", "mitra_links::"])?;
+        let tested = tasks::command(dir, &toolchain.test, "mitra_links::")?;
         let failed = tasks::failures(&tested.1, "mitra_links");
         if !tested.0 && failed.is_empty() {
             out!("\nerror[{}]: the crate written in {} does not build its tests: a fault of Mitra's emitter\n\n{}", mitra_lang::catalogue::G006, dir.display(), tested.1.trim_end());
@@ -1726,7 +1780,7 @@ fn emit_out(
         }
     }
     if whole && emitted.evals.iter().any(|t| !t.facts.is_empty()) {
-        let tested = tasks::cargo(dir, &["test", "--lib", "--color", "never", "--no-fail-fast", "mitra_evals::"])?;
+        let tested = tasks::command(dir, &toolchain.test, "mitra_evals::")?;
         let failed = tasks::failures(&tested.1, "mitra_evals");
         if !tested.0 && failed.is_empty() {
             out!("\nerror[{}]: the crate written in {} does not build its tests: a fault of Mitra's emitter\n\n{}", mitra_lang::catalogue::G006, dir.display(), tested.1.trim_end());
@@ -1929,6 +1983,45 @@ fn private_fields(text: &str, name: &str, fields: &[&str]) -> Vec<String> {
     hidden
 }
 
+/// Whether the struct or enum `name` of `text` derives `Copy`: an
+/// attribute `#[derive(…, Copy, …)]` on the lines above it.
+fn derives_copy(text: &str, name: &str) -> bool {
+    let lines: Vec<&str> = text.lines().collect();
+    for (k, line) in lines.iter().enumerate() {
+        let words: Vec<&str> = line.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|w| !w.is_empty()).collect();
+        let declares = words.windows(2).any(|w| (w[0] == "struct" || w[0] == "enum") && w[1] == name);
+        if !declares {
+            continue;
+        }
+        return lines[..k]
+            .iter()
+            .rev()
+            .take_while(|l| {
+                let l = l.trim();
+                l.starts_with("#[") || l.starts_with("///") || l.starts_with("//") || l.ends_with(")]") || l.ends_with(',')
+            })
+            .any(|l| l.contains("derive(") && l.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "Copy"));
+    }
+    // Declared by a macro of the file (`enumeration!(Level { … })`): the
+    // derives its `macro_rules!` writes.
+    let copy_in = |body: &str| body.lines().any(|l| l.contains("derive(") && l.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "Copy"));
+    for (k, _) in text.match_indices(name) {
+        let before = text[..k].trim_end();
+        let Some(called) = before.strip_suffix('(').or_else(|| before.strip_suffix('{')).map(str::trim_end).and_then(|b| b.strip_suffix('!')) else { continue };
+        let macro_name: String = called.chars().rev().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<Vec<_>>().into_iter().rev().collect();
+        let after = text[k + name.len()..].chars().next();
+        if macro_name.is_empty() || after.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+            continue;
+        }
+        if let Some(at) = text.find(&format!("macro_rules! {macro_name}")) {
+            let body = &text[at..];
+            let end = body.find("\n}").map(|e| e + 2).unwrap_or(body.len());
+            return copy_in(&body[..end]);
+        }
+    }
+    false
+}
+
 fn code_signature(text: &str, item: &[&str]) -> Option<(Vec<String>, String)> {
     let (name, owner) = match item {
         [] => return None,
@@ -2036,7 +2129,8 @@ fn code_inputs(text: &str, item: &[&str]) -> Option<Vec<String>> {
 }
 
 /// How the code's function takes each input, read from its signature:
-/// "" given, "&" lent, "&mut " lent to change.
+/// "" given, "&T" lent (`&str`, `&[u8]`, `&Board`: what is lent), "&mut "
+/// lent to change.
 fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<String>> {
     Some(
         code_inputs(text, item)?
@@ -2050,7 +2144,7 @@ fn lent_inputs(text: &str, item: &[&str]) -> Option<Vec<String>> {
                 });
                 match t {
                     Some(r) if r.starts_with("mut ") => "&mut ".to_string(),
-                    Some(_) => "&".to_string(),
+                    Some(r) => format!("&{r}"),
                     None => String::new(),
                 }
             })
@@ -2150,7 +2244,7 @@ fn run_checkers(
     (lines, all)
 }
 
-/// Where `[test] command` runs: the root when it is a crate, then the
+/// Where the toolchain's `system` command runs: the root when it is a crate, then the
 /// crate of each `--code` folder (the nearest folder up from it with a
 /// `Cargo.toml`, below the folder that holds both it and the root) that
 /// no crate already listed holds; each once. Never a crate around the
@@ -2211,6 +2305,6 @@ mod tests {
     fn what_a_signature_takes_is_read_not_guessed() {
         let code = "impl Store {\n    pub fn put<'a>(&mut self, key: &'a str, f: impl Fn(u8) -> bool, out: &mut Vec<u8>, n: u64) -> bool { true }\n}\n";
         let read = super::lent_inputs(code, &["Store", "put"]).unwrap();
-        assert_eq!(read, vec!["&mut ", "&", "", "&mut ", ""]);
+        assert_eq!(read, vec!["&mut ", "&str", "", "&mut ", ""]);
     }
 }

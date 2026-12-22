@@ -299,6 +299,7 @@ pub const G008: Code = generate(8);
 pub const G009: Code = generate(9);
 pub const G010: Code = generate(10);
 pub const G011: Code = generate(11);
+pub const G012: Code = generate(12);
 
 const fn entry(code: Code, title: &'static str) -> Entry {
     Entry {
@@ -567,6 +568,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(G009, "your code linked to a function takes or gives other than the model's function"),
     entry(G010, "a record of the model tied to a trait of your code"),
     entry(G011, "a record of the model tied to a struct whose fields your code keeps private"),
+    entry(G012, "a check of the toolchain fails on code Mitra wrote"),
 ];
 
 /// The entry of `code`, `None` when the catalogue has none.

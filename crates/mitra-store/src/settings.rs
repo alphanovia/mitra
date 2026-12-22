@@ -39,10 +39,15 @@
 //! reach = 64              # mitra search tries ±4, ±8… up to ±2^reach
 //! order = "depth"         # or "breadth": which path runs next
 //! values = "near"         # or "samples": numbers a split compares with tried too
-//! [test]                  # what explain and blame run with no --report
-//! command = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]
-//! [project]               # .mitra files under the root not read, as .gitignore lines
-//! exclude = ["experiments", "/old/*.mitra"]
+//! [project]
+//! exclude = ["experiments", "/old/*.mitra"]   # .mitra files not read, as .gitignore lines
+//! language = "rust"       # the language the system is in, and generate writes
+//! [toolchain.rust]        # the commands of that language; each key optional
+//! build = ["cargo", "build", "--lib"]          # generate: compile
+//! test = ["cargo", "test", "--lib", "--no-fail-fast", "{filter}"]   # generate: its tests
+//! checks = [["cargo", "clippy", "--lib", "--tests", "--", "-D", "warnings"], ["cargo", "fmt", "--check"]]
+//! format = ["rustfmt", "--edition", "2021"]    # formats the code Mitra writes (stdin to stdout)
+//! system = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]   # explain and blame, with no --report
 //! [text]                  # the Unicode version `s.decoded()` reads letters by
 //! unicode = "18.0.0"      # only the decoder's own is taken
 //! [dependencies]          # what code `mitra generate` writes may use
@@ -72,7 +77,6 @@ pub struct Settings {
     pub explain: mitra_lang::explain::Settings,
     pub numbers: mitra_lang::numbers::Settings,
     pub blame: mitra_lang::blame::Settings,
-    pub test: Test,
     /// `mitra mc` and `mitra search` (dry run).
     pub search: mitra_lang::search::Settings,
     /// `[model]`: what the model's arithmetic does (dry run).
@@ -87,6 +91,62 @@ pub struct Settings {
     /// `[checkers.<name>]`: the commands that judge files that are no
     /// Rust, each tied file its `files` match (gap 35).
     pub checkers: Vec<Checker>,
+    /// `[toolchain.<language>]`: each language's commands, the project's
+    /// language's among them (the user's, 2026-12-22).
+    pub toolchains: Vec<Toolchain>,
+}
+
+impl Settings {
+    /// The commands of the project's language: its `[toolchain.<lang>]`
+    /// over the defaults.
+    pub fn toolchain(&self) -> Toolchain {
+        self.toolchains.iter().find(|t| t.language == self.project.language).cloned().unwrap_or_else(|| Toolchain::of(&self.project.language))
+    }
+}
+
+/// The commands of a language (the user's, 2026-12-22): how `mitra
+/// generate` compiles, tests, checks and formats the code it writes, and
+/// how explain and blame run the system's tests. Each a program and its
+/// arguments; compilation settings (`--release`, `--profile`,
+/// `--features`) are written in them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Toolchain {
+    pub language: String,
+    pub build: Vec<String>,
+    /// `{filter}` is where Mitra puts which tests to run.
+    pub test: Vec<String>,
+    /// Run after each build that passes; one that fails is said.
+    pub checks: Vec<Vec<String>>,
+    /// Reads code on its input, writes it formatted on its output.
+    pub format: Vec<String>,
+    pub system: Vec<String>,
+}
+
+impl Toolchain {
+    /// Rust's defaults; another language has none.
+    pub fn of(language: &str) -> Toolchain {
+        let words = |w: &[&str]| w.iter().map(|w| w.to_string()).collect::<Vec<String>>();
+        match language {
+            "rust" => Toolchain {
+                language: language.to_string(),
+                build: words(&["cargo", "build", "--lib"]),
+                test: words(&["cargo", "test", "--lib", "--no-fail-fast", "{filter}"]),
+                checks: vec![words(&["cargo", "clippy", "--lib", "--tests", "--", "-D", "warnings"]), words(&["cargo", "fmt", "--check"])],
+                format: words(&["rustfmt", "--edition", "2021"]),
+                system: words(&["cargo", "test", "--no-fail-fast", "--", "--show-output"]),
+            },
+            _ => Toolchain { language: language.to_string(), build: vec![], test: vec![], checks: vec![], format: vec![], system: vec![] },
+        }
+    }
+
+    /// The profile a command builds with: `release`, `--profile NAME`'s
+    /// name, else `dev`.
+    pub fn profile(command: &[String]) -> String {
+        if command.iter().any(|w| w == "--release" || w == "-r") {
+            return "release".to_string();
+        }
+        command.iter().position(|w| w == "--profile").and_then(|k| command.get(k + 1)).cloned().unwrap_or_else(|| "dev".to_string())
+    }
 }
 
 /// A command that reads a file Mitra does not, tied to an item by the
@@ -131,9 +191,18 @@ impl Usage {
 /// The `.mitra` files under the root that are not read, each as a line
 /// of `.gitignore` is: a name anywhere (`experiments`), or a path from
 /// the root (`/old`, `copies/*.mitra`).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Project {
     pub exclude: Vec<String>,
+    /// The language the system is in, and `mitra generate` writes:
+    /// `rust`, the only one Mitra writes today.
+    pub language: String,
+}
+
+impl Default for Project {
+    fn default() -> Project {
+        Project { exclude: vec![], language: "rust".to_string() }
+    }
 }
 
 /// The crate `mitra generate --out` writes: its name (the project's
@@ -166,23 +235,6 @@ impl Library {
     }
 }
 
-/// What `mitra explain` and `mitra blame` run at the root when no
-/// report is given: the program, then its arguments. `--show-output` is
-/// what prints the rows of the tests that pass.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Test {
-    pub command: Vec<String>,
-}
-
-impl Default for Test {
-    fn default() -> Test {
-        let command = ["cargo", "test", "--no-fail-fast", "--", "--show-output"];
-        Test {
-            command: command.iter().map(|a| a.to_string()).collect(),
-        }
-    }
-}
-
 /// The sections, and their keys.
 const SECTIONS: &[(&str, &[&str])] = &[
     ("model", &["overflow", "division"]),
@@ -196,14 +248,15 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ),
     ("blame", &["diagnoses", "tries"]),
     ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach", "order", "values"]),
-    ("test", &["command"]),
     ("generate", &["name", "library"]),
-    ("project", &["exclude"]),
+    ("project", &["exclude", "language"]),
     ("text", &["unicode"]),
     // Its keys are the crates' names.
     ("dependencies", &[]),
     // Its keys are the checkers' names.
     ("checkers", &[]),
+    // Its keys are languages.
+    ("toolchain", &[]),
 ];
 
 type Result<T> = std::result::Result<T, ParseError>;
@@ -244,6 +297,12 @@ pub fn read(text: &str) -> Result<Settings> {
         if *section_name == "checkers" {
             for (key, value) in entries {
                 s.checkers.push(checker(key, value, &fail)?);
+            }
+            continue;
+        }
+        if *section_name == "toolchain" {
+            for (key, value) in entries {
+                s.toolchains.push(toolchain(key, value, &fail)?);
             }
             continue;
         }
@@ -344,25 +403,15 @@ pub fn read(text: &str) -> Result<Settings> {
                         s.numbers.voices.insert(voice.get_ref().to_string(), w);
                     }
                 }
-                ("test", _) => {
-                    let words = match value.get_ref() {
-                        DeValue::Array(words) => words
-                            .iter()
-                            .map(|w| match w.get_ref() {
-                                DeValue::String(w) => Some(w.to_string()),
-                                _ => None,
-                            })
-                            .collect::<Option<Vec<String>>>()
-                            .filter(|w| !w.is_empty()),
+                ("project", "language") => {
+                    let given = match value.get_ref() {
+                        DeValue::String(v) => Some(v.to_string()),
                         _ => None,
                     };
-                    s.test.command = words.ok_or_else(|| {
+                    s.project.language = given.filter(|l| l == "rust").ok_or_else(|| {
                         fail(
                             value.span(),
-                            format!(
-                                "`test.command` is the program and its arguments, texts in a list: `[\"cargo\", \"test\"]`, not `{}`",
-                                shown(value)
-                            ),
+                            format!("`project.language` is the language the system is in, and Mitra writes only `\"rust\"` today, not `{}`", shown(value)),
                         )
                     })?;
                 }
@@ -442,6 +491,64 @@ pub fn read(text: &str) -> Result<Settings> {
     s.explain.points = s.agree.points;
     s.parse.depth = depth.unwrap_or(2 * s.agree.budget.depth);
     Ok(s)
+}
+
+/// One language of `[toolchain]`: `[toolchain.rust]`, each key a
+/// command (`checks` a list of them) over the language's defaults.
+fn toolchain(
+    key: &Spanned<std::borrow::Cow<'_, str>>,
+    value: &Spanned<DeValue<'_>>,
+    fail: &impl Fn(Range<usize>, String) -> ParseError,
+) -> Result<Toolchain> {
+    let language = key.get_ref().to_string();
+    let mut t = Toolchain::of(&language);
+    let shape = format!(
+        "`[toolchain.{language}]` has `build`, `test`, `format` and `system`, each a program and its arguments, and `checks`, a list of them: `build = [\"cargo\", \"build\", \"--lib\", \"--release\"]`, `checks = [[\"cargo\", \"clippy\"]]`"
+    );
+    let DeValue::Table(entries) = value.get_ref() else {
+        return Err(fail(value.span(), shape));
+    };
+    let words = |v: &Spanned<DeValue<'_>>| match v.get_ref() {
+        DeValue::Array(words) => words
+            .iter()
+            .map(|w| match w.get_ref() {
+                DeValue::String(w) if !w.trim().is_empty() => Some(w.to_string()),
+                _ => None,
+            })
+            .collect::<Option<Vec<String>>>()
+            .filter(|w| !w.is_empty()),
+        _ => None,
+    };
+    for (k, v) in entries {
+        let command = || words(v).ok_or_else(|| fail(v.span(), shape.clone()));
+        match k.get_ref().as_ref() {
+            "build" => t.build = command()?,
+            "test" => {
+                t.test = command()?;
+                if !t.test.iter().any(|w| w == "{filter}") {
+                    return Err(fail(
+                        v.span(),
+                        format!("`test` of `[toolchain.{language}]` has no `{{filter}}`: it is where Mitra puts the tests to run, `[\"cargo\", \"test\", \"--lib\", \"{{filter}}\"]`"),
+                    ));
+                }
+            }
+            "format" => t.format = command()?,
+            "system" => t.system = command()?,
+            "checks" => {
+                t.checks = match v.get_ref() {
+                    DeValue::Array(all) => all.iter().map(|c| words(c).ok_or_else(|| fail(c.span(), shape.clone()))).collect::<Result<Vec<_>>>()?,
+                    _ => return Err(fail(v.span(), shape)),
+                }
+            }
+            other => {
+                return Err(fail(
+                    k.span(),
+                    format!("no setting `{other}` in `[toolchain.{language}]`: it has `build`, `test`, `checks`, `format` and `system`"),
+                ))
+            }
+        }
+    }
+    Ok(t)
 }
 
 /// One checker of `[checkers]`: `[checkers.deploy]`, its `command` and

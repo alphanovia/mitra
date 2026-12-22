@@ -21,7 +21,7 @@ mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --cl
   a store tie writes that place.
 - `--report FILE`: what the tests printed, read instead of running them
   (`cargo test --no-fail-fast -- --show-output > report.txt 2>&1`), for CI.
-  Without it, `explain`, `asks` and `blame` run `[test] command` at the root
+  Without it, `explain`, `asks` and `blame` run the toolchain's `system` command (`[toolchain.rust] system`) at the root
   when it has a `Cargo.toml`, and in the crate of each `--code` folder
   outside it (the nearest folder up with a `Cargo.toml`), read the outputs
   as one report, and say where it ran and how many tests passed.
@@ -443,8 +443,18 @@ holds:
 
 `--continue` (and any run after the first) checks every file of the work
 crate that no longer holds its `todo!`: it must keep its signature and
-leave no `todo!` or `unimplemented!`; then `cargo build` builds the work
-crate and `cargo test` runs the facts and claims of each written function. What
+leave no `todo!` or `unimplemented!`; then the toolchain's `build`
+(`cargo build`) builds the work crate, its `checks` (`cargo clippy`,
+`cargo fmt --check` by default) hold the code to the project's rules, and
+its `test` (`cargo test`) runs the facts and claims of each written
+function. What a check says of an agent's file fails that function, with
+what it said, as a build error does. What it says of the code Mitra
+wrote (`src/lib.rs`, the programs, the stubs) is
+[G012](codes/G012.md): Mitra writes its code formatted by the
+toolchain's `format` and is held to the same checks. What it says of
+your code the crate builds where it is (a module tied by `#[path]`) is
+said, as a note: yours to fix. A crate with no task is built and checked
+the same way. What
 passes is **accepted**: copied to the crate written,
 `DIR/src/generated/ID.rs`, and locked in `DIR/generate.lock` with the hash
 of its model and of its code. A body in Mitra accepted is compiled into
@@ -486,7 +496,7 @@ model, not them.
 | exit | means |
 |------|-------|
 | 0 | every function is written and accepted (or none is to generate) |
-| 1 | refused: the model (G001-G004, a gate), the crate where no agent writes (G006, once no task is left to write), your code against the model (G007, G009-G011), the code against an evals test (G008); `--continue` with no run before for this `DIR` |
+| 1 | refused: the model (G001-G004, a gate), the crate where no agent writes (G006, once no task is left to write), your code against the model (G007, G009-G011), the code against an evals test (G008), a check of the toolchain on the code Mitra wrote (G012); `--continue` with no run before for this `DIR` |
 | 2 | a wrong command line |
 | 3 | tasks left: write them, then run the `continue` command |
 
@@ -607,13 +617,18 @@ spread = 0             # paths this many cases off the first run first; 0, depth
 reach = 64             # search tries ±4, ±8… up to ±2^reach for a value a claim holds at
 order = "depth"        # which path runs next: "depth" or "breadth"
 values = "near"        # a number at a split: "near" (the samples, and each number it is compared with, ±1) or "samples"
-[test]                 # what explain and blame run when no --report is given
-command = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]
+[toolchain.rust]       # the language's commands, each a program and its arguments
+build = ["cargo", "build", "--lib"]                          # generate: builds the crate
+test = ["cargo", "test", "--lib", "--no-fail-fast", "{filter}"]  # generate: its tests ({filter}: which)
+checks = [["cargo", "clippy", "--lib", "--tests", "--", "-D", "warnings"], ["cargo", "fmt", "--check"]]  # generate: run after each build that passes
+format = ["rustfmt", "--edition", "2021"]                    # generate: formats the code Mitra writes (standard input to output)
+system = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]  # explain, asks, blame: the system's tests, with no --report
 [generate]             # the crate `mitra generate --out` writes
 name = "wc"            # its name; the project's folder when not said
 library = "rlib"       # its library: "rlib", or also "staticlib" or "cdylib"
-[project]              # what of the root's .mitra files is not read
-exclude = []           # lines as .gitignore writes them: ["experiments", "/old/*.mitra"]
+[project]
+language = "rust"      # the language the system is in, whose toolchain runs; only "rust" today
+exclude = []           # what of the root's .mitra files is not read: lines as .gitignore writes them, ["experiments", "/old/*.mitra"]
 [text]                 # the Unicode version `s.decoded()` reads letters by
 unicode = "18.0.0"     # the grapheme decoder's own; another is refused
 [dependencies]         # the crates the code `generate` writes may use; none when not said
@@ -626,6 +641,12 @@ files = ["*.yaml", "*.yml"]   # the tied files it judges, lines as .gitignore wr
 ```
 
 A crate `[dependencies]` does not list is refused.
+
+The toolchain is the project's language's (`[project] language`): a
+key not said keeps its default. Debug, release or another profile is
+the commands' own: `build = ["cargo", "build", "--lib", "--release"]`.
+When `build` and `test` build with different profiles, generate warns:
+the code tested is not the code built. `test` must hold `{filter}`.
 
 A count is a whole number, a weight is written with its point (`2.0`),
 a choice is one of its words, in quotes.

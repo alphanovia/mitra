@@ -740,7 +740,7 @@ fn code_outside_the_root_is_named_with_dot_dot() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// With no `--report`, `[test] command` runs in the crate of each
+/// With no `--report`, the toolchain's `system` command runs in the crate of each
 /// `--code` folder outside the root as well, and the outputs are read
 /// as one report.
 #[test]
@@ -753,7 +753,7 @@ fn the_test_command_runs_in_each_code_crate() {
     std::fs::create_dir_all(&src).unwrap();
     std::fs::write(
         model.join("mitra.toml"),
-        "[test]\ncommand = [\"sh\", \"-c\", \"echo 'test calc_divides ... ok'\"]\n",
+        "[toolchain.rust]\nsystem = [\"sh\", \"-c\", \"echo 'test calc_divides ... ok'\"]\n",
     )
     .unwrap();
     std::fs::write(

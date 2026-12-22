@@ -92,6 +92,18 @@ fn project(name: &str) -> Project {
             }
             ("examples/linked-planted", vec!["model.mitra", "--code", "."])
         }
+        // wc, its mitra.toml asking clippy's pedantic lints of the code.
+        "wc, held to clippy's pedantic lints" => {
+            let folder = root.join("examples/wc-pedantic");
+            if !folder.exists() {
+                copy_dir(&root.join("examples/wc"), &folder);
+                let toml = folder.join("mitra.toml");
+                let text = std::fs::read_to_string(&toml).unwrap();
+                let checks = "[toolchain.rust]\nchecks = [[\"cargo\", \"clippy\", \"--lib\", \"--tests\", \"--\", \"-D\", \"warnings\", \"-W\", \"clippy::pedantic\"]]\n";
+                std::fs::write(&toml, format!("{text}\n{checks}")).unwrap();
+            }
+            ("examples/wc-pedantic", vec!["wc.mitra"])
+        }
         "factory" => ("crates/mitra-factory", vec!["src/factory.mitra", "--code", "."]),
         // Mitra's own crates, not the factory's: it is a project of its
         // own, whose ties name its own model's parts.
@@ -153,8 +165,9 @@ fn generate(p: &Project) -> Ending {
 /// is asserted, so that a failure says every row.
 #[test]
 fn ends() {
-    let rows: [(&str, Ending); 10] = [
+    let rows: [(&str, Ending); 11] = [
         ("wc", Ending::TasksLeft(1)),
+        ("wc, held to clippy's pedantic lints", Ending::Refused(vec!["G012".into()])),
         ("linked", Ending::Written),
         ("linked, its earn changed", Ending::Refused(vec!["G007".into()])),
         ("deploy", Ending::Written),
