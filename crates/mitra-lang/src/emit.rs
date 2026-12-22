@@ -1459,8 +1459,36 @@ fn points(t: &Type, depth: usize) -> Option<Vec<crate::simulation::Value>> {
             }
             out
         }
+        // Too deep for its own points: its least value alone, so that a
+        // record holding records (a list of them, an enum) still has
+        // points (ouivibe's 49: claims "not run yet" on every function
+        // taking one).
+        Type::Record(_) | Type::Enum(_) => vec![least(t, 8)?],
         _ => return None,
     })
+}
+
+/// The least value of `t`: false, 0, the empty text or list, each field's
+/// least, the first variant that holds least values; `None` past `depth`
+/// (a type that holds itself) or for a type with no points.
+fn least(t: &Type, depth: usize) -> Option<crate::simulation::Value> {
+    use crate::simulation::Value as V;
+    if depth == 0 {
+        return None;
+    }
+    match t {
+        Type::Record(r) if !r.fields.iter().any(|(n, _)| n == crate::model::REST) => {
+            let vs: Option<Vec<V>> = r.fields.iter().map(|(_, t)| least(t, depth - 1)).collect();
+            Some(V::Record(r.clone(), vs?))
+        }
+        Type::Enum(e) => e.variants.iter().enumerate().find_map(|(k, (_, held))| {
+            let vs: Option<Vec<V>> = held.iter().map(|t| least(t, depth - 1)).collect();
+            vs.map(|vs| V::Variant(e.clone(), k, vs))
+        }),
+        Type::Seq(inner) => Some(V::Seq((**inner).clone(), vec![])),
+        Type::Record(_) => None,
+        _ => points(t, 0)?.into_iter().find(|v| !matches!(v, V::Int(n) if *n < num_bigint::BigInt::from(0)) && !matches!(v, V::Fixed(_, n) if *n < num_bigint::BigInt::from(0))),
+    }
 }
 
 /// Rows that hold every point of each list at least once (the others

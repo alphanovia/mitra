@@ -1183,6 +1183,28 @@ fn compiled_bodies_read_as_written_by_hand() {
     assert!(text.contains("7 compiled, 0 linked"), "{text}");
 }
 
+/// A record holding records, lists of them and enums deeper than the
+/// points go still has points: its least values there. A claim on a
+/// function taking it is a test, not "not run yet" (ouivibe's 49).
+#[test]
+fn a_record_of_records_has_points() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("deep-points");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        project.join("b.mitra"),
+        "subject enum Holder { Nobody, Agent(i64) }\nsubject record Lease { holder: Holder, until: i64 }\nsubject record Item { id: i64, lease: Lease }\n\nsubject Backlog {\n    record { items: [Item], lease: Lease, next: i64 }\n\n    // How many items the backlog holds.\n    fn count(self) -> n: i64 where {\n        claim never_negative: n >= 0;\n    }\n}\n",
+    )
+    .unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "b.mitra", "--out", "gen"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(3), "{text}");
+    let task = std::fs::read_to_string(project.join(".mitra/generate/tasks/backlog__count.md")).unwrap();
+    assert!(task.contains("`mitra_facts::backlog__count__claim_never_negative`"), "{task}");
+    assert!(!task.contains("not run yet"), "{task}");
+}
+
 /// `[generate] derives` puts its macros on every type written, the
 /// crates they come from allowed by mitra.toml (ouivibe's gap 56).
 #[test]

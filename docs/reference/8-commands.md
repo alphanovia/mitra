@@ -459,7 +459,8 @@ holds:
   facts and claims its Rust is tested on (each a test: a fact
   `mitra_facts::ID__N`, a claim `mitra_facts::ID__claim_NAME` read at
   points of what the function takes, its edges and a few within, at most
-  64), and those not run yet with why (a fact with givens or calls in
+  64; a record or enum deeper than the points go takes its least value,
+  every field false, 0, empty or the first variant), and those not run yet with why (a fact with givens or calls in
   `then`, `_` or `#a`; a claim of a function taking `self`, shown `by` a
   proof form, or holding a form the emitter does not write; anything of
   a generic function). After a failed check, what failed: each Rust error
