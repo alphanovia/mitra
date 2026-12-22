@@ -340,9 +340,10 @@ scenario is its rows, one per line of the table, each with the givens.
 `mitra check` runs them on the model; a row that gives `false` somewhere
 is A002, which shows which `then` failed by its place.
 
-On the system, the evaluation's implementation plays each test, tied
-with `// mitra: implements Timer::five`, and prints what the world gave
-and the test's row (`mitra::given!`, `mitra::check_eq!`). A test is a
+On the system, a test of the code plays each test, tied with
+`// mitra: implements Timer::five`, and prints what the world gave and
+the row of each call its `when`s make (`mitra::given!`,
+`mitra::check_eq!`); explain reads the `then`s on what the system gave. A test is a
 proposition: an ensure rests on it with `from (Timer::five)`, or on all
 the tests of a block with `from (timing)`. It is explained when every
 row of it was measured right, contradicted when one was measured wrong,

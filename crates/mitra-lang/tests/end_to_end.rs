@@ -132,3 +132,53 @@ fn an_ignored_tied_test_keeps_the_ladder_below_tested() {
     let ladder = Ladder::of(&e, 0, Some((3, 0))).ignoring(2);
     assert!(ladder.to_string().contains("tested: 2 tied tests ignored"), "{ladder}");
 }
+
+const TIMER: &str = "environment Clock {
+    fn now() -> t: integer;
+}
+subject Timer {
+    fn left(n: integer) -> r: integer { n - Clock::now() }
+    evals timing {
+        stub Clock;
+        test five { given Clock::now() -> 1; when let r = Timer::left(5); then r == 4; }
+    }
+}
+";
+
+/// Timer's model with the store's `lines` read as its evidence.
+fn timed(lines: &[&str]) -> mitra_lang::explain::Explanation {
+    let m = parse(TIMER).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(check(&m), vec![]);
+    let ties = "tie Timer::left at \"src/lib.rs/left\";\ntie Clock::now at \"src/clock.rs/now\";\ntie Timer::five at \"tests/timer.rs/five\";";
+    let text = format!("{ties}\n{}", lines.join("\n"));
+    let (ledger, found) = mitra_lang::store::read_store("s", &text, &m, &m.ties).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(found.is_empty(), "{found:?}");
+    explain(&m, &ledger, &Settings::default())
+}
+fn verdict_of(e: &mitra_lang::explain::Explanation, p: &str) -> String {
+    let v = e.verdicts.iter().find(|v| v.prop == mitra_lang::judgement::Prop::Named(p.to_string())).unwrap();
+    format!("{:?}", v.verdict)
+}
+
+/// What ouivibe found (2026-12-22): a test of the code tied to an evals
+/// test measures the call its `when` makes, and the model's `then`s read
+/// what the system gave; it need not print the evals test's own row.
+// mitra: supports explain::end_to_end
+#[test]
+fn a_tied_test_runs_an_evals_test_by_measuring_its_whens() {
+    let ran = "measure given Clock::now() -> 1 when Timer::left(5) then 4 by \"test:timer::five\";";
+    let e = timed(&[ran]);
+    assert_eq!(verdict_of(&e, "Timer::five"), "Explained");
+    assert!(x021(&e).is_empty(), "{:?}", x021(&e));
+    // The system gave another value: the test fails on the system.
+    let e = timed(&["measure given Clock::now() -> 1 when Timer::left(5) then 3 by \"test:timer::five\";"]);
+    assert!(verdict_of(&e, "Timer::five").starts_with("Contradicted"));
+    // Another world than the test's: no run of it.
+    let e = timed(&["measure given Clock::now() -> 2 when Timer::left(5) then 3 by \"test:timer::five\";"]);
+    assert_eq!(x021(&e).len(), 1);
+    // A unit test of the same call, not tied to the evals test: a
+    // measure of `left`, never the scenario's run.
+    let e = timed(&["measure given Clock::now() -> 1 when Timer::left(5) then 4 by \"test:left_works\";"]);
+    assert_eq!(x021(&e).len(), 1);
+    assert_eq!(verdict_of(&e, "Timer::five"), "Unsupported");
+}

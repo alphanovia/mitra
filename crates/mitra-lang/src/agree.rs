@@ -3725,6 +3725,5 @@ fn reads(e: &Expression<Op>, x: &str) -> usize {
     match e {
         Expression::Name(n) => usize::from(n == x),
         Expression::Apply(_, args) => args.iter().map(|a| reads(&a.body, x)).sum(),
-        _ => 0,
     }
 }

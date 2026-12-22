@@ -248,6 +248,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         measured: measured_points(&index, ledger),
         points: settings.points,
         ways: Vec::new(),
+        system: Vec::new(),
     };
     // The links a review answers: those are not taken as written.
     let reviewed: BTreeSet<Prop> = ledger
@@ -406,7 +407,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
                     "the test `{}` was never run on the system: no measured run gave each of its rows",
                     at.names.last().cloned().unwrap_or_default()
                 ),
-                line: format!("tied `// mitra: implements {at}`, printing each row it plays"),
+                line: format!("tied `// mitra: implements {at}`, measuring each call its `when`s make"),
                 blocking: settings.e2e_blocking,
             });
         }
@@ -645,7 +646,7 @@ fn stronger(
                         "play `{part}` live or on replays in the evals of `{}` (`live {part};`), and run that test on the system, tied `// mitra: implements {t}`",
                         short(t)
                     ),
-                    false => format!("run `{}` on the system: a test of the code tied `// mitra: implements {t}`, printing each row it plays", short(t)),
+                    false => format!("run `{}` on the system: a test of the code tied `// mitra: implements {t}`, measuring each call its `when`s make", short(t)),
                 }
             }
             None => {
@@ -1038,6 +1039,22 @@ struct Given<'a, 'm> {
     ways: Vec<(String, Vec<u32>, bool)>,
     /// How many points an `all` of a claim is drawn at (`Settings::points`).
     points: usize,
+    /// What the system gave, by function, point and world: each with the
+    /// measurement, its voice and count. A test of an evals block is
+    /// judged on it when its own rows were not measured.
+    system: Vec<Gave>,
+}
+
+/// What the system gave for a function at a point, in a world: the
+/// measurement it was read from, its voice and its count.
+struct Gave {
+    function: String,
+    point: Vec<Value>,
+    world: judgement::World,
+    value: Value,
+    measurement: usize,
+    by: String,
+    count: u64,
 }
 
 impl Given<'_, '_> {
@@ -1084,6 +1101,11 @@ impl Given<'_, '_> {
                 }
             }
             if f.facts.is_empty() || points.len() < f.facts.len() {
+                // Its rows not measured as such: the system's run of its
+                // `when`s, read by its `then`s.
+                if let Some((value, count, by, i)) = self.on_system(&path, f) {
+                    self.take(Prop::Named(path), value, count, &on(by), Source::Measurement(i));
+                }
                 continue;
             }
             let first = rows[0];
@@ -1091,6 +1113,93 @@ impl Given<'_, '_> {
             let (by, src) = (on(first.by.clone()), source(self, first));
             self.take(Prop::Named(path), true, count, &by, src);
         }
+    }
+
+    /// The test `path` (its function `f`) judged on what the system
+    /// gave, as a test of the code tied to it measured: each of its rows run by the model with the value the system
+    /// gave for each call of its `when`s, in a world holding the row's
+    /// givens. Only when every call of every row's `when`s was measured:
+    /// false when a row's `then`s fail, else true; with the fewest runs,
+    /// the first voice and its measurement.
+    fn on_system(&self, path: &str, f: &Function) -> Option<(bool, u64, String, usize)> {
+        let body = f.body.as_ref()?;
+        let whens = whens(body);
+        if whens.is_empty() {
+            return None;
+        }
+        // Only what a test of the code tied to this one measured: a unit
+        // test of the same call is a measure, never the scenario run.
+        let tied: BTreeSet<&str> = self
+            .model
+            .ties
+            .iter()
+            .filter(|t| t.item.to_string() == path)
+            .filter_map(|t| t.at.path.last().map(String::as_str))
+            .collect();
+        let by_tied = |by: &str| {
+            by.strip_prefix("test:")
+                .and_then(|t| t.rsplit("::").next())
+                .is_some_and(|t| tied.contains(t))
+        };
+        let mut all = true;
+        let mut least: Option<(u64, String, usize)> = None;
+        for fact in &f.facts {
+            // What the system gave in a world that holds the row's givens.
+            let fits = |w: &judgement::World| {
+                fact.given.0.iter().all(|(g, args, v)| {
+                    w.0.iter().any(|(h, at, u)| {
+                        h == g && u == v && at.len() == args.len() && at.iter().zip(args).all(|(a, b)| b.as_ref().is_none_or(|b| a == b))
+                    })
+                })
+            };
+            let gave: Vec<&Gave> = self
+                .system
+                .iter()
+                .filter(|s| whens.contains(&s.function) && by_tied(&s.by) && fits(&s.world))
+                .collect();
+            if gave.is_empty() {
+                return None;
+            }
+            let mut library = (*self.library).clone();
+            for (g, args, v) in &fact.given.0 {
+                library = library.given_any(g, args.clone(), v.clone()).unwrap_or_else(|same| same);
+            }
+            for s in &gave {
+                library = library.measured(&s.function, s.point.clone(), s.value.clone());
+            }
+            let exact = Exact {
+                calls: Arc::new(library),
+                log: crate::simulation::Log::kept(),
+                run: Default::default(),
+            };
+            let (call, args) = call_at(path, &fact.takes);
+            let result = eval(&exact, &args, &call);
+            // Each call of a `when` the run made: one the system gave.
+            let mut used = vec![];
+            for (g, at) in exact.log.calls() {
+                if !whens.contains(&g) {
+                    continue;
+                }
+                let s = gave.iter().find(|s| s.function == g && s.point == at)?;
+                used.push(*s);
+            }
+            if used.is_empty() {
+                return None;
+            }
+            let truths = match result {
+                Ok(Value::Truth(b)) => vec![b],
+                Ok(Value::Record(_, vs)) => vs.iter().map(|v| matches!(v, Value::Truth(true))).collect(),
+                _ => return None,
+            };
+            all &= truths.iter().all(|b| *b);
+            for s in used {
+                if least.as_ref().is_none_or(|(c, _, _)| s.count < *c) {
+                    least = Some((s.count, s.by.clone(), s.measurement));
+                }
+            }
+        }
+        let (count, by, i) = least?;
+        Some((all, count, by, i))
     }
 
     fn take(&mut self, prop: Prop, value: bool, count: u64, by: &str, source: Source) {
@@ -1553,6 +1662,17 @@ impl Given<'_, '_> {
                     );
                     self.finding(X002, &at, message);
                 }
+            }
+            if m.seen {
+                self.system.push(Gave {
+                    function: path.clone(),
+                    point: x.clone(),
+                    world: world.clone(),
+                    value: y.clone(),
+                    measurement: i,
+                    by: m.by.clone(),
+                    count: m.count,
+                });
             }
             if let (Some(way), Some(c)) = (way, correct) {
                 self.ways.push((path.clone(), way, c));
@@ -2210,4 +2330,19 @@ fn supporter(by: &str) -> String {
         Some(name) => format!("the checker `{name}`"),
         None => format!("the test `{}`", by.trim_start_matches("test:")),
     }
+}
+
+/// The functions the `when`s of a test's body call: the calls a `let` of
+/// its body binds (`when let o = App::drive(..)`, lowered `let`).
+fn whens(body: &Expression<Op>) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut e = body;
+    while let Expression::Apply(Op::Let, args) = e {
+        let [value, rest] = args.as_slice() else { break };
+        if let Expression::Apply(Op::Call(g, _), _) = &value.body {
+            out.insert(g.clone());
+        }
+        e = &rest.body;
+    }
+    out
 }

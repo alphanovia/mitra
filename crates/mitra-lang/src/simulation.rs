@@ -1685,6 +1685,21 @@ impl Calls {
             .insert(0, (at, gives));
         Ok(self)
     }
+    /// These functions, with what the system gave for `path` at `at`
+    /// read before its body: a test of an evals block judged on the
+    /// system's run of its `when`s. A function with no body takes it as
+    /// `given` does.
+    pub fn measured(mut self, path: &str, at: Vec<Value>, gives: Value) -> Calls {
+        if !self.callees.contains_key(path) {
+            return self;
+        }
+        self.memo = Box::default();
+        self.given
+            .entry(path.to_string())
+            .or_default()
+            .insert(0, (at.into_iter().map(Some).collect(), gives));
+        self
+    }
     /// With one more promise of the function with no body at `path`, at
     /// `at`, a claim over what it takes and gives (dry run, `mitra
     /// search` checking the condition it found). `None` for a function
@@ -2154,7 +2169,10 @@ impl Exact {
         }
         // A partial body a row gives at these arguments: what it gives
         // (the user's topic 2, E; agree reads whether its `_` can).
-        if callee.body.as_ref().is_some_and(crate::holes::calls_hole) {
+        // So too a function with a body the system was measured giving at
+        // these arguments, when a test of an evals block is judged on
+        // what the system gave (`Calls::measured`).
+        if callee.body.is_some() {
             let given = self.calls.given.get(f).into_iter().flatten().find(|(at, _)| {
                 at.len() == args.len() && at.iter().zip(args).all(|(a, v)| a.as_ref().is_none_or(|a| a == v))
             });

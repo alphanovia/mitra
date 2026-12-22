@@ -98,7 +98,7 @@ fn a_blocking_ask_exits_with_3() {
     let (code, out) = mitra(&["asks", model, "--no-test"]);
     assert_eq!(code, 3, "{out}");
     assert!(out.contains("ask[X021, blocking]: the test `five`"), "{out}");
-    assert!(out.contains("  = help: a test of the system: tied `// mitra: implements Sign::five`, printing each row it plays"), "{out}");
+    assert!(out.contains("  = help: a test of the system: tied `// mitra: implements Sign::five`, measuring each call its `when`s make"), "{out}");
     let (code, _) = mitra(&["explain", model, "--no-test"]);
     assert_eq!(code, 3);
 }

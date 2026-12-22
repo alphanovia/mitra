@@ -147,7 +147,7 @@ subject explain {
     // Shown by tests/model_column.rs (the user's A to I, 2026-12-05).
     ensure model_column: "what Mitra's runs on the model say is kept in a column of its own and never moves the system's verdict, but for a claim the model proves, which counts for the system, as assumed, once a measured run agreeing with the model took each of its cases; and the model asks for the tests that would check the system matches it";
     // Shown by tests/end_to_end.rs and tests/cli.rs (the user's A to E, 2026-12-06).
-    ensure end_to_end: "each test of an evals block that no measured run of the system took is asked for, first of all, and blocks when the project says so";
+    ensure end_to_end: "a test of an evals block runs on the system when a test of the code tied to it measured each call of its whens in its world, its thens read on what the system gave, or printed its own rows; each test no such run took is asked for, first of all, and blocks when the project says so";
     ensure ladder: "explain ends with how far the evidence climbs, rung by rung, each counted only once those below are complete: clean, tested, consistent, cases, reviewed, strong";
     // Shown by tests/strength.rs (settled with the user, 2026-12-22).
     ensure strength: "a promise explained or assumed is fragile, firm or strong by the kinds of evidence under it (proof, measure, its own scenario run on the system) and the distinct voices that reviewed its from, never stronger than what it rests on; X023 says what would make it stronger, and a promise with no evals of its own measured on the system is never strong";

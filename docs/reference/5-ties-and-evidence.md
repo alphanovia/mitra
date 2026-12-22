@@ -445,10 +445,13 @@ At most `[explain] asks` of them are shown (20), the others counted;
 
 A test of an `evals` block says what the whole system does
 ([Parts](2-parts.md#evals-scenarios-in-given-when-then)). Explain looks
-for measured runs of the system that took each of its rows: a test of
-the code tied to it, `// mitra: implements Timer::five`, that played the
-row's world and printed what the test gave. The model's own run of the
-test is no run of the system. A test no run took is asked for first of
+for a test of the code tied to it, `// mitra: implements Timer::five`,
+that played the row's world and measured each call its `when`s make:
+the model's `then`s read what the system gave, so they are written once,
+in the model. (A test that prints the evals test's own row counts too.)
+A unit test of the same call that is not tied to the evals test is a
+measure, not the test's run, and the model's own run of the test is no
+run of the system. A test no run took is asked for first of
 all the tests ([X021](codes/X021.md)), with the tie to write. With
 `[explain] e2e = "blocking"`, it is a blocking ask: `explain` and
 `asks` exit with 3 while one stands (the default, `"advice"`, never

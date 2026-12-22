@@ -120,7 +120,7 @@ fn proof_measure_scenario_and_two_voices_make_a_promise_strong() {
     let e = explain(&m, &ledger_of(&m, vec![doubled(2)], two.clone()), &Settings::default());
     assert!(e.strengths.iter().all(|s| s.at != path("Timer::counts")));
     assert!(x023(&e, "Timer::counts").unwrap().contains(
-        "= help: run `five` on the system: a test of the code tied `// mitra: implements Timer::five`, printing each row it plays"
+        "= help: run `five` on the system: a test of the code tied `// mitra: implements Timer::five`, measuring each call its `when`s make"
     ));
     // Its test failed there: no scenario either (and contradicted).
     let e = explain(&m, &ledger_of(&m, vec![doubled(2), ran("five", false)], two), &Settings::default());
