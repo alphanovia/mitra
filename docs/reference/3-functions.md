@@ -37,22 +37,20 @@ and the result. From [examples/div/model.mitra](../../examples/div/model.mitra):
 A claim says what must be true for every input. `div` has no body:
 its claims are its spec.
 
-## Examples
+## Facts
 
-`examples { … }` lists rows: the inputs, always in parentheses, then
-the result.
+A **fact** is one row of the function, in the `where` beside claims and
+rules: the inputs, always in parentheses, then the result.
 
 ```mitra
-        examples { (6, 2) -> 3, (7, 2) -> 3, (9, 3) -> 3, (5, 0) -> 0 }
+        fact (6, 2) -> 3;
+        fact (7, 2) -> 3;
+        fact (9, 3) -> 3;
+        fact (5, 0) -> 0;
 ```
 
-One input is still written in parentheses: `(5.0) -> 98.1`.
-
-### Facts
-
-`fact` writes one row in the `where`, beside claims and rules, with a
-label if you want one. It is the same row as in `examples`: the function
-is the one the `where` belongs to.
+One input is still written in parentheses: `(5.0) -> 98.1`. A fact may
+have a label: `fact small: (2) -> 4;`.
 
 ```mitra
     fn twice(x: integer) -> y: integer { x + x } where {
@@ -61,24 +59,25 @@ is the one the `where` belongs to.
     }
 ```
 
-A fact takes givens as a row does: `fact given Clock::now() -> 1 when
-(5) then 6;`. Scenarios over several calls go in an `evals` block
-([Parts](2-parts.md#evals-scenarios-in-given-when-then)).
+Facts are unit rows: one function, one call. Scenarios over several
+calls, and what the whole system does end to end, go in an `evals`
+block ([Parts](2-parts.md#evals-scenarios-in-given-when-then)); its
+tests are read as functions with facts, and a message names their rows
+by where they were written: `fact 2`, `the scenario of test \`t\``,
+`line 3 of test \`t\``.
 
-### Examples in a world
+### Facts in a world
 
 A function that calls the environment gives a result that depends on
 what the world gave it: the same input can give two results on two
-days. Its rows say the world too, in the form of behaviour-driven
+days. Its facts say the world too, in the form of behaviour-driven
 testing (BDD): `given` what the world gave, `when` the inputs, `then`
 the result. From
 [examples/language/worlds.mitra](../../examples/language/worlds.mitra):
 
 ```mitra
-        examples {
-            given Sun::light() -> 2.0 when (5.0) then 10.0,
-            given Sun::light() -> 3.0 when (5.0) then 15.0
-        }
+        fact given Sun::light() -> 2.0 when (5.0) then 10.0;
+        fact given Sun::light() -> 3.0 when (5.0) then 15.0;
 ```
 
 `(6, 2) -> 3` is short for `when (6, 2) then 3`. After `given` comes a
@@ -90,10 +89,8 @@ most once a row, for each list of arguments (M022).
 wins where it fits, whatever the order:
 
 ```mitra
-        examples {
-            given Sun::hour(_) -> 6 when (1, 3) then 0,
-            given Sun::hour(_) -> 6, Sun::hour(2) -> 7 when (1, 2) then 1
-        }
+        fact given Sun::hour(_) -> 6 when (1, 3) then 0;
+        fact given Sun::hour(_) -> 6, Sun::hour(2) -> 7 when (1, 2) then 1;
 ```
 
 Two givens with `_` that both fit one call and give two values leave it
@@ -106,19 +103,6 @@ the text and `b`. A run that reads a `_` has no one value there, and
 says so (`_` is not known). `mitra mc` writes the rows it finds this
 way, `_` where the path never read the value.
 
-A row of the whole model, end to end, names the function `when` calls:
-
-```mitra
-examples {
-    given Sun::light() -> 2.0 when Stone::heat(5.0) then 10.0
-}
-```
-
-It is the same row as `(Stone::heat::h = 5.0) -> Stone::heat::e = 10.0`
-in the world given; `given` may stand in front of that form too. A
-`given` that is not what a function with no body takes and gives is an
-error (M022), and a `when` naming no function of the model too (M021).
-
 ### What a run does to the world
 
 A body calls the environment for what the call does in a block, `e;
@@ -126,50 +110,42 @@ r`. `then` lists such calls after the value, or alone. From
 [examples/language/calls.mitra](../../examples/language/calls.mitra):
 
 ```mitra
-        examples {
-            when ("hi") then 2, Disk::write("notes.txt", "hi"),
-            when ("hello") then Disk::write(_, "hello"),
-            ("") -> 0
-        }
+        fact when ("hi") then 2, Disk::write("notes.txt", "hi");
+        fact when ("hello") then Disk::write(_, "hello");
+        fact ("") -> 0;
 ```
 
 Each listed call is to a function with no body (M022 otherwise), and the
 run makes it at least once, with those arguments, `_` any: one it does
 not make is a finding (A011), which lists the calls it made. Calls not
 listed are not compared. A call is told from a value by its name,
-lowercase as a function's, where a variant's is `CamelCase`. A row of
-the whole model lists them too:
+lowercase as a function's, where a variant's is `CamelCase`. An evals
+test says the same with `then once Disk::write(_, "hello");`.
 
-```mitra
-examples {
-    when Notes::save("ok") then 2, Disk::write("notes.txt", _)
-}
-```
+### A fact is one run
 
-### An example is one run
-
-An example is one run of the model, in the world it states: everything
-it states is used, and on a function with a body it holds or fails,
-never unknown. It fails when:
+A fact is one run of the model, in the world it states: everything it
+states is used, and on a function with a body it holds or fails, never
+unknown. So is each row of an evals test. It fails when:
 
 - the body gives another value (A002);
 - the run calls a function with no body that has no value there: not
-  given in the example, and none of that function's own examples is at
-  those arguments (A014). A function with a body never needs a `given`;
+  given in the row, and none of that function's own facts is at those
+  arguments (A014). A function with a body never needs a `given`;
 - the claims of such a function keep the run from giving the value the
-  example says (A017);
+  row says (A017);
 - a `given` the run never calls (A015), or one a claim of its function
   refuses (A018);
 - the run reaches the step or depth budget (A016), or an `until` comes
   back to its values (A013).
 
 ```text
-finding[A014]: example 0: fails: no value for `Disk::big(3)`: the run calls it, and nothing gives it there; give it in the example (`given Disk::big(3) -> …`), or give `Disk::big` a body
-finding[A015]: example 0: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`
+finding[A014]: fact 0: fails: no value for `Disk::big(3)`: the run calls it, and nothing gives it there; give it in the row (`given Disk::big(3) -> …`), or give `Disk::big` a body
+finding[A015]: fact 0: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`
 ```
 
-An input known only in part, a record with `..`, is not one run: such an
-example is read as a claim, and may be unknown (A007). An example of a
+An input known only in part, a record with `..`, is not one run: such a
+fact is read as a claim, and may be unknown (A007). A fact of a
 function with no body is not run by `check`: a test that measures the
 code at its input decides it.
 
@@ -255,7 +231,8 @@ type given at each call. From
     fn first<T>(xs: [T], d: T) -> o: T {
         if xs.len() == 0 { d } else { xs[0] }
     } where {
-        examples { ([7, 8], 0) -> 7, ([], true) -> true }
+        fact ([7, 8], 0) -> 7;
+        fact ([], true) -> true;
     }
 ```
 
@@ -273,7 +250,7 @@ never guesses:
     fn start(n: integer) -> m: integer {
         first(empty::<integer>(), n) + double(n)
     } where {
-        examples { (2) -> 6 }
+        fact (2) -> 6;
     }
 ```
 
@@ -321,7 +298,8 @@ function by its path. From
 
 ```mitra
     fn twice(f: fn(rational) -> rational, p: rational) -> q: rational { f(f(p)) } where {
-        examples { (Prices::with_tax, 2.0) -> 2.88, (Prices::halve, 2.0) -> 0.5 }
+        fact (Prices::with_tax, 2.0) -> 2.88;
+        fact (Prices::halve, 2.0) -> 0.5;
     }
 ```
 
@@ -344,7 +322,7 @@ contract Positive {
 ```mitra
     fn charged<F: Positive>(f: F, n: integer) -> c: integer { f(n) + 1 } where {
         claim paid: c >= 2;
-        examples { (Prices::fee, 3) -> 4 }
+        fact (Prices::fee, 3) -> 4;
     }
 ```
 
@@ -355,7 +333,7 @@ Rust's `fn count<T>(xs: &[T], keep: fn(&T) -> bool)`:
     fn count<T>(xs: [T], keep: fn(T) -> bool) -> n: integer {
         xs.fold(n: 0) { x -> if keep(x) { n + 1 } else { n } }
     } where {
-        examples { ([4.0, 12.0, 30.0], Prices::costly) -> 2 }
+        fact ([4.0, 12.0, 30.0], Prices::costly) -> 2;
     }
 ```
 
@@ -392,7 +370,8 @@ the world. From
         if recognised { Person { role: _ } } else { Person { role: Role::Stranger } }
     } where {
         claim unvouched: recognised || p.role == Role::Stranger;
-        examples { (true) -> Person { role: Role::Owner }, (false) -> Person { role: Role::Stranger } }
+        fact (true) -> Person { role: Role::Owner };
+        fact (false) -> Person { role: Role::Stranger };
     }
 ```
 
@@ -428,7 +407,7 @@ A027, and it counts against the model.
 ```mitra
     fn opens(recognised: bool) -> o: bool { who(recognised).role == Role::Owner } where {
         claim stranger_shut: recognised || !o;
-        examples { given Identity::who(true) -> Person { role: Role::Owner } when (true) then true }
+        fact given Identity::who(true) -> Person { role: Role::Owner } when (true) then true;
     }
 ```
 
@@ -445,7 +424,7 @@ more values: `p` for every value of `T`, as Lean's `∀ x : T, p`, Dafny's
 ```mitra
     fn add(xs: [[~char]], y: [~char]) -> ys: [[~char]] { xs ++ [y] } where {
         claim kept: all n: [~char] { !has(xs, n) || has(ys, n) };
-        examples { (["a"], "b") -> ["a", "b"] }
+        fact (["a"], "b") -> ["a", "b"];
     }
 ```
 
@@ -520,7 +499,7 @@ An integer input or result can be given a range: `0..=9` is an
 ```mitra
     fn digit(n: 0..=49) -> d: 0..=9 { n % 10 } where {
         claim at_most: d <= n;
-        examples { (42) -> 2 }
+        fact (42) -> 2;
     }
 ```
 

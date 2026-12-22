@@ -39,7 +39,7 @@ measures.
 
 ## 3. Check the model
 
-`mitra check` reads the model alone. It runs each example against each
+`mitra check` reads the model alone. It runs each fact against each
 claim, and the claims against each other.
 
 ```text
@@ -51,8 +51,8 @@ mitra check model.mitra
 check: well formed; agree: 9 comparisons, 9 hold, 0 findings
 ```
 
-Try breaking it: change the example `(6, 2) -> 3` to `(6, 2) -> 4` and
-check again. Mitra finds that the example breaks the claim `spec`
+Try breaking it: change the fact `(6, 2) -> 3` to `(6, 2) -> 4` and
+check again. Mitra finds that the fact breaks the claim `spec`
 (finding A003). Put it back.
 
 ## 4. Explain the tests
@@ -149,7 +149,8 @@ your project, where Mitra looks for `.mitra` files and its settings
 ```mitra
 subject temperature {
     fn to_fahrenheit(c: rational) -> f: rational { c * 9.0 / 5.0 + 32.0 } where {
-        examples { (0.0) -> 32.0, (100.0) -> 212.0 }
+        fact (0.0) -> 32.0;
+        fact (100.0) -> 212.0;
     }
 }
 ```

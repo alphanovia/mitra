@@ -607,14 +607,14 @@ pub enum Value {
     /// Read only through the operations, which refine it, or split the
     /// run (dry run, choice S5).
     Unknown(u32),
-    /// `_` in an example row: any value of the type, not stated (the
+    /// `_` in a row: any value of the type, not stated (the
     /// user's S8, the same `_` as a partial body's). A row with one is
     /// read as a claim over every value there, by bounds.
     Any(Type),
     /// A named function, by its path, in a row of a function that takes
     /// one: `(Prices::with_tax, 2.0) -> 2.88`.
     Fn(String),
-    /// `#a` in a row or an example (distinct opaque values, the user's
+    /// `#a` in a row or a row (distinct opaque values, the user's
     /// A to D, 2026-12-04): one value of its type known only by its
     /// name. The same name in one row is the same value, two names are
     /// two values; nothing else of it is known. Only of a type whose
@@ -657,7 +657,7 @@ pub fn same(a: &Value, b: &Value) -> Result<bool, String> {
     alike(a, b, false)
 }
 
-/// `same`, of a value and what an example or a measurement says of it:
+/// `same`, of a value and what a row or a measurement says of it:
 /// the fields a record with `..` does not state are not compared, since
 /// the model says nothing of them (finding 19).
 pub fn matches(got: &Value, said: &Value) -> Result<bool, String> {
@@ -1336,7 +1336,7 @@ pub fn calls_type(callee: &Callee) -> Option<Type> {
 
 /// A function a call can name: what it takes, each by name, what it
 /// gives, and its body; or, with no body, rows of what it gives at
-/// points (its examples, observations). With neither it is opaque.
+/// points (its facts, observations). With neither it is opaque.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Callee {
     /// With no body: what its claims promise of what it gives, read by
@@ -1389,7 +1389,7 @@ type GivenRow = (Vec<Option<Value>>, Value);
 pub struct Calls {
     callees: BTreeMap<String, Callee>,
     /// What a reading is given, by path, at points: a value of the world
-    /// a measurement or an example of the model saw, of a function with
+    /// a measurement or a row of an evals test saw, of a function with
     /// no body. Read before its rows, and never compared with them here.
     /// An argument `None` is any value (`_`, finding 30).
     given: BTreeMap<String, Vec<GivenRow>>,
@@ -2996,7 +2996,7 @@ impl Exact {
 }
 
 impl Exact {
-    /// A route form of an example's row, its values as written, over the
+    /// A route form of a row's row, its values as written, over the
     /// calls of the run this reading kept.
     pub fn row_route(&self, r: &Route, values: &[Value]) -> Exactly {
         let args: Vec<Exactly> = values.iter().cloned().map(Ok).collect();

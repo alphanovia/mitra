@@ -102,7 +102,7 @@ they do not, so `blame` sees a wrong tie.
 ## Tests that measure
 
 A test says what it measures with a comment, a row as the model's
-examples write it:
+facts write it:
 
 ```rust
 // mitra: measures calc::div (6, 2) -> 3
@@ -443,11 +443,13 @@ At most `[explain] asks` of them are shown (20), the others counted;
 
 ## End to end and the ladder
 
-An example of the model (not of a function) says what the whole system
-does. Explain looks for a measured run that took it: the same function
-called with the same inputs and givens, a value seen, and what the row
-says given. An example no run took is asked for first of all the tests
-([X021](codes/X021.md)), with the row to write as a test. With
+A test of an `evals` block says what the whole system does
+([Parts](2-parts.md#evals-scenarios-in-given-when-then)). Explain looks
+for measured runs of the system that took each of its rows: a test of
+the code tied to it, `// mitra: implements Timer::five`, that played the
+row's world and printed what the test gave. The model's own run of the
+test is no run of the system. A test no run took is asked for first of
+all the tests ([X021](codes/X021.md)), with the tie to write. With
 `[explain] e2e = "blocking"`, it is a blocking ask: `explain` and
 `asks` exit with 3 while one stands (the default, `"advice"`, never
 blocks).
@@ -464,7 +466,7 @@ ladder: clean, tested, consistent, e2e 3/5, cases 12/15, reviewed 27/54 (stands 
 | clean | no evidence refused |
 | tested | tests ran, none failed, and no test tied to the model was ignored |
 | consistent | nothing contradicted, in the system or in the model column |
-| e2e m/n | every end to end example of the model was run on the system, agreeing |
+| e2e m/n | every test of an `evals` block was run on the system |
 | cases m/n | every case of every proved claim was measured, agreeing |
 | reviewed m/n | every review the model needs is written (links, words, tied tests) |
 

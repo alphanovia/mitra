@@ -1,9 +1,9 @@
 //! Agree (`docs/design/agree.md`): is the model sound on itself? With no
 //! evidence, it compares what the model says twice: each function's
-//! body with its claims and its examples, its examples with its claims
+//! body with its claims and its facts, its facts with its claims
 //! and with each other, its claims together, each contract's claim read
-//! of a function that fits it, and each example of the model with what
-//! the model computes, through calls.
+//! of a function that fits it. A test of an `evals` block is a function
+//! with facts like any other.
 //!
 //! A comparison `Holds`, `Fails` at a point, or is `Unknown`. It holds
 //! when `Ranges`, over all of what it reads, says surely true, or when
@@ -34,7 +34,7 @@ use std::sync::Arc;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// The most points `Exact` tries for one comparison, after bounds
-    /// leave it open: the examples' points first, then small numbers and
+    /// leave it open: the facts' points first, then small numbers and
     /// the constants the expressions write, and their neighbours.
     pub points: usize,
     /// The most numbers bounds cut at zero, each read below zero and
@@ -62,7 +62,7 @@ struct Constants {
     chars: Vec<String>,
 }
 
-/// 64 points per comparison: every example row, and for one or two
+/// 64 points per comparison: every row, and for one or two
 /// arguments the small numbers and constants of a typical claim. 4
 /// numbers cut at zero: 16 readings by bounds, enough for the squares and
 /// signs of a function of a few numbers. Sequences up to 3 long: empty,
@@ -105,8 +105,8 @@ pub enum Agreement {
         at: Vec<(String, Value)>,
         fault: Undefined,
     },
-    /// An example that fails for a reason of its own (finding 39 B): its
-    /// code, and why, as said after the example's name.
+    /// A row that fails for a reason of its own (finding 39 B): its
+    /// code, and why, as said after the row's name.
     Wrong {
         code: Code,
         why: String,
@@ -153,7 +153,7 @@ pub struct Agreed {
 }
 
 /// Every comparison of the model, and a finding for each that does not
-/// hold, and for each input of an example of the model nothing reads.
+/// hold.
 pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) {
     let Ok(library) = calls(model) else {
         return (vec![], vec![]);
@@ -209,7 +209,7 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
         }
     }
     // A030: a body with no value at some inputs (an overflow, a division
-    // by zero, an index past the end) that no claim of it, nor example,
+    // by zero, an index past the end) that no claim of it, nor row,
     // showed (gap 30, 2026-12-19: `now - c` on i64 was found only under
     // a claim). Read as the claim that it gives a value, apart from the
     // comparisons.
@@ -250,7 +250,7 @@ pub fn agree(model: &Model, settings: &Settings) -> (Vec<Agreed>, Vec<Finding>) 
                         code: A030,
                         at: at.clone(),
                         message: format!(
-                            "the body has no value at {}{why}, and no claim nor example says so: guard the inputs, or claim what it gives so the case is read",
+                            "the body has no value at {}{why}, and no claim nor fact says so: guard the inputs, or claim what it gives so the case is read",
                             point_of(point)
                         ),
                     });
@@ -706,7 +706,7 @@ impl<'m> Reading<'m> {
                 let agreement = self.claim(&f.takes, &with_body, &rows);
                 push(format!("its range `{q}: {range}`"), agreement);
             }
-            // Each example: the body at its point, one run (finding 39 B).
+            // Each row: the body at its point, one run (finding 39 B).
             for (i, (e, row)) in f.facts.iter().zip(&rows).enumerate() {
                 let exact = Exact {
                     log: crate::simulation::Log::kept(),
@@ -769,7 +769,7 @@ impl<'m> Reading<'m> {
                 push(e.named(i), agreement);
             }
         }
-        // Each example against each claim, the example's value read as what
+        // Each row against each claim, the row's value read as what
         // the function gives.
         for (i, (e, row)) in f.facts.iter().zip(&rows).enumerate() {
             let Some(expected) = &e.gives else {
@@ -778,7 +778,7 @@ impl<'m> Reading<'m> {
             for c in &f.claims {
                 let mut values: BTreeMap<String, Value> = row.iter().cloned().collect();
                 values.insert(f.gives.0.clone(), expected.clone());
-                // A route claim: of the example's run, its calls kept.
+                // A route claim: of the row's run, its calls kept.
                 let routed = crate::symbolic::reads_trace(&c.holds);
                 let outcome = match (&f.body, routed) {
                     (Some(body), true) => {
@@ -808,7 +808,7 @@ impl<'m> Reading<'m> {
                 push(format!("{} against claim `{}`", e.named(i), c.name), agreement);
             }
         }
-        // Two examples at one point that differ: check refuses them (M024).
+        // Two facts at one point that differ: check refuses them (M024).
         // Some value keeps all its claims.
         // Not of a stand-in's method: its claims are the contract's, read
         // where each part fulfils it.
@@ -1134,7 +1134,7 @@ impl<'m> Reading<'m> {
 
     /// Whether some value keeps all the claims of `f` together. False by
     /// bounds whatever the values, or at every point of a finite domain;
-    /// true at a point where all hold: its examples first, then what its
+    /// true at a point where all hold: its facts first, then what its
     /// body gives, then candidates; else unknown.
     fn together(&self, f: &Function, rows: &[Vec<(String, Value)>]) -> Agreement {
         let over: Vec<(String, Type)> = f.takes.iter().chain([&f.gives]).cloned().collect();
@@ -1723,9 +1723,9 @@ impl<'m> Reading<'m> {
                 points.push(point.clone());
             }
         }
-        // Then the examples made one step smaller, one input at a time:
+        // Then the facts made one step smaller, one input at a time:
         // a part of a tree in its place, one value fewer in a sequence.
-        // Each keeps the names the example joins, where values drawn
+        // Each keeps the names the row joins, where values drawn
         // apart rarely meet (a binding around the very name substituted,
         // finding 53). At most half the points, the rest drawn below.
         let near = points.len() + n / 2;
@@ -2026,7 +2026,7 @@ impl<'m> Reading<'m> {
         out
     }
 
-    /// What one run of an example says, against the value it expects
+    /// What one run of a row says, against the value it expects
     /// (finding 39 B): holds or fails, never unknown, unless it is not
     /// one run (an input known only in part). `bounds`, what the body
     /// gives by bounds at its point and the promises they read.
@@ -2095,7 +2095,7 @@ impl<'m> Reading<'m> {
                 Agreement::Wrong {
                     code: A014,
                     why: format!(
-                        "fails: no value for `{call}`: the run calls it, and nothing gives it there; give it in the example (`given {call} -> …`), or give `{g}` a body"
+                        "fails: no value for `{call}`: the run calls it, and nothing gives it there; give it in the row (`given {call} -> …`), or give `{g}` a body"
                     ),
                 }
             }
@@ -2626,7 +2626,7 @@ fn kept(start: Agreement, turn: Agreement) -> Result<(), String> {
             "a turn is not decided: {}",
             fault.endless(None).unwrap_or_default()
         )),
-        // Never of a claim: only an example fails so, or is uncalled.
+        // Never of a claim: only a row fails so, or is uncalled.
         (Agreement::Wrong { why, .. }, _) | (_, Agreement::Wrong { why, .. }) => Err(why),
         (Agreement::Uncalled { call, .. }, _) | (_, Agreement::Uncalled { call, .. }) => {
             Err(format!("`{call}` is not made"))
@@ -3058,7 +3058,7 @@ fn unstated(g: &impl std::fmt::Display) -> String {
 
 /// Three gaps a model can have that no comparison shows (finding 45 J6):
 /// an enum case no body makes while bodies make others (A019); a
-/// failure a body turns into an ordinary value, with no example or claim
+/// failure a body turns into an ordinary value, with no row or claim
 /// on it (A020); an input a body never reads (A021).
 fn static_gaps(model: &Model) -> Vec<Finding> {
     let mut out = routes_unreached(model);
@@ -3172,7 +3172,7 @@ fn static_gaps(model: &Model) -> Vec<Finding> {
                     code: A020,
                     at: at.clone(),
                     message: format!(
-                        "`{at}` calls `{g}`, which can fail, and gives {}, which has no failure: the `Err` arm gives {arm}; give an example where `{g}` fails, or a claim on it",
+                        "`{at}` calls `{g}`, which can fail, and gives {}, which has no failure: the `Err` arm gives {arm}; give a fact where `{g}` fails, or a claim on it",
                         print::type_(&f.gives.1)
                     ),
                 });
@@ -3508,7 +3508,7 @@ fn taken(e: &Expression<Op>, test: &Expression<Op>, branch: usize) -> Expression
 /// The values one step smaller than `v`, of its type: a sequence with
 /// one value fewer, a tree replaced by a tree it holds (the nearest, at
 /// any depth), or one part of it made one step smaller. Texts and
-/// numbers are kept: they are what ties the inputs of an example.
+/// numbers are kept: they are what ties the inputs of a row.
 fn shrinks(v: &Value) -> Vec<Value> {
     // The nearest trees of enum `name` under `v`, not `v` itself.
     fn inner(v: &Value, name: &str, out: &mut Vec<Value>) {

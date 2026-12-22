@@ -50,14 +50,14 @@ record, `self.items.len() as i16` is shown to fit. A
 
 ```mitra
     fn twice(b: u8) -> c: i64 { b as i64 * 2 } where {
-        examples { (255) -> 510 }
+        fact (255) -> 510;
     }
 ```
 
 A result past the range does what `[model] overflow` in `mitra.toml`
 says: no value (`"fail"`, Rust's debug build), taken around (`"wrap"`,
 Rust's release build), or the nearest end (`"clamp"`). A body with no
-value at some inputs that no claim nor example reads is said by check
+value at some inputs that no claim nor fact reads is said by check
 (A030), with the inputs and why. `/` on whole
 numbers rounds toward zero, as in Rust, or down (`[model] division =
 "floor"`, as in Python), and `%` follows: `-7 / 2` is `-3` and `-7 % 2`
@@ -99,24 +99,25 @@ subject Thermostat {
     record { target: integer, on: bool, .. }
 
     fn heats(self) -> b: bool { self.on } where {
-        examples { (Thermostat { target: 20, on: true, .. }) -> true }
+        fact (Thermostat { target: 20, on: true, .. }) -> true;
     }
 }
 ```
 
 - No whole value of it is written: only one known in part, `Thermostat
-  { target: 20, on: true, .. }`, in an example, a row or the store. A
+  { target: 20, on: true, .. }`, in a row or the store. A
   function that makes one has no body, or makes it from another,
   `Thermostat { on: false, ..t }`, which keeps the rest.
 - Its stated fields are read as usual. `a == b` of two is not known:
   the fields not stated may differ.
-- An example or a measurement is compared on the fields it states.
+- A row or a measurement is compared on the fields it states.
 - `..` comes last. It is Rust's struct pattern, `Point { x, .. }`, used
   in a type.
 
 ## Named values: `#a`
 
-In an example or a row, `#a` is **one value known only by its name**.
+In a row (a fact, or a test's `given` and `let`), `#a` is **one value
+known only by its name**.
 The same name in one row is the same value; two names are two different
 values. Nothing else of it is known. TLA+ calls these model values,
 Alloy atoms; Rust has nothing like it (a test builds two real values).
@@ -132,15 +133,14 @@ environment Coder {
 
 subject Factory {
     fn run() -> n: integer { Coder::score(Coder::fix(Coder::code())) } where {
-        examples {
-            given Coder::code() -> #before,
+        fact given Coder::code() -> #before,
                   Coder::fix(#before) -> #after,
                   Coder::score(#after) -> 3
-            when () then 3
-        }
+            when () then 3;
     }
     fn same(a: Tree, b: Tree) -> s: bool { a == b } where {
-        examples { (#a, #a) -> true, (#a, #b) -> false }
+        fact (#a, #a) -> true;
+        fact (#a, #b) -> false;
     }
 }
 ```
@@ -151,7 +151,7 @@ subject Factory {
   A field of `#a` is not known.
 - A given is read at its arguments, as any: `Coder::score(#after)`
   answers a call on `#after`, not one on `#before` (A014 then).
-- A name holds in one row or one example; the same name in two rows is
+- A name holds in one row; the same name in two rows is
   two unrelated values.
 - Only of a type whose values are not all written: a record with `..`,
   an opaque record (`record Model;`), a type parameter (`([#a, #b]) ->
@@ -195,7 +195,7 @@ subject enum Shape { Dot(Point), Square(rational) }
     fn area(s: Shape) -> a: rational {
         match s { Dot(p) => 0.0, Square(side) => side * side }
     } where {
-        examples { (Shape::Square(3.0)) -> 9.0 }
+        fact (Shape::Square(3.0)) -> 9.0;
     }
 ```
 
@@ -209,7 +209,8 @@ subject enum Step { Move { x: integer, y: integer }, Stop }
     fn far(s: Step) -> d: integer {
         match s { Move { x, y: b } => x + b, Stop => 0 }
     } where {
-        examples { (Move { y: 2, x: 1 }) -> 3, (Stop) -> 0 }
+        fact (Move { y: 2, x: 1 }) -> 3;
+        fact (Stop) -> 0;
     }
 ```
 
@@ -238,7 +239,8 @@ and an arm the ones above it already cover is refused (P006).
             _ => false,
         }
     } where {
-        examples { (Shape::Square(3.0), Shape::Square(2.0)) -> true, (Shape::Dot(Point { x: 0.0, y: 0.0 }), Shape::Square(1.0)) -> false }
+        fact (Shape::Square(3.0), Shape::Square(2.0)) -> true;
+        fact (Shape::Dot(Point { x: 0.0, y: 0.0 }), Shape::Square(1.0)) -> false;
     }
 ```
  `Option<T>` and `Result<T, E>` come
@@ -264,7 +266,8 @@ function can be shown `by induction` on that input:
         match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) }
     } where {
         claim counted: 0 <= n by induction t;
-        examples { (Leaf) -> 0, (Node(Leaf, 5, Node(Leaf, 6, Leaf))) -> 2 }
+        fact (Leaf) -> 0;
+        fact (Node(Leaf, 5, Node(Leaf, 6, Leaf))) -> 2;
     }
 ```
 
@@ -292,7 +295,7 @@ subject enum Rose<Op> { Name([~char]), Apply(Op, [Rose<Op>]) }
             Apply(_o, args) => args.fold(n: 1) { a -> n + size(a) }
         }
     } where {
-        examples { (Rose::Apply(0, [Rose::Name("x"), Rose::Apply(1, [])])) -> 3 }
+        fact (Rose::Apply(0, [Rose::Name("x"), Rose::Apply(1, [])])) -> 3;
     }
 ```
 
@@ -306,7 +309,8 @@ the end has no value, as Rust would panic.
     fn first_or(xs: [integer], other: integer) -> y: integer {
         if xs.len() == 0 { other } else { xs[0] }
     } where {
-        examples { ([7, 8], 0) -> 7, ([], 5) -> 5 }
+        fact ([7, 8], 0) -> 7;
+        fact ([], 5) -> 5;
     }
 ```
 
@@ -323,7 +327,8 @@ and given back bare:
 
 ```mitra
     fn total(xs: [integer]) -> t: integer { xs.fold(sum: 0) { x -> sum + x } } where {
-        examples { ([1, 2, 3]) -> 6, ([]) -> 0 }
+        fact ([1, 2, 3]) -> 6;
+        fact ([]) -> 0;
     }
 ```
 
@@ -374,15 +379,15 @@ back. For example, a loop that forgets to halve, `{ k }` in place of
 `{ k / 2 }`:
 
 ```text
-finding[A013]: example 0: fails, at n = 4, the `until` in `s::halve`
+finding[A013]: fact 0: fails, at n = 4, the `until` in `s::halve`
 never ends: what it carries, 4, came back after 1 turn
 ```
 
-An example fails so; a claim that reaches the loop is unknown.
+A fact fails so; a claim that reaches the loop is unknown.
 
 A loop whose values never repeat, such as one that counts its turns
 while it waits, is stopped by Mitra's step budget (100,000 turns):
-an example fails there (A016), and a claim is unknown (A007). A block
+a fact fails there (A016), and a claim is unknown (A007). A block
 of the wrong type is M005, with a note on what the loop carries.
 
 ### Claims kept by a loop
@@ -447,19 +452,23 @@ is two: `s.decoded()` in generated code gives a `Vec<String>`.
 
 ```mitra
     fn is_end(c: char) -> e: bool { c == '\n' } where {
-        examples { ('\n') -> true, ('é') -> false, ('\u{1F600}') -> false }
+        fact ('\n') -> true;
+        fact ('é') -> false;
+        fact ('\u{1F600}') -> false;
     }
 
     fn lines(s: [~char]) -> n: integer {
         s.decoded().fold(n: 0) { c -> if is_end(c) { n + 1 } else { n } }
     } where {
-        examples { ("a\nb\n") -> 2, ("é\n") -> 1, ("a\r\nb") -> 0 }
+        fact ("a\nb\n") -> 2;
+        fact ("é\n") -> 1;
+        fact ("a\r\nb") -> 0;
     }
 ```
 
 ```mitra
     fn greet(name: [~char]) -> g: [~char] { "hello " ++ name } where {
-        examples { ("ana") -> "hello ana" }
+        fact ("ana") -> "hello ana";
     }
 ```
 

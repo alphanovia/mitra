@@ -936,7 +936,7 @@ impl<T> Explored<T> {
         filled(&t, &p.fixed, v)
     }
     /// The opaque calls of a path, each with what it gave there: as the
-    /// `given` of an example row would say them.
+    /// `given` of a row would say them.
     pub fn givens(&self, p: &Path<T>) -> Vec<(String, Vec<Value>, Value)> {
         let t = self.table.lock().unwrap_or_else(|e| e.into_inner());
         p.called

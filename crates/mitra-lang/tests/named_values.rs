@@ -1,5 +1,5 @@
 //! Distinct opaque values (the user's A to D, 2026-12-04; finding 45
-//! J7): `#a` in an example or a row is one value known only by its
+//! J7): `#a` in a row is one value known only by its
 //! name. The same name is the same value, two names two values; only of
 //! a type whose values are not all written (M038).
 
@@ -115,5 +115,5 @@ fn a_named_value_is_not_written_in_a_body() {
     let text = "subject record Tree { .. }
 subject s { fn body(a: Tree) -> b: bool { a == #x } }";
     let e = parse(text).unwrap_err();
-    assert!(e.to_string().contains("a named value, `#a`, is written only in an example or a row"), "{e}");
+    assert!(e.to_string().contains("a named value, `#a`, is written only in a row"), "{e}");
 }

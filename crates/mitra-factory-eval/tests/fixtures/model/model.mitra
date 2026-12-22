@@ -1,4 +1,4 @@
-// Toy 1, the baseline: pure functions with bodies, claims and examples,
+// Toy 1, the baseline: pure functions with bodies, claims and facts,
 // one ensure from the claims and one in words. Watch: the loop reaches
 // Done, in how many cycles and at what cost; Intuition reviews the link
 // and the words-only ensure.

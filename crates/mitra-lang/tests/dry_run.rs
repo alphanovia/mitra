@@ -216,7 +216,7 @@ fn a_claim_no_example_runs_is_said_by_search() {
     let text = "subject N {\n    fn f(a: integer) -> c: integer { a } where { claim same: c == a; }\n}";
     let report = search::search(&model(text), &search::Settings::default(), true);
     match verdict(&report, "same") {
-        Verdict::Unknown { why } => assert!(why.contains("no example runs it"), "{why}"),
+        Verdict::Unknown { why } => assert!(why.contains("no row runs it"), "{why}"),
         v => panic!("{v:?}"),
     }
 }

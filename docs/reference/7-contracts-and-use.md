@@ -250,7 +250,8 @@ the one meant with `from "std"`.
     fn or_zero(p: Option<rational>) -> q: rational {
         match p { Some(x) => x, None => 0.0 }
     } where {
-        examples { (Some(3.0)) -> 3.0, (None) -> 0.0 }
+        fact (Some(3.0)) -> 3.0;
+        fact (None) -> 0.0;
     }
 ```
 

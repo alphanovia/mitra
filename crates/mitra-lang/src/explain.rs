@@ -9,7 +9,7 @@
 //! the item it names. A measurement takes, at the point it measured,
 //! that the function is correct there, and that each of its claims
 //! holds there, when the model says what to expect: its body or an
-//! example gives a value, or its claims decide. Each of those it links
+//! row gives a value, or its claims decide. Each of those it links
 //! to the model by a rule it writes, which the checker takes: what the
 //! run gave there (taken by the test) and the ties of what the
 //! measurement went through, with a claim for a claim's instance, give
@@ -86,7 +86,7 @@ pub struct Settings {
     pub asks: usize,
     /// How check and mc read the model: `[agree]`, `[symbolic]`.
     pub agree: crate::agree::Settings,
-    /// An end to end example never run on the system blocks
+    /// An evals test never run on the system blocks
     /// (`[explain] e2e = "blocking"`), or is advice (the default).
     pub e2e_blocking: bool,
 }
@@ -203,7 +203,7 @@ pub struct Explanation {
     /// The reviews of the model, by place in the ledger: they name no
     /// test and no tie, so they count in the model column only.
     pub model_reviews: Vec<usize>,
-    /// Each end to end example of the model (`examples::i`), and whether
+    /// Each evals test, and whether
     /// a measured run of the system took it and agreed (the user's A,
     /// 2026-12-06).
     pub e2e: Vec<(Path, bool)>,
@@ -577,7 +577,7 @@ pub struct Ladder {
     pub ignored: usize,
     /// Contradictions: of the system, of the model.
     pub contradicted: (usize, usize),
-    /// End to end examples measured and agreeing, of all.
+    /// Evals tests measured and agreeing, of all.
     pub e2e: (usize, usize),
     /// Cases of proved claims measured agreeing, of all, each function's
     /// once.
@@ -1253,7 +1253,7 @@ impl Given<'_, '_> {
         };
         self.record_claims(m, &at);
         // What a function with no body gave, at its point: read before
-        // its examples.
+        // its facts.
         let mut library = self.library.clone();
         let mut rows: BTreeMap<String, &Path> = BTreeMap::new();
         for (p, v) in &m.inputs {
@@ -1626,7 +1626,7 @@ impl Given<'_, '_> {
 }
 
 /// What opaque functions gave where nothing said what they should: each
-/// a finding, and a hint to copy them as examples when a subject's
+/// a finding, and a hint to copy them as facts when a subject's
 /// function gave one value at each point.
 fn observations(model: &Model, observed: Observed, findings: &mut Vec<Finding>) -> Vec<Hint> {
     let mut by_function: BTreeMap<Path, Vec<Seen>> = BTreeMap::new();

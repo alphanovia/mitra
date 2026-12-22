@@ -28,7 +28,7 @@ number.
 Mitra is made for working in increments with a coding agent.
 
 1. **Settle the spec** with your agent, as a model. `mitra check` tells
-   you whether it is coherent: whether a function's examples break its
+   you whether it is coherent: whether a function's facts break its
    own claims, whether two claims cannot both hold.
 2. **Code the system and its tests** with your agent. `mitra explain`
    tells you whether the model explains the test results on the code.
@@ -104,7 +104,9 @@ subject NamedPartOfTheSystem {
         high - low
     } where {
         claim distance: c >= 0;
-        examples { (6, 2) -> 4, (2, 6) -> 4, (3, 3) -> 0 }
+        fact (6, 2) -> 4;
+        fact (2, 6) -> 4;
+        fact (3, 3) -> 0;
     }
 
     // A partial body: `_` is some value, not said which.
@@ -112,7 +114,8 @@ subject NamedPartOfTheSystem {
         if known { AChoice::One(_) } else { AChoice::Nothing }
     } where {
         claim unknown_is_nothing: known || c == AChoice::Nothing;
-        examples { (true) -> AChoice::One(7), (false) -> AChoice::Nothing }
+        fact (true) -> AChoice::One(7);
+        fact (false) -> AChoice::Nothing;
     }
 
     // A condition left unstated: `if _`.
@@ -135,9 +138,30 @@ subject NamedPartOfTheSystem {
     // Calls to the environment, and rows that say what it gave.
     fn calls_the_world(n: integer) -> m: integer { opaque_function(n) + 1 } where {
         claim above_one: m >= 2;
-        examples {
-            given NamedEnvironment::opaque_function(3) -> 5 when (3) then 6,
-            given NamedEnvironment::opaque_function(_) -> 1 when (9) then 2
+        fact given NamedEnvironment::opaque_function(3) -> 5 when (3) then 6;
+        fact given NamedEnvironment::opaque_function(_) -> 1 when (9) then 2;
+    }
+
+    // Scenarios: what the world answers, the steps, what must be true.
+    // A promise rests on them: `ensure … from (calling)`.
+    evals calling {
+        stub NamedEnvironment;
+        background {
+            given NamedEnvironment::opaque_function(_) -> 1;
+        }
+        context above(m: integer, k: integer) {
+            then m > k;
+        }
+        test answered {
+            given NamedEnvironment::opaque_function(4) -> 2;
+            when let m = NamedPartOfTheSystem::calls_the_world(4);
+            then m == 3;
+            then once NamedEnvironment::opaque_function(4);
+        }
+        test table for (n: integer, want: integer) in [(1, 2), (7, 2)] {
+            when let m = NamedPartOfTheSystem::calls_the_world(n);
+            then m == want;
+            above(m, 1);
         }
     }
 
@@ -148,7 +172,7 @@ subject NamedPartOfTheSystem {
     } where {
         claim once: exactly 1 NamedEnvironment::opaque_effect(_);
         claim same_text: calls(NamedEnvironment::opaque_effect).all { c -> c.takes.text == text };
-        examples { when ("hi") then 2, NamedEnvironment::opaque_effect("hi") }
+        fact when ("hi") then 2, NamedEnvironment::opaque_effect("hi");
     }
 
     // match, Option, tuples with labels.
@@ -159,7 +183,8 @@ subject NamedPartOfTheSystem {
             Two(a, b) => { let t = (first: a, second: b); Some(t.first + t.second) }
         }
     } where {
-        examples { (AChoice::Two(2, 3)) -> Some(5), (AChoice::Nothing) -> None }
+        fact (AChoice::Two(2, 3)) -> Some(5);
+        fact (AChoice::Nothing) -> None;
     }
 
     fn both(a: integer, b: integer) -> c: AChoice { AChoice::Two(a, b) }
@@ -169,7 +194,8 @@ subject NamedPartOfTheSystem {
         let sum = ps.fold(total: 0) { p -> total + p.x * p.y };
         until((k: sum, steps: 0), k <= 1) { (k / 2, steps + 1) }.steps
     } where {
-        examples { ([APoint { x: 2, y: 4 }]) -> 3, ([]) -> 0 }
+        fact ([APoint { x: 2, y: 4 }]) -> 3;
+        fact ([]) -> 0;
     }
 
     // A loop invariant, and a tree read by induction.
@@ -180,24 +206,25 @@ subject NamedPartOfTheSystem {
         match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) }
     } where {
         claim never_negative: 0 <= n by induction t;
-        examples { (ATree::Node(ATree::Leaf, 5, ATree::Leaf)) -> 1 }
+        fact (ATree::Node(ATree::Leaf, 5, ATree::Leaf)) -> 1;
     }
 
     // Ranges, type parameters, functions as values.
     fn digit(n: 0..=49) -> d: 0..=9 { n % 10 } where {
         claim at_most: d <= n;
-        examples { (42) -> 2 }
+        fact (42) -> 2;
     }
     fn generic<T>(xs: [T], fallback: T) -> o: T {
         if xs.len() == 0 { fallback } else { xs[0] }
     } where {
-        examples { ([7, 8], 0) -> 7, ([], true) -> true }
+        fact ([7, 8], 0) -> 7;
+        fact ([], true) -> true;
     }
     fn fee(n: integer) -> c: integer { if n > 1 { n } else { 1 } }
     impl AlwaysPositive for fee;
     fn takes_a_function<F: AlwaysPositive>(f: F, n: integer) -> c: integer { f(n) + 1 } where {
         claim paid: c >= 2;
-        examples { (NamedPartOfTheSystem::fee, 3) -> 4 }
+        fact (NamedPartOfTheSystem::fee, 3) -> 4;
     }
 
     // A rule over many points, and a proof by its step.
@@ -211,35 +238,39 @@ subject NamedPartOfTheSystem {
     // A partial record is written only in part: `..` keeps the rest.
     fn reset(r: APartialRecord) -> q: APartialRecord { APartialRecord { stated: 0, ..r } } where {
         claim zero: q.stated == 0;
-        examples { (APartialRecord { stated: 5, .. }) -> APartialRecord { stated: 0, .. } }
+        fact (APartialRecord { stated: 5, .. }) -> APartialRecord { stated: 0, .. };
     }
 
     // Values known only by their name in a row: `#a`.
     fn same_thing(a: AnOpaqueThing, b: AnOpaqueThing) -> s: bool { a == b } where {
-        examples { (#a, #a) -> true, (#a, #b) -> false }
+        fact (#a, #a) -> true;
+        fact (#a, #b) -> false;
     }
     fn same_record(a: AnOpaqueRecord, b: AnOpaqueRecord) -> s: bool { a == b } where {
-        examples { (#a, #a) -> true, (#a, #b) -> false }
+        fact (#a, #a) -> true;
+        fact (#a, #b) -> false;
     }
 
     // Machine integers, and a type parameter written at the call.
     fn narrowed(n: integer) -> r: Result<u8, OutOfRange> { u8::try_from(n) } where {
-        examples { (300) -> Result::Err(OutOfRange { value: 300, lowest: 0, highest: 255 }) }
+        fact (300) -> Result::Err(OutOfRange { value: 300, lowest: 0, highest: 255 });
     }
     fn empty<T>() -> xs: [T] { [] }
     fn turbofish(n: integer) -> m: integer { generic(empty::<integer>(), n) } where {
-        examples { (2) -> 2 }
+        fact (2) -> 2;
     }
 
     // Text, `!`, a fold carrying several values.
     fn text(t: [~char]) -> b: bool { !t.starts_with("no") } where {
-        examples { ("yes") -> true, ("no way") -> false }
+        fact ("yes") -> true;
+        fact ("no way") -> false;
     }
     fn mean(xs: [integer]) -> m: integer {
         let c = xs.fold((sum: 0, n: 0)) { x -> (sum + x, n + 1) };
         if c.n == 0 { 0 } else { c.sum / c.n }
     } where {
-        examples { ([2, 4]) -> 3, ([]) -> 0 }
+        fact ([2, 4]) -> 3;
+        fact ([]) -> 0;
     }
 
     // Steps from a start: claims of every state the steps reach.
@@ -253,7 +284,8 @@ subject NamedPartOfTheSystem {
 
     // Rationals are exact; `within` compares with a tolerance.
     fn close(a: rational) -> b: bool { within(a * 3.0, 1.0, 0.1) } where {
-        examples { (1/3) -> true, (0.5) -> false }
+        fact (1/3) -> true;
+        fact (0.5) -> false;
     }
 
     // A claim of the part, for every value.
@@ -291,7 +323,7 @@ subject NamedOuterPart {
 // A part reopened, here or in another file, to add to it.
 subject NamedOuterPart::InnerPart {
     fn bigger(self) -> b: InnerPart { InnerPart { scale: self.scale + 1 } } where {
-        examples { (InnerPart { scale: 1 }) -> InnerPart { scale: 2 } }
+        fact (InnerPart { scale: 1 }) -> InnerPart { scale: 2 };
     }
 }
 
@@ -311,17 +343,14 @@ subject NamedContractUser {
     fn on_inner(us: [integer]) -> n: integer {
         total(NamedOuterPart::InnerPart { scale: 2 }, us)
     } where {
-        examples { ([1, 3]) -> 8, ([]) -> 0 }
+        fact ([1, 3]) -> 8;
+        fact ([]) -> 0;
     }
 }
 
-// A row of the whole model, end to end.
-examples {
-    given NamedEnvironment::opaque_function(4) -> 2 when NamedPartOfTheSystem::calls_the_world(4) then 3
-}
 ```
 
-`mitra check` finds it coherent: 90 of its 92 comparisons hold, and the
+`mitra check` finds it coherent: 93 of its 95 comparisons hold, and the
 two claims about the calls a run makes (`once`, `same_text`) are left
 unknown, for `mitra mc` to read on every path. The
 [language reference](docs/reference/README.md) explains each form.
@@ -338,7 +367,10 @@ subject calc {
     fn div(a: integer, b: integer) -> q: integer where {
         claim spec: if b == 0 { q == 0 } else { q * b <= a && a < (q + 1) * b };
         claim bounded: b == 0 || q <= a;
-        examples { (6, 2) -> 3, (7, 2) -> 3, (9, 3) -> 3, (5, 0) -> 0 }
+        fact (6, 2) -> 3;
+        fact (7, 2) -> 3;
+        fact (9, 3) -> 3;
+        fact (5, 0) -> 0;
         rule everywhere: div::spec |- all x in (a: 0..10, b: 0..10): correct(div, x);
     }
 
@@ -361,7 +393,7 @@ pub fn div(a: u32, b: u32) -> u32 {
 fn div_by_two() { assert_eq!(div(6, 2), 3); }
 ```
 
-`mitra check` finds the model coherent: its examples keep its claims.
+`mitra check` finds the model coherent: its facts keep its claims.
 
 ```text
 check: well formed; agree: 9 comparisons, 9 hold, 0 findings
@@ -393,7 +425,7 @@ this example step by step.
 Mitra is early. What works today:
 
 - the language of [the reference](docs/reference/README.md): parts,
-  functions, claims, examples, rules and proofs, records, enums,
+  functions, claims, facts, evals, rules and proofs, records, enums,
   sequences, text, loops, trees, machine integers, claims about calls,
   type parameters, functions as values, partial bodies, contracts, and parts known by name across the project's folders;
 - ties to Rust code, and evidence from `cargo test` and from a file of

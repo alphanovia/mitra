@@ -996,7 +996,7 @@ pub fn route(r: &crate::simulation::Route, value: &dyn Fn(usize) -> String) -> S
 }
 
 /// ` given llm::inference(_) -> "hello", …`: what the environment gave,
-/// as an example says it; nothing when it gave nothing.
+/// as a row says it; nothing when it gave nothing.
 pub fn givens(w: &crate::model::Given) -> String {
     if w.0.is_empty() {
         return String::new();

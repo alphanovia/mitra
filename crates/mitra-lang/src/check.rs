@@ -27,7 +27,7 @@ use std::sync::Arc;
 /// truth; each path naming what it must, in its own part, or, for a
 /// require, an ensure of another; another part's functions and records
 /// read only through a use, and no function calling itself; each
-/// contract well formed and each impl fitting it; each example of the
+/// contract well formed and each impl fitting it; each row of the
 /// model naming inputs and outputs, of their types; no empty list; each
 /// proof showing its rule; nothing resting on itself, and no rule named
 /// through itself.
@@ -123,36 +123,36 @@ pub fn check(model: &Model) -> Vec<Error> {
             };
             // Each range holds a number (M025); each fact lies in them (M026).
             errors.extend(empty_ranges(function, &here));
-            for (i, example) in function.facts.iter().enumerate() {
-                let named = function.takes.iter().map(|(n, _)| n).zip(&example.takes);
-                let gives = example.gives.iter().map(|v| (&function.gives.0, v));
+            for (i, fact) in function.facts.iter().enumerate() {
+                let named = function.takes.iter().map(|(n, _)| n).zip(&fact.takes);
+                let gives = fact.gives.iter().map(|v| (&function.gives.0, v));
                 for (n, v) in named.chain(gives) {
                     if let Some(range) = range_of(function, n) {
                         if !range.holds(v) && matches!(v, Value::Int(_)) {
                             let message = format!(
                                 "{} has `{n}` = {}, outside its range {range}",
-                                example.named(i),
+                                fact.named(i),
                                 crate::print::value(v)
                             );
                             errors.push(error(M026, &here, message));
                         }
                     }
                 }
-                let fits = of_types(example);
+                let fits = of_types(fact);
                 if known && !fits {
-                    let message = format!("{} is not of the types of `{}`", example.named(i), function.name);
+                    let message = format!("{} is not of the types of `{}`", fact.named(i), function.name);
                     errors.push(error(M015, &here, message));
                 }
-                let given = example.given.0.iter().flat_map(|(_, args, v)| args.iter().flatten().chain([v]));
-                let effects = example.effects.0.iter().flat_map(|(_, args)| args.iter().flatten());
-                let routes = example.effects.1.iter().flat_map(|r| &r.values);
-                let all = example.takes.iter().chain(&example.gives).chain(given).chain(effects).chain(routes);
+                let given = fact.given.0.iter().flat_map(|(_, args, v)| args.iter().flatten().chain([v]));
+                let effects = fact.effects.0.iter().flat_map(|(_, args)| args.iter().flatten());
+                let routes = fact.effects.1.iter().flat_map(|r| &r.values);
+                let all = fact.takes.iter().chain(&fact.gives).chain(given).chain(effects).chain(routes);
                 for message in named_wrong(&index, all) {
-                    errors.push(error(M038, &here, format!("{}: {message}", example.named(i))));
+                    errors.push(error(M038, &here, format!("{}: {message}", fact.named(i))));
                 }
-                let row = example.takes.iter().chain(&example.gives);
+                let row = fact.takes.iter().chain(&fact.gives);
                 if !row.into_iter().all(|v| value_made(&index, v)) {
-                    let message = format!("{} makes a record other than as declared", example.named(i));
+                    let message = format!("{} makes a record other than as declared", fact.named(i));
                     errors.push(error(M004, &here, message));
                 }
                 // A function gives one value at a point (of facts of its
@@ -160,27 +160,27 @@ pub fn check(model: &Model) -> Vec<Error> {
                 // Each later one against the first at its point.
                 // Each row of its world, what a function with no body gave,
                 // as it takes and gives (finding 16).
-                for message in given_wrong(&index, &example.given) {
-                    errors.push(error(M022, &here, format!("{}: {message}", example.named(i))));
+                for message in given_wrong(&index, &fact.given) {
+                    errors.push(error(M022, &here, format!("{}: {message}", fact.named(i))));
                 }
-                for message in effects_wrong(&index, &example.effects) {
-                    errors.push(error(M022, &here, format!("{}: {message}", example.named(i))));
+                for message in effects_wrong(&index, &fact.effects) {
+                    errors.push(error(M022, &here, format!("{}: {message}", fact.named(i))));
                 }
                 // In one world: two worlds may give two values.
                 let first = function.facts[..i]
                     .iter()
-                    .all(|e| e.takes != example.takes || e.given != example.given);
+                    .all(|e| e.takes != fact.takes || e.given != fact.given);
                 let others = function.facts.iter().enumerate().skip(i + 1);
                 for (j, other) in others.filter(|(_, o)| first && fits && of_types(o)) {
-                    let (Some(a), Some(b)) = (&example.gives, &other.gives) else {
+                    let (Some(a), Some(b)) = (&fact.gives, &other.gives) else {
                         continue;
                     };
-                    if other.takes == example.takes && other.given == example.given && a != b {
+                    if other.takes == fact.takes && other.given == fact.given && a != b {
                         let message = format!(
                             "{} and {} are both at {}, giving {} and {}",
-                            example.named(i),
+                            fact.named(i),
                             other.named(j),
-                            crate::print::values(&example.takes),
+                            crate::print::values(&fact.takes),
                             crate::print::value(a),
                             crate::print::value(b),
                         );
@@ -1080,7 +1080,7 @@ pub(crate) fn data_only(part: &Part) -> bool {
 }
 
 /// Whether `part` holds a part that is more than its data: then it holds
-/// only parts, requires, ensures and examples (M028, M029).
+/// only parts, requires, ensures and evals (M028, M029).
 pub(crate) fn working(model: &Model, part: &Part) -> bool {
     part.inner.iter().any(|i| {
         model

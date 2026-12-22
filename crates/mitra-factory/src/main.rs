@@ -115,7 +115,7 @@ fn go() -> Result<bool, String> {
     println!("stop: {:?}, {} cycles, spent {} tokens and {} s", r.stop, r.cycles, r.spent.tokens, r.spent.seconds);
     println!("tests: {} run, {} failed, {} static checks failed", r.tests.run, r.tests.failed, r.tests.lint);
     println!(
-        "mitra: {} explained, {} assumed, {} contradicted, {} unsupported, {} end-to-end examples not measured",
+        "mitra: {} explained, {} assumed, {} contradicted, {} unsupported, {} evals tests not measured",
         y.explained, y.assumed, y.contradicted, y.unsupported, y.unmeasured
     );
     println!("\npromises of the requested model the output no longer states: {}", r.lost.len());

@@ -10,7 +10,7 @@ a test checks that those files pass `mitra check`.
    ensures, claims of a part, parts inside parts, a part as a type,
    reopening a part.
 3. [Functions and claims](3-functions.md): opaque functions and bodies,
-   claims, examples, claims about calls, type parameters, functions as
+   claims, facts, claims about calls, type parameters, functions as
    values, partial bodies, `all`, ranges.
 4. [Values](4-values.md): numbers, records, enums and `match`,
    sequences, text, loops, trees, blocks, `let` and `if`.

@@ -77,7 +77,7 @@ README), the model under `model/`, the build at the root. Then:
    promises, recomputed, match; the log's tokens add up to `spent` (its
    seconds at most); the stop agrees with the numbers (Done: tests ran
    and passed, static checks passed, nothing contradicted, every
-   end-to-end example measured; OutOfBudget and Stalled: past the budget);
+   evals test measured; OutOfBudget and Stalled: past the budget);
    the first commit is `factory: the request`, and each later commit
    (`factory: Role: summary`) matches, in order, a session line of its
    role carrying its summary. Reviews in the store not in Intuition's voice

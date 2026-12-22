@@ -497,7 +497,7 @@ subject s {
         // `inv` with no value at 0 is said of its body too (A030).
         [
             "A005 at Monotone::rises: every impl of `Monotone` breaks it: `s::g` false at a = 1.0, b = 7.5; `s::inv` no value at a = 0.0, b = 0.0: a division by zero; the claim, or every impl, is to look at",
-            "A030 at s::inv: the body has no value at x = 0.0: a division by zero, and no claim nor example says so: guard the inputs, or claim what it gives so the case is read"
+            "A030 at s::inv: the body has no value at x = 0.0: a division by zero, and no claim nor fact says so: guard the inputs, or claim what it gives so the case is read"
         ]
     );
 }

@@ -34,7 +34,7 @@ mitra generate MODEL (--plan | --out DIR [--bin NAME | --lib] [--continue | --cl
 Reads the model alone. First whether it is **well formed** (it parses,
 names resolve, types fit): the first problem is an error, and nothing
 else runs. Then **agree** compares what the model says twice (bodies,
-claims, examples, contracts) and gives findings. The claims of a step
+claims, facts, evals tests, contracts) and gives findings. The claims of a step
 function (`steps from`, [chapter 3](3-functions.md#steps-from-a-start))
 are read over its steps, as `mc` reads them.
 
@@ -118,8 +118,8 @@ finding[A024]: claim `wrote` is false on 1 of 3 paths; the first: given Disk::ex
 ```
 
 "Holds on the paths read" means some path took a sample, or the budget
-of runs was reached: not shown. A failing path is written as an example
-row, ready to paste. `--fn` reads one function. `--step F` runs
+of runs was reached: not shown. A failing path is written as a row,
+ready to paste. `--fn` reads one function. `--step F` runs
 `F(state, event) -> state` over `--depth` free events from `--init G`
 (or a free state): the interleavings of the events. A step function
 the model names (`steps from`) is read so with no flag. Each path also
@@ -128,7 +128,7 @@ and `match`es, which explain matches with measured runs.
 
 ## search
 
-Runs each example and each row of the model with the results of the
+Runs each fact and each row of a test with the results of the
 functions with no body unknown (`--keep-givens`: as the rows give them),
 and reads the claims of each body the run passes. A claim that breaks on
 some results no promise rules out is [A025](codes/A025.md): the promise
@@ -138,17 +138,17 @@ itself is read so too: what it needs to have a value.
 
 ## trace
 
-Runs each example of the model, with its `given`s, and prints its calls
+Runs each fact and each row of a test, with its `given`s, and prints its calls
 One line a call, in the order the calls began, indented under
 the call that made it; first, where the call is written (for the
-example's own call, where its function is). `(given)`
+row's own call, where its function is). `(given)`
 marks a function with no body, its result taken from the row; a call
 with no value says why. A value shown before is named by where it was
 shown, `m: = #0.m`, when that is shorter. `--fn` runs only that
-function's examples.
+function's facts.
 
 ```text
-Shop::total::example 0
+Shop::total::fact 0
 shop.mitra:2:5   #0 Shop::total(n: 7) -> t: 23
 shop.mitra:2:42     #1 Shop::price(n: 7) -> p: 21
 shop.mitra:2:57     #2 Shop::price(n: 7) -> p: 21
@@ -561,7 +561,7 @@ cases = 1024           # the most points an `all` or `any` is decided on
 rests = 1024           # the most sets of evidence a rule combines, duplicates removed
 runs = true            # run check and mc on the model for the model column; false turns it off
 asks = 20              # the most tests the model asks for that explain shows; the others are counted (`mitra asks` shows all)
-e2e = "advice"         # an end to end example never run on the system (X021): "advice", or "blocking" (exit code 3)
+e2e = "advice"         # a test of an evals block never run on the system (X021): "advice", or "blocking" (exit code 3)
 [numbers]
 base_rate = 0.5        # what a statement is expected to be with no evidence
 prior_weight = 2.0     # how many runs uncertainty weighs as

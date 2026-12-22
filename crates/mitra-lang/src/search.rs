@@ -5,11 +5,11 @@
 //! free, the results of functions with no body unknown (`symbolic`), and
 //! reads each of its claims on every path. A claim false on a path the
 //! claims of the functions with no body allow is a finding (A024), with
-//! the path written as an example row. With `--step`, it runs a function
+//! the path written as a row. With `--step`, it runs a function
 //! `step(s, e) -> s` over a sequence of free events instead, a few steps
 //! deep, and reads its claims at each step.
 //!
-//! The invariant search runs the examples of the model, each with the
+//! The invariant search runs the rows, facts and rows of evals tests, each with the
 //! given inputs, its `given`s dropped, so that every opaque result is
 //! unknown. On each path it reads the claims of every function with a
 //! body the run passes through. A path on which one breaks, and which no
@@ -100,7 +100,7 @@ pub struct Report {
 
 /// A case of a function: the way it took through its own `if`s and
 /// `match`es (an `if` 0 then, 1 else; a `match` 2 + its arm), and an
-/// example row that takes it.
+/// row that takes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Case {
     pub at: Path,
@@ -509,7 +509,7 @@ fn ruled(by: &BTreeMap<String, usize>) -> String {
     shown.join(", ")
 }
 
-/// A path as an example row of the model: `given … when f(…) then …`.
+/// A path as a row of the model: `given … when f(…) then …`.
 fn row_for(ex: &Explored<Reads>, path: &crate::symbolic::Path<Reads>, at: &Path, free: &Free, _inputs: &BTreeMap<String, Value>) -> String {
     let mut given: Vec<String> = ex
         .givens(path)
@@ -560,7 +560,7 @@ fn rows_of(model: &Model) -> Vec<Row> {
             let at = Path::to(&[&part.name, &f.name]);
             for (i, e) in f.facts.iter().enumerate() {
                 if e.takes.iter().all(crate::simulation::known) {
-                    rows.push((at.then(&format!("fact {i}")), at.to_string(), e.takes.clone(), e.given.clone()));
+                    rows.push((at.then(&e.named(i)), at.to_string(), e.takes.clone(), e.given.clone()));
                 }
             }
         }
@@ -568,10 +568,11 @@ fn rows_of(model: &Model) -> Vec<Row> {
     rows
 }
 
-/// One example run, its calls kept: what `mitra trace` shows.
+/// One row run, its calls kept: what `mitra trace` shows.
 #[derive(Clone, Debug)]
 pub struct Traced {
-    /// Where the example is: `Shop::total::example 0`, `examples::2`.
+    /// Where the row is: `Shop::total::fact 0`, `Timer::five::line 2 of
+    /// test `five``.
     pub row: String,
     pub f: String,
     pub args: Vec<Value>,
@@ -580,9 +581,9 @@ pub struct Traced {
     pub calls: Vec<crate::simulation::Logged>,
 }
 
-/// The examples of the model run with their `given`s, each call kept;
-/// only those of `only` (a function's path, its own examples, and the
-/// model's examples that call it) when given.
+/// The rows of evals tests run with their `given`s, each call kept;
+/// only those of `only` (a function's path, its own facts, and the
+/// model's rows that call it) when given.
 pub fn traces(model: &Model, settings: &Settings, only: Option<&str>) -> Vec<Traced> {
     let Ok(library) = calls(model) else {
         return vec![];
@@ -614,7 +615,7 @@ pub fn traces(model: &Model, settings: &Settings, only: Option<&str>) -> Vec<Tra
 /// began, each indented under the call that made it, with what it was
 /// given and what it gave by the names the model writes, and where it
 /// is written: `site(f, Some(at))`, the place `at` in the body of `f`,
-/// the call that made it; for a call no body made (the example's own),
+/// the call that made it; for a call no body made (the row's own),
 /// `site(f, None)`, where `f` itself is written.
 pub fn trace_text(model: &Model, t: &Traced, site: &dyn Fn(&str, Option<crate::simulation::Site>) -> Option<String>) -> String {
     let index = Index::of(model);
@@ -694,7 +695,7 @@ pub fn trace_text(model: &Model, t: &Traced, site: &dyn Fn(&str, Option<crate::s
     text
 }
 
-/// The invariant search over every example of the model, its `given`s
+/// The invariant search over every row of the model, its `given`s
 /// dropped when `free` (else kept, only what they do not give unknown).
 pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
     let Ok(library) = calls(model) else {
@@ -947,7 +948,7 @@ pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
                         at: Path::to(&[&part.name, &f.name]),
                         claim: c.name.clone(),
                         verdict: Verdict::Unknown {
-                            why: "no example runs it: `mitra mc` reads it on free inputs".to_string(),
+                            why: "no row runs it: `mitra mc` reads it on free inputs".to_string(),
                         },
                         paths: 0,
                         excluded: 0,
@@ -966,7 +967,7 @@ pub fn search(model: &Model, settings: &Settings, free: bool) -> Report {
             at: Path::to(&g.split("::").collect::<Vec<_>>()),
             claim: name,
             verdict: match failed {
-                0 => Verdict::HoldsOnRead { paths, why: "the paths of the examples only".to_string() },
+                0 => Verdict::HoldsOnRead { paths, why: "the paths of the rows only".to_string() },
                 _ => Verdict::Fails,
             },
             paths,

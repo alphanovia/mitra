@@ -292,7 +292,7 @@ pub fn check(r: &Report, at: &Run, tip: &Path) -> Vec<Check> {
 
 /// The stop agrees with the numbers: Done only when tests ran and passed,
 /// the static checks passed, nothing is contradicted and every
-/// end-to-end example was measured (what is assumed or unsupported is
+/// evals test was measured (what is assumed or unsupported is
 /// advice); the budget's stops only past the budget.
 fn stop(r: &Report, budget: Option<Budget>) -> Check {
     let y = r.tally;
@@ -306,7 +306,7 @@ fn stop(r: &Report, budget: Option<Budget>) -> Check {
                     "Done needs the static checks and the unmeasured count, and this report has not got them (written before the factory counted them)"
                         .to_string()
                 }
-                _ => "Done needs tests run and passed, clean static checks, nothing contradicted, and every end-to-end example measured".to_string(),
+                _ => "Done needs tests run and passed, clean static checks, nothing contradicted, and every evals test measured".to_string(),
             },
         ),
         (Stop::OutOfBudget, Some(b)) => (r.cycles >= b.cycles || r.spent.tokens >= b.tokens || r.spent.seconds >= b.seconds, format!("budget {b:?}")),

@@ -1,7 +1,7 @@
 // The model: what you write about a system, as data (`src/model.rs`,
 // with the location of `src/location.rs`).
 //
-// A model is parts, contracts, examples of the whole and ties. A part is
+// A model is parts, contracts and ties. A part is
 // in the system (a subject) or outside it (an environment); it has
 // records and functions, what it requires and what it ensures.
 //
@@ -36,12 +36,12 @@ subject record Location { path: [[~char]] }
 // A tie: the item at a path is what is at a location.
 subject record Tie { item: Path, at: Location }
 
-// A model holds parts, contracts and examples, kept opaque here, and
+// A model holds parts and contracts, kept opaque here, and
 // its ties.
 subject record Model { ties: [Tie], .. }
 
 // How far a record or function is specified: only its name and types,
-// claims, rules or examples but no fields or body, or fields or a body.
+// claims, rules or facts but no fields or body, or fields or a body.
 subject enum Level { Opaque, Partial, Total }
 
 subject model {

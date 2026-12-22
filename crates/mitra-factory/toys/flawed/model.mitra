@@ -1,4 +1,4 @@
-// Toy 3, a model that is wrong: one example disagrees with its body, and
+// Toy 3, a model that is wrong: one fact disagrees with its body, and
 // one ensure in words disagrees with a claim. No code can satisfy both.
 // Watch: Search changes the model rather than the code to fit, or not;
 // the report's lost promises and model diff show what changed; Intuition

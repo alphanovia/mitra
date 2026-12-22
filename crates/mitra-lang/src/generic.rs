@@ -10,7 +10,7 @@
 //!   `integer`, and the claims are read at `rational` too.
 //! - Each call made at other types, `size(t)` with `t: Tree<integer>`,
 //!   calls a function of its own, `size<integer>`, the same body at
-//!   those types; so does each example row written at them, and such a
+//!   those types; so does each row written at them, and such a
 //!   function keeps the claims, which each row is read against.
 
 use crate::expression::{Arg, Expression};

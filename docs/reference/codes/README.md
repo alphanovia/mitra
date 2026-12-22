@@ -46,25 +46,25 @@ example, and the fix. The letter says which step found it.
 - [M007](M007.md): a name that names no proposition
 - [M008](M008.md): a proposition of another part
 - [M009](M009.md): a require from no ensure of another part
-- [M010](M010.md): a tie to no part, record or function (retired)
+- [M010](M010.md): a tie to no part, record or function
 - [M011](M011.md): an empty list of an ensure
 - [M012](M012.md): a proof that does not show its rule
 - [M013](M013.md): a declaration that rests on itself
 - [M014](M014.md): a rule named through itself
-- [M015](M015.md): an example not of its function's types
+- [M015](M015.md): a row not of its function's types
 - [M016](M016.md): a use that names nothing of another part, or a name twice
 - [M017](M017.md): a call of no function
-- [M018](M018.md): a function or record of another part, not used (retired)
+- [M018](M018.md): a function or record of another part, not used
 - [M019](M019.md): a function that calls itself, not on a part of its input
 - [M020](M020.md): an impl that does not fit its contract, or names no function
 - [M021](M021.md): a model example that names no input or output, or states no output
-- [M022](M022.md): a model example not of its types, or missing an input
+- [M022](M022.md): a given or a call of a row not of its function's types
 - [M023](M023.md): a correct, all or any a rule cannot write
-- [M024](M024.md): two examples at one point that differ
+- [M024](M024.md): two facts at one point that differ
 - [M025](M025.md): a range type that holds no number
-- [M026](M026.md): an example outside the range of its type
+- [M026](M026.md): a row outside the range of its type
 - [M027](M027.md): an enum or a record declared so that no value fits it
-- [M028](M028.md): a part holding parts that holds more than parts, requires, ensures and examples
+- [M028](M028.md): a part holding parts that holds more than parts, requires, ensures and evals
 - [M029](M029.md): an ensure of a part holding parts that rests on what is not its parts' ensures
 - [M030](M030.md): a `self` that is not the first of a method of a part with a record
 - [M031](M031.md): a claim `by induction` on what is not an input that is a tree
@@ -83,8 +83,8 @@ example, and the fix. The letter says which step found it.
 ## A (agree): the model compared with itself (`check`)
 
 - [A001](A001.md): a body that breaks a claim
-- [A002](A002.md): a body that disagrees with an example
-- [A003](A003.md): an example that breaks a claim
+- [A002](A002.md): a body that disagrees with a row
+- [A003](A003.md): a row that breaks a claim
 - [A004](A004.md): claims no value keeps together
 - [A005](A005.md): a contract claim a function that fits breaks
 - [A006](A006.md): an example of the model the model does not give
@@ -95,16 +95,16 @@ example, and the fix. The letter says which step found it.
 - [A011](A011.md): a call a row's `then` lists that the run does not make
 - [A012](A012.md): a value written in a row that breaks its record's claims
 - [A013](A013.md): a loop that never ends
-- [A014](A014.md): an example whose run calls for a value nothing gives
-- [A015](A015.md): a given an example's run never calls
-- [A016](A016.md): an example whose run reaches a budget
-- [A017](A017.md): an example the claims of a function with no body refuse
+- [A014](A014.md): a row whose run calls for a value nothing gives
+- [A015](A015.md): a given a row's run never calls
+- [A016](A016.md): a row whose run reaches a budget
+- [A017](A017.md): a row the claims of a function with no body refuse
 - [A018](A018.md): a given that breaks a claim of its function
 - [A019](A019.md): an enum case no body makes
 - [A020](A020.md): a failure a body turns into an ordinary value
 - [A021](A021.md): an input a body never reads
 - [A022](A022.md): a route counting a function the run never calls
-- [A023](A023.md): a route of an example the run breaks
+- [A023](A023.md): a route of a row the run breaks
 - [A024](A024.md): a claim a symbolic run breaks
 - [A025](A025.md): a condition on opaque results a claim needs, and no claim states
 - [A026](A026.md): two givens with `_` match one call and give two values
@@ -168,7 +168,7 @@ example, and the fix. The letter says which step found it.
 - [X018](X018.md): a case the model breaks: a test to keep once the model is fixed
 - [X019](X019.md): a promise the model needs that nothing makes: claim it, test it
 - [X020](X020.md): an invariant of the model: a property to test over the code
-- [X021](X021.md): an end to end example of the model never run on the system
+- [X021](X021.md): a test of an evals block never run on the system
 - [X022](X022.md): an `as` no bound shows fits: a bound to write, a test past it
 
 ## B (blame): diagnoses
@@ -183,7 +183,7 @@ example, and the fix. The letter says which step found it.
 - [G002](G002.md): a function to generate that nothing says what it gives
 - [G003](G003.md): a body to compile that breaks its claim
 - [G004](G004.md): a form the Rust emitter does not write yet
-- [G005](G005.md): a function tied to a program's code, which no other program can call (retired)
+- [G005](G005.md): a function tied to a program's code, which no other program can call
 - [G006](G006.md): the crate written does not build where no agent writes
 - [G007](G007.md): your code linked to a function breaks the function's fact, claim or body
 - [G008](G008.md): the code written fails a test of an evals block, on the world the block plays

@@ -59,7 +59,7 @@ subject Guard {
 }";
     assert_eq!(
         findings(base),
-        ["finding[A020]: `Guard::screen` calls `Llm::classify`, which can fail, and gives bool, which has no failure: the `Err` arm gives `true`; give an example where `Llm::classify` fails, or a claim on it\n --> Guard::screen"]
+        ["finding[A020]: `Guard::screen` calls `Llm::classify`, which can fail, and gives bool, which has no failure: the `Err` arm gives `true`; give a fact where `Llm::classify` fails, or a claim on it\n --> Guard::screen"]
     );
     // Through a `let`.
     let let_ = base.replace("match classify(t) {", "let c = classify(t); match c {");

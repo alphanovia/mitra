@@ -1,15 +1,15 @@
 //! The model (`docs/design/model.md`): what you write about a system, as data.
 //!
-//! A model is parts, contracts, examples of the whole and ties. A part is
+//! A model is parts, contracts and ties. A part is
 //! in the system (a subject) or outside it (an environment). It has
 //! records and functions, what it requires and what it ensures, and the
 //! contracts its functions fit. It reads another part's functions and
 //! records through a `use`. Records and functions carry claims,
 //! expressions of simulation that must be true of them, and rules,
 //! propositions that give a proposition. A contract is a property
-//! written once for every function that fits it. An example of the
-//! whole says what the model gives at some inputs, across parts. A tie
-//! says where an item is in the real system.
+//! written once for every function that fits it. A fact says what a
+//! function gives at some inputs; an `evals` test, what the system does
+//! in a scenario. A tie says where an item is in the real system.
 //!
 //! `check` (`src/check.rs`) says where a model is not well formed.
 //! `props` gives the propositions judgement reasons about, each with
@@ -77,7 +77,7 @@ pub struct Model {
 
 /// In the system, or outside it. Only explain reads it: what a
 /// subject's opaque function was seen to give may be copied as its
-/// examples, not what the environment gave.
+/// facts, not what the environment gave.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// In the system: what is built, or bought and used.
@@ -103,7 +103,7 @@ pub struct Part {
     /// what relates several (the user's quantifier, G).
     pub claims: Vec<Claim>,
     /// The parts nested in it, by name: a part holding parts holds only
-    /// them, requires, ensures and examples of the model (M028).
+    /// them, requires, ensures and rows of evals tests (M028).
     pub inner: Vec<String>,
     /// The file it was read from, when not the model's own:
     /// `std/option.mitra`, or `shapes/point.mitra` from the project's root.
@@ -459,7 +459,7 @@ impl Record {
 
 /// From what it takes, what it gives, named so that claims can read
 /// it. `body` is `None` when how is not known: the function is opaque.
-/// `examples` say what it gives at some points.
+/// `facts` say what it gives at some points.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Function {
     pub name: String,
@@ -491,7 +491,7 @@ pub struct Function {
     pub steps: Option<String>,
 }
 
-/// A row of a function's examples, `(6, 2) -> 3`: at what it takes, in
+/// A row of a function's facts, `(6, 2) -> 3`: at what it takes, in
 /// order, what it gives. The model's answer at that point, beside the
 /// body if there is one, or in its place.
 #[derive(Clone, Debug, PartialEq)]
@@ -544,7 +544,7 @@ impl Fact {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Effects(pub Vec<(String, Vec<Option<Value>>)>, pub Vec<RowRoute>);
 
-/// A route form an example's `then` lists, `at most 1 Disk::write(_, _)`
+/// A route form a row's `then` lists, `at most 1 Disk::write(_, _)`
 /// (dry run, choice P7): the route, and the values its patterns compare
 /// with, by place (the count first). Read against the run's calls.
 #[derive(Clone, Debug, PartialEq)]
@@ -553,7 +553,7 @@ pub struct RowRoute {
     pub values: Vec<Value>,
 }
 
-/// What the environment gave, as an example says it (findings 16, 30):
+/// What the environment gave, as a row says it (findings 16, 30):
 /// each a function with no body by its path, what it was called with,
 /// an argument `None` standing for any value (`_`), and what it gave.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -713,7 +713,7 @@ impl Tie {
 pub enum Level {
     /// Nothing but its name and types.
     Opaque,
-    /// Claims, rules or examples, but no fields or body.
+    /// Claims, rules or facts, but no fields or body.
     Partial,
     /// Fields, or a body.
     Total,
@@ -1344,7 +1344,7 @@ fn applied(proof: &Expression<judgement::Op>) -> Vec<&Prop> {
 }
 
 /// The model's functions as simulation calls them, each by its path:
-/// what it takes and gives, its body, and its examples as rows. The
+/// what it takes and gives, its body, and its facts as rows. The
 /// names of the functions `Calls::with` refuses, when it does: `check`
 /// says why.
 pub fn calls(model: &Model) -> Result<Calls, BTreeSet<String>> {
@@ -1416,7 +1416,7 @@ pub fn defs_of(model: &Model) -> judgement::Definitions {
     found.unwrap_or_else(|| definitions(model, simulation::Budget::default()))
 }
 
-/// Each function a world of an example names by its name alone, `light`,
+/// Each function a world of a row names by its name alone, `light`,
 /// by its whole path, `sun::light`, when one function of the model has
 /// that name (finding 16): check says the rest.
 /// Each environment an `evals` block plays, by its whole path: `stub

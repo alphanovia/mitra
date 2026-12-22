@@ -77,9 +77,9 @@ subject Home {
     }
 ```
 
-An outer part holds only parts, requires, ensures and end-to-end
-examples (M028; their rows are in
-[chapter 3](3-functions.md#examples-in-a-world)); its own work is done
+An outer part holds only parts, requires, ensures and `evals` blocks,
+its end to end scenarios (M028; see
+[evals](#evals-scenarios-in-given-when-then)); its own work is done
 by its inner parts. Its ensures
 rest on its inner parts' ensures, or its own requires (M029).
 
@@ -143,7 +143,7 @@ subject Deploy {
     fn runs_in(p: Containers::Parts) -> c: Container {
         match p { Edge => Container::Webapp, Backlog => Container::Worker }
     } where {
-        examples { (Containers::Parts::Edge) -> Container::Webapp }
+        fact (Containers::Parts::Edge) -> Container::Webapp;
     }
     claim placed: all p: Containers::Parts { runs_in(p) == Container::Webapp || p == Containers::Parts::Backlog };
 }
@@ -162,7 +162,7 @@ a type, named like the part.
             Heater { on: t < self.target, ..self }
         } where {
             claim keeps_target: h.target == self.target;
-            examples { (Heater { target: 20, on: false }, 18) -> Heater { target: 20, on: true } }
+            fact (Heater { target: 20, on: false }, 18) -> Heater { target: 20, on: true };
         }
 
         fn off(target: integer) -> h: Heater { Heater { target: target, on: false } }
@@ -198,7 +198,7 @@ model:
   read under the `let`s and `if`s around it (A001 when the body breaks
   it, A007 when it cannot tell, or when the record is made of a name a
   `match` or a loop binds);
-- each value written in a row: an example's inputs and output, what
+- each value written in a row: a fact's inputs and output, what
   `given` says the environment gave, the arguments of `when` and of the
   calls `then` lists (A012);
 - each value a measurement holds: what the world gave, what a test gave
@@ -237,7 +237,7 @@ kind, at most one record in all, no name given twice.
 ```mitra
 subject Home::Heater {
     fn toggled(self) -> h: Heater { Heater { on: !self.on, ..self } } where {
-        examples { (Heater { target: 20, on: true }) -> Heater { target: 20, on: false } }
+        fact (Heater { target: 20, on: true }) -> Heater { target: 20, on: false };
     }
 }
 ```
@@ -259,7 +259,7 @@ modelled with a field `by`, and a parameter can be `from`:
 subject ledger {
     subject record Taking { count: integer, by: integer }
     fn weigh(t: Taking, from: integer) -> at: integer { t.count * t.by + from } where {
-        examples { (Taking { count: 2, by: 3 }, 1) -> 7 }
+        fact (Taking { count: 2, by: 3 }, 1) -> 7;
     }
 }
 ```

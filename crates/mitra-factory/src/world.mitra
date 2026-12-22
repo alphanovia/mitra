@@ -30,13 +30,13 @@ environment Mitra {
     // `mitra explain`: a verdict for each thing it judges, from the
     // code, its tests as the factory ran them and the model's store; the
     // model's own runs (check, mc, the model column); every ask, by kind
-    // (`mitra asks`); and the end-to-end examples no measured run gave.
+    // (`mitra asks`); and the evals tests no measured run gave.
     // A model Mitra cannot read explains nothing.
     fn explain(m: Model, t: Tree, r: Tests) -> y: Tally;
     // The promises of `old` that `new` no longer states as written.
     fn lost(old: Model, new: Model) -> ps: [Promise];
 
-    ensure judges: "Mitra gives each thing a model promises a verdict, from the code, its tests and the store, and counts the end-to-end examples of the model that no test of the built program measured";
+    ensure judges: "Mitra gives each thing a model promises a verdict, from the code, its tests and the store, and counts the evals tests of the model that no test of the built program measured";
     ensure compares: "Mitra lists each promise of a model that another no longer states as it does";
 }
 
@@ -98,7 +98,7 @@ subject Briefing {
     // Each brief has the asks guide: Mitra's asks sorted into those that
     // block done (a failed test or static check, a contradiction, a test
     // tied to a promise that failed, a case the model breaks, an
-    // end-to-end example not measured) and advice (a link or words to
+    // evals test not measured) and advice (a link or words to
     // review, a case no run took, a promise to claim, an invariant to
     // test, a test that measures nothing the model knows): blocking asks
     // first, advice when they are met.

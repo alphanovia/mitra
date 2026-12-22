@@ -2452,15 +2452,15 @@ impl<'c> Parser<'c> {
                 }),
             };
             let env = vec![("self".to_string(), Some(self_type))];
-            let (claims, rules, examples) = self.where_(&env)?;
+            let (claims, rules, facts) = self.where_(&env)?;
             if let Some((_, at)) = self.steps_from.take() {
                 return Err(error(P003, at, "a record is no step: `steps from` is written in a function's `where`"));
             }
-            if let Some((_, at)) = examples.first() {
+            if let Some((_, at)) = facts.first() {
                 return Err(error(
                     P003,
                     *at,
-                    "a record has no examples: only a function does",
+                    "a record has no facts: only a function does",
                 ));
             }
             record.claims = claims;
@@ -2692,7 +2692,7 @@ impl<'c> Parser<'c> {
             steps: None,
         };
         if self.is_word("where") {
-            let (mut claims, rules, examples) = self.where_(&env)?;
+            let (mut claims, rules, facts) = self.where_(&env)?;
             function.steps = self.steps_from.take().map(|(names, _)| self.call_path(names));
             // `by invariant n`: of what the function gives, `n` is the
             // length of what the body folds. Any other body: check says
@@ -2722,7 +2722,7 @@ impl<'c> Parser<'c> {
             function.claims = claims;
             function.rules = rules;
             let mut rows = vec![];
-            for (e, at) in examples {
+            for (e, at) in facts {
                 let mut takes = vec![];
                 for (v, (_, t)) in e.takes.into_iter().zip(&function.takes) {
                     takes.push(self.settled_value(v, t, at)?);
@@ -2746,12 +2746,12 @@ impl<'c> Parser<'c> {
         Ok(function)
     }
 
-    /// `where { claim …; rule …; examples { … } }`.
+    /// `where { claim …; rule …; fact …; }`.
     #[allow(clippy::type_complexity)]
     fn where_(&mut self, env: &Env) -> Result<(Vec<Claim>, Vec<Rule>, Vec<(Fact, Pos)>)> {
         self.expect_word("where")?;
         self.expect("{")?;
-        let (mut claims, mut rules, mut examples) = (vec![], vec![], vec![]);
+        let (mut claims, mut rules, mut facts) = (vec![], vec![], vec![]);
         while !self.eat("}") {
             if self.eat_word("claim") {
                 let name = self.name()?;
@@ -2806,7 +2806,7 @@ impl<'c> Parser<'c> {
             } else if self.is_word("fact") {
                 // `fact label: (6, 2) -> 3;` or `fact (6, 2) -> 3;`, a row
                 // of its own: the label is the reader's (its name in
-                // findings, later); the row is what `examples` holds.
+                // findings, later); the row is what `facts` holds.
                 let at = self.pos();
                 self.bump();
                 if matches!(self.peek(), Tok::Word(w) if w != "given" && w != "when") && matches!(self.peek_at(1), Tok::Sym(":")) {
@@ -2815,12 +2815,12 @@ impl<'c> Parser<'c> {
                 }
                 let row = self.example_row()?;
                 self.expect(";")?;
-                examples.push((row, at));
+                facts.push((row, at));
             } else {
                 return self.expected("`claim`, `steps from`, `rule`, `fact` or `}`");
             }
         }
-        Ok((claims, rules, examples))
+        Ok((claims, rules, facts))
     }
 
     /// The name `by invariant n` gives, when the claim from here ends so,
@@ -3440,7 +3440,7 @@ impl<'c> Parser<'c> {
         self.expect("->")?;
         Ok((takes, self.value()?))
     }
-    /// A row of a function's examples: `(6, 2) -> 3`, or as BDD says it
+    /// A row of a function's facts: `(6, 2) -> 3`, or as BDD says it
     /// (finding 16), `given sun::light() -> 2.0 when (5.0) then 10.0`,
     /// `given` left out when the environment gave nothing.
     fn example_row(&mut self) -> Result<Fact> {
@@ -3657,7 +3657,7 @@ impl<'c> Parser<'c> {
         Ok(judgement::World(rows))
     }
     /// `given llm::inference(_, "hi") -> "hello", …`: what the environment
-    /// gave, as an example says it, `_` any argument (finding 30).
+    /// gave, as a row says it, `_` any argument (finding 30).
     fn givens(&mut self) -> Result<crate::model::Given> {
         self.expect_word("given")?;
         let mut rows = Vec::new();
@@ -4087,7 +4087,7 @@ impl<'c> Parser<'c> {
             if declared.last().is_some_and(|n| n == REST) && !written.contains(&REST.to_string()) {
                 let shown: Vec<String> = fields.iter().map(|(n, _)| format!("{n}: …")).collect();
                 let message = format!(
-                    "`{name}` has `..`, fields the model does not state, so no whole value of it is written: write one known in part, `{name} {{ {}, .. }}`, in an example or a row; a function that makes one has no body",
+                    "`{name}` has `..`, fields the model does not state, so no whole value of it is written: write one known in part, `{name} {{ {}, .. }}`, in a row; a function that makes one has no body",
                     shown.join(", ")
                 );
                 return Err(error(P004, at, message));
@@ -5042,7 +5042,7 @@ impl<'c> Parser<'c> {
             Tok::Sym("#") => Err(error(
                 P003,
                 self.pos(),
-                "a named value, `#a`, is written only in an example or a row: a body or a claim reads the values it is given",
+                "a named value, `#a`, is written only in a row: a body or a claim reads the values it is given",
             )),
             _ => self.expected("an expression"),
         }
@@ -7077,7 +7077,7 @@ fn folder_of(path: &str) -> &str {
 
 /// The parts, records, enums and contracts `model`, read once, names
 /// but does not declare, by the first name of each path: in a type, a
-/// call written whole, a record made, a variant or a match, an example,
+/// call written whole, a record made, a variant or a match, a row,
 /// a `given`, an ensure's or a require's `from`, an `impl` or a bound.
 fn named_parts(model: &Model) -> BTreeSet<String> {
     fn first(path: &str) -> String {

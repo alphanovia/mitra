@@ -83,7 +83,7 @@ const USAGE: &str = "usage:
   --fn       mc, trace: only this function, by its path
   --step     mc: a function `step(s, e) -> s`, run over free events
   --init     mc: the function that gives the first state
-  --keep-givens  search: read the examples' `given`s, free only the rest
+  --keep-givens  search: read the rows' `given`s, free only the rest
   --all      ties: count the code's private items too, not only `pub` ones
   --missing  ties: list the ties to write, each with its place and its line
   --plan     generate: print how each function becomes code, make none
@@ -402,7 +402,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         let traces = mitra_lang::search::traces(&model, &search, given.only.as_deref());
         if traces.is_empty() {
-            out!("trace: no example runs{}", given.only.as_ref().map_or(String::new(), |f| format!(" `{f}`")));
+            out!("trace: no row runs{}", given.only.as_ref().map_or(String::new(), |f| format!(" `{f}`")));
             return Ok(ExitCode::from(1));
         }
         for t in &traces {

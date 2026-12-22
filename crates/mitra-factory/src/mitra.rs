@@ -13,7 +13,7 @@ pub struct MitraCli {
     pub program: String,
 }
 
-/// The ask Mitra gives for an end-to-end example of the model that no
+/// The ask Mitra gives for an evals test of the model that no
 /// measured run of the built program gave (proposed as X021, not built
 /// yet: until then none is counted).
 pub const UNMEASURED: &str = "ask[X021";

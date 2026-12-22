@@ -74,7 +74,7 @@ pub enum Prop {
 }
 
 /// Where a function is said correct: at a point, the values of its
-/// arguments in order, as in a row of its examples; at the name an all
+/// arguments in order, as in a row of its facts; at the name an all
 /// or an any around it binds to each point of its set; or at the point
 /// an `intro` binds, any point of a set, known by the name of the all or
 /// the any it proves and by that set.

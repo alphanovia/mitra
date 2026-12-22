@@ -31,14 +31,14 @@ fn findings(functions: &str) -> Vec<String> {
 
 /// The row of the locate report: the test the wrong way round sends the
 /// run to `big`, which the example does not give.
-// mitra: supports agree::examples
+// mitra: supports agree::rows
 #[test]
 fn a_row_down_another_path_fails() {
     let found = findings("    fn route(n: integer) -> r: integer { if n > 10 { Disk::small(n) } else { Disk::big(n) } } where {\n        fact given Disk::small(3) -> 30 when (3) then 30;\n    }");
     assert_eq!(
         found,
         [
-            "finding[A014]: fact 0: fails: no value for `Disk::big(3)`: the run calls it, and nothing gives it there; give it in the example (`given Disk::big(3) -> …`), or give `Disk::big` a body\n --> R::route",
+            "finding[A014]: fact 0: fails: no value for `Disk::big(3)`: the run calls it, and nothing gives it there; give it in the row (`given Disk::big(3) -> …`), or give `Disk::big` a body\n --> R::route",
             "finding[A015]: fact 0: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`\n --> R::route",
         ]
     );
@@ -72,7 +72,7 @@ fn what_gives_a_value() {
 
 /// A callee's claim that keeps the run from the value expected: A017.
 /// One that allows it: no value, A014.
-// mitra: supports agree::examples
+// mitra: supports agree::rows
 #[test]
 fn a_callee_claim_refuses_the_value() {
     assert_eq!(
@@ -85,7 +85,7 @@ fn a_callee_claim_refuses_the_value() {
 
 /// No example of a function with a body is unknown, but one whose input
 /// is known only in part.
-// mitra: supports agree::examples
+// mitra: supports agree::rows
 #[test]
 fn an_example_is_never_unknown() {
     let text = format!("{DISK}    fn f(n: integer) -> r: integer {{ Disk::big(n) + Disk::small(n) }} where {{\n        fact (1) -> 2; fact given Disk::big(1) -> 1 when (1) then 2;\n    }}\n}}");
@@ -111,7 +111,7 @@ fn an_input_known_in_part_is_not_one_run() {
 
 /// A test of an `evals` block is one run too: it fails as a function's
 /// facts do, and a given it never calls is A015.
-// mitra: supports agree::examples
+// mitra: supports agree::rows
 #[test]
 fn a_test_is_one_run() {
     let text = format!("{DISK}    fn route(n: integer) -> r: integer {{ if n > 10 {{ Disk::small(n) }} else {{ Disk::big(n) }} }}\n    evals routing {{\n        stub Disk;\n        test thirty {{ given Disk::small(3) -> 30; when let r = R::route(3); then r == 30; }}\n    }}\n}}");
@@ -139,7 +139,7 @@ fn what_is_not_one_run_stays_unknown() {
         [
             "finding[A007]: fact 0: unknown, no value for `Disk::small` here\n --> R::f",
             "finding[A007]: fact 0: unknown, no value for the fields of `S` the model does not state (`..`) here\n --> R::g",
-            "finding[A014]: fact 0: fails: no value for `Disk::small(4)`: the run calls it, and nothing gives it there; give it in the example (`given Disk::small(4) -> …`), or give `Disk::small` a body\n --> R::h",
+            "finding[A014]: fact 0: fails: no value for `Disk::small(4)`: the run calls it, and nothing gives it there; give it in the row (`given Disk::small(4) -> …`), or give `Disk::small` a body\n --> R::h",
         ]
     );
 }

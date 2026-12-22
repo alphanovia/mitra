@@ -1,7 +1,7 @@
 //! Evidence (`docs/design/evidence.md`): what was measured and reviewed of the
 //! real system, one set at one time, and whether it reads against a
 //! model. A measurement is always through a tie: of the real thing, not
-//! of the model (examples are the model's spec, simulation the model
+//! of the model (facts are the model's spec, simulation the model
 //! run on itself). A review is one voice saying a proposition holds or
 //! not: no count, since independent voices are what weigh. A tie is a
 //! proposition too, and is reviewed by its item's path.
