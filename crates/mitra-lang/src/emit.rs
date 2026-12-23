@@ -20,6 +20,8 @@ use crate::plan::{Plan, Way};
 use crate::simulation::{Machine, Op, Type};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod prove;
+
 /// What mitra.toml asks of the types written (`[generate]`): derives on
 /// every one, attributes on one type or field by its path.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -29,6 +31,22 @@ pub struct Asked {
     /// `mitra::Observe` on every type written, behind the crate's
     /// `observe` feature: for the tests of the crates built on it.
     pub observe: bool,
+    /// Each claim Verus can read as an `ensures` on the Rust compiled.
+    pub prove: bool,
+}
+
+/// A function written with what Verus is to prove of it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Proof {
+    pub path: String,
+    /// Its name in Rust, `Judgement::and`, as Verus says it.
+    pub rust: String,
+    /// Its claims, each an `ensures`; none when it is there only for
+    /// those that call it.
+    pub claims: Vec<String>,
+    /// The functions its body calls: Verus takes what they say as given,
+    /// so its proof stands on theirs.
+    pub calls: Vec<String>,
 }
 
 /// The Rust library, the entries of its programs, and what refuses it.
@@ -59,6 +77,10 @@ pub struct Emitted {
     /// tests of the Rust written (the module `mitra_compiled`): what they
     /// print is measured on the system (ouivibe's 66).
     pub bodies: Vec<Task>,
+    /// The functions Verus is asked to prove (`[generate] prove`), and
+    /// each claim it is not asked: its function, its name, why.
+    pub proofs: Vec<Proof>,
+    pub unproved: Vec<(String, String, String)>,
 }
 
 /// A function to generate, as a task for whoever writes it (an agent of
@@ -351,10 +373,16 @@ pub fn emit(
             break;
         }
     }
+    let proved = if asked.prove { prove::written(&mut cx, plan) } else { prove::Written::default() };
     let derives = |cx: &Cx, n: &str| {
         let copy = if cx.copies.contains(n) { "Copy, " } else { "" };
         let eq = if eqs.contains(n) { ", Eq" } else { "" };
-        format!("#[derive(Clone, {copy}Debug, PartialEq{eq}{more})]")
+        let (verus, fields) = match proved.types.get(n) {
+            Some(true) => ("#[verus_verify]\n", ", Structural"),
+            Some(false) => ("#[verus_verify]\n", ""),
+            None => ("", ""),
+        };
+        format!("{verus}#[derive(Clone, {copy}Debug, PartialEq{eq}{fields}{more})]")
     };
     let mut out = String::new();
     let mut todo: Vec<Task> = vec![];
@@ -493,6 +521,7 @@ pub fn emit(
         // Its functions: those a contract asks in that contract's impl.
         let in_impl: BTreeMap<&str, &str> = part.implements.iter().flat_map(|i| i.functions.iter().map(move |f| (f.as_str(), i.contract.as_str()))).collect();
         let mut inherent: Vec<(String, String)> = vec![];
+        let mut under_verus: Vec<(String, String)> = vec![];
         let mut impls: BTreeMap<&str, String> = BTreeMap::new();
         let mut tests_impl: Vec<(String, String)> = vec![];
         let mut oracles: Vec<(String, String)> = vec![];
@@ -536,13 +565,25 @@ pub fn emit(
                 Way::Link => (sig, code),
                 _ => (format!("{}    {sig}", tie(&path)), code),
             };
+            if let Some((above, first)) = proved.functions.get(&path) {
+                let (sig, code) = it;
+                under_verus.push((sig.replacen(&tie(&path), &format!("{}{above}", tie(&path)), 1), format!("{first}{code}")));
+                continue;
+            }
             match in_impl.get(f.name.as_str()) {
                 Some(c) => impls.entry(c).or_default().push_str(&written("", &it)),
                 None => inherent.push(it),
             }
         }
-        if !own && (!inherent.is_empty() || !impls.is_empty()) {
-            body.push_str(&format!("#[derive(Clone, Debug, Default, PartialEq{more})]\npub struct {rust} {{}}\n\n"));
+        if !own && (!inherent.is_empty() || !impls.is_empty() || !under_verus.is_empty()) {
+            let verus = if under_verus.is_empty() { "" } else { "#[verus_verify]\n" };
+            body.push_str(&format!("{verus}#[derive(Clone, Debug, Default, PartialEq{more})]\npub struct {rust} {{}}\n\n"));
+        }
+        // Verus reads every function of an `impl` it is told of: those it
+        // proves have their own.
+        if !under_verus.is_empty() {
+            let text: String = under_verus.iter().map(|it| written("pub ", it)).collect();
+            body.push_str(&format!("#[verus_verify]\nimpl {rust} {{\n{text}}}\n\n"));
         }
         // A type of another crate (the code its part is tied to) takes no
         // methods of this one: they are a trait's, `{rust}Model`, which
@@ -600,6 +641,10 @@ pub fn emit(
             ps = ps.join(", "),
             name = labelled_name(&labels)
         ));
+    }
+
+    if !proved.block.is_empty() {
+        body.push_str(&format!("{}\n", proved.block));
     }
 
     out.push_str("// Written by `mitra generate` from the model: change the model, not this file.\n");
@@ -715,6 +760,9 @@ pub fn emit(
     if !only_tests.is_empty() {
         head.push_str(&format!("#[cfg(test)]\nuse mitra_std::{{{}}};\n", only_tests.join(", ")));
     }
+    if !proved.functions.is_empty() {
+        head.push_str("use vstd::prelude::*;\n");
+    }
     if !head.is_empty() {
         out.insert_str(imports_at, &format!("{head}\n"));
     }
@@ -726,7 +774,7 @@ pub fn emit(
             *code = unmarked(code);
         }
     }
-    Emitted { rust: out, mains, refused: cx.refused, tasks: todo, links, evals, compiled: cx.compiled, bodies }
+    Emitted { rust: out, mains, refused: cx.refused, tasks: todo, links, evals, compiled: cx.compiled, bodies, proofs: proved.proofs, unproved: proved.left }
 }
 
 /// The records and enums the crate declares itself, their fields known,

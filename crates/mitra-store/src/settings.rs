@@ -125,6 +125,9 @@ pub struct Toolchain {
     /// Reads code on its input, writes it formatted on its output.
     pub format: Vec<String>,
     pub system: Vec<String>,
+    /// Proves the crate written (`[generate] prove`): Verus, whose report
+    /// Mitra reads as JSON.
+    pub prove: Vec<String>,
     /// The stack, in bytes, of each thread the tests of the code written
     /// run on (`RUST_MIN_STACK`); 0 leaves the language's own (gap 60).
     pub stack: u64,
@@ -142,11 +145,12 @@ impl Toolchain {
                 checks: vec![words(&["cargo", "clippy", "--lib", "--tests", "--", "-D", "warnings"]), words(&["cargo", "fmt", "--check"])],
                 format: words(&["rustfmt", "--edition", "2021"]),
                 system: words(&["cargo", "test", "--no-fail-fast", "--", "--show-output"]),
+                prove: words(&["cargo", "verus", "focus", "--", "--output-json", "--time-expanded"]),
                 // Rust's 2 MiB is too little for a body test of a deep
                 // record (ouivibe's 60): 256 MiB, as it ran with.
                 stack: 256 * 1024 * 1024,
             },
-            _ => Toolchain { language: language.to_string(), build: vec![], test: vec![], checks: vec![], format: vec![], system: vec![], stack: 0 },
+            _ => Toolchain { language: language.to_string(), build: vec![], test: vec![], checks: vec![], format: vec![], system: vec![], prove: vec![], stack: 0 },
         }
     }
 
@@ -231,6 +235,9 @@ pub struct Generate {
     /// gives every type written `mitra::Observe`, for the tests of the
     /// crates built on it to print rows (gap 66).
     pub observe: bool,
+    /// `prove`: whether the claims Verus can read are written on the Rust
+    /// compiled, and proved (`[toolchain.rust] prove`). Off by default.
+    pub prove: bool,
     /// `[generate.crates.<key>]`: crates written beside the default one,
     /// each from its own model (gap 46).
     pub crates: Vec<Crate>,
@@ -252,6 +259,9 @@ pub struct Crate {
     pub out: String,
     pub name: Option<String>,
     pub library: Library,
+    /// `prove`, for this crate alone: what `[generate]` says is not
+    /// taken, as each crate chooses.
+    pub prove: bool,
 }
 
 impl Generate {
@@ -298,7 +308,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ),
     ("blame", &["diagnoses", "tries"]),
     ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach", "order", "values"]),
-    ("generate", &["name", "library", "derives", "observe", "crates", "attributes"]),
+    ("generate", &["name", "library", "derives", "observe", "prove", "crates", "attributes"]),
     ("project", &["exclude", "language"]),
     ("text", &["unicode"]),
     // Its keys are the crates' names.
@@ -526,11 +536,11 @@ pub fn read(text: &str) -> Result<Settings> {
                     }
                 }
                 ("generate", "crates") => {
-                    let shape = "`[generate.crates.<key>]` has `model` and `out`, paths from the root, and may have `name` and `library`: `model = \"model/core.mitra\"`, `out = \"gen/rules\"`".to_string();
+                    let shape = "`[generate.crates.<key>]` has `model` and `out`, paths from the root, and may have `name`, `library` and `prove`: `model = \"model/core.mitra\"`, `out = \"gen/rules\"`".to_string();
                     let DeValue::Table(all) = value.get_ref() else { return Err(fail(value.span(), shape)) };
                     for (key, table) in all {
                         let DeValue::Table(entries) = table.get_ref() else { return Err(fail(table.span(), shape)) };
-                        let mut c = Crate { key: key.get_ref().to_string(), model: String::new(), out: String::new(), name: None, library: Library::Rust };
+                        let mut c = Crate { key: key.get_ref().to_string(), model: String::new(), out: String::new(), name: None, library: Library::Rust, prove: false };
                         for (k, v) in entries {
                             let text = || match v.get_ref() {
                                 DeValue::String(t) if !t.trim().is_empty() => Ok(t.to_string()),
@@ -544,6 +554,10 @@ pub fn read(text: &str) -> Result<Settings> {
                                     let ways = [("rlib", Library::Rust), ("staticlib", Library::Static), ("cdylib", Library::Dynamic)];
                                     c.library = one_of(v, &format!("generate.crates.{}.library", c.key), &ways, &fail)?
                                 }
+                                "prove" => match v.get_ref() {
+                                    DeValue::Boolean(b) => c.prove = *b,
+                                    _ => return Err(fail(v.span(), format!("`generate.crates.{}.prove` is `true` or `false`, not `{}`", c.key, shown(v)))),
+                                },
                                 _ => return Err(fail(k.span(), format!("no key `{}` in `[generate.crates.{}]`: {shape}", k.get_ref(), c.key))),
                             }
                         }
@@ -575,10 +589,11 @@ pub fn read(text: &str) -> Result<Settings> {
                         )
                     })?;
                 }
-                ("generate", "observe") => {
-                    s.generate.observe = match value.get_ref() {
+                ("generate", key @ ("observe" | "prove")) => {
+                    let on = if key == "observe" { &mut s.generate.observe } else { &mut s.generate.prove };
+                    *on = match value.get_ref() {
                         DeValue::Boolean(b) => *b,
-                        _ => return Err(fail(value.span(), format!("`generate.observe` is `true` or `false`, not `{}`", shown(value)))),
+                        _ => return Err(fail(value.span(), format!("`generate.{key}` is `true` or `false`, not `{}`", shown(value)))),
                     };
                 }
                 ("generate", _) => {
@@ -623,7 +638,7 @@ fn toolchain(
     let language = key.get_ref().to_string();
     let mut t = Toolchain::of(&language);
     let shape = format!(
-        "`[toolchain.{language}]` has `build`, `test`, `format` and `system`, each a program and its arguments, `checks`, a list of them, and `stack`, bytes: `build = [\"cargo\", \"build\", \"--lib\", \"--release\"]`, `checks = [[\"cargo\", \"clippy\"]]`"
+        "`[toolchain.{language}]` has `build`, `test`, `format`, `system` and `prove`, each a program and its arguments, `checks`, a list of them, and `stack`, bytes: `build = [\"cargo\", \"build\", \"--lib\", \"--release\"]`, `checks = [[\"cargo\", \"clippy\"]]`"
     );
     let DeValue::Table(entries) = value.get_ref() else {
         return Err(fail(value.span(), shape));
@@ -654,6 +669,7 @@ fn toolchain(
             }
             "format" => t.format = command()?,
             "system" => t.system = command()?,
+            "prove" => t.prove = command()?,
             "stack" => {
                 t.stack = match v.get_ref() {
                     DeValue::Integer(n) => n.to_string().parse::<u64>().map_err(|_| fail(v.span(), format!("`stack` of `[toolchain.{language}]` is a number of bytes, 0 or more: `268435456`")))?,
@@ -669,7 +685,7 @@ fn toolchain(
             other => {
                 return Err(fail(
                     k.span(),
-                    format!("no setting `{other}` in `[toolchain.{language}]`: it has `build`, `test`, `checks`, `format` and `system`"),
+                    format!("no setting `{other}` in `[toolchain.{language}]`: it has `build`, `test`, `checks`, `format`, `system`, `prove` and `stack`"),
                 ))
             }
         }

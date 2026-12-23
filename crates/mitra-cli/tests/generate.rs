@@ -1352,6 +1352,123 @@ fn a_record_of_records_has_points() {
     assert!(task.contains("What binds the code is the model's facts, claims and evals, each checked; its comments guide you and are checked by nothing."), "{task}");
 }
 
+/// `[generate] prove = true`: the claims Verus reads are its `ensures` on
+/// the Rust compiled, which builds and passes the checks as ordinary Rust;
+/// each claim left out is said with why (the user's go, 2026-12-23). A
+/// prover that answers as Verus does stands in for it here: what it proves
+/// is said, what it does not is a warning (G016) and takes with it what
+/// stands on it; one that does not run refuses (G017).
+#[test]
+fn verus_is_asked_the_claims_it_reads() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("prove");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(
+        project.join("m.mitra"),
+        "subject enum State { Unknown, Known }
+subject record Bag { items: [i64], state: State }
+subject Rule {
+    fn sure(s: State) -> b: bool { match s { State::Unknown => false, State::Known => true } }
+    fn and(x: State, y: State) -> z: State { if x == State::Known { y } else { x } } where {
+        claim both: sure(z) == (sure(x) && sure(y));
+    }
+    fn full(s: State, b: Bag) -> r: bool { sure(and(s, b.state)) && b.items.len() != 0 } where {
+        claim items: !r || 0 < b.items.len();
+    }
+}
+subject Lists {
+    fn last(xs: [i64], other: i64) -> n: i64 { if xs.len() == 0 { other } else { xs[xs.len() - 1] } } where {
+        claim end: xs.len() == 0 || n == xs[xs.len() - 1];
+        claim one: xs.len() == 0 || xs.any { x -> x == n };
+    }
+    fn size(xs: [i64]) -> n: i64 { i64::narrow(xs.len()) } where {
+        claim exact: n as integer == xs.len();
+    }
+    fn top(xs: [i64]) -> m: i64 { xs.fold(m: 0) { x -> if x > m { x } else { m } } } where {
+        claim least: m >= 0;
+    }
+    fn bare(t: [~char]) -> b: bool { t.len() == 0 } where {
+        claim none: b == (t.len() == 0);
+    }
+    fn up(n: i64) -> m: i64 { if n < 9 { n + 1 } else { n } } where {
+        claim more: n >= 9 || m == n + 1;
+        claim grows: m as integer >= n as integer;
+    }
+}
+",
+    )
+    .unwrap();
+    let run = || {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "m.mitra", "--out", "gen"]).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    let toml = |dependencies: &str, prove: &str| std::fs::write(project.join("mitra.toml"), format!("[generate]\nprove = true\n[dependencies]\n{dependencies}\n[toolchain.rust]\nprove = {prove}\n")).unwrap();
+    toml("", "[\"sh\", \"../verus.sh\"]");
+    let (code, text) = run();
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("error[G017]: `[generate] prove` asks Verus to prove the crate written, and `vstd`, Verus's library, is not in mitra.toml's `[dependencies]`"), "{text}");
+
+    let vstd = "vstd = \"=0.0.0-2026-12-20-0236\"";
+    toml(vstd, "[\"no-such-prover\"]");
+    let (code, text) = run();
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("error[G017]: cannot run `no-such-prover`"), "{text}");
+
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    for said in [
+        "use vstd::prelude::*;\n",
+        "// mitra: implements State\n#[verus_verify]\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Structural)]\npub enum State",
+        "#[verus_verify]\n#[derive(Clone, Debug, PartialEq, Eq)]\npub struct Bag",
+        "    #[verus_spec(z => ensures\n        z == rule__and(x, y), // what its body gives\n        rule__sure(z) == (rule__sure(x) && rule__sure(y)), // claim `both`\n    )]\n    pub fn and(",
+        "!r || 0 < b.items@.len(), // claim `items`",
+        "xs@.len() == 0 || n == xs@[xs@.len() - 1], // claim `end`",
+        "== n), // claim `one`",
+        "(n as int) == xs@.len(), // claim `exact`",
+        "        proof! { length_fits_i64(xs); }\n        i64::try_from(xs.len())",
+        "pub axiom fn length_fits_i64(xs: &[i64])\n    ensures xs@.len() * 8 <= isize::MAX;",
+        "pub open spec fn rule__sure(s: State) -> bool {\n    match s { State::Unknown => false, State::Known => true }\n}",
+        // What Verus is not asked is in an `impl` it does not read.
+        "}\n\nimpl Lists {\n    // mitra: implements Lists::top\n    pub fn top(",
+    ] {
+        assert!(lib.contains(said), "{said}: {lib}");
+    }
+    let left = std::fs::read_to_string(project.join(".mitra/generate/proofs.md")).unwrap();
+    for said in [
+        "- `Lists::top`, claim `least`: its body has a loop: Verus asks what each turn keeps\n",
+        "- `Lists::bare`, claim `none`: a value of `[~char]`, which Verus cannot compute with as Mitra writes it\n",
+        "- `Lists::up`, claim `more`: it computes on machine integers,",
+    ] {
+        assert!(left.contains(said), "{said}: {left}");
+    }
+    let cargo = std::fs::read_to_string(project.join("gen/Cargo.toml")).unwrap();
+    assert!(cargo.contains("[package.metadata.verus]\nverify = true\n") && cargo.contains(vstd), "{cargo}");
+
+    // As Verus reports: `and` not proved, so neither is `full`, on it.
+    let line = 1 + lib.lines().position(|l| l.contains("claim `both`")).unwrap();
+    let of = |name: &str, ok: bool| format!("{{\"def-path\": \"{name}\", \"success\": {ok}}}");
+    let functions = [of("Rule::sure", true), of("Rule::and", false), of("Rule::full", true), of("Lists::last", true), of("Lists::size", true), of("Lists::up", true)];
+    std::fs::write(
+        project.join("verus.sh"),
+        format!(
+            "cat >&2 <<'END'\nerror: postcondition not satisfied\n  --> src/lib.rs:{line}:9\n\nEND\ncat <<'END'\n{{\n  \"func-details\": {{}},\n  \"verification-results\": {{\"encountered-vir-error\": false, \"verified\": 5, \"errors\": 1}},\n  \"times-ms\": {{\"smt\": {{\"smt-run-module-times\": [{{\"function-breakdown\": [{}]}}]}}}}\n}}\nEND\nexit 1\n",
+            functions.join(", ")
+        ),
+    )
+    .unwrap();
+    toml(vstd, "[\"sh\", \"../verus.sh\"]");
+    let (code, text) = run();
+    assert_eq!(code, Some(0), "{text}");
+    for said in [
+        "proved  Lists::last: `end`, `one`, for every input\n",
+        "proved  Lists::size: `exact`, for every input\n",
+        "warning[G016]: Verus does not prove `Rule::and`: `both`. The code may be wrong, or Verus may lack a hint: still only tested\n\nerror: postcondition not satisfied\n",
+        "warning[G016]: `items` of `Rule::full` would be proved if `Rule::and` were, which it calls: still only tested\n",
+        "proved  4 claims on the Rust written, 2 not proved; 3 are not asked, each with why: ",
+    ] {
+        assert!(text.contains(said), "{said}: {text}");
+    }
+}
+
 /// `[generate] derives` puts its macros on every type written, the
 /// crates they come from allowed by mitra.toml (ouivibe's gap 56).
 #[test]

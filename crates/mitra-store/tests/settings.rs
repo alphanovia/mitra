@@ -87,6 +87,25 @@ stack = 0
     assert_eq!(mitra_store::settings::Toolchain::of("rust").stack, 256 * 1024 * 1024);
 }
 
+/// `prove`: off unless a crate asks it, each crate for itself; its
+/// command is the toolchain's.
+#[test]
+fn each_crate_says_whether_it_is_proved() {
+    let s = read("").unwrap();
+    assert!(!s.generate.prove);
+    assert_eq!(s.toolchain().prove[..3], ["cargo", "verus", "focus"]);
+    let s = read(
+        "[generate]\nprove = true\n[generate.crates.web]\nmodel = \"web.mitra\"\nout = \"web\"\n[generate.crates.core]\nmodel = \"core.mitra\"\nout = \"core\"\nprove = true\n[toolchain.rust]\nprove = [\"verus\", \"src/lib.rs\"]\n",
+    )
+    .unwrap();
+    assert!(s.generate.prove);
+    let crates: Vec<(&str, bool)> = s.generate.crates.iter().map(|c| (c.key.as_str(), c.prove)).collect();
+    assert!(crates.contains(&("web", false)) && crates.contains(&("core", true)), "{crates:?}");
+    assert_eq!(s.toolchain().prove, ["verus", "src/lib.rs"]);
+    let found = fails("[generate]\nprove = \"yes\"\n");
+    assert!(found.starts_with("error[P015]: `generate.prove` is `true` or `false`, not `\"yes\"`"), "{found}");
+}
+
 /// Each command of a toolchain is a program and its arguments, texts in
 /// a list; `checks` a list of them; the language one Mitra writes.
 #[test]
@@ -98,7 +117,7 @@ fn a_toolchain_command_is_a_list_of_texts() {
         "checks = [\"cargo\", \"clippy\"]",
     ] {
         let found = fails(&format!("[toolchain.rust]\n{wrong}\n"));
-        assert!(found.starts_with("error[P015]: `[toolchain.rust]` has `build`, `test`, `format` and `system`"), "{wrong}: {found}");
+        assert!(found.starts_with("error[P015]: `[toolchain.rust]` has `build`, `test`, `format`, `system` and `prove`"), "{wrong}: {found}");
     }
     let found = fails("[toolchain.rust]\ntest = [\"cargo\", \"test\"]\n");
     assert!(found.starts_with("error[P015]: `test` of `[toolchain.rust]` has no `{filter}`"), "{found}");

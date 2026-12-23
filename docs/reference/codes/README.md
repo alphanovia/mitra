@@ -203,3 +203,5 @@ example, and the fix. The letter says which step found it.
 - [G013](G013.md): a derive asked of every type written names a crate mitra.toml does not allow
 - [G014](G014.md): an attribute of mitra.toml names no type or field the crate writes
 - [G015](G015.md): the Rust compiled from a body breaks a fact or a claim the body keeps
+- [G016](G016.md): Verus does not prove a claim on the Rust written
+- [G017](G017.md): the prover `[generate] prove` asks for did not run

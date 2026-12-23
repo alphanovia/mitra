@@ -483,6 +483,8 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   can `check_eq!` them. Its `Cargo.toml` turns it on for tests only:
   `[dev-dependencies] gates = { path = "generated", features = ["observe"] }`
   ([examples/built-on](../../examples/built-on/Cargo.toml)).
+- `[generate] prove = true` asks [Verus](https://github.com/verus-lang/verus)
+  to prove claims for every input: see **Proved by Verus** below.
 - An evals block that plays an environment `live` is played by the tests
   of the crate that holds that environment, often yours, built on the
   one written: `mitra explain` reads its rows there. Generate says so,
@@ -686,7 +688,7 @@ model, not them.
 | exit | means |
 |------|-------|
 | 0 | every function is written and accepted (or none is to generate) |
-| 1 | refused: the model (G001-G004, a gate), the crate where no agent writes (G006, once no task is left to write), your code against the model (G007, G009-G011), the code against an evals test (G008), a check of the toolchain on the code Mitra wrote (G012), a derive of a crate mitra.toml does not allow (G013); `--continue` with no run before for this `DIR` |
+| 1 | refused: the model (G001-G004, a gate), the crate where no agent writes (G006, once no task is left to write), your code against the model (G007, G009-G011), the code against an evals test (G008), a check of the toolchain on the code Mitra wrote (G012), a derive of a crate mitra.toml does not allow (G013), a prover that did not run (G017); `--continue` with no run before for this `DIR` |
 | 2 | a wrong command line |
 | 3 | tasks left: write them, then run the `continue` command |
 
@@ -768,6 +770,46 @@ must give what it gives (`mitra_facts::ID__body`, at points of what it
 takes, two entries sharing a key among them), keep its facts and
 claims, and pass the evals that reach it.
 
+**Proved by Verus.** With `prove = true`, each claim Verus can read of a
+function compiled from its body is written on the Rust, as what the
+function ensures:
+
+```rust
+// mitra: implements Lists::last_or
+#[verus_spec(n => ensures
+    xs@.len() != 0 || n == other, // claim `nothing`
+    xs@.len() == 0 || n == xs@[xs@.len() - 1], // claim `last`
+)]
+pub fn last_or(xs: &[i64], other: i64) -> i64 {
+```
+
+An ordinary build ignores these lines. Once every function is written and
+its tests pass, generate runs `[toolchain.rust] prove` on the crate and
+says, for each function, `proved  Lists::last_or: `nothing`, `last`, for
+every input`.
+
+- Verus reads truths, machine integers, bytes, enums, tuples and records of
+  those, lists of them, and `Option` and `Result` of them. A claim may use
+  `integer`, `xs.len()`, `xs.all`, `xs.any`, `match`, and call functions
+  that have a body: that body is written for Verus too, as a `spec fn`.
+- Left out: a function with a loop (`fold`, `until`), one that calls
+  itself, texts, `rational`, code an agent or you wrote, environments, and
+  claims that compute on machine integers (`n + 1`: write
+  `n as integer + 1`). `.mitra/generate/proofs.md` lists each claim left
+  out, with why.
+- A claim Verus does not prove is a warning,
+  [G016](codes/G016.md), with what Verus says. It does not refuse the
+  crate, nor count against the claim: Verus may lack a hint. A function
+  whose proof stands on one not proved is said so, and not proved either.
+- One fact is stated and not proved, where a length is narrowed
+  (`i64::narrow(xs.len())`): no list of Rust is longer than `isize::MAX`
+  bytes.
+- Verus is installed apart. Its library, `vstd`, is a dependency of the
+  crate, so mitra.toml lists it, at the version of your Verus. Without
+  either, [G017](codes/G017.md).
+- `mitra explain` does not read these proofs yet: the claims count by
+  their tests.
+
 - Every run lists the functions compiled from their body, and the
   command that overrides each, in `.mitra/generate/compiled.md`.
 - `--override PATH` overrides one (`--override Store::*` every one of
@@ -847,19 +889,21 @@ test = ["cargo", "test", "--lib", "--no-fail-fast", "{filter}"]  # generate: its
 checks = [["cargo", "clippy", "--lib", "--tests", "--", "-D", "warnings"], ["cargo", "fmt", "--check"]]  # generate: run after each build that passes
 format = ["rustfmt", "--edition", "2021"]                    # generate: formats the code Mitra writes (standard input to output)
 system = ["cargo", "test", "--no-fail-fast", "--", "--show-output"]  # explain, asks, blame: the system's tests, with no --report
+prove = ["cargo", "verus", "focus", "--", "--output-json", "--time-expanded"]  # generate, with `prove = true`: proves the crate; Mitra reads its JSON
 stack = 268435456                                            # generate: bytes of stack for each test thread of the code written (RUST_MIN_STACK, unless set); 0: the language's own
 [generate]             # the crate `mitra generate --out` writes
 name = "wc"            # its name; the project's folder when not said
 library = "rlib"       # its library: "rlib", or also "staticlib" or "cdylib"
 derives = []           # what every record and enum written derives too: ["serde::Serialize", "Hash"]; another crate's must be in [dependencies] (G013)
 observe = false        # true: the crate has a feature `observe`, `mitra::Observe` on every type written, for the tests of the crates built on it
+prove = false          # true: Verus proves the claims it can read on the Rust compiled; needs vstd in [dependencies] (G017)
 [generate.attributes]   # Rust attributes, without `#[…]`, on one type or field written (G014 when it names none)
 "Pairing::token_hash" = ["serde(skip_serializing)"]
 "Intent" = ["derive(Default)"]
 [generate.crates.rules] # another crate, from its own model, written by the same command (`--crate rules` writes it alone)
 model = "core/rules.mitra" # its model, from the root
 out = "gen/rules"      # its folder, from the root
-name = "wc-rules"      # its name (its key when not said); `library` as above
+name = "wc-rules"      # its name (its key when not said); `library` and `prove` as above, each at its default when not said
 [project]
 language = "rust"      # the language the system is in, whose toolchain runs; only "rust" today
 exclude = []           # what of the root's .mitra files is not read: lines as .gitignore writes them, ["experiments", "/old/*.mitra"]
