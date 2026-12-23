@@ -321,7 +321,13 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
             continue;
         };
         let who = judge(&s.by);
-        let ran = Prop::Named(format!("{who} passed"));
+        // A checker says one verdict of each ensure, a word each: one
+        // that fails says nothing of the others (ouivibe's 39). A test
+        // passes or fails whole.
+        let ran = Prop::Named(match s.by.starts_with("checker:") {
+            true => format!("{who} says {} holds", s.prop),
+            false => format!("{who} passed"),
+        });
         given.take(ran.clone(), s.passed, 1, &s.by, Source::Ruling(i));
         let shows = Prop::Named(format!("{who} shows {}", s.prop));
         let review = ledger.reviews.iter().enumerate().find(|(j, r)| {

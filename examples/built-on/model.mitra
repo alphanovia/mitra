@@ -1,0 +1,64 @@
+// Built on: your crate is built on the one Mitra writes.
+//
+// The rules are the model's, compiled: who may do what in a house. The
+// house itself, its doors and who stands at them, is your code, and only
+// your crate's own tests put the two together. So the evals below play
+// `House` live, and the test of your crate is what measures them.
+
+// Who asks, and how they are known.
+subject enum Who { Owner, Guest { name: [~char], nights: i64 }, Stranger }
+subject record Door { name: [~char], locked: bool }
+subject record Asked { who: Who, doors: [Door] }
+
+subject Access {
+    // Whether `who` may open `door`.
+    fn opens(who: Who, door: Door) -> o: bool {
+        match who { Owner => true, Guest { nights, .. } => nights > 0 && !door.locked, Stranger => false }
+    } where {
+        claim owner: who != Who::Owner || o;
+        claim stranger: who != Who::Stranger || !o;
+        fact (Who::Guest { name: "Ada", nights: 1 }, Door { name: "hall", locked: false }) -> true;
+    }
+
+    // The doors of `asked` that open, in their order.
+    fn open(asked: Asked) -> ds: [Door] {
+        asked.doors.fold(ds: []) { d -> if opens(asked.who, d) { ds ++ [d] } else { ds } }
+    } where {
+        claim no_more: ds.len() <= asked.doors.len();
+    }
+
+    // The share of the doors that open, and the letter it is shown by.
+    fn share(open: integer, doors: integer) -> s: (part: rational, letter: char) {
+        if doors > 0 && open == doors { (part: 1.0, letter: 'A') } else { (part: 0.5, letter: '\'') }
+    } where {
+        claim shown: s.letter != 'A' || s.part == 1.0;
+    }
+
+    // How long a guest may still stay: never less than none.
+    fn nights(left: i64) -> n: i64 {
+        if left < 0 { 0 } else { left }
+    } where {
+        claim within: n >= 0 && (left < 0 || n == left);
+    }
+
+    ensure guarded: "a stranger opens no door of the house, and its owner opens each" from (at_the_door);
+
+    evals at_the_door {
+        live House;
+        test let_in for (who: Who, door: [~char], want: bool) in [
+            (Who::Owner, "cellar", true),
+            (Who::Guest { name: "Ada", nights: 2 }, "hall", true),
+            (Who::Guest { name: "Ada", nights: 2 }, "cellar", false),
+            (Who::Stranger, "hall", false)
+        ] {
+            when let in_ = House::knock(who, door);
+            then in_ == want;
+        }
+    }
+}
+
+// The house as it stands: its doors, and whether someone who knocks at
+// one is let in. Your crate's tests build one.
+environment House {
+    fn knock(who: Who, door: [~char]) -> in_: bool;
+}

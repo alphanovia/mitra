@@ -21,6 +21,7 @@
 //! rounds = 64
 //! cases = 1024
 //! rests = 1024
+//! stores = ["evidence.mitra"]   # read when no `--store` is given
 //! [numbers]
 //! base_rate = 0.5
 //! prior_weight = 2.0
@@ -76,6 +77,9 @@ pub struct Settings {
     pub parse: mitra_lang::parse::Settings,
     pub agree: mitra_lang::agree::Settings,
     pub explain: mitra_lang::explain::Settings,
+    /// `[explain] stores`: the stores read when the command names none,
+    /// each from the root (gap 40).
+    pub stores: Vec<String>,
     pub numbers: mitra_lang::numbers::Settings,
     pub blame: mitra_lang::blame::Settings,
     /// `mitra mc` and `mitra search` (dry run).
@@ -223,6 +227,10 @@ pub struct Generate {
     /// Mitra's own (`serde::Serialize`), each a derive macro's path; one
     /// of another crate needs that crate in `[dependencies]` (gap 56).
     pub derives: Vec<String>,
+    /// `observe`: whether the crate written has a feature `observe`, which
+    /// gives every type written `mitra::Observe`, for the tests of the
+    /// crates built on it to print rows (gap 66).
+    pub observe: bool,
     /// `[generate.crates.<key>]`: crates written beside the default one,
     /// each from its own model (gap 46).
     pub crates: Vec<Crate>,
@@ -283,14 +291,14 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("parse", &["depth"]),
     ("agree", &["points", "splits", "length", "height", "inlined"]),
     ("budget", &["steps", "depth"]),
-    ("explain", &["rounds", "cases", "rests", "runs", "asks", "e2e", "strength"]),
+    ("explain", &["rounds", "cases", "rests", "runs", "asks", "e2e", "strength", "stores"]),
     (
         "numbers",
         &["base_rate", "prior_weight", "checker", "link", "voices"],
     ),
     ("blame", &["diagnoses", "tries"]),
     ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach", "order", "values"]),
-    ("generate", &["name", "library", "derives", "crates", "attributes"]),
+    ("generate", &["name", "library", "derives", "observe", "crates", "attributes"]),
     ("project", &["exclude", "language"]),
     ("text", &["unicode"]),
     // Its keys are the crates' names.
@@ -406,6 +414,11 @@ pub fn read(text: &str) -> Result<Settings> {
                 ("explain", "cases") => s.explain.cases = count(0)?,
                 ("explain", "rests") => s.explain.rests = count(0)?,
                 ("explain", "asks") => s.explain.asks = count(0)?,
+                ("explain", "stores") => {
+                    s.stores = texts(value).ok_or_else(|| {
+                        fail(value.span(), format!("`explain.stores` is a list of store files, each from the project's root: `[\"evidence.mitra\"]`, not `{}`", shown(value)))
+                    })?;
+                }
                 ("explain", "e2e") => {
                     let ways = [("advice", false), ("blocking", true)];
                     s.explain.e2e_blocking = one_of(value, &at, &ways, &fail)?
@@ -459,17 +472,7 @@ pub fn read(text: &str) -> Result<Settings> {
                     })?;
                 }
                 ("project", _) => {
-                    let lines = match value.get_ref() {
-                        DeValue::Array(lines) => lines
-                            .iter()
-                            .map(|l| match l.get_ref() {
-                                DeValue::String(l) if !l.trim().is_empty() => Some(l.to_string()),
-                                _ => None,
-                            })
-                            .collect::<Option<Vec<String>>>(),
-                        _ => None,
-                    };
-                    s.project.exclude = lines.ok_or_else(|| {
+                    s.project.exclude = texts(value).ok_or_else(|| {
                         fail(
                             value.span(),
                             format!(
@@ -571,6 +574,12 @@ pub fn read(text: &str) -> Result<Settings> {
                             ),
                         )
                     })?;
+                }
+                ("generate", "observe") => {
+                    s.generate.observe = match value.get_ref() {
+                        DeValue::Boolean(b) => *b,
+                        _ => return Err(fail(value.span(), format!("`generate.observe` is `true` or `false`, not `{}`", shown(value)))),
+                    };
                 }
                 ("generate", _) => {
                     let name = match value.get_ref() {
@@ -858,6 +867,16 @@ fn weight(
             format!("`{at}` takes {takes}, not `{}`", shown(value)),
         )),
     }
+}
+
+/// A list of texts, none of them empty.
+fn texts(value: &Spanned<DeValue>) -> Option<Vec<String>> {
+    let DeValue::Array(items) = value.get_ref() else { return None };
+    let one = |i: &Spanned<DeValue>| match i.get_ref() {
+        DeValue::String(t) if !t.trim().is_empty() => Some(t.to_string()),
+        _ => None,
+    };
+    items.iter().map(one).collect()
 }
 
 /// A value as written.

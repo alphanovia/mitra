@@ -41,6 +41,22 @@ macro_rules! shown_by_display {
 }
 shown_by_display!(bool, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
 
+/// Mitra's `integer` in the code `mitra generate` writes.
+#[cfg(feature = "num")]
+impl Observe for num_bigint::BigInt {
+    fn observe(&self) -> String {
+        self.to_string()
+    }
+}
+
+/// Mitra's `rational` there: `1/3`, whole ones `2/1`.
+#[cfg(feature = "num")]
+impl Observe for num_rational::BigRational {
+    fn observe(&self) -> String {
+        format!("{}/{}", self.numer(), self.denom())
+    }
+}
+
 /// `()`, what a call that gives nothing gives (finding 45 Y10).
 impl Observe for () {
     fn observe(&self) -> String {

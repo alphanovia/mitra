@@ -7,3 +7,10 @@ description = "Tests that write what they saw: `check_eq!` prints each row for `
 
 [dependencies]
 mitra-rust-derive = { path = "../mitra-rust-derive" }
+num-bigint = { version = "0.4", optional = true }
+num-rational = { version = "0.4", optional = true }
+
+[features]
+# `Observe` on `BigInt` and `BigRational`, Mitra's `integer` and `rational`
+# in the code `mitra generate` writes.
+num = ["dep:num-bigint", "dep:num-rational"]

@@ -120,6 +120,9 @@ pub struct Plan {
     /// What search found a claim needs of opaque results that no claim
     /// states (A025): a test on the callees' code, and an ask.
     pub needs: Vec<Finding>,
+    /// The environments the program never meets: what only the tests of
+    /// evals blocks play, live, on code compiled for tests (`leave_out`).
+    pub left_out: BTreeSet<String>,
 }
 
 /// The plan of `model`: `tied` holds the paths of its functions a tie
@@ -199,6 +202,35 @@ pub fn plan(model: &Model, tied: &BTreeSet<String>) -> Plan {
         }
     }
     out
+}
+
+/// Leaves out of the plan each environment that only tests meet: its
+/// functions, some of them in `of_tests` (tied to code compiled for tests
+/// only, which no crate can call), are called by no body to compile,
+/// stood in for by no given and no stub, and its record is held by no
+/// function to write. Your crate's own tests play it (ouivibe's 65).
+pub fn leave_out(model: &Model, plan: &mut Plan, of_tests: &BTreeSet<String>) {
+    for part in model.parts.iter().filter(|p| p.kind == Kind::Environment) {
+        let own = |path: &str| path.rsplit_once("::").is_some_and(|(p, _)| p == part.name);
+        if !of_tests.contains(&part.name) && !of_tests.iter().any(|t| own(t)) {
+            continue;
+        }
+        let called = plan.steps.iter().any(|s| s.world.iter().any(|w| own(w) || *w == part.name));
+        let stubbed = model.parts.iter().any(|p| {
+            p.worlds.iter().any(|(_, e, w)| *e == part.name && !matches!(w, crate::model::World::Live))
+                || p.functions.iter().any(|f| f.facts.iter().any(|e| e.given.0.iter().any(|(g, _, _)| own(g))))
+        });
+        let held = model.parts.iter().filter(|p| p.name != part.name).any(|p| {
+            p.functions
+                .iter()
+                .filter(|f| !p.tests.contains(&f.name))
+                .any(|f| f.takes.iter().map(|(_, t)| t).chain([&f.gives.1]).any(|t| crate::emit::names_type(t, &part.name)))
+        });
+        if !called && !stubbed && !held {
+            plan.steps.retain(|s| !own(&s.path));
+            plan.left_out.insert(part.name.clone());
+        }
+    }
 }
 
 /// The prove stage: each claim of a body to compile, as `agreed` (Mitra's
@@ -320,6 +352,37 @@ fn against(model: &Model, part: &Part, name: &str) -> (usize, usize, usize, usiz
         }
     }
     (f.claims.len(), f.facts.len(), laws, tests)
+}
+
+/// The functions of `model` with a body that reach the world, through
+/// any calls: a run of one, unless played, acts on it.
+pub(crate) fn reaches_world(model: &Model) -> BTreeSet<String> {
+    let mut calls: Vec<(String, BTreeSet<String>)> = vec![];
+    let mut out = BTreeSet::new();
+    for part in &model.parts {
+        for f in &part.functions {
+            let path = format!("{}::{}", part.name, f.name);
+            let mut called = BTreeSet::new();
+            if let Some(body) = &f.body {
+                walk(body, &mut |e| {
+                    if let Expression::Apply(Op::Call(g, _), _) = e {
+                        called.insert(g.clone());
+                    }
+                });
+            }
+            if part.kind == Kind::Environment || called.iter().any(|g| world_call(model, g).is_some()) {
+                out.insert(path.clone());
+            }
+            calls.push((path, called));
+        }
+    }
+    loop {
+        let more: Vec<String> = calls.iter().filter(|(p, c)| !out.contains(p) && c.iter().any(|g| out.contains(g))).map(|(p, _)| p.clone()).collect();
+        if more.is_empty() {
+            return out;
+        }
+        out.extend(more);
+    }
 }
 
 /// `g` as a call of the world: a function of an environment, or a

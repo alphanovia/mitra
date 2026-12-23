@@ -55,3 +55,11 @@ impl Gate {
         self.autonomy.n > 0 && assumed <= self.max_assumed
     }
 }
+
+// mitra: implements Exit
+/// How your program ends: your own, where std has one of the name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Exit {
+    Success,
+    Failure(u8),
+}

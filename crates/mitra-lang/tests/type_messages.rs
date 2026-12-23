@@ -66,6 +66,26 @@ fn a_whole_number_beside_a_real() {
     );
 }
 
+/// A length beside a sized field (ouivibe's 25): what to write.
+#[test]
+fn a_length_beside_a_machine_integer() {
+    let text = "subject record Page { size: i64, items: [i64] }
+subject s {
+    fn full(p: Page) -> f: bool { p.items.len() >= p.size }
+}";
+    assert_eq!(
+        one(text),
+        "error[M005]: the body is not of the type of `f`
+ --> s::full
+  |
+  | p.size <= p.items.len()
+  | ^^^^^^^^^^^^^^^^^^^^^^^ `p.size` is i64 and `p.items.len()` is integer
+  = note: `<=` compares two numbers of one type: integer, rational, a machine type (`i64`…), or one `T: Number`
+  = help: Mitra converts no number on its own; `p.size as integer` reads it as one, and loses nothing"
+    );
+    assert_eq!(errors(&text.replace("p.size }", "p.size as integer }")), Vec::<String>::new());
+}
+
 #[test]
 fn the_innermost_part_is_underlined() {
     let text = "contract C<T: Number> {

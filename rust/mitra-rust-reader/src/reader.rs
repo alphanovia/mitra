@@ -54,6 +54,9 @@ pub struct RustReading {
     /// `enum`, `trait` and `type`, none of a test or under `#[cfg(test)]`.
     /// A `const` or a `static` is a value: a place, not counted.
     pub items: Vec<CodeItem>,
+    /// The places tied that are compiled for tests only: a test, or what
+    /// is under `#[cfg(test)]`. No other crate can call them.
+    pub of_tests: Vec<Location>,
 }
 
 /// An item of code a model may describe, for `mitra ties`.
@@ -128,6 +131,8 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
             }
         }
         let mut names: Vec<String> = around.iter().map(|(n, _)| n.clone()).collect();
+        let tied_before = reading.ties.len();
+        let of_tests = test || cfg_test || tests_from.is_some();
         if let Some(name) = item.as_ref().map(|(_, n)| n.clone()).or_else(|| value(trimmed)) {
             let mut path = base.clone();
             path.extend(names.iter().cloned());
@@ -195,6 +200,10 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
                     reading.findings.push(finding(code, file, at, message));
                 }
             }
+        }
+        if of_tests {
+            let places: Vec<Location> = reading.ties[tied_before..].iter().map(|t| t.at.clone()).collect();
+            reading.of_tests.extend(places);
         }
         test = false;
         let opens = text.matches('{').count() as i64;

@@ -45,3 +45,26 @@ subject Gate {
         self.autonomy.n > 0 && assumed <= self.max_assumed
     }
 }
+
+// A program on it. Your code stands in for std's `Exit`, linked beside
+// std's `Disk`: the crate takes one of each name (ouivibe's gap 62).
+subject App {
+    // The gate a first run has: a function of no inputs, whose tests are
+    // its steps, no loop over nothing (gap 54).
+    fn fresh() -> g: Gate {
+        Gate { max_assumed: 0, autonomy: Autonomy { n: 0 } }
+    } where { claim shut: g.shut(); }
+
+    fn ended(g: Gate) -> e: Exit {
+        if g.open() { Exit::Success } else { Exit::Failure(1) }
+    } where { fact (Gate { max_assumed: 1, autonomy: Autonomy { n: 1 } }) -> Exit::Success; }
+
+    // What the settings file holds: the file is stood in for in a test.
+    fn settings(d: Disk) -> t: Result<[~char], IoError> {
+        d.read("gate.toml")
+    } where {
+        fact given Disk::read(_, "gate.toml") -> Ok("max = 1") when (Disk { }) then Ok("max = 1");
+    }
+
+    fn main(args: [[~char]]) -> e: Exit { ended(fresh()) }
+}

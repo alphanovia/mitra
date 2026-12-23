@@ -292,8 +292,11 @@ mitra: missing no key `webapp` in deploy/local/compose.yaml
   where the item is. The model's claims are read on it as on any
   measured value: a port of 80 contradicts `claim user_port: p >= 1024`.
 - **holds** and **fails** name an ensure of the item: **holds** counts
-  for it, **fails** against it, and is loud (X015). That the checker shows the ensure is assumed until a review
-  says so, `seeing "checker:compose"` (X012). A checker measures; it is
+  for it, **fails** against it, and is loud (X015). A verdict counts for
+  the ensure it names only: one that fails says nothing of the others.
+  That the checker shows the ensure is assumed until a review
+  says so, `seeing "checker:compose"` (X012); the review counts only while
+  the checker says that the ensure holds (R008). A checker measures; it is
   never a reviewer (V007).
 - **missing** says the place inside the file is not there: R015, with
   the checker's reason. No file at the place is R015 as well.

@@ -196,3 +196,4 @@ example, and the fix. The letter says which step found it.
 - [G012](G012.md): a check of the toolchain fails on code Mitra wrote
 - [G013](G013.md): a derive asked of every type written names a crate mitra.toml does not allow
 - [G014](G014.md): an attribute of mitra.toml names no type or field the crate writes
+- [G015](G015.md): the Rust compiled from a body breaks a fact or a claim the body keeps

@@ -38,6 +38,8 @@ pub struct TiesView {
     /// Ties that point at nothing, and comments the reader cannot read:
     /// R001, R002 and R015.
     pub findings: Vec<ReaderFinding>,
+    /// The places tied, compiled for tests only (`RustReading::of_tests`).
+    pub of_tests: Vec<mitra_lang::location::Location>,
 }
 
 /// The ties of `model` in `files` and in the store, both ways. `all`
@@ -59,6 +61,7 @@ pub fn ties(
                 view.from_code += 1;
             }
         }
+        view.of_tests.extend(reading.of_tests);
         places.extend(reading.places);
         items.extend(reading.items.into_iter().filter(|i| all || i.public));
         view.findings.extend(

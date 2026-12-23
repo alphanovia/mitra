@@ -1,9 +1,9 @@
 //! `mitra`: one command per question (`docs/design/cli.md`).
 //!
-//! - `mitra check MODEL [--points N]`: is the model sound on itself,
+//! - `mitra check MODEL [--points N] [--json FILE]`: is the model sound on itself,
 //!   and if not, where? Its errors (`check`), then what agree finds,
 //!   trying at most `N` points per comparison (agree's `points`).
-//! - `mitra explain MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]`:
+//! - `mitra explain MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]... [--json FILE]`:
 //!   does the model explain the system, assuming the evidence? A verdict
 //!   on each proposition, with its numbers, then the findings, then the
 //!   reviews the model asks for. With no `--report`, it runs `cargo test
@@ -15,7 +15,7 @@
 //!   system so that model and system are checked to match.
 //! - `mitra blame MODEL [...]`: which evidence is wrong, given the model
 //!   explains the system? The diagnoses, the most doubtful first.
-//! - `mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--crate KEY] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]`:
+//! - `mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--crate KEY] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]...`:
 //!   how each function becomes code: compiled, generated, linked to the
 //!   code a tie names, the world, or a test (`plan.rs`), and what Mitra's
 //!   own kernel proves of each claim of a body to compile: proven,
@@ -44,10 +44,13 @@ use mitra_lang::{agree, parse, print};
 use mitra_rust_reader::reader;
 
 mod bodies;
+mod json;
+mod stores;
 mod tasks;
 use mitra_rust_reader::run::{cargo_test, rust_files};
 use mitra_store::project::{self, read};
 use mitra_store::settings;
+use stores::Stores;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -64,21 +67,23 @@ macro_rules! out {
 }
 
 const USAGE: &str = "usage:
-  mitra check MODEL [--points N]
-  mitra explain MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
-  mitra asks MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
-  mitra blame MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
+  mitra check MODEL [--points N] [--json FILE]
+  mitra explain MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]... [--json FILE]
+  mitra asks MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]...
+  mitra blame MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]...
   mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
   mitra search MODEL [--keep-givens]
   mitra trace MODEL [--fn PATH]
-  mitra ties MODEL [--code DIR]... [--store FILE] [--all | --missing]
-  mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--crate KEY] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]
+  mitra ties MODEL [--code DIR]... [--store FILE]... [--all | --missing]
+  mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--crate KEY] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]...
 
   MODEL      the model, a .mitra file of the project
   --code     a folder of Rust files, read for ties and measuring tests
   --report   the output of `cargo test`, read instead of running it
   --no-test  run no `cargo test`, read no report
-  --store    measurements, reviews and ties written by hand
+  --store    measurements, reviews and ties written by hand, once for each
+             file; none given, those `[explain] stores` of mitra.toml names
+  --json     check, explain: also write what is said to FILE, as JSON
   --points   the most points agree tries per comparison (default 64)
   --fn       mc, trace: only this function, by its path
   --step     mc: a function `step(s, e) -> s`, run over free events
@@ -132,7 +137,11 @@ struct Given {
     model: PathBuf,
     code: Vec<PathBuf>,
     report: Option<PathBuf>,
-    store: Option<PathBuf>,
+    /// The stores: `--store`, once for each; none given, the ones
+    /// `[explain] stores` of mitra.toml names.
+    stores: Vec<PathBuf>,
+    /// check, explain: also write what the run says to this file, as JSON.
+    json: Option<PathBuf>,
     points: Option<usize>,
     no_test: bool,
     only: Option<String>,
@@ -172,7 +181,8 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         model: PathBuf::new(),
         code: vec![],
         report: None,
-        store: None,
+        stores: vec![],
+        json: None,
         points: None,
         no_test: false,
         only: None,
@@ -308,7 +318,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
             }
             continue;
         }
-        if !["--code", "--report", "--store"].contains(&flag.as_str()) {
+        if !["--code", "--report", "--store", "--json"].contains(&flag.as_str()) {
             return Err(format!("`{flag}` is no option"));
         }
         let v = PathBuf::from(it.next().ok_or(format!("`{flag}` needs a value"))?);
@@ -319,12 +329,17 @@ fn arguments(args: &[String]) -> Result<Given, String> {
         match flag.as_str() {
             "--code" => given.code.push(v.clone()),
             "--report" => once(&mut given.report)?,
-            _ => once(&mut given.store)?,
+            "--json" => once(&mut given.json)?,
+            _ if given.stores.contains(&v) => return Err(format!("`--store {}` is given twice", v.display())),
+            _ => given.stores.push(v.clone()),
         }
     }
     given.model = model.ok_or("no model")?;
     if given.command != "check" && given.points.is_some() {
         return Err("`--points` is for `check`: only it compares".to_string());
+    }
+    if given.json.is_some() && !["check", "explain"].contains(&given.command.as_str()) {
+        return Err("`--json` is for `check` and `explain`: they judge the model and the system".to_string());
     }
     if given.no_test && given.report.is_some() {
         return Err(
@@ -357,7 +372,7 @@ fn arguments(args: &[String]) -> Result<Given, String> {
     }
     if given.command == "check"
         && (given.report.is_some()
-            || given.store.is_some()
+            || !given.stores.is_empty()
             || !given.code.is_empty()
             || given.no_test)
     {
@@ -403,6 +418,11 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     let mut given = arguments(args)?;
+    // One written by a run before says nothing of this one, which may
+    // stop at a model that does not read.
+    if let Some(file) = given.json.as_deref().filter(|f| f.is_file()) {
+        std::fs::remove_file(file).map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+    }
     let source = read(&given.model)?;
     let shown = given.model.display().to_string();
     let root = project::root(&given.model);
@@ -422,6 +442,16 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             }
         },
     };
+    // The stores the project names, when this run names none.
+    if given.stores.is_empty() && !["check", "mc", "search", "trace"].contains(&given.command.as_str()) {
+        given.stores = settings.stores.iter().map(|s| root.join(s)).collect();
+        // As a person here writes them.
+        if let Ok(here) = std::env::current_dir() {
+            for s in &mut given.stores {
+                *s = s.strip_prefix(&here).map(Path::to_path_buf).unwrap_or_else(|_| s.clone());
+            }
+        }
+    }
     // `--crate KEY`: a crate of `[generate.crates]`, its name, library,
     // folder and work folder its own (gap 46).
     let mut settings = settings;
@@ -508,11 +538,12 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         if let Some(n) = given.points {
             agree.points = n;
         }
-        return Ok(check_out(&model, &agree, &dangling));
+        return check_out(&model, &agree, &dangling, given.json.as_deref().map(|f| (f, shown.as_str())));
     }
     // Paths from the model's folder, however both are spelled.
     let whole = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let root = whole(&root);
+    let stores = Stores::of(given.stores.iter().map(|p| Ok((p.display().to_string(), read(p)?))).collect::<Result<_, String>>()?);
     let mut files = Vec::new();
     for dir in &given.code {
         rust_files(dir, &mut files)?;
@@ -527,14 +558,11 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         // What generate wrote is the model's, ties and all (gap 48): no
         // code of yours to link to.
         code.retain(|(_, text)| !text.starts_with("// Written by `mitra generate`"));
-        let store_text = given.store.as_deref().map(read).transpose()?;
-        let store_name = given.store.as_ref().map(|p| p.display().to_string());
-        let store = store_name.as_deref().zip(store_text.as_deref());
+        let store = stores.read();
         let view = match mitra_rust_reader::ties::ties(&model, &code, store, false) {
             Ok(view) => view,
             Err(e) => {
-                let (name, text) = store.unwrap_or(("store", ""));
-                out!("{}", e.render(name, text).trim_end());
+                out!("{}", stores.error(&e).trim_end());
                 return Ok(ExitCode::from(1));
             }
         };
@@ -864,9 +892,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         });
     }
     if given.command == "ties" {
-        let store_text = given.store.as_deref().map(read).transpose()?;
-        let store_name = given.store.as_ref().map(|p| p.display().to_string());
-        let store = store_name.as_deref().zip(store_text.as_deref());
+        let store = stores.read();
         return Ok(match mitra_rust_reader::ties::ties(&model, &code, store, given.all || given.missing) {
             Ok(view) if given.missing => {
                 let (found, none) = mitra_rust_reader::ties::missing(&view);
@@ -878,8 +904,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                let (name, text) = store.unwrap_or(("store", ""));
-                out!("{}", e.render(name, text).trim_end());
+                out!("{}", stores.error(&e).trim_end());
                 ExitCode::from(1)
             }
         });
@@ -887,7 +912,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     // The report given, or the toolchain's `system` command run at the root and in the
     // crate of each `--code` folder outside it (the user's A,
     // 2026-12-19), their outputs one after the other; or none.
-    let crates = test_crates(&root, &given.code);
+    let crates = test_crates(&root, &given.code, &code);
     let cargo = !crates.is_empty() && !given.no_test;
     let (report_name, report) = match &given.report {
         Some(r) => (r.display().to_string(), Some(read(r)?)),
@@ -940,9 +965,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         None if unreported => Some(String::new()),
         r => r,
     };
-    let store_text = given.store.as_deref().map(read).transpose()?;
-    let store_name = given.store.as_ref().map(|p| p.display().to_string());
-    let store = store_name.as_deref().zip(store_text.as_deref());
+    let store = stores.read();
     let (ties, ledger, reader_findings) = match reader::ledger(
         &model,
         &code,
@@ -951,8 +974,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     ) {
         Ok(read) => read,
         Err(e) => {
-            let (name, text) = store.unwrap_or(("store", ""));
-            out!("{}", e.render(name, text).trim_end());
+            out!("{}", stores.error(&e).trim_end());
             return Ok(ExitCode::from(1));
         }
     };
@@ -971,6 +993,10 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             ties.extend(found.ties);
         }
     }
+    if let Some((name, text)) = store {
+        reader_findings.extend(mitra_rust_reader::checked::unseen(&mut ledger, name, text));
+    }
+    reader_findings.iter_mut().for_each(|f| stores.placed(f));
     // A row at types the model never calls a generic at: the function
     // made at them (finding 46 E19).
     mitra_lang::generic::make_measured(&mut model, &ledger.measurements);
@@ -1030,6 +1056,10 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     }
     if given.command != "blame" {
         out!("{ladder}");
+    }
+    if let Some(file) = &given.json {
+        let errors: Vec<Error> = dangling.iter().chain(&refused).cloned().collect();
+        write_json(file, &json::explain(&shown, &e, &n, &ladder, &errors, &reader_findings))?;
     }
     if given.command == "explain" && !dangling.is_empty() {
         out!("the model is not well formed: {}", rest_on_nothing(dangling.len()));
@@ -1151,7 +1181,12 @@ fn search_out(model: &Model, settings: &mitra_lang::search::Settings, given: &Gi
     ExitCode::SUCCESS
 }
 
-fn check_out(model: &Model, settings: &agree::Settings, dangling: &[Error]) -> ExitCode {
+/// What a run says, written for another program to read.
+fn write_json(file: &Path, said: &json::Json) -> Result<(), String> {
+    std::fs::write(file, format!("{said}\n")).map_err(|e| format!("cannot write {}: {e}", file.display()))
+}
+
+fn check_out(model: &Model, settings: &agree::Settings, dangling: &[Error], json: Option<(&Path, &str)>) -> Result<ExitCode, String> {
     errors_out(dangling);
     let (agreed, findings) = agree::agree(model, settings);
     findings_out(&findings);
@@ -1177,10 +1212,13 @@ fn check_out(model: &Model, settings: &agree::Settings, dangling: &[Error]) -> E
     if none > 0 {
         out!("{none} of {all} promises rest on no evals, so none of them can be strong: `mitra asks` writes a first scenario for each");
     }
-    match dangling.is_empty() {
+    if let Some((file, name)) = json {
+        write_json(file, &json::check(name, agreed.len(), holds, dangling, &findings))?;
+    }
+    Ok(match dangling.is_empty() {
         true => ExitCode::SUCCESS,
         false => ExitCode::from(1),
-    }
+    })
 }
 
 /// What a set of takings rests on, for a person: counts for the
@@ -1624,7 +1662,32 @@ fn emit_out(
     outcomes: &BTreeMap<String, bodies::Outcome>,
     again: &str,
 ) -> Result<ExitCode, String> {
-    let mut ties: BTreeMap<String, String> = view.ties.iter().map(|t| (t.item.to_string(), t.at.path.join("/"))).collect();
+    // A test of an evals block tied to a test of yours is run by the
+    // crate that holds yours, never called from the crate written: its
+    // tie makes that crate no dependency (ouivibe's 65: your crate may be
+    // built on the one written, and the two would be a cycle).
+    let a_test = |item: &str| plan.steps.iter().any(|s| s.way == mitra_lang::plan::Way::Test && s.path == item);
+    let mut ties: BTreeMap<String, String> = view.ties.iter().map(|t| (t.item.to_string(), t.at.path.join("/"))).filter(|(item, _)| !a_test(item)).collect();
+    // Code compiled for tests only (under `#[cfg(test)]`, or in a
+    // `tests` folder) can be called by no crate: an environment only
+    // tests meet is no part of the program; any other function tied there
+    // is to generate.
+    let of_tests: BTreeSet<String> = view
+        .ties
+        .iter()
+        .filter(|t| view.of_tests.contains(&t.at) || in_tests_folder(root, &t.at.path))
+        .map(|t| t.item.to_string())
+        .filter(|item| ties.contains_key(item))
+        .collect();
+    let mut plan = plan.clone();
+    mitra_lang::plan::leave_out(model, &mut plan, &of_tests);
+    for item in &of_tests {
+        let place = ties.remove(item).unwrap_or_default();
+        if plan.steps.iter().any(|s| s.path == *item && matches!(s.way, mitra_lang::plan::Way::Link | mitra_lang::plan::Way::World)) {
+            out!("note: `{item}` is tied to `{place}`, compiled for tests only, which no program can call: generate writes it");
+        }
+    }
+    let plan = &plan;
     // Tied code in a library crate is that crate's: the program depends
     // on it and calls it there.
     let mut crates = BTreeMap::new();
@@ -1795,7 +1858,7 @@ fn emit_out(
         out!("error[{}]: `[generate.attributes]` gives `{at}` attributes, and the crate writes no type or field `{at}`: name a record or enum of the model (`Pairing`), or one of its fields (`Pairing::token_hash`)", mitra_lang::catalogue::G014);
         return Ok(ExitCode::from(1));
     }
-    let mut emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &copies, &root.display().to_string(), &mitra_lang::emit::Asked { derives: settings.derives.clone(), attributes: settings.attributes.clone() });
+    let mut emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &copies, &root.display().to_string(), &mitra_lang::emit::Asked { derives: settings.derives.clone(), attributes: settings.attributes.clone(), observe: settings.observe });
     // A function overridden because a check refused its compiled Rust:
     // what the check said, in its task.
     for t in emitted.tasks.iter_mut().filter(|t| !t.draft.is_empty()) {
@@ -1896,8 +1959,21 @@ fn emit_out(
     let derived: BTreeSet<&str> = settings.derives.iter().filter_map(|d| d.split_once("::")).map(|(c, _)| c).filter(|c| !["std", "core"].contains(c)).collect();
     let derived: Vec<&mitra_store::settings::Dependency> = manifest.iter().filter(|m| derived.contains(m.name.replace('-', "_").as_str())).collect();
     let std_features = if derived.iter().any(|m| m.name == "serde") { ", features = [\"serde\"]" } else { "" };
+    // `observe`: how the types written print themselves in a row, for the
+    // tests of the crates built on this one (gap 66).
+    let (observe, features) = match settings.observe {
+        true => {
+            let test_crate = concat!(env!("CARGO_MANIFEST_DIR"), "/../../rust/mitra-rust-test");
+            let test_crate = std::fs::canonicalize(test_crate).map(|p| p.display().to_string()).unwrap_or(test_crate.to_string());
+            (
+                format!("mitra = {{ package = \"mitra-rust-test\", path = \"{test_crate}\", optional = true }}\n"),
+                "\n# For the tests of the crates built on this one: `mitra::Observe` on its types.\n[features]\nobserve = [\"dep:mitra\", \"mitra-std/observe\"]\n",
+            )
+        }
+        false => (String::new(), ""),
+    };
     cargo.push_str(&format!(
-        "\n[dependencies]\nmitra-std = {{ path = \"{std_crate}\"{std_features} }}\n{}\n# A fault of the model (an overflow) is a panic, in release too.\n[profile.release]\noverflow-checks = true\n\n[workspace]\n",
+        "\n[dependencies]\nmitra-std = {{ path = \"{std_crate}\"{std_features} }}\n{observe}{}{features}\n# A fault of the model (an overflow) is a panic, in release too.\n[profile.release]\noverflow-checks = true\n\n[workspace]\n",
         depends.iter().map(|(p, d)| format!("{p} = {{ path = \"{}\" }}\n", d.display())).collect::<String>()
             // The crates mitra.toml makes mandatory: always in the build.
             + &manifest
@@ -1995,6 +2071,14 @@ fn emit_out(
         done.failed
     );
     if work.join("compiled.md").exists() {
+        // The facts and claims no test runs on the Rust written, each
+        // with why.
+        let left: String = emitted.bodies.iter().flat_map(|b| b.untested.iter().map(move |u| format!("- `{}`: {u}\n", b.path))).collect();
+        if !left.is_empty() {
+            let doc = work.join("compiled.md");
+            let text = std::fs::read_to_string(&doc).unwrap_or_default();
+            let _ = std::fs::write(&doc, format!("{text}\n## Facts and claims not run on the Rust written\n\n{left}"));
+        }
         out!("note: the functions compiled from their body can each be overridden, its code written instead: {}", work.join("compiled.md").display());
     }
     if let Some(errors) = &done.broken {
@@ -2110,6 +2194,42 @@ fn emit_out(
             out!("generate: {} tests of your linked code failed: the code disagrees with the model", failed.len());
             return Ok(ExitCode::from(1));
         }
+    }
+    // Every function written: the facts and claims of those compiled from
+    // their body run on the Rust written. The model keeps each, so one
+    // that fails is Mitra's, or of code the body calls.
+    if done.pending + done.failed == 0 && done.faults.is_empty() && done.cargo.is_empty() && emitted.bodies.iter().any(|b| !b.facts.is_empty()) {
+        let tested = tasks::command(dir, &toolchain.test, "mitra_compiled::")?;
+        let failed = tasks::failures(&tested.1, "mitra_compiled");
+        if !tested.0 && failed.is_empty() {
+            out!("\nerror[{}]: the crate written in {} does not build its tests: a fault of Mitra's emitter\n\n{}", mitra_lang::catalogue::G006, dir.display(), tested.1.trim_end());
+            return Ok(ExitCode::from(1));
+        }
+        for (name, why) in &failed {
+            let of = emitted.bodies.iter().find_map(|b| b.facts.iter().find(|(m, _, _)| m == name).map(|(_, _, s)| (&b.path, s)));
+            let Some((path, shown)) = of else { continue };
+            let what = if shown.starts_with("claim ") { format!("its {shown}") } else { format!("its fact {shown}") };
+            out!(
+                "\nerror[{}]: the Rust compiled from the body of `{path}` breaks {what}, which the body keeps: the code of a function it calls disagrees with the model, or Mitra wrote it wrong\n{why}",
+                mitra_lang::catalogue::G015
+            );
+        }
+        if !failed.is_empty() {
+            out!("generate: {} tests of the compiled code failed", failed.len());
+            return Ok(ExitCode::from(1));
+        }
+        let shown = || emitted.bodies.iter().flat_map(|b| &b.facts);
+        let claims = shown().filter(|(_, _, s)| s.starts_with("claim ")).count();
+        let left: usize = emitted.bodies.iter().map(|b| b.untested.len()).sum();
+        let left = match left {
+            0 => String::new(),
+            n => format!("; {n} are not run on it: {}", work.join("compiled.md").display()),
+        };
+        out!(
+            "compiled {} functions: the Rust written keeps their {} facts and {claims} claims{left}",
+            emitted.bodies.iter().filter(|b| !b.facts.is_empty()).count(),
+            shown().count() - claims
+        );
     }
     // Every function written: the tests of the evals blocks run on the
     // whole crate, each on the world its block plays (stubs answer as
@@ -2302,6 +2422,15 @@ enum Code {
     Library { package: String, dir: PathBuf, module: String },
     Program,
     Loose,
+}
+
+/// Whether the file a tie names is one of a crate's `tests` folder: the
+/// folder beside its `Cargo.toml`.
+fn in_tests_folder(root: &Path, at: &[String]) -> bool {
+    let Some(k) = at.iter().position(|s| s.ends_with(".rs")) else { return false };
+    let file = root.join(at[..=k].join("/"));
+    let Some(dir) = file.ancestors().skip(1).find(|d| d.join("Cargo.toml").is_file()) else { return false };
+    file.starts_with(dir.join("tests"))
 }
 
 fn crate_of(file: &Path) -> Code {
@@ -2644,10 +2773,14 @@ fn run_checkers(
 /// `Cargo.toml`, below the folder that holds both it and the root) that
 /// no crate already listed holds; each once. Never a crate around the
 /// root: a project inside a workspace runs its own tests, not the
-/// workspace's.
-fn test_crates(root: &Path, code: &[PathBuf]) -> Vec<PathBuf> {
+/// workspace's. A crate that is a workspace of its own (what `mitra
+/// generate` writes) is held by none around it: `cargo test` there does
+/// not run its tests. One below a folder given is run when its files,
+/// of `files` (each by its place from the root), hold a tie.
+fn test_crates(root: &Path, code: &[PathBuf], files: &[(String, String)]) -> Vec<PathBuf> {
     let whole = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let top = whole(root);
+    let apart = |d: &Path| std::fs::read_to_string(d.join("Cargo.toml")).is_ok_and(|t| t.lines().any(|l| l.trim() == "[workspace]"));
     let mut crates: Vec<PathBuf> = vec![];
     if root.join("Cargo.toml").is_file() {
         crates.push(top.clone());
@@ -2661,8 +2794,20 @@ fn test_crates(root: &Path, code: &[PathBuf]) -> Vec<PathBuf> {
         let Some(home) = home else {
             continue;
         };
-        if !crates.iter().any(|c| home.starts_with(c)) {
+        let held = |c: &PathBuf| home.starts_with(c) && !home.ancestors().take_while(|d| *d != c).any(apart);
+        if !crates.iter().any(held) {
             crates.push(home.to_path_buf());
+        }
+    }
+    for (place, text) in files {
+        if !text.contains("mitra: implements ") && !text.contains("mitra: measures ") {
+            continue;
+        }
+        let file = whole(&top.join(place));
+        if let Some(home) = file.ancestors().skip(1).take_while(|d| !top.starts_with(d)).find(|d| apart(d)) {
+            if !crates.iter().any(|c| c == home) {
+                crates.push(home.to_path_buf());
+            }
         }
     }
     crates

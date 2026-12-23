@@ -1,0 +1,7 @@
+# built-on: your crate stands on the crate `mitra generate` writes, and
+# your crate's own tests play the evals of the whole, live (ouivibe's
+# gap 65). The generated crate never depends on yours. Its types can be
+# seen by `mitra::check_eq!` in your tests (gap 66): `observe`.
+[generate]
+name = "gates"
+observe = true

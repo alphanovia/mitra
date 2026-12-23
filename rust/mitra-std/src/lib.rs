@@ -87,11 +87,15 @@ pub mod world {
         used: usize,
     }
 
+    /// How a call and its answer are written: `(a, b) -> r`.
+    type Told = Box<dyn Fn(&dyn Any, &dyn Any) -> Option<String>>;
+
     #[derive(Default)]
     struct Played {
         environments: Vec<String>,
         givens: Vec<Given>,
         calls: Vec<(String, Rc<dyn Any>)>,
+        told: Vec<(String, Told)>,
     }
 
     thread_local! {
@@ -125,6 +129,18 @@ pub mod world {
         });
     }
 
+    /// Print what the world answers to each call of `path`, `mitra: given
+    /// Disk::read (…) -> …`: the world of the row the test prints next, as
+    /// `mitra explain` reads it.
+    pub fn tell<A: 'static, R: 'static>(path: &str, shown: impl Fn(&A, &R) -> String + 'static) {
+        let told: Told = Box::new(move |a, r| Some(shown(a.downcast_ref::<A>()?, r.downcast_ref::<R>()?)));
+        PLAYED.with(|p| {
+            if let Some(p) = p.borrow_mut().as_mut() {
+                p.told.push((path.to_string(), told));
+            }
+        });
+    }
+
     /// Whether this thread's test plays the environment of `path`
     /// (`Terminal::write` is `Terminal`'s).
     pub fn plays(path: &str) -> bool {
@@ -146,6 +162,9 @@ pub mod world {
             };
             let k = g.used.min(g.answers.len() - 1);
             g.used += 1;
+            if let Some(said) = p.told.iter().find(|(f, _)| f == path).and_then(|(_, told)| told(&*args, &*g.answers[k])) {
+                println!("mitra: given {path} {said}");
+            }
             g.answers[k].downcast_ref::<R>().cloned().unwrap_or_else(|| panic!("mitra: the given of {path} answers another type than the call takes"))
         })
     }
@@ -401,4 +420,42 @@ impl<S: Walk + ?Sized> Walk for &S {
 
 pub fn walk<S: Walk + ?Sized>(s: &S) -> impl Iterator<Item = S::Item<'_>> {
     s.walk()
+}
+
+/// Std's types as a row writes them, for the tests of a crate built on
+/// one `mitra generate` wrote (its `observe` feature).
+#[cfg(feature = "observe")]
+mod observe {
+    use super::{Disk, Exit, IoError, SystemClock, Terminal};
+    use mitra_rust_test::Observe;
+
+    impl Observe for Exit {
+        fn observe(&self) -> String {
+            match self {
+                Exit::Success => "Exit::Success".to_string(),
+                Exit::Failure(c) => format!("Exit::Failure({c})"),
+            }
+        }
+    }
+
+    impl Observe for IoError {
+        fn observe(&self) -> String {
+            match self {
+                IoError::NotFound => "IoError::NotFound".to_string(),
+                IoError::Denied => "IoError::Denied".to_string(),
+                IoError::System(t) => format!("IoError::System({t:?})"),
+            }
+        }
+    }
+
+    macro_rules! environment {
+        ($($name:ident),*) => {$(
+            impl Observe for $name {
+                fn observe(&self) -> String {
+                    concat!(stringify!($name), " { }").to_string()
+                }
+            }
+        )*};
+    }
+    environment!(Terminal, Disk, SystemClock);
 }

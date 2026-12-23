@@ -245,12 +245,15 @@ name = "mitra-rust-test"
 version = "0.0.0"
 dependencies = [
  "mitra-rust-derive",
+ "num-bigint",
+ "num-rational",
 ]
 
 [[package]]
 name = "mitra-std"
 version = "0.0.0"
 dependencies = [
+ "mitra-rust-test",
  "num-bigint",
  "num-rational",
  "serde",

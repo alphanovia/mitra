@@ -2407,6 +2407,23 @@ impl Mistyped<'_> {
                 ));
             }
         }
+        // A machine integer beside an `integer` (`p.size <= xs.len()`):
+        // read as an integer, it loses nothing (ouivibe's 25).
+        if let ([a, b], [x, y]) = (args, takes) {
+            let sized = match (x, y) {
+                (Type::Machine(_), Type::Int) => Some(a),
+                (Type::Int, Type::Machine(_)) => Some(b),
+                _ => None,
+            };
+            if let Some(sized) = sized {
+                let shown = crate::print::sim(&sized.body);
+                let shown = match &sized.body {
+                    Expression::Name(_) | Expression::Apply(Op::Field(_) | Op::Call(..) | Op::Len, _) => shown,
+                    _ => format!("({shown})"),
+                };
+                helps.insert(format!("help: Mitra converts no number on its own; `{shown} as integer` reads it as one, and loses nothing"));
+            }
+        }
         // `+` on two texts or two sequences: they are joined with `++`.
         if *op == Op::Add
             && takes.len() == 2

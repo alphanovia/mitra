@@ -235,7 +235,7 @@ fn what_is_left_to_generate_is_a_task() {
     assert!(text.contains("--continue`"), "{text}");
     let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap();
     assert!(lib.contains("generated::wc__lines::lines(t)"), "{lib}");
-    assert!(lib.contains("fn wc__lines__1() {\n        assert_eq!(Wc::lines(\"a\"), BigInt::from(1i64), \"{}\", \"fact (\\\"a\\\") -> 1\");"), "{lib}");
+    assert!(lib.contains("fn wc__lines__1() {\n        let got = Wc::lines(\"a\");\n        println!(\"mitra: row Wc::lines (\\\"a\\\") -> {}\", got);\n        assert_eq!(got, BigInt::from(1i64), \"{}\", \"fact (\\\"a\\\") -> 1\");"), "{lib}");
     // A list or a text lent as a slice (clippy's `ptr_arg`).
     assert!(lib.contains("pub fn run<S: Clone + PartialEq + std::fmt::Debug + Stdio>(io: &S, _args: &[String]) -> Exit"), "{lib}");
     // Its claim, a test at points of what it takes.
@@ -851,7 +851,7 @@ fn a_trait_impl_and_a_macro_enum_of_the_users_code_are_called() {
     assert!(bin.contains("net_app::Exit::Failure(code) => std::process::ExitCode::from(code)"), "{bin}");
     // A name lent where it is, not copied to be lent.
     assert!(lib.contains("net::Internet::post(&net, \"hi\")"), "{lib}");
-    assert!(lib.contains("assert!(net::named(\"a\")"), "{lib}");
+    assert!(lib.contains("let got = net::named(\"a\");"), "{lib}");
     // A method of the user's trait on a value bound by it: lent too.
     assert!(lib.contains("net.post(\"ping\")"), "{lib}");
     let target = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("programs-target");
@@ -1258,6 +1258,43 @@ fn attributes_go_on_the_type_or_field_named() {
     let (code, text) = run();
     assert_eq!(code, Some(1), "{text}");
     assert!(text.contains("error[G014]: `[generate.attributes]` gives `Pairing::secret` attributes, and the crate writes no type or field `Pairing::secret`"), "{text}");
+}
+
+/// Your crate built on the one written (examples/built-on): the evals
+/// its tests play live make the crate written depend on nothing of yours
+/// (ouivibe's 65), your tests see its types (`observe`), and its own
+/// tests print what they measure, so that explain has the cases of each
+/// claim measured on the system (66).
+#[test]
+fn your_crate_is_built_on_the_one_written() {
+    let root = std::fs::canonicalize(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).unwrap();
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("built-on");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    for file in ["model.mitra", "mitra.toml", "src/lib.rs"] {
+        std::fs::copy(root.join("examples/built-on").join(file), project.join(file)).unwrap();
+    }
+    let toml = std::fs::read_to_string(root.join("examples/built-on/Cargo.toml")).unwrap();
+    std::fs::write(project.join("Cargo.toml"), toml.replace("../../rust", &root.join("rust").display().to_string())).unwrap();
+    let run = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(args).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    let (code, text) = run(&["generate", "model.mitra", "--code", ".", "--out", "generated"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("compiled 4 functions: the Rust written keeps their 1 facts and 5 claims\n"), "{text}");
+    assert!(text.contains("note: the evals test `Access::let_in` is not run on the code: it plays `House` live: the tests of your code run it"), "{text}");
+    let manifest = std::fs::read_to_string(project.join("generated/Cargo.toml")).unwrap();
+    assert!(!manifest.contains("built-on"), "{manifest}");
+    assert!(manifest.contains("observe = [\"dep:mitra\", \"mitra-std/observe\"]"), "{manifest}");
+    // Both crates' tests run, each value read at its type: enums with
+    // named fields, lists of records, a rational and a char.
+    let (_, text) = run(&["explain", "model.mitra", "--code", "."]);
+    assert!(text.contains(", generated: 7 tests, 7 passed, 0 failed"), "{text}");
+    assert!(text.contains("0 contradicted"), "{text}");
+    assert!(text.contains("; 0 findings"), "{text}");
+    assert!(text.contains("Access::opens::owner (system: unsupported; check, mc; 3 of 3 cases measured on the system)"), "{text}");
+    assert!(text.contains("Access::share::shown (system: unsupported; check, mc; 2 of 2 cases measured on the system)"), "{text}");
 }
 
 /// `[generate.crates.KEY]`: one command writes the default crate and

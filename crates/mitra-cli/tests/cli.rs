@@ -798,6 +798,56 @@ fn a_checker_judges_a_tied_file() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Each verdict of a checker counts for the ensure it names, and for no
+/// other (ouivibe's 39); the evidence is in the stores mitra.toml names,
+/// or in each `--store`, a finding placed in its own file (40); and
+/// `--json` writes what is said for another program (13).
+#[test]
+fn each_verdict_is_of_its_own_ensure_and_each_store_is_read() {
+    let dir = std::env::temp_dir().join(format!("mitra-cli-stores-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |file: &str, text: &str| std::fs::write(dir.join(file), text).unwrap();
+    write(
+        "mitra.toml",
+        "[explain]\nstores = [\"ties.mitra\", \"reviews.mitra\"]\n[checkers.yaml]\ncommand = [\"sh\", \"check.sh\"]\nfiles = [\"*.yaml\"]\n",
+    );
+    write("web.yaml", "web:\n");
+    write("check.sh", "echo 'mitra: fails Web::local open to the world'\necho 'mitra: holds Web::named'\n");
+    let ensure = |name: &str, says: &str| format!("    ensure {name}: \"{says}\" from (port::some);\n");
+    write(
+        "m.mitra",
+        &format!("subject Web {{\n    fn port() -> p: integer where {{ claim some: p > 0; }}\n{}{}}}\n", ensure("local", "the app answers this machine only"), ensure("named", "the image has a pinned version")),
+    );
+    // No newline at its end: the next store starts on its own line.
+    write("ties.mitra", "tie Web at \"web.yaml/web\";");
+    write("reviews.mitra", "// Read by hand.\nreview Web::named holds by \"human:ana\" seeing \"checker:yaml\";\nreview Web::local holds by \"human:ana\" seeing \"checker:yaml\";\n");
+    let (_, named) = mitra_in(&dir, &["explain", "m.mitra", "--json", "said.json"]);
+    let (_, given) = mitra_in(&dir, &["explain", "m.mitra", "--store", "ties.mitra", "--store", "reviews.mitra"]);
+    assert_eq!(named, given);
+    assert!(named.contains("\nexplained fragile Web::named "), "{named}");
+    assert!(named.contains("\ncontradicted Web::local "), "{named}");
+    // A review that saw the checker counts only while the checker says so.
+    assert!(named.contains("finding[R008]: the checker `yaml` says it fails: the review of `Web::local` by `human:ana` counts only while it says that it holds\n --> reviews.mitra:3"), "{named}");
+    let said = std::fs::read_to_string(dir.join("said.json")).unwrap();
+    assert!(said.starts_with("{\"command\":\"explain\",\"model\":\"m.mitra\",\"ladder\":{\"stands_on\":\"clean\",\"next\":\"tested\","), "{said}");
+    assert!(said.contains("{\"at\":\"Web::local\",\"says\":\"Web::local\",\"verdict\":\"contradicted\","), "{said}");
+    assert!(said.contains("\"file\":\"reviews.mitra\",\"line\":3,"), "{said}");
+    // One store alone: what the other says is not read.
+    let (_, one) = mitra_in(&dir, &["explain", "m.mitra", "--store", "ties.mitra"]);
+    assert!(one.contains("\nassumed fragile Web::named "), "{one}");
+    // A file that does not read is said where it is, and leaves no JSON
+    // of a run before.
+    write("reviews.mitra", "// Read by hand.\nreview nonsense;\n");
+    let (code, out) = mitra_in(&dir, &["explain", "m.mitra", "--json", "said.json"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("--> reviews.mitra:2:16"), "{out}");
+    assert!(!dir.join("said.json").exists());
+    let (code, out) = mitra_in(&dir, &["asks", "m.mitra", "--json", "said.json"]);
+    assert_eq!(code, 2, "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 // Finding 33 (2026-12-21): options before the model, as after it; help.
 #[test]
 fn options_may_come_before_the_model() {

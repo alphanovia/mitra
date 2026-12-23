@@ -167,7 +167,7 @@ fn a_link_the_piece_does_not_have_is_a_finding() {
         ),
         (
             r#"review sun::shines holds by "human:ana" seeing "sunny";"#,
-            "`sunny` is no test: a review sees `test:name`",
+            "`sunny` is no test nor checker: a review sees `test:name`, or `checker:name`",
         ),
     ];
     for (line, message) in cases {

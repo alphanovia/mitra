@@ -230,6 +230,8 @@ fn shown(dir: &Path) -> String {
 }
 
 fn stub(t: &Task, slice: Option<&Slice>) -> String {
+    // A std type your code stands in for: yours, by name.
+    let yours: String = t.yours.iter().map(|n| format!("use crate::{n};\n")).collect();
     if t.record {
         return format!(
             "// `{path}` of the model, a record whose fields the model leaves open: write\n\
@@ -238,7 +240,7 @@ fn stub(t: &Task, slice: Option<&Slice>) -> String {
              #[allow(unused_imports)]\n\
              use crate::*;\n\
              #[allow(unused_imports)]\n\
-             use mitra_std::*;\n\n\
+             use mitra_std::*;\n{yours}\n\
              #[derive(Clone, Debug, PartialEq)]\n\
              {sig} {{\n{fields}    // {MARK} `{path}` is to be generated\")\n}}\n",
             path = t.path,
@@ -261,7 +263,7 @@ fn stub(t: &Task, slice: Option<&Slice>) -> String {
          #[allow(unused_imports)]\n\
          use crate::*;\n\
          #[allow(unused_imports)]\n\
-         use mitra_std::*;\n\n\
+         use mitra_std::*;\n{yours}\n\
          {many}{sig} {{\n{unread}    {MARK} `{path}` is to be generated\")\n}}\n",
         path = t.path,
         id = t.id,
@@ -1323,7 +1325,11 @@ pub fn failures(text: &str, module: &str) -> Vec<(String, String)> {
             if next.starts_with("---- ") || next.starts_with("failures:") || next.is_empty() && said.len() > 3 {
                 break;
             }
-            said.push(lines.next().unwrap_or_default().to_string());
+            // The rows it printed before are explain's to read, not why it failed.
+            let next = lines.next().unwrap_or_default();
+            if !next.starts_with("mitra: row ") && !next.starts_with("mitra: given ") {
+                said.push(next.to_string());
+            }
         }
         let said: Vec<String> = said.into_iter().filter(|l| !l.starts_with("note: run with")).collect();
         out.push((name.to_string(), said.join("\n").trim().to_string()));

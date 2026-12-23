@@ -783,8 +783,9 @@ fn reviewed(
         }
     };
     for test in &review.seeing {
-        if !test.strip_prefix("test:").is_some_and(|n| !n.is_empty()) {
-            let message = format!("`{test}` is no test: a review sees `test:name`");
+        let named = |kind: &str| test.strip_prefix(kind).is_some_and(|n| !n.is_empty());
+        if !named("test:") && !named("checker:") {
+            let message = format!("`{test}` is no test nor checker: a review sees `test:name`, or `checker:name`");
             return Err((R008, message));
         }
     }
@@ -800,7 +801,8 @@ fn seen(
     let Some(runs) = runs else {
         return Ok(review);
     };
-    for test in &review.seeing {
+    // What a checker said is read once it ran (`mitra_rust_reader::checked`).
+    for test in review.seeing.iter().filter(|t| !t.starts_with("checker:")) {
         let name = test.trim_start_matches("test:");
         // `tests/model.rs::name`, `mitra-lang/src/lib.rs::name`: the
         // test of that binary, named by its end.

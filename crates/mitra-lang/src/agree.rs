@@ -2936,6 +2936,57 @@ fn laws_broken_everywhere(agreed: &[Agreed]) -> Vec<Finding> {
     findings
 }
 
+/// What the model makes of a point a Rust test of a claim is to run at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Stands {
+    /// The claim is true there: the code written must keep it.
+    Holds,
+    /// It reads what no body gives: only the code says.
+    Open,
+    /// No value to take: it breaks a claim of a record it holds, or the
+    /// function gives none there.
+    Out,
+}
+
+/// The model's bodies, run at the points of the Rust tests of claims.
+pub(crate) struct Points<'m> {
+    records: BTreeMap<&'m str, &'m crate::model::Record>,
+    exact: Exact,
+}
+
+impl<'m> Points<'m> {
+    /// `None` for a model whose calls cannot be read (`check` says why).
+    pub(crate) fn of(model: &'m Model) -> Option<Points<'m>> {
+        let library = calls(model).ok()?;
+        Some(Points {
+            records: Index::of(model).records,
+            exact: Exact { calls: Arc::new(library), log: Default::default(), run: Default::default() },
+        })
+    }
+
+    /// The claim `holds` of `f`, at `point` of what it takes. Of a
+    /// function with no body, only whether it is a point to take.
+    pub(crate) fn stands(&self, f: &Function, holds: &Expression<Op>, point: &[Value]) -> Stands {
+        let broken = |v: &Value| record_claims(&self.records, &self.exact, v).iter().any(|(_, _, a)| matches!(a, Agreement::Fails { .. }));
+        if point.iter().any(broken) {
+            return Stands::Out;
+        }
+        let Some(body) = &f.body else { return Stands::Open };
+        let mut values: BTreeMap<String, Value> = f.takes.iter().map(|(n, _)| n.clone()).zip(point.iter().cloned()).collect();
+        let open = |e: &Fault<Undefined>| matches!(e, Fault::Op(Undefined::Unknown(_)));
+        match eval(&self.exact, &values, body) {
+            Ok(gave) => _ = values.insert(f.gives.0.clone(), gave),
+            Err(e) if open(&e) => return Stands::Open,
+            Err(_) => return Stands::Out,
+        }
+        match eval(&self.exact, &values, holds) {
+            Ok(Value::Truth(true)) => Stands::Holds,
+            Err(e) if open(&e) => Stands::Open,
+            _ => Stands::Out,
+        }
+    }
+}
+
 /// Each record in `v`, at any depth, against each of its claims, read
 /// of it as `self`: the claim's path (`Span::ordered`), the record's
 /// value, and whether it holds there (finding 10b).

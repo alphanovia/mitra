@@ -25,3 +25,6 @@ rustc-ice-*.txt
 
 # What `mitra build` writes: made again by each build
 **/.mitra/
+
+# The crate `mitra generate` writes for examples/built-on, made again by its test
+/examples/built-on/generated/

@@ -14,8 +14,8 @@
 //! one of its ensures, `missing` says the place inside the
 //! file is not there (R015). Each by the voice `checker:<name>`.
 
-use mitra_lang::catalogue::{R001, R007, R015, R017};
-use mitra_lang::evidence::{Measurement, Ruling};
+use mitra_lang::catalogue::{R001, R007, R008, R015, R017};
+use mitra_lang::evidence::{Ledger, Measurement, Ruling};
 use mitra_lang::model::{Model, Path, Tie};
 use mitra_lang::store::{finding, read_printed, ReaderFinding};
 
@@ -125,6 +125,29 @@ pub fn checked(
         c.findings.push(finding(R017, store, line, message));
     }
     c
+}
+
+/// Drops each review that sees a checker which, in this run, did not say
+/// the promise holds: it counts only while the checker does, as one that
+/// sees a test counts only while the test passes (R008). `store` and
+/// `text` are the store the reviews are written in.
+pub fn unseen(ledger: &mut Ledger, store: &str, text: &str) -> Vec<ReaderFinding> {
+    let rulings = &ledger.rulings;
+    let mut findings = vec![];
+    ledger.reviews.retain(|r| {
+        let mut sees = r.seeing.iter().filter(|v| v.starts_with("checker:"));
+        let Some(gone) = sees.find(|v| !rulings.iter().any(|s| s.prop == r.prop && &s.by == *v && s.passed)) else { return true };
+        let why = match rulings.iter().any(|s| s.prop == r.prop && s.by == *gone) {
+            true => "says it fails",
+            false => "said nothing of it in this run",
+        };
+        let (prop, by) = (r.prop.to_string(), &r.by);
+        let line = text.lines().position(|l| l.contains(&prop) && l.contains(gone.as_str()) && l.contains(by.as_str())).map_or(1, |k| k + 1);
+        let message = format!("the checker `{}` {why}: the review of `{prop}` by `{by}` counts only while it says that it holds", gone.trim_start_matches("checker:"));
+        findings.push(finding(R008, store, line, message));
+        false
+    });
+    findings
 }
 
 /// `a::b::c` as a path: the part `a::b`, then its item `c`.

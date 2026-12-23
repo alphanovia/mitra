@@ -1,15 +1,15 @@
 # 8. The commands
 
 ```text
-mitra check MODEL [--points N]
-mitra explain MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
-mitra asks MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
-mitra blame MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]
+mitra check MODEL [--points N] [--json FILE]
+mitra explain MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]... [--json FILE]
+mitra asks MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]...
+mitra blame MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]...
 mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
 mitra trace MODEL [--fn PATH]
-mitra ties MODEL [--code DIR]... [--store FILE] [--all | --missing]
-mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--crate KEY] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]
+mitra ties MODEL [--code DIR]... [--store FILE]... [--all | --missing]
+mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--crate KEY] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]...
 ```
 
 - `MODEL`: a `.mitra` file of the project. Paths in ties
@@ -24,9 +24,17 @@ mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--cra
   Without it, `explain`, `asks` and `blame` run the toolchain's `system` command (`[toolchain.rust] system`) at the root
   when it has a `Cargo.toml`, and in the crate of each `--code` folder
   outside it (the nearest folder up with a `Cargo.toml`), read the outputs
-  as one report, and say where it ran and how many tests passed.
+  as one report, and say where it ran and how many tests passed. A crate
+  inside the project that is a workspace of its own, as the one `mitra
+  generate` writes, has tests the project's `cargo test` does not run:
+  they are run too, when its files hold a tie.
 - `--no-test`: run no tests, read no report, and run no checker.
-- `--store FILE`: measurements, reviews and ties written by hand.
+- `--store FILE`: measurements, reviews and ties written by hand. Give
+  it more than once for several files: they are read as one, and a
+  finding names the file it is in. A run that gives none reads those
+  `[explain] stores` of `mitra.toml` names (`ties` and `generate` too).
+- `--json FILE`: `check` and `explain` also write what they say to
+  FILE, for another program to read ([below](#--json)).
 - `--points N`: the most points `check` tries per comparison (default 64).
 
 ## check
@@ -293,7 +301,8 @@ kernel, as `check` reads it: **proven** for every input, maybe *assuming*
 the claims of the opaque functions the body calls (they hold of what is
 generated or linked only as far as its tests show); **refuted**, and the
 body is refused (G003); or not decided, and the claim is a test to run on
-the compiled code. A claim of a function to generate is always a test of
+the compiled code (every claim and fact of a compiled body is run on it,
+see below). A claim of a function to generate is always a test of
 the code generated for it.
 
 The entry is `main` ([chapter 7](7-contracts-and-use.md#a-program-main-and-its-input-and-output));
@@ -373,6 +382,31 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   `[dependencies]`, not refused (G013); `Cargo.toml` then has it with its
   `derive` feature, and serde's turns on mitra-std's `serde` feature
   (`BigInt`, `Exit`).
+- The facts and claims of each function are tests of the Rust that keeps
+  them: of one to generate (`mitra_facts`), of your linked code
+  (`mitra_links`), and of one compiled from its body (`mitra_compiled`),
+  run once every function is written. A claim is tested at up to 64
+  points of what the function takes: none that breaks a claim of a record
+  it holds, none where the model's body gives no value, and none where a
+  run would act on the world. One that fails on compiled code is
+  [G015](codes/G015.md): a function it calls differs from the model, or
+  Mitra wrote it wrong. Those not run are listed in
+  `.mitra/generate/compiled.md`, with why.
+- Each of these tests, and each test of an evals block, prints what it
+  saw, `mitra: given …` and `mitra: row …`, its values written as the
+  model writes them. So the crate written is evidence: `mitra explain
+  --code DIR` measures the cases of each claim on it.
+- `[generate] observe = true` gives the crate a feature `observe`: under
+  it, every type it writes has `mitra::Observe`, and a crate built on it
+  can `check_eq!` them. Its `Cargo.toml` turns it on for tests only:
+  `[dev-dependencies] gates = { path = "generated", features = ["observe"] }`
+  ([examples/built-on](../../examples/built-on/Cargo.toml)).
+- An evals block that plays an environment `live` is played by the tests
+  of the crate that holds that environment, often yours, built on the
+  one written: `mitra explain` reads its rows there. Generate says so,
+  and writes no test for it. A tie on code compiled for tests only
+  (`#[cfg(test)]`, `tests/`) links nothing: the crate written never
+  depends on your tests, nor on your crate because of them.
 - A part is a struct, a contract a trait, a body a Rust function that
   gives the same result (integers are `BigInt`, checked).
 - A record or enum of the model derives `Copy` when every value it
@@ -700,6 +734,7 @@ rests = 1024           # the most sets of evidence a rule combines, duplicates r
 runs = true            # run check and mc on the model for the model column; false turns it off
 asks = 20              # the most tests the model asks for that explain shows; the others are counted (`mitra asks` shows all)
 e2e = "advice"         # a test of an evals block never run on the system (X021): "advice", or "blocking" (exit code 3)
+stores = []            # the stores read when no `--store` is given, from the root: ["evidence.mitra", "reviews.mitra"]
 strength = "advice"    # a promise that is not strong (X023): "advice", or "blocking" (exit code 3)
 [numbers]
 base_rate = 0.5        # what a statement is expected to be with no evidence
@@ -731,6 +766,7 @@ stack = 268435456                                            # generate: bytes o
 name = "wc"            # its name; the project's folder when not said
 library = "rlib"       # its library: "rlib", or also "staticlib" or "cdylib"
 derives = []           # what every record and enum written derives too: ["serde::Serialize", "Hash"]; another crate's must be in [dependencies] (G013)
+observe = false        # true: the crate has a feature `observe`, `mitra::Observe` on every type written, for the tests of the crates built on it
 [generate.attributes]   # Rust attributes, without `#[…]`, on one type or field written (G014 when it names none)
 "Pairing::token_hash" = ["serde(skip_serializing)"]
 "Intent" = ["derive(Default)"]
@@ -764,6 +800,34 @@ A count is a whole number, a weight is written with its point (`2.0`),
 a choice is one of its words, in quotes.
 A section, a key or a value Mitra does not take is
 [P015](codes/P015.md), and nothing runs.
+
+## `--json`
+
+One JSON object, on one line, in place of reading the text (whose wording
+may change). What is printed and the exit code stay the same. No file is
+written, and one of a run before is deleted, when the model or a store
+does not read (exit code 1). Of `mitra explain`:
+
+| Key | Holds |
+|---|---|
+| `command`, `model` | `"explain"`, the model's file as given |
+| `ladder` | `stands_on` and `next` (a rung's name, or `null`), `refused`, `tests` (`ran`, `failed`, `ignored`; `null` when none ran), `contradicted` (`system`, `model`), and `cases`, `reviewed`, `strong`, each `done` of `all` |
+| `counts` | `propositions`, `explained`, `assumed`, `waiting_on_review`, `contradicted`, `unsupported` |
+| `propositions` | each one's `at` (its path), `says` (as printed), `verdict`, `strength` and what it is `missing` (a promise's; else `null` and none), `expected`, `belief`, `disbelief`, `uncertainty` |
+| `model_statements` | the model column: `at`, `verdict` (`proved`, `read`, `contradicted`, `reviewed`, `unknown`), `why`, `by`, `cases` (`done` of `all`, or `null`), `lent` |
+| `errors` | `code`, `at`, `message` |
+| `findings` | `code`, `message`, and `at` in the model or `file` and `line` |
+| `hints` | `code`, `at`, `message` |
+| `reviews_asked`, `tests_asked` | `code`, `at`, `message`, the `line` to write, `blocking` |
+
+Of `mitra check`: `command`, `model`, `well_formed`, `comparisons`,
+`hold`, `errors`, `findings`.
+
+```text
+$ mitra explain model.mitra --code . --json said.json
+$ jq .ladder.cases said.json
+{ "done": 33, "all": 33 }
+```
 
 ## Exit codes
 

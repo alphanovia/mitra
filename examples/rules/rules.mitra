@@ -39,7 +39,11 @@ subject Store {
         self.changes.any { x -> x.id > q.id && x.status == Status::Landed && x.files.any { f -> q.files.any { g -> g.path == f.path } } }
     }
 
-    fn rank(l: Level) -> n: i64 { match l { NoAccess => 0, ReadOnly => 1, ReadWrite => 2 } }
+    fn rank(l: Level) -> n: i64 { match l { NoAccess => 0, ReadOnly => 1, ReadWrite => 2 } } where {
+        // Between two numbers: a Rust range, as clippy holds it.
+        claim ranked: n >= 0 && n <= 2;
+        fact (Level::ReadOnly) -> 1;
+    }
 
     // The highest rank in a list.
     fn highest(ls: [Level]) -> m: i64 {

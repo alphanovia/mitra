@@ -304,6 +304,7 @@ pub const G011: Code = generate(11);
 pub const G012: Code = generate(12);
 pub const G013: Code = generate(13);
 pub const G014: Code = generate(14);
+pub const G015: Code = generate(15);
 
 const fn entry(code: Code, title: &'static str) -> Entry {
     Entry {
@@ -577,6 +578,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(G012, "a check of the toolchain fails on code Mitra wrote"),
     entry(G013, "a derive asked of every type written names a crate mitra.toml does not allow"),
     entry(G014, "an attribute of mitra.toml names no type or field the crate writes"),
+    entry(G015, "the Rust compiled from a body breaks a fact or a claim the body keeps"),
 ];
 
 /// The entry of `code`, `None` when the catalogue has none.

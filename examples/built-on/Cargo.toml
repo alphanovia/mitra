@@ -1,0 +1,18 @@
+# The crate `mitra generate` writes is the one below: write it first,
+#   mitra generate model.mitra --code . --out generated
+[package]
+name = "built-on"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+gates = { path = "generated" }
+
+[dev-dependencies]
+gates = { path = "generated", features = ["observe"] }
+mitra = { package = "mitra-rust-test", path = "../../rust/mitra-rust-test" }
+
+# The generated crate is a workspace of its own.
+[workspace]
+exclude = ["generated"]
