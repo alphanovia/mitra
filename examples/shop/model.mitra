@@ -1,0 +1,18 @@
+// A small shop: what an order pays for shipping. The project of
+// docs/getting-started.md, whose tests are plain Rust tests.
+
+subject record Cart { items: integer, cents: integer }
+
+subject Shop {
+    fn shipping(cents: integer) -> fee: integer {
+        if cents >= 5000 { 0 } else { 499 }
+    } where {
+        claim free: cents < 5000 || fee == 0;
+        claim capped: fee <= 499;
+    }
+
+    fn total(cart: Cart) -> t: integer { cart.cents + shipping(cart.cents) }
+
+    ensure fair: "orders of 50.00 or more ship free, and nobody pays more than 4.99 for shipping"
+        from (shipping::free, shipping::capped);
+}

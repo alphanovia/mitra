@@ -12,19 +12,21 @@
 //!   benches, doc tests); `rows`, each `mitra: row` a test printed;
 //!   `stopped`, each test binary that gave no result; `unread`, each
 //!   test Mitra could not read.
+//!   `rows` reads the calls `mitra::assert_eq!` printed too, of the tied
+//!   functions; `unexplained`, each failed test the model does not explain.
 //! - `measurements(tests, runs, by)`: a test that passed saw its row
 //!   (`seen`), one that failed saw something else (not `seen`).
 //!
 //! The text of a store and of rows is `mitra_lang::store`, re-exported
 //! here; nothing given is dropped quietly.
 
-use mitra_lang::catalogue::{R001, R002, R003, R004, R005, R007, R009, R010, R014, R015};
+use mitra_lang::catalogue::{R001, R002, R003, R004, R005, R007, R009, R010, R014, R015, R019, R020};
 use mitra_lang::location::Location;
 use mitra_lang::model::{Model, Path, Tie};
 use mitra_lang::parse::ParseError;
 use mitra_lang::simulation::Value;
 pub use mitra_lang::store::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 // ---------------------------------------------------------------- Rust code
 
@@ -529,6 +531,14 @@ pub fn unread(file: &str, report: &str) -> Vec<ReaderFinding> {
 /// `mitra: given Sun::light () -> 2.0`, is the world of its next row:
 /// `measure given Sun::light() -> 2.0 when f(a) then got` (finding 16).
 /// A given no row of its test follows is R014.
+///
+/// A test that uses `mitra::assert_eq!` or `mitra::assert!` prints each
+/// call it asserts on, `mitra: call shop::cart::total (a) -> v`, whatever
+/// it calls: one of a tied function is a row, by its whole path
+/// (`called_function`). One of another function of the crates tested is
+/// said once, all together (R007); one of the standard library or of a
+/// dependency says nothing of the system, and neither ends a world. One
+/// with a value that cannot be written is R019.
 pub fn rows(
     model: &Model,
     ties: &[Tie],
@@ -536,6 +546,10 @@ pub fn rows(
     report: &str,
 ) -> (Vec<Measurement>, Vec<ReaderFinding>) {
     let (mut found, mut findings) = (vec![], vec![]);
+    let crates = crates_of(report);
+    // The calls of functions tied to nothing: the first one's line, how many.
+    let mut untied: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let mut unwritten: BTreeSet<(Path, String)> = BTreeSet::new();
     let mut test: Option<String> = None;
     // The givens since the test's last row: line, and `path(args) -> v`.
     let mut given: Vec<(usize, String)> = vec![];
@@ -581,9 +595,40 @@ pub fn rows(
             }
             continue;
         }
-        let Some(row) = trimmed.strip_prefix("mitra: row ") else {
+        if let Some((rust, of)) = trimmed.strip_prefix("mitra: unwritten ").and_then(|u| u.split_once(' ')) {
+            match called_function(model, ties, &crates, rust) {
+                Ok(Some(item)) => {
+                    if unwritten.insert((item.clone(), of.to_string())) {
+                        let message = format!(
+                            "a call of `{item}` is not read: `{of}` has no `Observe`, which writes a value as Mitra does; write `#[cfg_attr(test, derive(mitra::Observe))]` above each type of yours in it"
+                        );
+                        findings.push(finding(R019, file, line_no, message));
+                    }
+                }
+                Ok(None) => pass_by(&mut untied, &crates, rust, line_no),
+                Err(message) => findings.push(finding(R007, file, line_no, message)),
+            }
             continue;
+        }
+        let (row, called) = match (trimmed.strip_prefix("mitra: row "), trimmed.strip_prefix("mitra: call ")) {
+            (Some(row), _) => (row, false),
+            (_, Some(row)) => (row, true),
+            _ => continue,
         };
+        let read = row.split_once(' ');
+        // A call is a row when it is of a tied function, and else no row
+        // of its test: the world is the next one's.
+        let mut callee = None;
+        if let (true, Some((rust, _))) = (called, read) {
+            match called_function(model, ties, &crates, rust) {
+                Ok(Some(item)) => callee = Some(Ok(item)),
+                Ok(None) => {
+                    pass_by(&mut untied, &crates, rust, line_no);
+                    continue;
+                }
+                Err(message) => callee = Some(Err(message)),
+            }
+        }
         // The world of this row, whether it reads or not: a row it cannot
         // place says so itself.
         let world: Vec<String> = given.drain(..).map(|(_, g)| g).collect();
@@ -592,7 +637,7 @@ pub fn rows(
             findings.push(finding(R001, file, line_no, message));
             continue;
         };
-        let Some((rust, values)) = row.split_once(' ') else {
+        let Some((rust, values)) = read else {
             findings.push(finding(
                 R001,
                 file,
@@ -601,7 +646,7 @@ pub fn rows(
             ));
             continue;
         };
-        let item = match tied_function(model, ties, rust) {
+        let item = match callee.unwrap_or_else(|| tied_function(model, ties, rust)) {
             Ok(item) => item,
             Err(message) => {
                 findings.push(finding(R007, file, line_no, message));
@@ -633,7 +678,146 @@ pub fn rows(
         }
     }
     unread(&mut given, &mut findings);
+    if let Some(first) = untied.values().map(|(line, _)| *line).min() {
+        let shown: Vec<String> = untied.iter().map(|(f, (_, n))| match n {
+            1 => format!("`{f}`"),
+            n => format!("`{f}` ({n} times)"),
+        }).collect();
+        let message = format!(
+            "tests call functions tied to nothing, so what they gave is not read: {}; tie those the model has (`// mitra: implements …` above each)",
+            shown.join(", ")
+        );
+        findings.push(finding(R007, file, first, message));
+    }
     (found, findings)
+}
+
+/// A call of a function tied to nothing, counted when it is of a crate the
+/// tests are of. A closure or a variant (`{{closure}}`) is no function.
+fn pass_by(untied: &mut BTreeMap<String, (usize, usize)>, crates: &BTreeSet<String>, rust: &str, line: usize) {
+    if rust.split("::").next().is_some_and(|k| crates.contains(k)) && !rust.contains('{') {
+        untied.entry(rust.to_string()).or_insert((line, 0)).1 += 1;
+    }
+}
+
+/// The crates a report ran the tests of, as Rust names them: the crate of
+/// each `src/`, and each file of `tests/`, `examples/` and `benches/`.
+fn crates_of(report: &str) -> BTreeSet<String> {
+    report
+        .lines()
+        .filter_map(binary_of)
+        .filter_map(|b| match b.split_once("/src/") {
+            Some((krate, _)) => Some(krate.replace('-', "_")),
+            None => own_crate(&b),
+        })
+        .collect()
+}
+
+/// The crate a file of `tests/`, `examples/` or `benches/` is: its name,
+/// or its folder's.
+fn own_crate(binary: &str) -> Option<String> {
+    let mut parts = binary.split('/');
+    let kind = parts.next()?;
+    let name = parts.next()?;
+    ["tests", "examples", "benches"]
+        .contains(&kind)
+        .then(|| name.trim_end_matches(".rs").replace('-', "_"))
+}
+
+/// The model's function a call is of, by the whole path Rust resolved,
+/// `shop::cart::total` or `shop::Cart::total`: the tie at that place. None
+/// is tied there: `None`. A type may be named by the module it is
+/// declared in while its `impl` is in another: then by the type and the
+/// function alone, when one place has them.
+fn called_function(model: &Model, ties: &[Tie], crates: &BTreeSet<String>, rust: &str) -> Result<Option<Path>, String> {
+    let names: Vec<&str> = rust.split("::").collect();
+    let [krate, inside @ ..] = &names[..] else {
+        return Ok(None);
+    };
+    // Each function tied in Rust: its crate's folder, and its path there.
+    let mut places: Vec<(Option<String>, Vec<String>, &Path)> = vec![];
+    for t in ties {
+        if function_at(model, &t.item).is_none_or(|(at, _)| at != t.item) {
+            continue;
+        }
+        let Some(k) = t.at.path.iter().position(|p| p.ends_with(".rs")) else {
+            continue;
+        };
+        let file = t.at.path[..=k].join("/");
+        let (folder, binary, module) = place_of(&file);
+        let own = match binary.as_str() {
+            "src" => crates.contains(*krate) || folder.is_some_and(|f| f.replace('-', "_") == *krate && !["core", "alloc", "std"].contains(krate)),
+            b => own_crate(b).as_deref() == Some(*krate),
+        };
+        if !own {
+            continue;
+        }
+        let mut path: Vec<String> = module.split("::").filter(|m| !m.is_empty()).map(str::to_string).collect();
+        path.extend(t.at.path[k + 1..].iter().cloned());
+        places.push((folder.map(|f| f.replace('-', "_")), path, &t.item));
+    }
+    let is_type = |n: &str| n.starts_with(|c: char| c.is_uppercase());
+    let mut at: Vec<&(Option<String>, Vec<String>, &Path)> = places.iter().filter(|(_, p, _)| p == inside).collect();
+    if let ([.., of, name], true) = (inside, at.is_empty()) {
+        if is_type(of) {
+            at = places.iter().filter(|(_, p, _)| p.len() >= 2 && p[p.len() - 2] == **of && p[p.len() - 1] == **name).collect();
+        }
+    }
+    // Two crates with a function at the same path: the one of its folder.
+    if at.iter().any(|(f, _, _)| f.as_deref() == Some(*krate)) {
+        at.retain(|(f, _, _)| f.as_deref() == Some(*krate));
+    }
+    let items: BTreeSet<&Path> = at.iter().map(|(_, _, item)| *item).collect();
+    match items.len() {
+        0 => Ok(None),
+        1 => Ok(items.into_iter().next().cloned()),
+        _ => {
+            let items: Vec<String> = items.iter().map(|i| format!("`{i}`")).collect();
+            Err(format!("the call's `{rust}` is tied to {}: Mitra cannot tell which", items.join(" and ")))
+        }
+    }
+}
+
+/// Each test that failed and that the model does not explain (R020):
+/// nothing it measured contradicts the model, and most often it measured
+/// nothing. `against` is each voice a contradiction rests on. At the
+/// test's place in the code read, or in the report.
+pub fn unexplained(
+    file: &str,
+    files: &[(String, String)],
+    runs: &[TestRun],
+    ledger: &Ledger,
+    against: &BTreeSet<String>,
+) -> Vec<ReaderFinding> {
+    let mut found = vec![];
+    for (i, run) in runs.iter().enumerate() {
+        let voices = [format!("test:{}", run.name), format!("test:{}::{}", run.binary, run.name)];
+        if run.outcome != Outcome::Failed || voices.iter().any(|v| against.contains(v)) {
+            continue;
+        }
+        // Where it is written.
+        let last = run.name.rsplit("::").next().unwrap_or(&run.name);
+        let place = files.iter().find_map(|(f, text)| {
+            let (_, _, module) = place_of(f);
+            let own = match module.is_empty() {
+                true => run.name.as_str(),
+                false => run.name.strip_prefix(&format!("{module}::"))?,
+            };
+            let line = text.lines().position(|l| l.contains(&format!("fn {last}(")))?;
+            runs_named(own, f, runs).contains(&i).then_some((f, line + 1, text))
+        });
+        let measured = ledger.measurements.iter().any(|m| voices.contains(&m.by));
+        let uses = place.is_some_and(|(_, _, text)| text.lines().any(|l| l.contains("mitra::") && !l.trim_start().starts_with("//") && !l.contains("derive(")));
+        let why = match (measured, uses) {
+            (true, _) => "what it measured agrees with the model: what failed is something the model does not say, or a call the test does not record",
+            (false, true) => "it measured nothing of a function tied to the model",
+            (false, false) => "it measured nothing; write `use mitra::assert_eq;` in its module, and Mitra reads what the calls it asserts on gave",
+        };
+        let message = format!("the test `{}` failed, and nothing in the model explains it: {why}", run.name);
+        let (at, line) = place.map_or((file, 0), |(f, l, _)| (f.as_str(), l));
+        found.push(finding(R020, at, line, message));
+    }
+    found
 }
 
 /// `(a, b) -> got` as its inputs `(a, b)` and its output `got`: the

@@ -343,7 +343,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     // functions it says nothing (M044).
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 272 ties")),
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 276 ties")),
         "{out}"
     );
 }

@@ -137,6 +137,8 @@ example, and the fix. The letter says which step found it.
 - [R016](R016.md): a call the world answered twice, differently
 - [R017](R017.md): a checker that said nothing of its tie
 - [R018](R018.md): a review of what the model no longer says
+- [R019](R019.md): a call a test recorded with a value it cannot write
+- [R020](R020.md): a failed test the model does not explain
 - [README](README.md): # Codes
 
 ## V (evidence): measurements and reviews

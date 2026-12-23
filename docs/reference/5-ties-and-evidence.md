@@ -139,6 +139,11 @@ A test that passed saw its row. One that failed saw something else at
 those inputs. A test that ran and measures or shows nothing Mitra knows
 is listed (R004), never dropped silently.
 
+A test that failed and that nothing in the model explains comes before
+everything else `explain` and `blame` say (R020): it measured nothing, or
+only what the model agrees with. A report with no contradiction would
+read as if all were well.
+
 A measurement is always through a tie: a test of a function with no tie
 is reported (R007), since it would say nothing of the real system.
 
@@ -182,7 +187,50 @@ says so. A point a test saw itself (`half` at -8.0, measured) is read
 from what it saw instead. Where the system gave another value than the
 model, or the test failed, nothing is read on the way.
 
+## Tests you already have
+
+A module of plain Rust tests is read once it says `use mitra::assert_eq;`,
+and `use mitra::assert;` for `assert!`. The tests stay as they are. From
+[examples/shop/src/lib.rs](../../examples/shop/src/lib.rs):
+
+```rust
+    use super::*;
+    use mitra::assert_eq;
+
+    #[test]
+    fn total_adds_shipping() {
+        let cart = Cart { items: 1, cents: 1000 };
+        assert_eq!(total(&cart), 1499);
+    }
+```
+
+The two are of the test crate, below, and take the place of the standard
+macros by their name: they assert as those do, with the same messages.
+Where what is asserted is a call, they first print it and what it gave,
+`mitra: call shop::total (Cart { items: 1, cents: 1000 }) -> 1499`.
+
+- **What is read.** `assert_eq!(f(a), v)`, the call on the left, by path
+  or a method on a name (`cart.total()`); `assert!(f(a))` and
+  `assert!(!f(a))`. Up to eight arguments. Anything else,
+  `assert_eq!(x, 3)` or `assert_eq!(f(a) + 1, 3)`, is asserted and
+  measures nothing, and so is a call given a closure written in place.
+- **Of which function.** The path is the one Rust resolved, whatever the
+  test calls it by, and it must be the whole path of the tie: a helper
+  named like a tied function is not taken for it. The project's functions
+  tied to nothing are listed once, together (R007); calls of the standard
+  library and of other crates are passed over.
+- **Values** are written by `Observe`, as below. A type without it does
+  not stop the test: a call of a tied function that is lost for it is
+  R019.
+
+One thing is asked of the code: a closure inside an argument, such as
+`f(Box::new(|x| …))`, may need its types written. Use
+`std::assert_eq!` for such a line.
+
 ## Tests that write what they saw
+
+`check_eq!` is the same for a test you write for Mitra: it takes a call
+only, says so when it cannot print it, and a row through no tie is R007.
 
 The test crate (`rust/mitra-rust-test`, a dev-dependency named `mitra`:
 `mitra = { package = "mitra-rust-test", path = … }`) writes the

@@ -33,7 +33,7 @@
 //! findings are verdicts, not faults.
 
 use mitra_lang::blame::{self, Suspect};
-use mitra_lang::catalogue::{Error, Finding, R005};
+use mitra_lang::catalogue::{Error, Finding, R004, R005};
 use mitra_lang::check::check;
 use mitra_lang::evidence;
 use mitra_lang::explain::{self, Explanation, Source, Verdict, LINK, MODEL, PATH, SHOWS};
@@ -944,8 +944,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         None => (String::new(), None),
     };
     let mut tests: Option<(usize, usize)> = None;
+    let mut runs = vec![];
     if let Some(text) = &report {
-        let runs = reader::read_cargo_test(text);
+        runs = reader::read_cargo_test(text);
         let passed = runs
             .iter()
             .filter(|r| r.outcome == reader::Outcome::Passed)
@@ -1028,14 +1029,6 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         first.extend(reader::unread(&report_name, text));
         reader_findings.splice(0..0, first);
     }
-    // `asks` lists the asks only: what reading found is counted, and
-    // explain shows it.
-    let read_findings = reader_findings.len();
-    if given.command != "asks" {
-        for f in &reader_findings {
-            out!("{f}\n");
-        }
-    }
     model.ties = Vec::new();
     for t in ties {
         if !model.ties.contains(&t) {
@@ -1043,11 +1036,37 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
     }
     let refused = evidence::check(&model, &ledger);
+    let e = explain::explain(&model, &ledger, &settings.explain);
+    // A failed test the model does not explain is said before all else: a
+    // report with no contradiction would read as if all were well.
+    let against = e.verdicts.iter().filter_map(|v| match &v.verdict {
+        Verdict::Contradicted { against } => Some(against),
+        _ => None,
+    });
+    let against = against.flatten().flatten().map(|t| t.by.clone()).collect();
+    let unexplained = reader::unexplained(&report_name, &code, &runs, &ledger, &against);
+    let failing = unexplained.len();
+    for run in runs.iter().filter(|r| r.outcome == reader::Outcome::Failed) {
+        reader_findings.retain(|f| f.code != R004 || !f.message.starts_with(&format!("the test `{}` ", run.name)));
+    }
+    reader_findings.splice(0..0, unexplained);
+    // `asks` lists the asks only: what reading found is counted, and
+    // explain shows it.
+    let read_findings = reader_findings.len();
+    if given.command != "asks" {
+        for f in &reader_findings {
+            out!("{f}\n");
+        }
+        // Said to who may not know it: no test of the report uses it.
+        let used = report.as_deref().is_some_and(|r| r.contains("\nmitra: call ") || r.contains("\nmitra: unwritten "));
+        if !used && reader_findings.iter().any(|f| f.code == R004) {
+            out!("a test that asserts on a call is read once its module says `use mitra::assert_eq;` (R004)\n");
+        }
+    }
     errors_out(&refused);
     if given.command == "explain" {
         errors_out(&dangling);
     }
-    let e = explain::explain(&model, &ledger, &settings.explain);
     let n = Numbers::of(&e, &settings.numbers);
     out!(
         "evidence: {} measurements, {} reviews, {} ties",
@@ -1068,7 +1087,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             unpinned_out(&model, &ledger, true);
             asks_out(&e, read_findings)
         }
-        _ => blame_out(&model, &ledger, &e, &n, &settings.blame),
+        _ => blame_out(&model, &ledger, &e, &n, &settings.blame, failing),
     }
     if given.command != "blame" {
         out!("{ladder}");
@@ -1685,10 +1704,15 @@ fn blame_out(
     e: &Explanation,
     n: &Numbers,
     settings: &blame::Settings,
+    unexplained: usize,
 ) {
     let b = blame::blame(model, e, settings);
     if b.conflicts.is_empty() {
-        out!("blame: nothing conflicts, nothing to blame");
+        match unexplained {
+            0 => out!("blame: nothing conflicts, nothing to blame"),
+            1 => out!("blame: nothing Mitra read conflicts, but 1 failed test is not explained (R020, above): start there"),
+            n => out!("blame: nothing Mitra read conflicts, but {n} failed tests are not explained (R020, above): start there"),
+        }
         findings_out(&b.findings);
         return;
     }

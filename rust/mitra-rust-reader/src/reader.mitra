@@ -28,6 +28,13 @@ subject reader {
     require listed: cargo::binaries;
     ensure rows_read: "each `mitra: row` printed under a test's output is a measurement by that test, of the model's function tied to the Rust path; a row it cannot read or place is R001, one through no tie R007"
         from (printed, listed, ties_read);
+    // Tests already written, with `use mitra::assert_eq;` in their module:
+    // they call many functions the model says nothing of, so a call is read
+    // by the whole path Rust resolved, never by its last name.
+    ensure calls_read: "a call a test asserts on is a measurement when the function it calls is tied to the model, and never when it only bears the same name; the calls of the project's other functions are said once, together"
+        from (calls_read_runs);
+    ensure failures_first: "a failed test that nothing in the model explains is said before anything else, with where it is and what to write for Mitra to read it"
+        from (failures_first_runs);
     require given_printed: checks::prints_givens;
     ensure givens_read: "the `mitra: given` lines a test printed since its last row are the world of its next row, `measure given … when f(a) then v`; a given no row of its test follows is R014"
         from (given_printed, rows_read);

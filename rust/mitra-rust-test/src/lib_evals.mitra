@@ -1,0 +1,30 @@
+// Evals of the part `checks`: a test written with the asserts of the mitra
+// crate, and what it prints. Played by crates/mitra-cli/tests/evals.rs.
+
+environment Mitra {
+    // A test of these items whose body is this, built and run by cargo with
+    // `use mitra::{assert, assert_eq};`: each line it prints for Mitra, the
+    // crate's name left out, then `passed`, or the first line it failed with.
+    fn asserts(items: [~char], body: [~char]) -> said: [[~char]];
+}
+
+subject checks {
+    evals asserts_alike_scenarios {
+        live Mitra;
+
+        test asserts_alike_runs for (items: [~char], body: [~char], want: [[~char]]) in [
+            // A call, by any name, and a method: printed, whether the test passes or not.
+            ("struct Cart { cents: u32 } impl Cart { fn free(&self) -> bool { self.cents == 0 } } mod geo { pub fn double(n: i64) -> i64 { n * 2 } } use geo::double as twice; fn next(n: &mut i64) -> i64 { *n += 1; *n }", "assert_eq!(twice(2), 4);", ["call geo::double (2) -> 4", "passed"]),
+            ("struct Cart { cents: u32 } impl Cart { fn free(&self) -> bool { self.cents == 0 } } mod geo { pub fn double(n: i64) -> i64 { n * 2 } } use geo::double as twice; fn next(n: &mut i64) -> i64 { *n += 1; *n }", "assert_eq!(twice(2), 5, \"half of {}\", 10);", ["call geo::double (2) -> 4", "assertion `left == right` failed: half of 10"]),
+            ("struct Cart { cents: u32 } impl Cart { fn free(&self) -> bool { self.cents == 0 } } mod geo { pub fn double(n: i64) -> i64 { n * 2 } } use geo::double as twice; fn next(n: &mut i64) -> i64 { *n += 1; *n }", "assert!(Cart { cents: 1 }.free());", ["assertion failed: Cart { cents: 1 }.free()"]),
+            ("struct Cart { cents: u32 } impl Cart { fn free(&self) -> bool { self.cents == 0 } } mod geo { pub fn double(n: i64) -> i64 { n * 2 } } use geo::double as twice; fn next(n: &mut i64) -> i64 { *n += 1; *n }", "let c = Cart { cents: 0 }; assert!(!c.free());", ["unwritten Cart::free Cart", "assertion failed: !c.free()"]),
+            // A `&mut` is lent again, not moved.
+            ("struct Cart { cents: u32 } impl Cart { fn free(&self) -> bool { self.cents == 0 } } mod geo { pub fn double(n: i64) -> i64 { n * 2 } } use geo::double as twice; fn next(n: &mut i64) -> i64 { *n += 1; *n }", "let mut n = 0; let m = &mut n; assert_eq!(next(m), 1); assert_eq!(next(m), 2);", ["call next (0) -> 1", "call next (1) -> 2", "passed"]),
+            // No call: asserted alone.
+            ("struct Cart { cents: u32 } impl Cart { fn free(&self) -> bool { self.cents == 0 } } mod geo { pub fn double(n: i64) -> i64 { n * 2 } } use geo::double as twice; fn next(n: &mut i64) -> i64 { *n += 1; *n }", "assert_eq!(twice(2) + 1, 5); assert!(twice(1) == 2);", ["passed"])
+        ] {
+            when let said = Mitra::asserts(items, body);
+            then said == want;
+        }
+    }
+}

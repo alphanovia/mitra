@@ -354,6 +354,40 @@ pub fn says(a: &[Value]) -> Value {
     Value::Int(all.lines().filter(|l| l.contains(text(&a[2]))).count().into())
 }
 
+// mitra: implements Mitra::asserts
+/// What a test prints with the asserts of the mitra crate, built and run
+/// by cargo: its lines for Mitra, then how it ended.
+pub fn asserts(a: &[Value]) -> Value {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let files = [
+        a_file("Cargo.toml", format!("[package]\nname = \"asserts\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dev-dependencies]\nmitra = {{ package = \"mitra-rust-test\", path = \"{root}/rust/mitra-rust-test\" }}\n\n[workspace]\n")),
+        a_file("src/lib.rs", format!("#![cfg(test)]\n#![allow(unused)]\nuse mitra::{{assert, assert_eq}};\n{}\n#[test]\nfn it() {{ {} }}\n", text(&a[0]), text(&a[1]))),
+    ];
+    let folder = Folder::of(&Value::Seq(Type::Int, files.to_vec()));
+    let out = Command::new("cargo")
+        .current_dir(&folder.0)
+        .env("CARGO_TARGET_DIR", format!("{root}/target/asserts"))
+        .args(["test", "--", "--show-output"])
+        .output()
+        .unwrap();
+    let all = String::from_utf8(out.stdout).unwrap();
+    let mut said: Vec<String> = all.lines().filter_map(|l| l.strip_prefix("mitra: ")).map(|l| l.replace("asserts::", "")).collect();
+    let mut after = all.lines().skip_while(|l| !l.contains(" panicked at ")).skip(1);
+    said.push(match (all.contains("test it ... ok"), after.next()) {
+        (true, _) => "passed".to_string(),
+        (false, Some(why)) => why.to_string(),
+        (false, None) => panic!("the table's test did not run:\n{}", String::from_utf8_lossy(&out.stderr)),
+    });
+    texts(said)
+}
+
+/// A file of a folder: its place and its text.
+fn a_file(at: &str, of: String) -> Value {
+    let t = || Type::Encoded(Box::new(Type::Char));
+    let Type::Record(pair) = simulation::tuple(vec![t(), t()]) else { unreachable!() };
+    Value::Record(pair, vec![written(at), Value::Text(of)])
+}
+
 // mitra: implements Mitra::parse_makes
 /// The functions of a model once it is read, those made of a generic one
 /// among them.

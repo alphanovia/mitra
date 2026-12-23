@@ -32,7 +32,7 @@ examples/div/
 
 Open [model.mitra](../examples/div/model.mitra). It says that `div`
 takes two integers and gives `q`, with a claim `spec` (what `q` is) and
-four examples. Open [src/lib.rs](../examples/div/src/lib.rs): the line
+four facts. Open [src/lib.rs](../examples/div/src/lib.rs): the line
 `// mitra: implements calc::div` ties the Rust function to the model,
 and each `// mitra: measures calc::div (6, 2) -> 3` says what a test
 measures.
@@ -147,24 +147,142 @@ mitra blame model.mitra --code src --store evidence.mitra
 
 Blame doubts Ana's measurement first.
 
-## 7. Your first model
+## 7. Your own project
 
-Make a folder with an empty `mitra.toml` in it: it marks the root of
-your project, where Mitra looks for `.mitra` files and its settings
-([chapter 8](reference/8-commands.md#mitratoml)). Then a file
+The rest of this page takes a Rust project you already have, with the
+tests it already has, from a first model to a bug found. The project is
+a small shop; you find it finished in [examples/shop](../examples/shop).
+
+```rust
+pub struct Cart {
+    pub items: u32,
+    pub cents: u32,
+}
+
+pub fn shipping(cents: u32) -> u32 {
+    if cents >= 5000 { 0 } else { 499 }
+}
+
+pub fn total(cart: &Cart) -> u32 {
+    cart.cents + shipping(cart.cents)
+}
+```
+
+**Write the model.** Add an empty `mitra.toml` beside `Cargo.toml`: it
+marks the root of your project, where Mitra looks for `.mitra` files and
+its settings ([chapter 8](reference/8-commands.md#mitratoml)). Then a file
 `model.mitra`:
 
 ```mitra
-subject temperature {
-    fn to_fahrenheit(c: rational) -> f: rational { c * 9.0 / 5.0 + 32.0 } where {
-        fact (0.0) -> 32.0;
-        fact (100.0) -> 212.0;
+subject record Cart { items: integer, cents: integer }
+
+subject Shop {
+    fn shipping(cents: integer) -> fee: integer {
+        if cents >= 5000 { 0 } else { 499 }
+    } where {
+        claim free: cents < 5000 || fee == 0;
+        claim capped: fee <= 499;
+    }
+
+    fn total(cart: Cart) -> t: integer { cart.cents + shipping(cart.cents) }
+
+    ensure fair: "orders of 50.00 or more ship free, and nobody pays more than 4.99 for shipping"
+        from (shipping::free, shipping::capped);
+}
+```
+
+A **claim** says what must be true of every call. An **ensure** is what
+the shop promises, in words, and the claims it rests on.
+
+```text
+mitra check model.mitra
+check: well formed; agree: 3 comparisons, 3 hold, 0 findings
+```
+
+**Tie the code.** Above each item the model describes, say which one it
+is: `// mitra: implements Cart`, `// mitra: implements Shop::shipping`,
+`// mitra: implements Shop::total`. `mitra ties model.mitra --code src
+--missing` lists the ties still to write.
+
+**Let Mitra read your tests.** Add the test crate to `Cargo.toml`:
+
+```toml
+[dev-dependencies]
+mitra = { git = "https://github.com/alphanovia/mitra", package = "mitra-rust-test" }
+```
+
+and one line to the module of your tests, which stay as they are:
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mitra::assert_eq;
+
+    #[test]
+    fn big_orders_ship_free() {
+        assert_eq!(shipping(5000), 0);
+    }
+
+    #[test]
+    fn total_adds_shipping() {
+        let cart = Cart { items: 1, cents: 1000 };
+        assert_eq!(total(&cart), 1499);
     }
 }
 ```
 
+`mitra::assert_eq!` asserts as Rust's does, and tells Mitra what the
+call gave. For your own types, `Cart` here, it must know how to write a
+value: put `#[cfg_attr(test, derive(mitra::Observe))]` above the type.
+Mitra says so when it is missing (R019).
+
+**Explain.**
+
 ```text
-mitra check model.mitra
+mitra explain model.mitra --code src
+```
+
+```text
+ran `cargo test --no-fail-fast -- --show-output` in .: 3 tests, 3 passed, 0 failed, 0 ignored
+
+evidence: 3 measurements, 1 reviews, 3 ties
+assumed fragile Shop::fair 0.55 (…)
+explained    correct(Shop::shipping, (5000)) 0.67 (… 1 for, 0 against, test:tests::big_orders_ship_free)
+…
+explain: 14 propositions, 8 explained, 4 assumed (2 waiting on a review), 0 contradicted, 2 unsupported; 0 findings, 0 hints, 1 reviews asked
+```
+
+Your three tests are three measurements, and the promise `fair` rests on
+them. It is assumed until you review that its two claims cover its
+sentence (the `ask[X012]` gives the line to write), and fragile until a
+scenario of its own runs (the `ask[X023]` writes one to start from).
+
+**Break it, and blame.** Write `>` for `>=` in `shipping`: an order of
+exactly 50.00 now pays. One test fails, and Mitra says what that means:
+
+```text
+mitra explain model.mitra --code src
+contradicted Shop::shipping::free 0.41 (…)
+contradicted Shop::shipping at src/lib.rs/shipping 0.32 (…)
+…
+
+mitra blame model.mitra --code src
+diagnosis 1 (doubt 0.50): drop Shop::shipping at src/lib.rs/shipping (only the model says it)
+diagnosis 2 (doubt 0.33): drop measurements::2 (test:tests::big_orders_ship_free, saw Shop::shipping::fee = 499)
+```
+
+The first place to look is `shipping` in `src/lib.rs`: it is not the
+`shipping` of the model any more. The other way out is that the test is
+wrong. Put the code back.
+
+A failed test that Mitra cannot set against the model comes before
+everything else, with its place and what to do (R020): with the `use`
+line left out, the same bug would say
+
+```text
+finding[R020]: the test `tests::big_orders_ship_free` failed, and nothing in the model explains it: it measured nothing; write `use mitra::assert_eq;` in its module, and Mitra reads what the calls it asserts on gave
+ --> src/lib.rs:27
 ```
 
 From here, the [language reference](reference/README.md) goes from the

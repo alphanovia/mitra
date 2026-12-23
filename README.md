@@ -426,7 +426,8 @@ this example step by step.
 ## Where to go next
 
 - [Getting started](docs/getting-started.md): build Mitra, run it on
-  the example, break it, and write your first model.
+  the example, break it, then take a project of yours, with the tests it
+  has, from a first model to a bug found.
 - [Language reference](docs/reference/README.md): from the big ideas
   down to every form, then every error code.
 - [Design notes](docs/design/): why each choice was made.
@@ -439,14 +440,16 @@ Mitra is early. What works today:
   functions, claims, facts, evals, rules and proofs, records, enums,
   sequences, text, loops, trees, machine integers, claims about calls,
   type parameters, functions as values, partial bodies, contracts, and parts known by name across the project's folders;
-- ties to Rust code, and evidence from `cargo test` and from a file of
-  reviews and measurements written by hand;
+- ties to Rust code, and evidence from `cargo test`, your ordinary
+  `assert_eq!` tests included (one `use mitra::assert_eq;` in their
+  module), and from a file of reviews and measurements written by hand;
 - the three commands, and three more to look inside a model: `mc`
   (every path a run can take), `search` (the promises a claim needs)
   and `trace` (the calls of a run); and `ties`, how densely the code
-  and the model are tied. Error messages are in the style of `rustc`.
+  and the model are tied. `check` and `explain` also write what they say
+  as JSON (`--json`). Error messages are in the style of `rustc`.
 
-Not yet: other languages than Rust, colours and JSON output. Each lands in the
+Not yet: other languages than Rust, and colours. Each lands in the
 reference when it lands in the code.
 
 A VS Code grammar is in [editors/vscode](editors/vscode).
@@ -465,6 +468,6 @@ no code language), `crates/mitra-store` (the disk: the project, its
 Rust's is under `rust/`: `rust/mitra-rust-reader` (reads Rust code and
 `cargo test`), and `rust/mitra-rust-test` with `rust/mitra-rust-derive`
 (the test macros, a dev-dependency of yours: `mitra = { package =
-"mitra-rust-test", … }` keeps them `mitra::check_eq!`).
+"mitra-rust-test", … }` keeps them `mitra::assert_eq!`).
 
 MIT licence.

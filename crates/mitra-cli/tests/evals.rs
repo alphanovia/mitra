@@ -686,6 +686,24 @@ fn store_ties_runs() {
     play("reader::store_ties_runs", "says", says);
 }
 
+// mitra: implements reader::calls_read_runs
+#[test]
+fn calls_read_runs() {
+    play("reader::calls_read_runs", "says", says);
+}
+
+// mitra: implements reader::failures_first_runs
+#[test]
+fn failures_first_runs() {
+    play("reader::failures_first_runs", "says", says);
+}
+
+// mitra: implements checks::asserts_alike_runs
+#[test]
+fn asserts_alike_runs() {
+    play("checks::asserts_alike_runs", "asserts", asserts);
+}
+
 // mitra: implements reader::ties_view_runs
 #[test]
 fn ties_view_runs() {
