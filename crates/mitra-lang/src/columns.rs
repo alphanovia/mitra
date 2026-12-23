@@ -11,7 +11,13 @@
 //! to the system once a measured run of the system, agreeing with the
 //! model, took each of those cases. What is lent is taken by
 //! `assumed:path`: that the code takes the decisions the model does is
-//! itself assumed, until a review of the tie says so.
+//! itself assumed, until a review of the tie says so: explained then.
+//!
+//! So a proof counts here on its own, with no review of a tie and no
+//! run of the system (the user's go on finding 45 Y5, 2026-12-23). A test
+//! a promise also rests on never hides it: one `check` plays and finds
+//! true is one scenario, no more, and one only the system can run says
+//! nothing of the model.
 //!
 //! What the model computes also says which tests to run on the system:
 //! each case no measured run took, each counterexample (a regression
@@ -22,7 +28,8 @@
 use crate::agree::{self, Agreement};
 use crate::catalogue::{Ask, Code, A029, X017, X018, X019, X020, X022};
 use crate::evidence::Ledger;
-use crate::model::{Index, Item, Model, Path};
+use crate::judgement::Prop;
+use crate::model::{Index, Item, Model, Path, World};
 use crate::search::{self, Verdict};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -68,6 +75,8 @@ pub struct Column {
     pub cases: Option<Cases>,
     /// Lent to the system: every case of it measured, agreeing.
     pub lent: bool,
+    /// When lent, a run that took each case, as explain names it.
+    pub runs: Vec<Prop>,
 }
 
 /// What the model column gives explain.
@@ -82,15 +91,26 @@ pub struct Side {
     pub shown: usize,
 }
 
+/// A case of a function a measured run of the system took.
+#[derive(Clone, Debug)]
+pub(crate) struct Way {
+    pub function: String,
+    pub way: Vec<u32>,
+    /// Whether the system did there what the model does.
+    pub agrees: bool,
+    /// What the run gave, as the measurement's voice takes it.
+    pub ran: Prop,
+}
+
 /// The model column: the runs of `check` and `mc` over the model, the
 /// reviews of the model (`reviews`, places in the ledger), and the cases
-/// the system was measured on (`ways`: function, way, agreeing).
+/// the system was measured on (`ways`).
 pub(crate) fn side(
     model: &Model,
     index: &Index,
     ledger: &Ledger,
     reviews: &[usize],
-    ways: &[(String, Vec<u32>, bool)],
+    ways: &[Way],
     settings: &crate::explain::Settings,
 ) -> Side {
     let symbolic = &settings.agree.symbolic;
@@ -170,16 +190,26 @@ pub(crate) fn side(
         put(r.prop.clone(), s, format!("review by {}", r.by));
     }
     // Ensures: through what they are from, as the link is written.
-    let mut done: BTreeMap<Path, Said> = said.iter().map(|(k, (s, _))| (k.clone(), s.clone())).collect();
+    let known = Known {
+        index,
+        tests: tests(model, index, &agreed),
+        said: said.iter().map(|(k, (s, _))| (k.clone(), s.clone())).collect(),
+    };
+    let mut done = BTreeMap::new();
     for (at, item) in &index.items {
         if let Item::Ensure(e) = item {
             if e.from.is_empty() {
                 continue;
             }
-            let s = through(index, at, &mut done, &mut BTreeSet::new());
+            let s = known.through(at, &mut done, &mut BTreeSet::new());
             let names: Vec<String> = e.from.iter().map(|l| l.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ")).collect();
             let entry = said.entry(at.clone()).or_insert((Said::Unknown { why: String::new() }, vec![]));
             entry.1.push(format!("from {}", names.join(" or ")));
+            let left: BTreeSet<String> =
+                e.from.iter().flatten().filter(|p| known.tests.get(p) == Some(&Played::System)).map(|p| p.to_string()).collect();
+            if !left.is_empty() {
+                entry.1.push(format!("left to the system: {}", left.into_iter().collect::<Vec<_>>().join(", ")));
+            }
             entry.0 = stronger(&entry.0, &s);
         }
     }
@@ -189,11 +219,14 @@ pub(crate) fn side(
     for c in &report.cases {
         cases.entry(c.at.clone()).or_default().push(c);
     }
-    let agreeing: BTreeSet<(String, Vec<u32>)> = ways
-        .iter()
-        .filter(|(_, _, ok)| *ok)
-        .map(|(f, w, _)| (f.clone(), w.clone()))
-        .collect();
+    // A case one run took and another disagreed on is not agreed.
+    let mut agreeing: BTreeMap<(String, Vec<u32>), Prop> = BTreeMap::new();
+    for w in ways.iter().filter(|w| w.agrees) {
+        agreeing.entry((w.function.clone(), w.way.clone())).or_insert_with(|| w.ran.clone());
+    }
+    for w in ways.iter().filter(|w| !w.agrees) {
+        agreeing.remove(&(w.function.clone(), w.way.clone()));
+    }
     let mut columns = Vec::new();
     for (at, (s, by)) in said {
         let function = at.names.len() >= 3 && matches!(index.items.get(&at), Some(Item::Claim));
@@ -201,7 +234,7 @@ pub(crate) fn side(
         let counted = cases.get(&owner).filter(|_| function).map(|read| {
             let measured = read
                 .iter()
-                .filter(|c| agreeing.contains(&(owner.to_string(), c.way.clone())))
+                .filter(|c| agreeing.contains_key(&(owner.to_string(), c.way.clone())))
                 .count();
             Cases {
                 read: read.len(),
@@ -212,7 +245,14 @@ pub(crate) fn side(
         });
         let lent = s == Said::Proved
             && counted.as_ref().is_some_and(|c| c.whole && c.read > 0 && c.measured == c.read);
-        columns.push(Column { at, said: s, by, cases: counted, lent });
+        let runs = cases
+            .get(&owner)
+            .into_iter()
+            .flatten()
+            .filter(|_| lent)
+            .filter_map(|c| agreeing.get(&(owner.to_string(), c.way.clone())).cloned())
+            .collect();
+        columns.push(Column { at, said: s, by, cases: counted, lent, runs });
     }
     let mut asks = asks(model, index, &columns, &cases, &agreeing, symbolic);
     // An `as` no bound shows fits (A029): bound what it reads, or test
@@ -243,7 +283,7 @@ fn asks(
     index: &Index,
     columns: &[Column],
     cases: &BTreeMap<Path, Vec<&search::Case>>,
-    agreeing: &BTreeSet<(String, Vec<u32>)>,
+    agreeing: &BTreeMap<(String, Vec<u32>), Prop>,
     symbolic: &search::Settings,
 ) -> Vec<Ask> {
     let ask = |code: Code, at: &Path, message: String, line: String| Ask {
@@ -268,7 +308,7 @@ fn asks(
         }
         let names: Vec<String> = held.iter().map(|c| format!("`{}`", c.at.names.last().cloned().unwrap_or_default())).collect();
         for (k, c) in read.iter().enumerate() {
-            if agreeing.contains(&(f.to_string(), c.way.clone())) {
+            if agreeing.contains_key(&(f.to_string(), c.way.clone())) {
                 continue;
             }
             out.push(ask(
@@ -338,54 +378,156 @@ fn claim_of<'m>(model: &'m Model, at: &Path) -> Option<&'m crate::model::Claim> 
         .find(|cl| &cl.name == c)
 }
 
-/// What an ensure says through what it is from, as the link is written:
-/// proved when every piece of one list is, contradicted when every list
-/// holds a piece the model breaks.
-fn through(
-    index: &Index,
-    at: &Path,
-    done: &mut BTreeMap<Path, Said>,
-    on: &mut BTreeSet<Path>,
-) -> Said {
-    if let Some(s) = done.get(at).filter(|s| !matches!(s, Said::Unknown { .. })) {
-        return s.clone();
-    }
-    let Some(Item::Ensure(e)) = index.items.get(at) else {
-        return match done.get(at) {
-            Some(Said::Unknown { why }) if why.is_empty() => Said::Unknown { why: format!("`{at}` is not decided by a run of the model") },
-            Some(s) => s.clone(),
-            None => Said::Unknown { why: format!("`{at}` is not read by a run of the model: a promise of a function with no body, or said in words") },
+/// What `check` finds of a test of an `evals` block, played on the model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Played {
+    /// Every row of it true in the model: how many.
+    True(usize),
+    /// A row false in the model: which, and why.
+    False(String),
+    /// Not decided: why.
+    Unknown(String),
+    /// Only the system can run it: it plays a live world, or calls a
+    /// function with no body the model does not settle.
+    System,
+}
+
+/// Each test of the model, as `check` played it.
+fn tests(model: &Model, index: &Index, agreed: &[agree::Agreed]) -> BTreeMap<Path, Played> {
+    let mut out = BTreeMap::new();
+    for at in index.items.iter().filter(|(_, i)| matches!(i, Item::Test)).map(|(at, _)| at) {
+        let rows: Vec<&agree::Agreed> = agreed.iter().filter(|a| &a.at == at).collect();
+        let owner = at.names[..at.names.len().saturating_sub(1)].join("::");
+        let live = model
+            .parts
+            .iter()
+            .filter(|p| p.name == owner)
+            .flat_map(|p| &p.worlds)
+            .any(|(t, _, w)| at.names.last() == Some(t) && *w == World::Live);
+        let wrong = rows.iter().find_map(|a| match &a.agreement {
+            Agreement::Fails { at: point, .. } => Some(format!("{} is false at {}", a.against, point_text(point))),
+            Agreement::Wrong { why, .. } => Some(format!("{} {why}", a.against)),
+            Agreement::Uncalled { call, .. } => Some(format!("{}: the run never makes `{call}`", a.against)),
+            _ => None,
+        });
+        let open = rows.iter().find_map(|a| match &a.agreement {
+            Agreement::Unknown { why } => Some(why.clone()),
+            Agreement::Endless { .. } => Some("a loop never ends in it".to_string()),
+            _ => None,
+        });
+        let count = index.functions.get(&at.to_string()).map_or(0, |f| f.facts.len());
+        let played = match (wrong, open) {
+            (Some(why), _) => Played::False(why),
+            _ if live || rows.iter().any(|a| matches!(a.agreement, Agreement::Open { .. })) => Played::System,
+            (_, Some(why)) => Played::Unknown(why),
+            _ if rows.is_empty() => Played::Unknown("check played no row of it".to_string()),
+            _ => Played::True(count),
         };
-    };
-    if e.from.is_empty() || !on.insert(at.clone()) {
-        return Said::Unknown { why: format!("`{at}` is said in words only, or is from itself") };
+        out.insert(at.clone(), played);
     }
-    let mut best = Said::Unknown { why: String::new() };
-    let mut broken = 0;
-    for list in &e.from {
-        let read: Vec<Said> = list.iter().map(|p| through(index, p, done, on)).collect();
-        if let Some(c) = read.iter().find(|s| matches!(s, Said::Contradicted { .. })) {
-            broken += 1;
-            best = match best {
-                Said::Unknown { .. } => c.clone(),
-                b => b,
+    out
+}
+
+/// What the ensures are read from.
+struct Known<'a, 'm> {
+    index: &'a Index<'m>,
+    tests: BTreeMap<Path, Played>,
+    /// What the runs and the reviews say of each statement itself.
+    said: BTreeMap<Path, Said>,
+}
+
+impl Known<'_, '_> {
+    /// What one list of an ensure says: the weakest of its claims, rules,
+    /// requires and ensures. A test found true adds nothing to them and
+    /// takes nothing away, and one left to the system says nothing of the
+    /// model. A list of tests alone is true on their rows, never proved.
+    fn listed(&self, list: &[Path], done: &mut BTreeMap<Path, Said>, on: &mut BTreeSet<Path>) -> Said {
+        let mut weakest: Option<Said> = None;
+        let mut rows = 0;
+        for p in list {
+            let said = match self.tests.get(p) {
+                Some(Played::True(n)) => {
+                    rows += n;
+                    continue;
+                }
+                Some(Played::System) => continue,
+                Some(Played::False(why)) => Said::Contradicted { why: format!("the test `{p}` fails in the model: {why}") },
+                Some(Played::Unknown(why)) => Said::Unknown { why: format!("the test `{p}`: {why}") },
+                None => self.through(p, done, on),
             };
-            continue;
+            if matches!(said, Said::Contradicted { .. }) {
+                return said;
+            }
+            weakest = Some(match weakest {
+                Some(w) => weaker(&w, &said),
+                None => said,
+            });
         }
-        let weakest = read.iter().fold(Said::Proved, |w, s| weaker(&w, s));
-        best = stronger(&best, &weakest);
-    }
-    if broken > 0 && broken < e.from.len() && matches!(best, Said::Contradicted { .. }) {
-        best = Said::Unknown { why: format!("one way `{at}` is from is broken in the model") };
-    }
-    if let Said::Unknown { why } = &mut best {
-        if why.is_empty() {
-            *why = format!("nothing `{at}` is from is shown in the model");
+        match weakest {
+            Some(said) => said,
+            None if rows > 0 => Said::Read { paths: rows, why: "it rests on tests alone, each row one scenario".to_string() },
+            None => Said::Unknown { why: "it rests on tests only the system can run".to_string() },
         }
     }
-    on.remove(at);
-    done.insert(at.clone(), best.clone());
-    best
+
+    /// What a statement says; an ensure, through what it is from, as the
+    /// link is written: proved when every piece of one list is,
+    /// contradicted when every list holds a piece the model breaks. What
+    /// a review says of the ensure itself never hides a proof of it.
+    fn through(&self, at: &Path, done: &mut BTreeMap<Path, Said>, on: &mut BTreeSet<Path>) -> Said {
+        if let Some(s) = done.get(at) {
+            return s.clone();
+        }
+        let itself = self.said.get(at);
+        let e = match self.index.items.get(at) {
+            Some(Item::Ensure(e)) => e,
+            // A require that names an ensure is that ensure.
+            Some(Item::Require(r)) if itself.is_none_or(|s| matches!(s, Said::Unknown { .. })) => match &r.from {
+                crate::model::Source::Ensure(named) => return self.through(named, done, on),
+                crate::model::Source::Prose(_) => return Said::Unknown { why: format!("`{at}` is said in words only: the world must give it") },
+            },
+            _ => {
+                return match itself {
+                    Some(Said::Unknown { why }) if why.is_empty() => Said::Unknown { why: format!("`{at}` is not decided by a run of the model") },
+                    Some(s) => s.clone(),
+                    None => Said::Unknown { why: format!("`{at}` is not read by a run of the model: a promise of a function with no body, or said in words") },
+                }
+            }
+        };
+        if e.from.is_empty() || !on.insert(at.clone()) {
+            return itself
+                .cloned()
+                .unwrap_or_else(|| Said::Unknown { why: format!("`{at}` is said in words only, or is from itself") });
+        }
+        let mut best = Said::Unknown { why: String::new() };
+        let mut broken = 0;
+        for list in &e.from {
+            let said = self.listed(list, done, on);
+            if matches!(said, Said::Contradicted { .. }) {
+                broken += 1;
+                best = match best {
+                    Said::Unknown { .. } => said,
+                    b => b,
+                };
+                continue;
+            }
+            best = stronger(&best, &said);
+        }
+        if broken > 0 && broken < e.from.len() && matches!(best, Said::Contradicted { .. }) {
+            best = Said::Unknown { why: format!("one way `{at}` is from is broken in the model") };
+        }
+        if let Said::Unknown { why } = &mut best {
+            if why.is_empty() {
+                *why = format!("nothing `{at}` is from is shown in the model");
+            }
+        }
+        if let Some(s) = itself {
+            best = stronger(&best, s);
+        }
+        on.remove(at);
+        done.insert(at.clone(), best.clone());
+        best
+    }
 }
 
 /// How strong a verdict is, for one statement read several ways: a

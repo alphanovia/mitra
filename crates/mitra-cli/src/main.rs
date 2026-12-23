@@ -1445,6 +1445,13 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
             _ if assumed > 0 => said.push(format!("{assumed} only the model says")),
             _ => {}
         }
+        // Proved, and still not shown of the system: the two are apart.
+        let proved = |c: &mitra_lang::columns::Column| {
+            c.said == mitra_lang::columns::Said::Proved && v.prop == mitra_lang::judgement::Prop::Named(c.at.to_string())
+        };
+        if v.verdict == Verdict::Unsupported && e.model.columns.iter().any(proved) {
+            said.push("proved in the model".to_string());
+        }
         said.extend(voices);
         // A promise standing: how strong, and the first thing it lacks.
         let strength = e.strengths.iter().find(|s| v.prop == mitra_lang::judgement::Prop::Named(s.at.to_string()));

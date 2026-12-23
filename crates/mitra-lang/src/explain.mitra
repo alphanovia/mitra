@@ -145,9 +145,12 @@ subject explain {
     // Shown by tests/links.rs.
     ensure leaves_taken: "what only the model says is taken true once with no weight; a rule its proof shows, and a require that names an ensure, by Mitra's checker; an ensure's link by `assumed:link` until a review answers it"
         from (leaves_taken_runs);
-    // Shown by tests/model_column.rs (the user's A to I, 2026-12-05).
-    ensure model_column: "what Mitra's runs on the model say is kept in a column of its own and never moves the system's verdict, but for a claim the model proves, which counts for the system, as assumed, once a measured run agreeing with the model took each of its cases; and the model asks for the tests that would check the system matches it"
+    // Shown by tests/model_column.rs (the user's A to I, 2026-12-05, and
+    // their go on finding 45 Y5, 2026-12-23).
+    ensure model_column: "what Mitra's runs on the model say is kept in a column of its own, where a proof counts by itself, with no run of the system and no review; a test or a review beside a proof never hides it, and tests alone prove nothing"
         from (model_column_runs);
+    ensure lent: "a proof in the model counts for the system only once measured runs that agree with the model took each of its cases: assumed then, and explained once the ties of the function and of what it calls are reviewed; until then the model asks for the tests that are missing"
+        from (lent_runs);
     // Shown by tests/end_to_end.rs and tests/cli.rs (the user's A to E, 2026-12-06).
     ensure end_to_end: "a test of an evals block runs on the system when a test of the code tied to it measured each call of its whens in its world, its thens read on what the system gave, or printed its own rows; each test no such run took is asked for, first of all, and blocks when the project says so"
         from (end_to_end_runs);

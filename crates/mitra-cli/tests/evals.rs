@@ -602,6 +602,12 @@ fn model_column_runs() {
     play("explain::model_column_runs", "says", says);
 }
 
+// mitra: implements explain::lent_runs
+#[test]
+fn lent_runs() {
+    play("explain::lent_runs", "says", says);
+}
+
 // mitra: implements explain::all_asks_runs
 #[test]
 fn all_asks_runs() {

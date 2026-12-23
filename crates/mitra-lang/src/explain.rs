@@ -177,7 +177,7 @@ pub enum Source {
     Shows,
     /// A claim the model proves on every case of its function, each case
     /// taken by a measured run agreeing with the model (`PATH`): lent to
-    /// the system (the user's D).
+    /// the system (the user's D). A review of the ties lifts it.
     Lent,
 }
 
@@ -418,6 +418,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     side.asks.splice(0..0, tests_never);
     for c in side.columns.iter().filter(|c| c.lent) {
         given.take(Prop::Named(c.at.to_string()), true, 1, PATH, Source::Lent);
+        given.lent(c);
     }
     let Given {
         takings,
@@ -1035,7 +1036,7 @@ struct Given<'a, 'm> {
     /// Each measured run of a function with a body: the function, the
     /// way its own `if`s and `match`es went in the model's replay, and
     /// whether the system gave what the model does there.
-    ways: Vec<(String, Vec<u32>, bool)>,
+    ways: Vec<crate::columns::Way>,
     /// How many points an `all` of a claim is drawn at (`Settings::points`).
     points: usize,
     /// How a value is read through the claims of a function with no body.
@@ -1462,6 +1463,24 @@ impl Given<'_, '_> {
         }
     }
 
+    /// What lifts the assumption a lent claim rests on (`PATH`): the
+    /// runs that took each case, with the ties of its function and of
+    /// what that calls, give it. While no one reviewed one of those ties
+    /// only the model says it, and the claim stays assumed. A tie of the
+    /// function itself is needed: one of its part says how the type is
+    /// laid out, not how the function decides.
+    fn lent(&mut self, c: &crate::columns::Column) {
+        let Some((_, owner)) = c.at.names.split_last() else { return };
+        let owner = owner.join("::");
+        if !self.model.ties.iter().any(|t| t.item.to_string() == owner) {
+            return;
+        }
+        let mut through = self.reach(self.index.functions.get(&owner).and_then(|f| f.body.as_ref()));
+        through.insert(owner);
+        let pre = [c.runs.clone(), self.ties(&through)].concat();
+        self.write(format!("{}, each case measured, by its ties", c.at), pre, Prop::Named(c.at.to_string()));
+    }
+
     /// Each value the measurement gives or saw, against the claims of
     /// each record in it (finding 10b): a value the model says no one
     /// makes is said, never read as if it were one, by who gave it.
@@ -1636,8 +1655,10 @@ impl Given<'_, '_> {
             let expected = eval(&exact, &args, &call);
             // The way the model's run took through the function's own
             // `if`s and `match`es: the case of it this run measured.
-            let way = match (m.seen, function.body.is_some()) {
-                (true, true) => {
+            // Of a check that failed too: the system did not do there what
+            // the model does.
+            let way = match function.body.is_some() {
+                true => {
                     let logged = Exact {
                         log: crate::simulation::Log::kept(),
                         ..exact.clone()
@@ -1645,7 +1666,7 @@ impl Given<'_, '_> {
                     let _ = eval(&logged, &args, &call);
                     Some(logged.log.own_path())
                 }
-                _ => None,
+                false => None,
             };
             let shown = |v: &Value| format!("`{o} = {}`", print::value(v));
             let mut correct: Option<bool> = None;
@@ -1722,9 +1743,6 @@ impl Given<'_, '_> {
                     by: m.by.clone(),
                     count: m.count,
                 });
-            }
-            if let (Some(way), Some(c)) = (way, correct) {
-                self.ways.push((path.clone(), way, c));
             }
             // Each call the system made, as `then` lists it: one the
             // model's run does not make is against it (BDD step 2).
@@ -1862,6 +1880,16 @@ impl Given<'_, '_> {
                 self.take(ran.clone(), true, m.count, &m.by, Source::Measurement(i));
             }
             let ties = [vec![ran.clone()], ties, on].concat();
+            // Read once the calls the run made are: one the model does not
+            // make is against it.
+            if let (Some(way), Some(agrees)) = (way, correct) {
+                self.ways.push(crate::columns::Way {
+                    function: path.clone(),
+                    way,
+                    agrees,
+                    ran: ran.clone(),
+                });
+            }
             if let Some(value) = correct {
                 let prop = Prop::Correct {
                     function: path.clone(),

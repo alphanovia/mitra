@@ -444,8 +444,20 @@ So each statement gets two verdicts. The system's is the one above. The
 | reviewed | no run decides it, and a person who read it agrees |
 | unknown | no run decides it |
 
+A proof counts here by itself: it needs no run of the system and no
+review of a tie. In the list of verdicts, a proved claim the system was
+not measured on reads `unsupported … proved in the model`.
+
 An ensure with `from` is read through what it is from, as the link is
-written. A step claim is read over its steps.
+written, and a require that names an ensure is that ensure. A step claim
+is read over its steps. The tests an ensure is also from never hide a
+proof:
+
+| A test in `from` | In the model column |
+|---|---|
+| holds in the model | changes nothing: it is one scenario. An ensure from such tests alone is `read`, never `proved` |
+| fails in the model | the ensure is contradicted |
+| plays a live world, or needs what the model doesn't say | only the system can run it: the line says `left to the system: Timer::five`. An ensure from such tests alone is `unknown` |
 
 ```text
 proved       Sign::sign::bounded (system: assumed; check, mc; 3 of 3 cases measured on the system; lent to the system)
@@ -460,9 +472,20 @@ its own `if`s and `match`es. A claim the model proves lends itself to
 the system once a measured run of the system took **each** case of its
 function, giving what the model gives there. What is lent is taken by
 `assumed:path`: that the code decides as the model does is assumed,
-weighed as a link, until a review of the tie says so. A run that took a
-case and disagreed is a contradiction of the system, as always; a case
-no run took lends nothing.
+weighed as a link, until a review of the tie says so. So the system's
+verdict of a proved claim depends on both:
+
+| Cases measured, agreeing | Ties reviewed | System |
+|---|---|---|
+| not all | either | unsupported |
+| all | no | assumed |
+| all | yes | explained |
+
+The ties are the function's own and those of the functions its body
+calls: `review Sign::sign holds by "human:ana";`. A run that took a
+case and disagreed is a contradiction of the system, as always, and the
+case lends nothing, whatever other runs of it gave; nor does a case no
+run took.
 
 The model also says which tests to run on the system, after the reviews
 it asks for:

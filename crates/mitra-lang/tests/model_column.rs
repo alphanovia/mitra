@@ -115,6 +115,123 @@ fn a_proof_lends_to_the_system_once_each_case_is_measured_agreeing() {
     assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Unsupported);
 }
 
+fn sign_reviewed() -> Review {
+    Review {
+        prop: path("Sign::sign"),
+        from: None,
+        holds: true,
+        by: "human:ana".to_string(),
+        seeing: vec![],
+        pin: None,
+    }
+}
+
+/// Finding 45 Y5: the model's proof needs no review of a tie; the
+/// system's verdict needs every case measured and the tie reviewed.
+#[test]
+fn a_tie_review_is_for_the_system_only() {
+    let m = model(SIGN);
+    let all = || vec![signed(-5, -1), signed(0, 0), signed(7, 1)];
+    let of = |ms: Vec<Measurement>, rs: Vec<Review>| {
+        let e = explain(&m, &ledger(ms, rs), &Settings::default());
+        // Proved, whatever was measured or reviewed.
+        assert_eq!(column(&e, "Sign::sign::bounded").said, Said::Proved);
+        system(&e, "Sign::sign::bounded").clone()
+    };
+    // The tie alone reviewed, or a case not measured: not of the system.
+    assert_eq!(of(vec![], vec![sign_reviewed()]), Verdict::Unsupported);
+    assert_eq!(of(vec![signed(-5, -1), signed(7, 1)], vec![sign_reviewed()]), Verdict::Unsupported);
+    // Each case measured: assumed, then explained once the tie is reviewed.
+    assert!(matches!(of(all(), vec![]), Verdict::Assumed { .. }));
+    assert_eq!(of(all(), vec![sign_reviewed()]), Verdict::Explained);
+    // A review that says the tie does not hold lifts nothing.
+    let not = Review { holds: false, ..sign_reviewed() };
+    assert_ne!(of(all(), vec![not]), Verdict::Explained);
+    // One run of a case agrees, another does not: that case lends nothing,
+    // and nor when the other is a check that failed.
+    for seen in [true, false] {
+        let mut other = signed(8, if seen { 0 } else { 1 });
+        other.seen = seen;
+        let mut ms = all();
+        ms.push(other);
+        let e = explain(&m, &ledger(ms, vec![sign_reviewed()]), &Settings::default());
+        let c = column(&e, "Sign::sign::bounded");
+        assert!(!c.lent, "{seen}: {c:?}");
+        assert_eq!(c.cases.as_ref().map(|c| c.measured), Some(2));
+        assert_ne!(system(&e, "Sign::sign::bounded"), &Verdict::Explained);
+    }
+}
+
+/// What a claim's function calls is tied too: each of those ties is
+/// reviewed before the claim is explained.
+#[test]
+fn a_lent_claim_waits_for_the_ties_of_what_its_function_calls() {
+    let m = model(&SIGN.replace("subject Sign {", "subject Sign {
+    fn neg(n: integer) -> m: integer { 0 - n }").replace("{ 0 - 1 }", "{ Sign::neg(1) }"));
+    let m = mitra_lang::store::tied(&m, "tie Sign::neg at \"src/lib.rs/neg\";").unwrap().0;
+    let all = vec![signed(-5, -1), signed(0, 0), signed(7, 1)];
+    let neg = Review { prop: path("Sign::neg"), ..sign_reviewed() };
+    let e = explain(&m, &ledger(all.clone(), vec![sign_reviewed()]), &Settings::default());
+    assert!(matches!(system(&e, "Sign::sign::bounded"), Verdict::Assumed { .. }));
+    let e = explain(&m, &ledger(all, vec![sign_reviewed(), neg]), &Settings::default());
+    assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Explained);
+}
+
+/// A promise on a proved claim, and on what `also` adds.
+fn promised(also: &str, tests: &str) -> Model {
+    model(&SIGN.replace("subject Sign {", &format!("environment Clock {{ fn now() -> t: integer; }}
+subject Sign {{
+    ensure small: \"a sign is small\" from ({also});
+    ensure again: \"it stays small\" from (small);
+    evals runs {{ {tests} }}")))
+}
+const SEVEN: &str = "test seven { when let s = Sign::sign(7); then s == 1; }";
+
+/// Finding 45 Y5: a test beside a proof does not hide it.
+#[test]
+fn a_test_beside_a_proof_does_not_hide_it() {
+    let said = |also: &str, tests: &str| {
+        let e = explain(&promised(also, tests), &ledger(vec![], vec![]), &Settings::default());
+        // The model moves nothing of the system.
+        assert_eq!(system(&e, "Sign::small"), &Verdict::Unsupported);
+        assert_eq!(column(&e, "Sign::small").said, column(&e, "Sign::again").said);
+        column(&e, "Sign::small").clone()
+    };
+    // Its test holds in the model: proved, by the claim.
+    assert_eq!(said("sign::bounded, seven", SEVEN).said, Said::Proved);
+    // A test only the system can run is said, and is not of the model.
+    let live = "live Clock; test later { when let s = Sign::sign(Clock::now()); then s == 1; }";
+    let c = said("sign::bounded, later", live);
+    assert_eq!(c.said, Said::Proved);
+    assert!(c.by.contains(&"left to the system: Sign::later".to_string()), "{c:?}");
+    // Tests alone prove nothing: true on their rows, or not told.
+    assert!(matches!(said("seven", SEVEN).said, Said::Read { paths: 1, .. }));
+    assert!(matches!(said("later", live).said, Said::Unknown { .. }));
+    // A test that fails in the model breaks the promise there.
+    let wrong = SEVEN.replace("s == 1", "s == 0");
+    assert!(matches!(said("sign::bounded, seven", &wrong).said, Said::Contradicted { .. }));
+}
+
+/// Finding 45 Y5: nor does a review of the promise itself, nor a require
+/// that names it.
+#[test]
+fn a_review_or_a_require_does_not_hide_a_proof() {
+    let text = format!("{}subject Use {{
+    require small: Sign::small;
+    require calm: \"the world is calm\";
+    ensure near: \"it is near\" from (small);
+    ensure told: \"it is near when calm\" from (small, calm);
+}}
+", SIGN.replace("subject Sign {", "subject Sign {
+    ensure small: \"a sign is small\" from (sign::bounded);"));
+    let read = Review { prop: path("Sign::small"), ..sign_reviewed() };
+    let e = explain(&model(&text), &ledger(vec![], vec![read]), &Settings::default());
+    assert_eq!(column(&e, "Sign::small").said, Said::Proved);
+    assert_eq!(column(&e, "Use::near").said, Said::Proved);
+    // What the world must give, no run of the model shows.
+    assert!(matches!(column(&e, "Use::told").said, Said::Unknown { .. }));
+}
+
 #[test]
 fn a_model_broken_is_said_in_the_model_with_its_row() {
     let broken = SIGN.replace("s >= 0 - 1 &&", "s >= 0 &&");
