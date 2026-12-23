@@ -491,6 +491,10 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   depends on your tests, nor on your crate because of them.
 - A part is a struct, a contract a trait, a body a Rust function that
   gives the same result (integers are `BigInt`, checked).
+- A length is read as Rust's own `usize` where it is compared with
+  another length or a small whole number (`xs.is_empty()`, `xs.len() <
+  ys.len()`), narrowed (`i64::try_from(xs.len())`), or is a place
+  (`xs[xs.len() - 1]`). Anywhere else it is a `BigInt`, as an `integer`.
 - A record or enum of the model derives `Copy` when every value it
   holds is `Copy`, and `Eq` when every value is `Eq` (none of your
   types): a `Copy` value is read where it is, never cloned.

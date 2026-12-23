@@ -1414,6 +1414,86 @@ fn a_fold_moves_what_it_carries() {
     assert!(!lib.contains("l.clone()"), "{lib}");
 }
 
+/// A length compared, narrowed or read as a place is Rust's own `usize`,
+/// never a `BigInt` (the user's, 2026-12-23), and `is_empty()` with
+/// nothing, clippy clean; the facts hold what the model gives at the
+/// edges. Where a `usize` could wrap or an answer is known beforehand
+/// (`xs.len() - 2 < 1`, `0 <= xs.len()`), it stays a `BigInt`.
+#[test]
+fn a_length_is_a_number_of_rust() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lengths");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    std::fs::write(
+        project.join("m.mitra"),
+        "subject record Bag { items: [i64], name: [~char] }
+subject Small {
+    record { bags: [Bag] }
+    fn bare(self) -> b: bool { self.bags.len() < 1 }
+    fn held(self) -> b: bool { 0 < self.bags.len() && self.bags.len() >= 1 }
+    fn some(xs: [i64]) -> b: bool { xs.len() > 1 && xs.len() <= 5 && xs.len() != 3 } where {
+        fact ([7]) -> false;
+        fact ([7, 7]) -> true;
+        fact ([7, 7, 7]) -> false;
+    }
+    fn fits(b: Bag, most: i64) -> f: bool { i64::narrow(b.name.len()) <= most } where {
+        fact (Bag { items: [], name: \"abc\" }, 3) -> true;
+        fact (Bag { items: [], name: \"abc\" }, 2) -> false;
+    }
+    fn next(xs: [i64]) -> n: i64 { i64::narrow(xs.len() + 1) } where {
+        fact ([]) -> 1;
+        fact ([4, 4]) -> 3;
+    }
+    fn last(xs: [i64]) -> n: i64 { if xs.len() == 0 { 0 } else { xs[xs.len() - 1] } } where {
+        fact ([]) -> 0;
+        fact ([4, 5]) -> 5;
+    }
+    fn first(xs: [Bag], none: Bag) -> b: Bag { if xs.len() == 0 { none } else { xs[0] } }
+    fn ends(t: [~char], b: byte) -> e: bool { t.len() != 0 && t[t.len() - 1] == b }
+    fn less(xs: [i64], ys: [i64]) -> b: bool { xs.len() + 1 <= ys.len() } where {
+        fact ([1], [1]) -> false;
+        fact ([1], [1, 2]) -> true;
+    }
+}
+subject Large {
+    fn two_less(xs: [i64]) -> b: bool { xs.len() - 2 < 1 } where {
+        fact ([]) -> true;
+        fact ([1, 2, 3]) -> false;
+    }
+    fn known(xs: [i64]) -> b: bool { 0 <= xs.len() }
+    fn thrice(xs: [i64]) -> b: bool { xs.len() + xs.len() + xs.len() < 9 }
+    fn past(xs: [i64]) -> b: bool { 4294967296 < xs.len() }
+}
+",
+    )
+    .unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "m.mitra", "--out", "gen"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    let lib = std::fs::read_to_string(project.join("gen/src/lib.rs")).unwrap();
+    let written = |part: &str| {
+        let from = lib.find(&format!("impl {part} {{")).unwrap_or_else(|| panic!("{part}: {lib}"));
+        lib[from..].split("\n}\n").next().unwrap().to_string()
+    };
+    let small = written("Small");
+    assert!(!small.contains("BigInt"), "{small}");
+    for said in [
+        "self.bags.is_empty()",
+        "!self.bags.is_empty() && !self.bags.is_empty()",
+        "1 < xs.len() && xs.len() <= 5 && xs.len() != 3",
+        "i64::try_from(b.name.len())",
+        "i64::try_from(xs.len() + 1)",
+        "xs[xs.len() - 1]\n",
+        "xs[0].clone()",
+        "t.as_bytes()[t.len() - 1] == b",
+        "xs.len() < ys.len()",
+    ] {
+        assert!(small.contains(said), "{said}: {small}");
+    }
+    assert_eq!(written("Large").matches("BigInt::from(xs.len())").count(), 6, "{lib}");
+}
+
 /// A record made in place and called on is put in brackets (rustfmt
 /// refuses it bare in an `if`), `R { a, ..f(x) }` makes `f(x)` once,
 /// and a `Copy` part's `self` is copied, not cloned (ouivibe's 59, 61):

@@ -2443,6 +2443,9 @@ fn equal(cx: &mut Cx, a: &Expression<Op>, b: &Expression<Op>, negated: bool) -> 
         true => r(format!("!{}", it.at(UNARY).text), UNARY),
         false => it,
     };
+    if let Some(it) = lengths_compared(cx, a, if negated { "!=" } else { "==" }, b) {
+        return it;
+    }
     for (x, y) in [(a, b), (b, a)] {
         match x {
             Expression::Apply(Op::Truth(t), _) => {
@@ -2492,6 +2495,117 @@ fn empty(cx: &mut Cx, e: &Expression<Op>, negated: bool) -> R {
         true => r(format!("!{at}.is_empty()"), UNARY),
         false => r(format!("{at}.is_empty()"), POST),
     }
+}
+
+/// Whether `e` is made of lengths and small whole numbers added, so that
+/// Rust's own `usize` holds it whatever the lengths: how many lengths,
+/// and what is added to them. A list or a text is `isize::MAX` long at
+/// most; counted for a machine of 32 bits, so for one of 64 too.
+fn sized(e: &Expression<Op>) -> Option<(u64, u64)> {
+    let (lengths, more) = match e {
+        Expression::Apply(Op::Len, _) => (1, 0),
+        Expression::Apply(Op::Int(n), _) => (0, u64::from(u32::try_from(n).ok()?)),
+        Expression::Apply(Op::Add, args) => {
+            let [a, b] = &args[..] else { return None };
+            let ((la, ma), (lb, mb)) = (sized(&a.body)?, sized(&b.body)?);
+            (la + lb, ma + mb)
+        }
+        _ => return None,
+    };
+    let most = lengths * u64::from(i32::MAX.unsigned_abs()) + more;
+    (most <= u64::from(u32::MAX)).then_some((lengths, more))
+}
+
+/// `e`, which `sized` holds, as a `usize`.
+fn size(cx: &mut Cx, e: &Expression<Op>) -> R {
+    match e {
+        Expression::Apply(Op::Len, args) => r(format!("{}.len()", measured(cx, args)), POST),
+        Expression::Apply(Op::Int(n), _) => r(n.to_string(), POST),
+        Expression::Apply(Op::Add, args) if args.len() == 2 => {
+            let (a, b) = (size(cx, &args[0].body).at(ADD), size(cx, &args[1].body).at(ADD + 1));
+            r(format!("{} + {}", a.text, b.text), ADD)
+        }
+        _ => r(cx.no("a length that is none"), POST),
+    }
+}
+
+/// The list or the text whose length is read, where it is.
+fn measured(cx: &mut Cx, args: &[Arg<Op>]) -> String {
+    match args.first().and_then(|x| place(cx, &x.body)) {
+        Some(p) => p.at,
+        None => argr(cx, args, 0).at(POST).text,
+    }
+}
+
+/// `a op b` when a length is in it and `usize` holds both sides: compared
+/// as Rust's own numbers, not as `BigInt`s; with nothing, `is_empty()`
+/// (clippy's `len_zero`). `None` for any other, and for what is always
+/// true or always false (`0 <= xs.len()`), which clippy refuses of a
+/// `usize`.
+fn lengths_compared(cx: &mut Cx, a: &Expression<Op>, op: &str, b: &Expression<Op>) -> Option<R> {
+    let ((la, ma), (lb, mb)) = (sized(a)?, sized(b)?);
+    if la + lb == 0 {
+        return None;
+    }
+    let none = |lengths: u64, more: u64| lengths == 0 && more == 0;
+    if (op == "<=" && none(la, ma)) || (op == "<" && none(lb, mb)) {
+        return None;
+    }
+    let one = |lengths: u64, more: u64| lengths == 0 && more == 1;
+    let list = |e: &Expression<Op>| matches!(e, Expression::Apply(Op::Len, _));
+    let of = |e: &Expression<Op>| match e {
+        Expression::Apply(_, args) => args.first().map(|x| x.body.clone()),
+        Expression::Name(_) => None,
+    };
+    // The list compared with nothing, and whether it is to hold something.
+    let nothing = match op {
+        "==" | "!=" if list(a) && none(lb, mb) => Some((of(a)?, op == "!=")),
+        "==" | "!=" if list(b) && none(la, ma) => Some((of(b)?, op == "!=")),
+        "<" if list(a) && one(lb, mb) => Some((of(a)?, false)),
+        "<=" if list(a) && none(lb, mb) => Some((of(a)?, false)),
+        "<" if list(b) && none(la, ma) => Some((of(b)?, true)),
+        "<=" if list(b) && one(la, ma) => Some((of(b)?, true)),
+        _ => None,
+    };
+    if let Some((xs, holds)) = nothing {
+        return Some(empty(cx, &xs, holds));
+    }
+    // `x + 1 <= y` is `x < y` (clippy's `int_plus_one`).
+    let (a, op) = match (op, a) {
+        ("<=", Expression::Apply(Op::Add, two)) if sized(&two[1].body) == Some((0, 1)) => (&two[0].body, "<"),
+        ("<=", Expression::Apply(Op::Add, two)) if sized(&two[0].body) == Some((0, 1)) => (&two[1].body, "<"),
+        _ => (a, op),
+    };
+    let (x, y) = (size(cx, a), size(cx, b));
+    Some(r(format!("{} {op} {}", x.text, y.text), CMP))
+}
+
+/// `xs[i]` as Rust writes it, when `i` is a small whole number or a
+/// length less one: a place past the end, or before the start, panics as
+/// `at` does (what `usize` wraps to is past the end of any list). `None`
+/// for any other place, a `BigInt`.
+fn indexed(cx: &mut Cx, xs: &Expression<Op>, i: &Expression<Op>) -> Option<R> {
+    let at = place(cx, xs)?.at;
+    let (read, copied) = match type_of(cx, xs)? {
+        Type::Seq(t) => (at, cx.copied(&t)),
+        Type::Encoded(_) => (format!("{at}.as_bytes()"), true),
+        _ => return None,
+    };
+    let i = match i {
+        Expression::Apply(Op::Sub, two) if two.len() == 2 => {
+            let (from, less) = (sized(&two[0].body)?, sized(&two[1].body)?);
+            if from.0 == 0 || !matches!(less, (0, _) | (1, 0)) {
+                return None;
+            }
+            let (from, less) = (size(cx, &two[0].body).at(ADD), size(cx, &two[1].body).at(ADD + 1));
+            format!("{} - {}", from.text, less.text)
+        }
+        _ => {
+            sized(i)?;
+            size(cx, i).text
+        }
+    };
+    Some(r(format!("{read}[{i}]{}", if copied { "" } else { ".clone()" }), POST))
 }
 
 /// `lo <= x && x <= hi`, or `x < lo || x > hi` (`and` false), of machine
@@ -2546,6 +2660,11 @@ fn ranged(cx: &mut Cx, args: &[Arg<Op>], and: bool) -> Option<R> {
 /// `op` (the right side, and both of a comparison, where it binds as
 /// much).
 fn binary(cx: &mut Cx, args: &[Arg<Op>], op: &str, prec: u8) -> R {
+    if let (CMP, [a, b]) = (prec, args) {
+        if let Some(it) = lengths_compared(cx, &a.body, op, &b.body) {
+            return it;
+        }
+    }
     let left = if prec == CMP { prec + 1 } else { prec };
     let (l, rr) = match prec == CMP {
         true => (
@@ -3050,11 +3169,13 @@ fn rx(cx: &mut Cx, e: &Expression<Op>) -> R {
                 false => r(format!("vec![{}]", items.join(", ")), POST),
             }
         }
-        Op::Len => match args.first().and_then(|x| place(cx, &x.body)) {
-            Some(p) => r(format!("BigInt::from({}.len())", p.at), POST),
-            None => r(format!("BigInt::from({}.len())", argr(cx, args, 0).at(POST).text), POST),
-        },
+        Op::Len => r(format!("BigInt::from({}.len())", measured(cx, args)), POST),
         Op::Index => {
+            if let [xs, i] = &args[..] {
+                if let Some(it) = indexed(cx, &xs.body, &i.body) {
+                    return it;
+                }
+            }
             let xs = match args.first().and_then(|x| place(cx, &x.body)) {
                 Some(p) => p.borrowed(),
                 None => format!("&{}", argr(cx, args, 0).at(UNARY).text),
@@ -3205,7 +3326,14 @@ fn rx(cx: &mut Cx, e: &Expression<Op>) -> R {
         Op::Widen(Some(m)) => r(format!("{}::from({})", machine(m), a(cx, 0)), POST),
         // `x as T`: checked, never Rust's wrapping `as`.
         Op::As(None) => r(format!("BigInt::from({})", a(cx, 0)), POST),
-        Op::As(Some(m)) | Op::Narrow(m) => r(format!("{}::try_from({}).expect(\"a value past the range of {}\")", machine(m), a(cx, 0), machine(m)), POST),
+        Op::As(Some(m)) | Op::Narrow(m) => {
+            // A length goes from Rust's own number, not through a `BigInt`.
+            let it = match args.first().map(|x| &x.body) {
+                Some(n) if sized(n).is_some_and(|(lengths, _)| lengths > 0) => size(cx, n).text,
+                _ => a(cx, 0),
+            };
+            r(format!("{}::try_from({it}).expect(\"a value past the range of {}\")", machine(m), machine(m)), POST)
+        }
         Op::Within => r(cx.no("`within`"), POST),
         // A text's graphemes, each a `String` of one grapheme.
         Op::Decoded => r(format!("mitra_std::Decoded::decoded({})", a(cx, 0)), POST),
