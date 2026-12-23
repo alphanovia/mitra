@@ -346,3 +346,6 @@ review explain::correct::unmade_against holds by "agent:anthropic/opus-5.6/evals
 review explain::measured from (explain::correct::failed_where_model_gives, explain::correct::unmade_against, explain::measured_runs) holds by "agent:anthropic/opus-5.6/evals" at "21dc18";
 review blame::order from (blame::kind::in_order, blame::order_runs, blame::trusted_runs) holds by "agent:anthropic/opus-5.6/evals" at "953567";
 review model::prefix from (model::itself, model::prefix_runs) holds by "agent:anthropic/opus-5.6/evals" at "ae978e";
+// Read as a snippet in chat and agreed there (2026-12-23), written here
+// for them.
+review agree::ends from (agree::checked, agree::stops, agree::ends_runs) holds by "human:papadork" at "bbe4a3";
