@@ -218,7 +218,7 @@ fn a_claim_undecided_still_takes_what_the_run_gave() {
         rulings: vec![],
     };
     let e = explain(&m, &ledger, &Settings::default());
-    assert!(!e.findings.is_empty());
+    assert!(e.hints.iter().any(|h| h.code.to_string() == "X024"));
     assert!(!e
         .verdicts
         .iter()

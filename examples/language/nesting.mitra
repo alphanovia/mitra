@@ -46,7 +46,9 @@ subject Assistant {
         record { name: [~char], description: [~char] }
         // This part fulfils the contract: its methods, in the block.
         impl Callable {
-            fn call(self, input: [~char]) -> out: [~char];
+            fn call(self, input: [~char]) -> out: [~char] where {
+                claim answers: input == "" || out != "";
+            }
         }
         ensure described: "a tool is described by its name first" from (describe::named);
     }

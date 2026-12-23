@@ -40,7 +40,9 @@ subject Backlog {
         fact (Backlog { items: [] }, 1) -> Option::None;
     }
     // Each intent's id, after the prefix.
-    fn named(self, prefix: [~char]) -> ns: [[~char]];
+    fn named(self, prefix: [~char]) -> ns: [[~char]] where {
+        claim one_each: ns.len() == self.items.len();
+    }
 }
 
 // What the product earns by its level: a Copy enum, passed as a value.

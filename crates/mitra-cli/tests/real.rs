@@ -165,7 +165,7 @@ fn generate(p: &Project) -> Ending {
             let mut codes: Vec<String> = vec![];
             for line in text.lines() {
                 if let Some(c) = line.strip_prefix("error[").and_then(|l| l.split_once(']')).map(|(c, _)| c.to_string()) {
-                    if (c.starts_with('G') || c == "M043") && !codes.contains(&c) {
+                    if (c.starts_with('G') || c == "M043" || c == "M044") && !codes.contains(&c) {
                         codes.push(c);
                     }
                 }
@@ -200,9 +200,9 @@ fn ends() {
         ("product", Ending::TasksLeft(3)),
         ("semver", Ending::Refused(vec!["G011".into()])),
         ("tickets", Ending::Refused(vec!["G009".into()])),
-        ("assistant", Ending::Refused(vec!["M043".into(), "G009".into()])),
+        ("assistant", Ending::Refused(vec!["M043".into(), "M044".into(), "G009".into()])),
         ("factory", Ending::Refused(vec!["G010".into()])),
-        ("mitra", Ending::Refused(vec!["M043".into(), "G009".into(), "G004".into()])),
+        ("mitra", Ending::Refused(vec!["M043".into(), "M044".into(), "G009".into(), "G004".into()])),
     ];
     let mut wrong = vec![];
     for (name, want) in rows {
@@ -263,7 +263,7 @@ fn holds() {
     println!("mitra: given Dogfood::errors (#mitra) -> {e}");
     println!("mitra: given Dogfood::contradicted (#mitra) -> {c}");
     println!("mitra: given Dogfood::contradicted_in_model (#mitra) -> {m}");
-    let got = (e == 27, c == 0, m == 1);
+    let got = (e == 35, c == 0, m == 1);
     println!("mitra: row Dogfood::holds () -> ({}, {}, {})", got.0, got.1, got.2);
     assert_eq!(got, (true, true, true), "errors {e}, contradicted {c}, in the model {m}");
 }

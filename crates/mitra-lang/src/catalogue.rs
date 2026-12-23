@@ -122,6 +122,7 @@ pub const M040: Code = model(40);
 pub const M041: Code = model(41);
 pub const M042: Code = model(42);
 pub const M043: Code = model(43);
+pub const M044: Code = model(44);
 
 const fn agree(number: u16) -> Code {
     Code {
@@ -160,6 +161,8 @@ pub const A027: Code = agree(27);
 pub const A028: Code = agree(28);
 pub const A029: Code = agree(29);
 pub const A030: Code = agree(30);
+pub const A031: Code = agree(31);
+pub const A032: Code = agree(32);
 
 const fn evidence(number: u16) -> Code {
     Code {
@@ -208,6 +211,7 @@ pub const X020: Code = explain(20);
 pub const X021: Code = explain(21);
 pub const X022: Code = explain(22);
 pub const X023: Code = explain(23);
+pub const X024: Code = explain(24);
 
 const fn blame(number: u16) -> Code {
     Code {
@@ -406,6 +410,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(M041, "a `main` that is not a program's entry: its shape, its part or its body"),
     entry(M042, "two `main`s that would be programs of one name"),
     entry(M043, "a promise that rests on nothing"),
+    entry(M044, "a function the model says nothing of"),
     entry(A001, "a body that breaks a claim"),
     entry(A002, "a body that disagrees with a row"),
     entry(A003, "a row that breaks a claim"),
@@ -446,6 +451,8 @@ pub const CATALOGUE: &[Entry] = &[
     entry(A028, "a `use` that changes nothing"),
     entry(A029, "an `as` bounds do not show fits"),
     entry(A030, "a body with no value at some inputs, no claim reading it"),
+    entry(A031, "a test row the claims leave to the system"),
+    entry(A032, "claims of several functions no result keeps together"),
     entry(V001, "a measurement that names no input or output"),
     entry(V002, "a measurement through no tie"),
     entry(
@@ -502,6 +509,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(X021, "a test of an evals block never run on the system"),
     entry(X022, "an `as` no bound shows fits: a bound to write, a test past it"),
     entry(X023, "a promise that is not strong: what would make it stronger"),
+    entry(X024, "a measurement the claims of a function it goes through leave open"),
     entry(B001, "a conflict the model's claims alone hold"),
     entry(B002, "more diagnoses than blame looked for"),
     entry(B003, "a diagnosis a proof by cases may outlive"),

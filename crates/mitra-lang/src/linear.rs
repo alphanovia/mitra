@@ -329,7 +329,51 @@ pub fn holds(hypotheses: &[E], goal: &E) -> bool {
             sure(f, &mut known);
         }
     }
-    // Each equality gives one of its names in terms of the others.
+    goal = eliminated(goal, &mut known);
+    shown(&goal, &known)
+}
+
+/// Whether the facts cannot all be true, whatever the names free in them
+/// stand for: a sum of a few of them is false. False when not shown.
+pub fn clash(facts: &[E]) -> bool {
+    let mut reader = Reader { fresh: 0 };
+    let env = Env::new();
+    let mut known = Vec::new();
+    for f in facts {
+        match reader.fact(f, &env) {
+            Some(Fact::Known(false)) => return true,
+            Some(f) => sure(f, &mut known),
+            // One this cannot read is left out: it only weakens.
+            None => {}
+        }
+    }
+    eliminated(Fact::Known(false), &mut known);
+    let minus = -BigRational::from_integer(1.into());
+    known.iter().enumerate().any(|(i, (is, s))| {
+        // Two facts of an equality the others would have to break: each is
+        // `0 == 0` by now, or a number that is not 0.
+        if let Some(k) = s.constant() {
+            return match is {
+                Is::Zero => !k.is_zero(),
+                Is::AtLeastZero => k.is_negative(),
+                Is::AboveZero => !k.is_positive(),
+            };
+        }
+        // Not `s >= 0`: `-s > 0`.
+        let not = match is {
+            Is::Zero => return false,
+            Is::AtLeastZero => Is::AboveZero,
+            Is::AboveZero => Is::AtLeastZero,
+        };
+        let mut others = known.clone();
+        others.remove(i);
+        compared(&not, &s.clone().times(&minus), &others, 3, false, true)
+    })
+}
+
+/// Each equality known gives one of its names in terms of the others:
+/// that name put away in the rest, and in `goal`.
+fn eliminated(mut goal: Fact, known: &mut [(Is, Sum)]) -> Fact {
     let mut i = 0;
     while i < known.len() {
         let (is, s) = known[i].clone();
@@ -353,7 +397,7 @@ pub fn holds(hypotheses: &[E], goal: &E) -> bool {
         }
         i += 1;
     }
-    shown(&goal, &known)
+    goal
 }
 
 fn shown(goal: &Fact, known: &[(Is, Sum)]) -> bool {

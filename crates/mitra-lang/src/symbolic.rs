@@ -437,6 +437,10 @@ pub struct Settings {
     /// Where the values tried for a number come from (the user's S11: a
     /// seam, `Domain`).
     pub values: Values,
+    /// How many calls deep the promises are read of the calls promises
+    /// make (a law over two functions): 0, only those of the calls the
+    /// run makes. Reading fewer rules out fewer paths, never a wrong one.
+    pub within: usize,
 }
 
 impl Default for Settings {
@@ -447,6 +451,7 @@ impl Default for Settings {
             spread: 0,
             order: Order::Depth,
             values: Values::Near,
+            within: 0,
         }
     }
 }
@@ -674,7 +679,7 @@ pub fn explore<T: Clone>(
                 }
                 None => Err(Fault::Op(Undefined::Split(id))),
             },
-            outcome => match promises(calls, &handle) {
+            outcome => match promises(calls, &handle, settings.within) {
                 Err(Err(split)) => Err(split),
                 Err(Ok(_)) => Err(Fault::Stuck),
                 Ok(broken) => {
@@ -798,8 +803,21 @@ fn broken_now(calls: &Arc<Calls>, handle: &Handle) -> Option<String> {
 /// The first claim of a function with no body that the run's opaque
 /// calls break, by its path; `Err` with the outcome when reading them
 /// needs a split.
-fn promises(calls: &Arc<Calls>, handle: &Handle) -> Result<Option<String>, Exactly> {
-    let called = called_in(handle);
+fn promises(calls: &Arc<Calls>, handle: &Handle, within: usize) -> Result<Option<String>, Exactly> {
+    let mut read = 0;
+    for _ in 0..=within {
+        // Those made since, by the promises just read.
+        let called = called_in(handle).split_off(read);
+        read += called.len();
+        if let Some(broken) = promises_of(calls, handle, called)? {
+            return Ok(Some(broken));
+        }
+    }
+    Ok(None)
+}
+
+/// `promises`, of the calls `called`.
+fn promises_of(calls: &Arc<Calls>, handle: &Handle, called: Vec<(u32, Origin)>) -> Result<Option<String>, Exactly> {
     for (id, origin) in called {
         let Origin::Call(f, args) = origin else { continue };
         let Some(callee) = calls.get(&f) else { continue };

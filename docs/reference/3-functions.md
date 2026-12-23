@@ -13,6 +13,11 @@ With no body, it is **opaque**: the model does not say how it works,
 only what is claimed of it. The world often works this way: how the
 sun shines, how an LLM answers.
 
+A function of a subject needs one or the other: a body, or a `where`
+body that says something of it. With neither, the model says nothing of
+it, and that is an error, [M044](codes/M044.md). Only a function of an
+environment may stand bare, since the world answers it.
+
 With a body, Mitra can run it:
 
 ```mitra
@@ -126,7 +131,7 @@ test says the same with `then once Disk::write(_, "hello");`.
 
 A fact is one run of the model, in the world it states: everything it
 states is used, and on a function with a body it holds or fails, never
-unknown. So is each row of an evals test. It fails when:
+unknown. It fails when:
 
 - the body gives another value (A002);
 - the run calls a function with no body that has no value there: not
@@ -143,6 +148,14 @@ unknown. So is each row of an evals test. It fails when:
 finding[A014]: fact 0: fails: no value for `Disk::big(3)`: the run calls it, and nothing gives it there; give it in the row (`given Disk::big(3) -> …`), or give `Disk::big` a body
 finding[A015]: fact 0: `Disk::small(3)` is given but never called: the run calls `Disk::big(3)`
 ```
+
+A row of an evals test is one run too, and fails the same ways, but it
+only checks the model. When its run calls a function with no body that
+no `given` answers, the claims of that function decide: the row holds
+when they force what it expects, and fails when they refuse it (A017).
+When they allow both, the row is **left to the system**, a hint
+([A031](codes/A031.md)), and the test tied to it decides. A `stub`
+answers only what the givens say, so there a missing one is A014.
 
 An input known only in part, a record with `..`, is not one run: such a
 fact is read as a claim, and may be unknown (A007). A fact of a

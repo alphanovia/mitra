@@ -188,6 +188,7 @@ dependencies = [
  "mitra-lang",
  "mitra-rust-reader",
  "mitra-store",
+ "serde_json",
 ]
 
 [[package]]
@@ -212,6 +213,10 @@ dependencies = [
  "serde_json",
  "toml",
 ]
+
+[[package]]
+name = "mitra-git"
+version = "0.0.0"
 
 [[package]]
 name = "mitra-lang"

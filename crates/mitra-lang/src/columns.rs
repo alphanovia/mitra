@@ -127,7 +127,7 @@ pub(crate) fn side(
                 ),
             },
             Agreement::Wrong { why, .. } => Said::Contradicted { why: why.clone() },
-            Agreement::Unknown { why } => Said::Unknown { why: why.clone() },
+            Agreement::Unknown { why } | Agreement::Open { why } => Said::Unknown { why: why.clone() },
             Agreement::Endless { .. } => Said::Unknown { why: "a loop never ends at some point".to_string() },
             Agreement::Uncalled { .. } => continue,
         };

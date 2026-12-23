@@ -237,8 +237,9 @@ fn each_finding_is_given() {
     // A019, A020, A021: in tests/static_gaps.rs; A022 to A026 in
     // tests/dry_run.rs.
     // A027 in tests/partial_bodies.rs; A028 in tests/uses.rs; A029 in
-    // tests/casts.rs; A030 in tests/undefined_bodies.rs.
-    for code in ["A014", "A015", "A016", "A017", "A018", "A019", "A020", "A021", "A022", "A023", "A024", "A025", "A026", "A027", "A028", "A029", "A030"] {
+    // tests/casts.rs; A030 in tests/undefined_bodies.rs; A031 in
+    // tests/left_open.rs; A032 in tests/together.rs.
+    for code in ["A014", "A015", "A016", "A017", "A018", "A019", "A020", "A021", "A022", "A023", "A024", "A025", "A026", "A027", "A028", "A029", "A030", "A031", "A032"] {
         given.insert(code.to_string());
     }
     let listed = CATALOGUE

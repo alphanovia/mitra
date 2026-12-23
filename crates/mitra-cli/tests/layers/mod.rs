@@ -14,7 +14,7 @@ use mitra_lang::parse::{parse, parse_prop};
 use mitra_lang::print;
 use mitra_lang::simulation::{self, lies_in, Arithmetic, Bounds, Budget, Calls, Division, Exact, Numbers, Overflow, Ranges, Rational, Span, Type, Undefined, Value};
 use mitra_lang::store;
-use mitra_lang::structure::dangling;
+use mitra_lang::structure::{dangling, unsaid};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -70,6 +70,12 @@ pub fn structure_found(a: &[Value]) -> Value {
     texts(dangling(&good(text(&a[0]))).iter().map(|e| format!("{} {}", e.code, e.at)))
 }
 
+// mitra: implements Mitra::structure_unsaid
+/// The functions a model says nothing of, each with where it is.
+pub fn structure_unsaid(a: &[Value]) -> Value {
+    texts(unsaid(&good(text(&a[0]))).iter().map(|e| format!("{} {}", e.code, e.at)))
+}
+
 // mitra: implements Mitra::structure_carries
 /// How many promises the error on one of them says stand on it.
 pub fn structure_carries(a: &[Value]) -> Value {
@@ -98,6 +104,7 @@ pub fn agree_decides(a: &[Value]) -> Value {
     written(match one.agreement {
         Agreement::Holds => "holds",
         Agreement::Unknown { .. } | Agreement::Endless { .. } => "unknown",
+        Agreement::Open { .. } => "open",
         _ => "fails",
     })
 }

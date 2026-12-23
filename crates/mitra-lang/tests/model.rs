@@ -803,6 +803,8 @@ fn each_error_is_found() {
     given.push("M042".to_string());
     // M043, a promise that rests on nothing: the evals of `structure`.
     given.push("M043".to_string());
+    // M044, a function it says nothing of: in tests/left_open.rs.
+    given.push("M044".to_string());
     let listed = CATALOGUE
         .iter()
         .filter(|e| e.code.suit == Suit::Model && !e.retired);

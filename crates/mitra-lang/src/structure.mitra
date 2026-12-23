@@ -7,11 +7,20 @@
 // An environment's promise is no exception. The world cannot be proved, but
 // what is relied on can be claimed on its functions and measured there.
 
+//
+// A subject's function needs a body, which says how it works, or a `where`
+// body, which says what is so of what it gives. With neither the model
+// holds only its name and types, and no test or code can be checked
+// against it. The world's functions may stand bare: a test gives their
+// value, or runs them live.
+
 subject structure {
     ensure grounded: "each promise that rests on nothing is an error, an environment's like any other, whatever is built on it, and no other promise is"
         from (grounded_runs);
     ensure carried: "the error says how many promises stand on it, through any number of links"
         from (carried_runs);
+    ensure said: "each function of a subject with neither a body nor a `where` body is an error, a test that calls it is not enough, and no other function is"
+        from (said_runs);
 
     evals grounded_scenarios {
         live Mitra;
@@ -31,6 +40,27 @@ subject structure {
             ("subject a { ensure e: \"e\"; subject b { ensure f: \"f\"; } }", ["M043 a::e", "M043 a::b::f"])
         ] {
             when let got = Mitra::structure_found(m);
+            then got == want;
+        }
+    }
+
+    evals said_scenarios {
+        live Mitra;
+
+        test said_runs for (m: [~char], want: [[~char]]) in [
+            // Bare; an empty `where` body; only called by a test.
+            ("subject a { fn f(n: integer) -> r: integer; }", ["M044 a::f"]),
+            ("subject a { fn f(n: integer) -> r: integer where { } }", ["M044 a::f"]),
+            ("subject a { fn f(n: integer) -> r: integer; evals e { test t { when let r = a::f(1); then r == 2; } } }", ["M044 a::f"]),
+            // A body, part of a body, a claim, a fact.
+            ("subject a { fn f(n: integer) -> r: integer { n } }", []),
+            ("subject a { fn f(n: integer) -> r: integer { if n > 0 { 1 } else { _ } } }", []),
+            ("subject a { fn f(n: integer) -> r: integer where { claim c: r > n; } }", []),
+            ("subject a { fn f(n: integer) -> r: integer where { fact (1) -> 2; } }", []),
+            // Of the world.
+            ("environment w { fn f(n: integer) -> r: integer; }", [])
+        ] {
+            when let got = Mitra::structure_unsaid(m);
             then got == want;
         }
     }
@@ -60,6 +90,9 @@ environment Mitra {
     // The promises that rest on nothing in the model a text writes, each
     // its code and where it is.
     fn structure_found(m: [~char]) -> cs: [[~char]];
+    // The functions the model a text writes says nothing of, each its code
+    // and where it is.
+    fn structure_unsaid(m: [~char]) -> cs: [[~char]];
     // How many promises its error says stand on the one at `at`.
     fn structure_carries(m: [~char], at: [~char]) -> n: integer;
 }

@@ -68,20 +68,20 @@ fn the_world_and_contract_laws() {
 
 #[test]
 fn nothing_to_generate_against_is_refused() {
-    let p = planned("subject P {\n    fn f(x: integer) -> y: integer;\n}", &[]);
+    let p = planned("subject P {\n    fn f(x: integer) -> y: integer { if x > 0 { 1 } else { _ } }\n}", &[]);
     let refused: Vec<String> = p.refused.iter().map(|e| e.to_string()).collect();
     assert_eq!(
         refused,
-        ["error[G002]: `P::f` is to be generated, and nothing says what it gives: no claim, no fact, no law of a contract, no test of an evals block calls it; give it one, or tie it to code\n --> P::f"]
+        ["error[G002]: `P::f._1` is to be generated, and nothing says what it gives: no claim, no fact, no law of a contract, no test of an evals block calls it; give it one, or tie it to code\n --> P::f._1"]
     );
 }
 
 #[test]
 fn the_tests_of_evals_blocks_that_call_it_count() {
-    let text = "subject P {\n    fn f(x: integer) -> y: integer;\n    evals e {\n        test one {\n            when let y = P::f(1);\n            then y == 2;\n        }\n    }\n}";
+    let text = "subject P {\n    fn f(x: integer) -> y: integer where { claim some: y >= x; }\n    evals e {\n        test one {\n            when let y = P::f(1);\n            then y == 2;\n        }\n    }\n}";
     let p = planned(text, &[]);
     assert!(p.refused.is_empty(), "{:?}", p.refused.iter().map(|e| e.to_string()).collect::<Vec<_>>());
-    assert_eq!(p.steps.iter().find(|s| s.path == "P::f").unwrap().against, (0, 0, 0, 1));
+    assert_eq!(p.steps.iter().find(|s| s.path == "P::f").unwrap().against, (1, 0, 0, 1));
 }
 
 #[test]

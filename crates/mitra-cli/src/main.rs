@@ -44,7 +44,9 @@ use mitra_lang::{agree, parse, print};
 use mitra_rust_reader::reader;
 
 mod bodies;
+mod diff;
 mod json;
+mod plugin;
 mod stores;
 mod tasks;
 use mitra_rust_reader::run::{cargo_test, rust_files};
@@ -66,6 +68,9 @@ macro_rules! out {
     };
 }
 
+/// The commands that read a model.
+const COMMANDS: [&str; 9] = ["check", "explain", "asks", "blame", "mc", "search", "trace", "ties", "generate"];
+
 const USAGE: &str = "usage:
   mitra check MODEL [--points N] [--json FILE]
   mitra explain MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]... [--json FILE]
@@ -74,6 +79,7 @@ const USAGE: &str = "usage:
   mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
   mitra search MODEL [--keep-givens]
   mitra trace MODEL [--fn PATH]
+  mitra diff BEFORE AFTER
   mitra ties MODEL [--code DIR]... [--store FILE]... [--all | --missing]
   mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--crate KEY] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]...
 
@@ -99,11 +105,20 @@ const USAGE: &str = "usage:
   --clean    generate: delete the work folder and DIR, and start again
   --override generate: write the code of a function with a body instead of
              compiling it, as a task held to the body (`Part::*` for a part)
-  --compile  generate: give an overridden function back to its body";
+  --compile  generate: give an overridden function back to its body
+  BEFORE, AFTER  diff: what two runs of `mitra explain … --json FILE` wrote
+
+`mitra NAME …`, no command above, runs the program `mitra-NAME`, a plugin.";
 
 // mitra: implements cli::main
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Another program's command, and one that reads no model.
+    match args.split_first() {
+        Some((name, rest)) if plugin::named(name) => return plugin::run(name, rest),
+        Some((name, rest)) if name == "diff" => return diff::run(rest),
+        _ => {}
+    }
     // On a thread of 256 MiB: a model as deep as the budgets allow
     // (`parse::Settings::depth`, `simulation::Budget::depth`) fits.
     let ran = std::thread::Builder::new()
@@ -172,7 +187,7 @@ struct Given {
 fn arguments(args: &[String]) -> Result<Given, String> {
     let mut it = args.iter();
     let command = it.next().ok_or("no command")?.clone();
-    if !["check", "explain", "asks", "blame", "mc", "search", "trace", "ties", "generate"].contains(&command.as_str()) {
+    if !COMMANDS.contains(&command.as_str()) {
         return Err(format!("`{command}` is no command"));
     }
     let mut model: Option<PathBuf> = None;
@@ -499,12 +514,13 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         out!("{} errors: the model is not well formed", errors.len());
         return Ok(ExitCode::from(1));
     }
-    // The promises that rest on nothing (M043). The model can still be
+    // The promises that rest on nothing (M043), and the functions the
+    // model says nothing of (M044). The model can still be
     // read, so the command goes on; check and explain list them, generate
     // refuses them (its plan), and the others say how many there are.
-    let dangling = mitra_lang::structure::dangling(&model);
+    let dangling = mitra_lang::structure::incomplete(&model);
     if !dangling.is_empty() && !["check", "explain", "generate"].contains(&given.command.as_str()) {
-        out!("note: {}: `mitra check` lists them\n", rest_on_nothing(dangling.len()));
+        out!("note: {}: `mitra check` lists them\n", incomplete(&dangling));
     }
     if given.command == "trace" {
         let mut search = settings.search.clone();
@@ -1059,10 +1075,10 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     }
     if let Some(file) = &given.json {
         let errors: Vec<Error> = dangling.iter().chain(&refused).cloned().collect();
-        write_json(file, &json::explain(&shown, &e, &n, &ladder, &errors, &reader_findings))?;
+        write_json(file, &json::explain(&shown, &mitra_lang::print::statements(&model), &e, &n, &ladder, &errors, &reader_findings))?;
     }
     if given.command == "explain" && !dangling.is_empty() {
-        out!("the model is not well formed: {}", rest_on_nothing(dangling.len()));
+        out!("the model is not well formed: {}", incomplete(&dangling));
         return Ok(ExitCode::from(1));
     }
     // A blocking ask that stands: 3 (the user's C, 2026-12-06).
@@ -1081,11 +1097,19 @@ fn errors_out(errors: &[Error]) {
 }
 
 /// How many promises rest on nothing, said.
-fn rest_on_nothing(n: usize) -> String {
-    match n {
-        1 => "1 promise rests on nothing (M043)".to_string(),
-        n => format!("{n} promises rest on nothing (M043)"),
-    }
+fn incomplete(errors: &[Error]) -> String {
+    let of = |code| errors.iter().filter(|e| e.code == code).count();
+    let promises = match of(mitra_lang::catalogue::M043) {
+        0 => None,
+        1 => Some("1 promise rests on nothing (M043)".to_string()),
+        n => Some(format!("{n} promises rest on nothing (M043)")),
+    };
+    let functions = match of(mitra_lang::catalogue::M044) {
+        0 => None,
+        1 => Some("the model says nothing of 1 function (M044)".to_string()),
+        n => Some(format!("the model says nothing of {n} functions (M044)")),
+    };
+    promises.into_iter().chain(functions).collect::<Vec<_>>().join(", ")
 }
 
 fn findings_out(findings: &[Finding]) {
@@ -1170,8 +1194,53 @@ fn search_out(model: &Model, settings: &mitra_lang::search::Settings, given: &Gi
         };
         out!("{}::{}: {said}{excluded}", o.at, o.claim);
     }
+    // A function with no body: no run to read its claims on, so they are
+    // read against each other's.
+    let without = match (given.command.as_str(), &given.steps) {
+        ("mc", None) => mitra_lang::together::together(model, settings, given.only.as_deref()),
+        _ => vec![],
+    };
+    let mut apart = (0, 0, 0, 0);
+    for t in &without {
+        use mitra_lang::together::Said;
+        let said = match &t.said {
+            Said::Kept { inputs, with } => {
+                apart.0 += 1;
+                let with: Vec<String> = with.iter().map(|g| format!("`{g}`")).collect();
+                let with = match with.is_empty() {
+                    true => String::new(),
+                    false => format!(", read with those of {}", with.join(", ")),
+                };
+                match inputs {
+                    1 => format!("some result keeps its claims{with}"),
+                    n => format!("some result keeps its claims at each of the {n} inputs tried{with}"),
+                }
+            }
+            Said::Clash { call, .. } => {
+                apart.1 += 1;
+                format!("no result keeps its claims at `{call}`")
+            }
+            Said::Unknown { why } => {
+                apart.2 += 1;
+                format!("not told whether a result keeps its claims: {why}")
+            }
+            Said::Nothing => {
+                apart.3 += 1;
+                "nothing to check, the model says nothing of what it gives".to_string()
+            }
+        };
+        out!("{}: no body: {said}", t.at);
+    }
     out!("");
     findings_out(&report.findings);
+    findings_out(&without.iter().filter_map(|t| t.finding()).collect::<Vec<_>>());
+    if !without.is_empty() {
+        let (kept, clash, unknown, nothing) = apart;
+        out!(
+            "{} functions with no body, their results left to the system: claims kept together {kept}, never {clash}, not told {unknown}, no claims {nothing}",
+            without.len()
+        );
+    }
     out!(
         "{}: {} claims, {holds} hold, {read} hold on the paths read, {fails} fail, {unknown} unknown; {} paths",
         given.command,
@@ -1197,13 +1266,18 @@ fn check_out(model: &Model, settings: &agree::Settings, dangling: &[Error], json
         .iter()
         .filter(|a| a.agreement == agree::Agreement::Holds)
         .count();
-    let formed = match dangling.len() {
-        0 => "well formed".to_string(),
-        n => format!("not well formed, {}", rest_on_nothing(n)),
+    let open = agreed.iter().filter(|a| matches!(a.agreement, agree::Agreement::Open { .. })).count();
+    let formed = match dangling.is_empty() {
+        true => "well formed".to_string(),
+        false => format!("not well formed, {}", incomplete(dangling)),
     };
     out!(
-        "check: {formed}; agree: {} comparisons, {holds} hold, {} findings",
+        "check: {formed}; agree: {} comparisons, {holds} hold, {}{} findings",
         agreed.len(),
+        match open {
+            0 => String::new(),
+            n => format!("{n} left to the system, "),
+        },
         findings.len()
     );
     // The promises no evals can make strong, said once (the user's
@@ -1213,7 +1287,7 @@ fn check_out(model: &Model, settings: &agree::Settings, dangling: &[Error], json
         out!("{none} of {all} promises rest on no evals, so none of them can be strong: `mitra asks` writes a first scenario for each");
     }
     if let Some((file, name)) = json {
-        write_json(file, &json::check(name, agreed.len(), holds, dangling, &findings))?;
+        write_json(file, &json::check(name, agreed.len(), holds, open, dangling, &findings))?;
     }
     Ok(match dangling.is_empty() {
         true => ExitCode::SUCCESS,

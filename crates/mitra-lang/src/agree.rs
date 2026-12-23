@@ -17,7 +17,7 @@
 //! It reads a model `check` accepts: on another, it compares nothing.
 
 use crate::catalogue::{
-    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A007, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028, A029, A030,
+    Code, Finding, Hint, A022, A023, A001, A002, A003, A004, A005, A007, A010, A011, A012, A013, A014, A015, A016, A017, A018, A019, A020, A021, A026, A027, A028, A029, A030, A031,
 };
 use crate::expression::{eval, Arg, Expression, Fault};
 use crate::model::{calls, contract_claims, Function, Index, Model, Path};
@@ -109,6 +109,12 @@ pub enum Agreement {
     Endless {
         at: Vec<(String, Value)>,
         fault: Undefined,
+    },
+    /// A row of a test the claims and facts of the functions with no body
+    /// it calls neither force nor refuse (the user's B, 2026-12-23): the
+    /// system decides it. Why, as said after the row's name.
+    Open {
+        why: String,
     },
     /// A row that fails for a reason of its own (finding 39 B): its
     /// code, and why, as said after the row's name.
@@ -731,13 +737,45 @@ impl<'m> Reading<'m> {
                         continue;
                     }
                 }
+                // The run stopped at a function with no body: what its
+                // claims allow it to give decides the row (the user's B,
+                // 2026-12-23).
+                let one_run = e.takes.iter().all(crate::simulation::known);
+                let stopped = match (&ran, &e.gives) {
+                    (Err(Fault::Op(Undefined::Unknown(g))), Some(expected))
+                        if one_run && self.functions.contains_key(g.as_str()) && !crate::holes::is_hole(g) =>
+                    {
+                        Some(self.allowed(&self.in_world(&e.given).calls, body, row, expected))
+                    }
+                    _ => None,
+                };
+                // Not where a stand-in plays the world: it answers what the
+                // givens say, so the test must give it.
+                let halted = e.origin.is_some()
+                    && matches!(&ran, Err(Fault::Op(Undefined::Unknown(g))) if self.functions.contains_key(g.as_str())
+                        && !matches!(self.world_of(at, g), Some(crate::model::World::Stub | crate::model::World::Replay(_))));
+                // A test it stopped may make the call, or keep the route,
+                // past there: the system says.
+                let past = |agreement: Agreement| match agreement {
+                    Agreement::Holds => Agreement::Holds,
+                    _ if halted => Agreement::Open {
+                        why: format!("the run stops before it, at {}", last_call(&exact.log)),
+                    },
+                    agreement => agreement,
+                };
                 for (call, agreement) in calls_made(&exact.log, &e.effects) {
-                    push(format!("{}: the call `{call}`", e.named(i)), agreement);
+                    push(format!("{}: the call `{call}`", e.named(i)), past(agreement));
                 }
                 for (route, agreement) in routes_kept(&exact, &e.effects) {
-                    push(format!("{}: the route `{route}`", e.named(i)), agreement);
+                    push(format!("{}: the route `{route}`", e.named(i)), past(agreement));
                 }
-                for (_, agreement) in self.givens_used(at, &exact.log, &e.given) {
+                let mut made = exact.log.calls();
+                for call in stopped.iter().flat_map(|s| s.made.clone()) {
+                    if !made.contains(&call) {
+                        made.push(call);
+                    }
+                }
+                for (_, agreement) in self.givens_used(at, &made, &e.given) {
                     push(e.named(i), agreement);
                 }
                 for agreement in self.givens_kept(&e.given) {
@@ -746,8 +784,46 @@ impl<'m> Reading<'m> {
                 let Some(expected) = &e.gives else {
                     continue;
                 };
-                let one_run = e.takes.iter().all(crate::simulation::known);
                 let here = at.to_string();
+                if let Some(allowed) = stopped {
+                    let call = last_call(&exact.log);
+                    let agreement = match allowed.gives {
+                        Gives::Expected => {
+                            *self.last_given.borrow_mut() = allowed.claims.into_iter().collect();
+                            Some(Agreement::Holds)
+                        }
+                        Gives::Other => {
+                            let (claims, keep) = match allowed.claims.len() {
+                                1 => ("claim", "keeps"),
+                                _ => ("claims", "keep"),
+                            };
+                            Some(Agreement::Wrong {
+                                code: A017,
+                                why: match allowed.claims.is_empty() {
+                                    true => format!("fails: whatever {call} gives, the run never gives {}", print::value(expected)),
+                                    false => format!(
+                                        "fails: {call} has no value here, and the {claims} {} {keep} the run from giving {}",
+                                        given_names(&allowed.claims),
+                                        print::value(expected)
+                                    ),
+                                },
+                            })
+                        }
+                        // A fact says what is so: one the claims do not
+                        // force lacks what its run needs (A014).
+                        Gives::Either if !halted => None,
+                        Gives::Either => Some(Agreement::Open {
+                            why: match allowed.claims.is_empty() {
+                                true => format!("nothing in the model says what {call} gives"),
+                                false => format!("the claims {} do not settle what {call} gives", given_names(&allowed.claims)),
+                            },
+                        }),
+                    };
+                    if let Some(agreement) = agreement {
+                        push(e.named(i), agreement);
+                        continue;
+                    }
+                }
                 // A partial body: the row holds when some values of its
                 // `_` give it (the user's topic 2, D).
                 if matches!(&ran, Err(Fault::Op(Undefined::Unknown(g))) if crate::holes::is_hole(g)) && one_run {
@@ -768,15 +844,7 @@ impl<'m> Reading<'m> {
                     push(e.named(i), agreement);
                     continue;
                 }
-                let agreement = self.run_against(ran, expected, row, &exact.log, one_run, Some(&here), || {
-                    let bounds = row
-                        .iter()
-                        .map(|(n, v)| (n.clone(), Bounds::exactly(v)))
-                        .collect();
-                    self.library.read();
-                    let b = self.by_bounds(&bounds, body);
-                    (b, self.library.read())
-                });
+                let agreement = self.run_against(ran, expected, row, &exact.log, one_run, Some(&here));
                 push(e.named(i), agreement);
             }
         }
@@ -2054,8 +2122,7 @@ impl<'m> Reading<'m> {
 
     /// What one run of a row says, against the value it expects
     /// (finding 39 B): holds or fails, never unknown, unless it is not
-    /// one run (an input known only in part). `bounds`, what the body
-    /// gives by bounds at its point and the promises they read.
+    /// one run (an input known only in part).
     fn run_against(
         &self,
         ran: Result<Value, Fault<Undefined>>,
@@ -2064,7 +2131,6 @@ impl<'m> Reading<'m> {
         log: &crate::simulation::Log,
         one_run: bool,
         here: Option<&str>,
-        bounds: impl FnOnce() -> (Option<Bounds>, BTreeSet<String>),
     ) -> Agreement {
         match ran {
             Ok(v) => match matches(&v, expected) {
@@ -2102,22 +2168,6 @@ impl<'m> Reading<'m> {
                     .rev()
                     .find(|(h, _)| *h == g)
                     .map_or(format!("{g}(…)"), |(h, at)| format!("{h}{}", print::values(&at)));
-                let (b, read) = bounds();
-                if b.is_some_and(|b| !crate::simulation::lies_in(expected, &b.span)) {
-                    let read: Vec<String> = read.iter().map(|p| format!("`{p}`")).collect();
-                    let (claims, keep) = match read.len() {
-                        1 => ("claim", "keeps"),
-                        _ => ("claims", "keep"),
-                    };
-                    return Agreement::Wrong {
-                        code: A017,
-                        why: format!(
-                            "fails: `{call}` has no value here, and the {claims} {} {keep} the run from giving {}",
-                            read.join(", "),
-                            print::value(expected)
-                        ),
-                    };
-                }
                 Agreement::Wrong {
                     code: A014,
                     why: format!(
@@ -2167,6 +2217,75 @@ impl<'m> Reading<'m> {
         named: &mut BTreeMap<String, String>,
         facts: &mut Vec<Expression<Op>>,
     ) -> Expression<Op> {
+        let mut said = Vec::new();
+        let e = self.calls_said(e, named, &mut said);
+        facts.extend(said.into_iter().map(|(_, holds)| holds));
+        e
+    }
+
+    /// `calls_named`, each fact with the path of the claim it is.
+    fn calls_said(
+        &self,
+        e: &Expression<Op>,
+        named: &mut BTreeMap<String, String>,
+        facts: &mut Vec<(String, Expression<Op>)>,
+    ) -> Expression<Op> {
+        let mut calls = Vec::new();
+        let e = self.apart(e, named, &mut calls);
+        // The calls a claim reads are named too: a law over two functions
+        // relates their two calls. Four calls deep: one over a function at
+        // another input, `r <= f(n + 1)`, never ends.
+        for _ in 0..4 {
+            for (call, n) in std::mem::take(&mut calls) {
+                let Expression::Apply(Op::Call(f, _), args) = &call else { continue };
+                let Some(g) = self.functions.get(f.as_str()) else { continue };
+                if let Some((q, range)) = &g.ranges.gives {
+                    facts.push((format!("{f} -> {q}: {range}"), in_range(&n, range)));
+                }
+                for c in &g.claims {
+                    // Each input apart first, then its argument, then the result.
+                    let mut holds = c.holds.clone();
+                    for (i, (p, _)) in g.takes.iter().enumerate() {
+                        holds = crate::expression::substitute(&holds, p, &Expression::Name(format!("{p}#call#{i}")));
+                    }
+                    holds = crate::expression::substitute(&holds, &g.gives.0, &Expression::Name(n.clone()));
+                    for (i, ((p, _), a)) in g.takes.iter().zip(args).enumerate() {
+                        holds = crate::expression::substitute(&holds, &format!("{p}#call#{i}"), &a.body);
+                    }
+                    facts.push((format!("{f}::{}", c.name), self.apart(&holds, named, &mut calls)));
+                }
+            }
+        }
+        e
+    }
+
+    /// `e` with what has a value whatever its names worked out, under its
+    /// `&&` and `||`: `c <= 50 || 0 > 3` is `c <= 50`.
+    fn worked(&self, e: &Expression<Op>) -> Expression<Op> {
+        if let Ok(Value::Truth(b)) = eval(&self.exact, &BTreeMap::new(), e) {
+            return Expression::Apply(Op::Truth(b), vec![]);
+        }
+        let Expression::Apply(op @ (Op::And | Op::Or), args) = e else { return e.clone() };
+        // `true && b` and `false || b` are `b`; the other of each is itself.
+        let idle = Expression::Apply(Op::Truth(*op == Op::And), vec![]);
+        let ends = Expression::Apply(Op::Truth(*op == Op::Or), vec![]);
+        let sides: Vec<Expression<Op>> = args.iter().map(|a| self.worked(&a.body)).filter(|a| *a != idle).collect();
+        match sides.as_slice() {
+            // A side read only where the other lets it: the first decides.
+            [first, ..] if *first == ends => ends,
+            [one] => one.clone(),
+            _ => Expression::Apply(op.clone(), sides.into_iter().map(plain).collect()),
+        }
+    }
+
+    /// `e` with each call of a function with no body and claims named
+    /// apart, the calls not named before added to `calls`.
+    fn apart(
+        &self,
+        e: &Expression<Op>,
+        named: &mut BTreeMap<String, String>,
+        calls: &mut Vec<(Expression<Op>, String)>,
+    ) -> Expression<Op> {
         let Expression::Apply(op, args) = e else {
             return e.clone();
         };
@@ -2174,20 +2293,20 @@ impl<'m> Reading<'m> {
             .iter()
             .map(|a| Arg {
                 binds: a.binds.clone(),
-                body: self.calls_named(&a.body, named, facts),
+                body: self.apart(&a.body, named, calls),
             })
             .collect();
-        let callee = match op {
+        let claimed = match op {
             Op::Call(f, _) if args.iter().all(|a| a.binds.is_empty()) => self
                 .functions
                 .get(f.as_str())
-                .filter(|g| g.body.is_none() && !g.claims.is_empty() && g.takes.len() == args.len()),
-            _ => None,
+                .is_some_and(|g| g.body.is_none() && !g.claims.is_empty() && g.takes.len() == args.len()),
+            _ => false,
         };
         let call = Expression::Apply(op.clone(), args);
-        let Some(g) = callee else {
+        if !claimed {
             return call;
-        };
+        }
         // By what it reads, not where it is written.
         let key = crate::print::sim(&call);
         if let Some(n) = named.get(&key) {
@@ -2195,24 +2314,7 @@ impl<'m> Reading<'m> {
         }
         let n = format!("__call{}", named.len());
         named.insert(key, n.clone());
-        let Expression::Apply(_, args) = &call else {
-            return call;
-        };
-        for c in &g.claims {
-            // Each input apart first, then its argument, then the result.
-            let mut holds = c.holds.clone();
-            for (i, (p, _)) in g.takes.iter().enumerate() {
-                holds = crate::expression::substitute(&holds, p, &Expression::Name(format!("{p}#call#{i}")));
-            }
-            holds = crate::expression::substitute(&holds, &g.gives.0, &Expression::Name(n.clone()));
-            for (i, ((p, _), a)) in g.takes.iter().zip(args).enumerate() {
-                holds = crate::expression::substitute(&holds, &format!("{p}#call#{i}"), &a.body);
-            }
-            // The calls it reads named too: a law over two functions
-            // relates their two calls.
-            let holds = self.calls_named(&holds, named, facts);
-            facts.push(holds);
-        }
+        calls.push((call, n.clone()));
         Expression::Name(n)
     }
 
@@ -2349,13 +2451,86 @@ impl<'m> Reading<'m> {
         self.worlds.get(&(at.to_string(), env.to_string()))
     }
 
+    /// What `body` can give at `row`, each function with no body giving
+    /// any value its claims allow: on symbolic runs, and where those only
+    /// sampled a number, by bounds and as linear facts.
+    fn allowed(&self, calls: &Arc<Calls>, body: &Expression<Op>, row: &[(String, Value)], expected: &Value) -> Allowed {
+        let values: BTreeMap<String, Value> = row.iter().cloned().collect();
+        let explored = crate::symbolic::explore(calls, &vec![], &self.settings.symbolic.symbolic, &|exact: &Exact, _| eval(exact, &values, body));
+        let mut whole = !explored.cut && explored.stuck.is_empty();
+        let (mut can, mut may_not) = (false, false);
+        let (mut claims, mut made) = (BTreeSet::new(), vec![]);
+        for p in &explored.paths {
+            let opaque = p.trace.iter().filter(|c| !c.body).map(|c| c.made.clone());
+            made.extend(opaque);
+            whole &= !p.sampled;
+            if let Some(why) = &p.excluded {
+                // Ruled out by a claim read false, not by one not read.
+                whole &= !why.contains("has no value");
+                continue;
+            }
+            match &p.outcome {
+                Ok(v) => match matches(&explored.filled(p, v), expected) {
+                    Ok(true) => can = true,
+                    Ok(false) => may_not = true,
+                    Err(_) => (can, may_not) = (true, true),
+                },
+                Err(Fault::Op(Undefined::Unknown(_) | Undefined::Budget(_))) => whole = false,
+                // No value there: not what the row expects.
+                Err(_) => may_not = true,
+            }
+        }
+        for (g, _) in &made {
+            if let Some(f) = self.functions.get(g.as_str()) {
+                claims.extend(f.claims.iter().map(|c| format!("{g}::{}", c.name)));
+            }
+        }
+        let gives = match (can, may_not) {
+            (true, true) => Gives::Either,
+            (true, false) if whole => Gives::Expected,
+            (false, _) if whole => Gives::Other,
+            // No run tried shows both: some values were only sampled.
+            _ => match self.by_claims(calls, body, row, expected) {
+                Some(true) if !may_not => Gives::Expected,
+                Some(false) if !can => Gives::Other,
+                _ => Gives::Either,
+            },
+        };
+        Allowed { gives, claims, made }
+    }
+
+    /// Whether `body` gives `expected` at `row` whatever the claims allow
+    /// (`Some(true)`), or never (`Some(false)`): by bounds, then as linear
+    /// facts.
+    fn by_claims(&self, calls: &Arc<Calls>, body: &Expression<Op>, row: &[(String, Value)], expected: &Value) -> Option<bool> {
+        let bounds: BTreeMap<String, Bounds> = row.iter().map(|(n, v)| (n.clone(), Bounds::exactly(v))).collect();
+        if let Ok(b) = eval(&Ranges { calls: calls.clone() }, &bounds, body) {
+            if !b.may_fault {
+                if !crate::simulation::lies_in(expected, &b.span) {
+                    return Some(false);
+                }
+                if let (Some(yes), Value::Truth(want)) = (b.surely(), expected) {
+                    return Some(yes == *want);
+                }
+            }
+        }
+        let Value::Truth(want) = expected else { return None };
+        let at_row = row.iter().rev().try_fold(body.clone(), |e, (n, v)| Some(let_in(n, &constant(v)?, &e)))?;
+        let nots = negations(&at_row);
+        let shown = |ways: &[Expression<Op>]| ways.iter().any(|e| self.promised_calls(e));
+        let (yes, no) = if *want { (vec![at_row], nots) } else { (nots, vec![at_row]) };
+        if shown(&yes) {
+            return Some(true);
+        }
+        shown(&no).then_some(false)
+    }
+
     fn givens_used(
         &self,
         at: &Path,
-        log: &crate::simulation::Log,
+        made: &[(String, Vec<Value>)],
         given: &crate::model::Given,
     ) -> Vec<(String, Agreement)> {
-        let made = log.calls();
         let mut out = Vec::new();
         for (g, args, v) in &given.0 {
             let shown: Vec<String> = args
@@ -2367,7 +2542,7 @@ impl<'m> Reading<'m> {
             let fits = |(h, at): &(String, Vec<Value>)| {
                 h == g
                     && at.len() == args.len()
-                    && at.iter().zip(args).all(|(v, a)| a.as_ref().is_none_or(|a| a == v))
+                    && at.iter().zip(args).all(|(v, a)| crate::symbolic::holds_unknown(v) || a.as_ref().is_none_or(|a| a == v))
             };
             // A given of a function with a body is M022: never here. A
             // replay's recording holds more than one scenario calls.
@@ -2394,6 +2569,34 @@ impl<'m> Reading<'m> {
         }
         out
     }
+}
+
+/// Each a way `e` is false: `!e`, and of `a == b` under its `let`s, one
+/// side less than the other, which linear facts read.
+fn negations(e: &Expression<Op>) -> Vec<Expression<Op>> {
+    match e {
+        Expression::Apply(Op::Let, args) if args.len() == 2 => negations(&args[1].body)
+            .into_iter()
+            .map(|body| Expression::Apply(Op::Let, vec![args[0].clone(), Arg { binds: args[1].binds.clone(), body }]))
+            .collect(),
+        Expression::Apply(Op::Equal, args) if args.len() == 2 => {
+            let less = |a: usize, b: usize| Expression::Apply(Op::Less, vec![args[a].clone(), args[b].clone()]);
+            vec![less(0, 1), less(1, 0)]
+        }
+        e => vec![Expression::Apply(Op::Not, vec![plain(e.clone())])],
+    }
+}
+
+/// A number or truth as written; nothing for any other value.
+fn constant(v: &Value) -> Option<Expression<Op>> {
+    let op = match v {
+        Value::Truth(b) => Op::Truth(*b),
+        Value::Int(n) => Op::Int(n.clone()),
+        Value::Real(q) => Op::Real(q.clone()),
+        Value::Fixed(m, n) => Op::Fixed(*m, n.clone()),
+        _ => return None,
+    };
+    Some(Expression::Apply(op, vec![]))
 }
 
 /// The names of `takes` with `values`, in order.
@@ -2672,7 +2875,7 @@ fn kept(start: Agreement, turn: Agreement) -> Result<(), String> {
             fault.endless(None).unwrap_or_default()
         )),
         // Never of a claim: only a row fails so, or is uncalled.
-        (Agreement::Wrong { why, .. }, _) | (_, Agreement::Wrong { why, .. }) => Err(why),
+        (Agreement::Wrong { why, .. } | Agreement::Open { why }, _) | (_, Agreement::Wrong { why, .. } | Agreement::Open { why }) => Err(why),
         (Agreement::Uncalled { call, .. }, _) | (_, Agreement::Uncalled { call, .. }) => {
             Err(format!("`{call}` is not made"))
         }
@@ -2701,16 +2904,114 @@ fn given(paths: &[String]) -> String {
 /// A hint for each comparison that holds given what a function with no
 /// body promises (A010): nothing checked those claims, so the result
 /// rests on them, and says so.
+///
+/// And one for each row of a test the claims leave open (A031): the model
+/// does not decide it, and the system does.
 pub fn hints(agreed: &[Agreed]) -> Vec<Hint> {
     agreed
         .iter()
-        .filter(|a| a.agreement == Agreement::Holds && !a.given.is_empty())
-        .map(|a| Hint {
-            code: A010,
-            at: a.at.clone(),
-            message: format!("{} holds{}", a.against, given(&a.given)),
+        .filter_map(|a| {
+            let (code, message) = match &a.agreement {
+                Agreement::Holds if !a.given.is_empty() => (A010, format!("{} holds{}", a.against, given(&a.given))),
+                Agreement::Open { why } => (A031, format!("{} is left to the system: {why}", a.against)),
+                _ => return None,
+            };
+            Some(Hint { code, at: a.at.clone(), message })
         })
         .collect()
+}
+
+/// The last call to a function with no body the run made, where it
+/// stopped: `` `App::drive(1, true)` ``.
+fn last_call(log: &crate::simulation::Log) -> String {
+    log.calls().last().map_or("a function with no body".to_string(), |(g, at)| format!("`{g}{}`", print::values(at)))
+}
+
+/// Paths as a finding lists them.
+fn given_names(paths: &BTreeSet<String>) -> String {
+    paths.iter().map(|p| format!("`{p}`")).collect::<Vec<_>>().join(", ")
+}
+
+/// Whether `e` gives `expected` with `values`, read of a measurement, each
+/// function with no body it calls giving any value its claims allow: as a
+/// row of a test is read (the user's C, 2026-12-23). The claims read.
+pub(crate) fn settled(
+    index: &Index,
+    calls: &Arc<Calls>,
+    settings: &Settings,
+    values: &BTreeMap<String, Value>,
+    e: &Expression<Op>,
+    expected: &Value,
+) -> (Gives, BTreeSet<String>) {
+    let row: Vec<(String, Value)> = values.iter().map(|(n, v)| (n.clone(), v.clone())).collect();
+    let allowed = Reading::new(index, calls.clone(), settings.clone()).allowed(calls, e, &row, expected);
+    (allowed.gives, allowed.claims)
+}
+
+/// Whether the facts, in the names free in them, cannot all be true: as
+/// linear facts, up to `splits` of their `||` read one side at a time.
+fn never_together(mut facts: Vec<Expression<Op>>, splits: usize) -> bool {
+    if crate::linear::clash(&facts) {
+        return true;
+    }
+    let either = facts.iter().position(|e| matches!(e, Expression::Apply(Op::Or, _)));
+    let Some(k) = either.filter(|_| splits > 0) else { return false };
+    let Expression::Apply(_, sides) = facts.remove(k) else { return false };
+    sides.into_iter().all(|side| {
+        let mut facts = facts.clone();
+        facts.push(side.body);
+        never_together(facts, splits - 1)
+    })
+}
+
+/// The claims that no result of `f`, a function with no body, keeps
+/// together at `args`, `None` an input left free: shown as linear facts,
+/// a claim of another function its claims call among them. None when not
+/// shown.
+pub(crate) fn clash(index: &Index, calls: &Arc<Calls>, settings: &Settings, f: &str, args: &[Option<Value>]) -> Option<BTreeSet<String>> {
+    let reading = Reading::new(index, calls.clone(), settings.clone());
+    let given = |(k, v): (usize, &Option<Value>)| match v {
+        Some(v) => constant(v),
+        None => Some(Expression::Name(format!("#{k}"))),
+    };
+    let args = args.iter().enumerate().map(given).collect::<Option<Vec<_>>>()?;
+    let call = Expression::Apply(Op::Call(f.to_string(), crate::simulation::Site::default()), args.into_iter().map(plain).collect());
+    let (mut said, mut named) = (Vec::new(), BTreeMap::new());
+    reading.calls_said(&call, &mut named, &mut said);
+    let clashes = |said: &[(String, Expression<Op>)]| {
+        let facts = said.iter().map(|(_, e)| reading.worked(&reading.inlined(e, 0))).collect();
+        never_together(facts, 6)
+    };
+    if !clashes(&said) {
+        return None;
+    }
+    // Only those it takes: each left out that the clash stands without.
+    for k in (0..said.len()).rev() {
+        let one = said.remove(k);
+        if !clashes(&said) {
+            said.insert(k, one);
+        }
+    }
+    Some(said.into_iter().map(|(c, _)| c).collect())
+}
+
+/// What the claims of the functions with no body a run calls allow it to
+/// give, against what its row expects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gives {
+    /// What the row expects, whatever they give.
+    Expected,
+    /// Never what it expects.
+    Other,
+    /// Neither shown.
+    Either,
+}
+
+/// `Gives`, the claims read for it, and the calls its runs made.
+struct Allowed {
+    gives: Gives,
+    claims: BTreeSet<String>,
+    made: Vec<(String, Vec<Value>)>,
 }
 
 /// Each route `effects` lists, as written, and whether the run `exact`
@@ -2819,7 +3120,8 @@ fn finding(a: &Agreed) -> Option<Finding> {
         _ => String::new(),
     };
     let (code, message): (Code, String) = match &a.agreement {
-        Agreement::Holds => return None,
+        // Left to the system: a hint, no finding (A031).
+        Agreement::Holds | Agreement::Open { .. } => return None,
         Agreement::Unknown { why } => (A007, format!("{}: unknown, {why}", a.against)),
         Agreement::Endless { at, fault } => {
             let here = Some(a.at.to_string());

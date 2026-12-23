@@ -162,6 +162,42 @@ impl Statements {
     }
 }
 
+/// What each piece of a model says (std's left out), by its path: as
+/// `Statements`, and each ensure and require, its sentence and what it
+/// rests on.
+pub fn statements(model: &Model) -> BTreeMap<String, String> {
+    // Each claim and rule is a piece of its own, not said again with the
+    // function or record it is of.
+    let mut bare = model.clone();
+    for part in &mut bare.parts {
+        part.functions.iter_mut().for_each(|f| (f.claims, f.rules) = (vec![], vec![]));
+        part.records.iter_mut().for_each(|r| (r.claims, r.rules) = (vec![], vec![]));
+    }
+    let ours = |p: &&crate::model::Part| !p.file.as_deref().is_some_and(|f| f.starts_with("std/"));
+    let own: BTreeSet<&str> = model.parts.iter().filter(ours).map(|p| p.name.as_str()).collect();
+    let mut all = Statements::of(model).0;
+    all.extend(Statements::of(&bare).0);
+    all.retain(|at, _| {
+        // Not a stand-in, nor a generic function at one type.
+        !at.contains(['<', '.']) && at.match_indices("::").any(|(k, _)| own.contains(&at[..k]))
+    });
+    for part in model.parts.iter().filter(ours) {
+        for e in &part.ensures {
+            let lists: Vec<String> = e.from.iter().map(|l| format!("({})", l.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", "))).collect();
+            let from = if lists.is_empty() { String::new() } else { format!(" from {}", lists.join(" | ")) };
+            all.insert(format!("{}::{}", part.name, e.name), format!("ensure {}: {}{from};", e.name, string(&e.prose)));
+        }
+        for r in &part.requires {
+            let on = match &r.from {
+                crate::model::Source::Prose(s) => string(s),
+                crate::model::Source::Ensure(e) => e.to_string(),
+            };
+            all.insert(format!("{}::{}", part.name, r.name), format!("require {}: {on};", r.name));
+        }
+    }
+    all
+}
+
 /// The names of each part: its records, functions, requires and ensures.
 fn items(model: &Model) -> BTreeMap<String, BTreeSet<String>> {
     let mut items: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();

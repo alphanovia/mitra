@@ -130,7 +130,7 @@ pub struct Plan {
 pub fn plan(model: &Model, tied: &BTreeSet<String>) -> Plan {
     // A promise that rests on nothing (M043) refuses the model: what is
     // written from it could never be said to keep that promise.
-    let mut out = Plan { refused: crate::structure::dangling(model), ..Plan::default() };
+    let mut out = Plan { refused: crate::structure::incomplete(model), ..Plan::default() };
     for part in &model.parts {
         // Std's subjects are Rust's own (`u8::try_from`); its
         // environments are the world, listed where a body calls them.
@@ -191,7 +191,8 @@ pub fn plan(model: &Model, tied: &BTreeSet<String>) -> Plan {
             } else {
                 step.way = Way::Generate;
                 step.against = against(model, part, &f.name);
-                if step.against == (0, 0, 0, 0) {
+                let unsaid = out.refused.iter().any(|e| e.code == crate::catalogue::M044 && e.at.to_string() == path);
+                if step.against == (0, 0, 0, 0) && !unsaid {
                     let message = format!(
                         "`{path}` is to be generated, and nothing says what it gives: no claim, no fact, no law of a contract, no test of an evals block calls it; give it one, or tie it to code"
                     );

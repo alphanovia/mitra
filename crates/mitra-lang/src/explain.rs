@@ -23,7 +23,7 @@
 //! quietly: what explain cannot read is a finding (suit `X`).
 
 use crate::catalogue::{
-    Ask, Finding, Hint, X001, X002, X003, X004, X005, X006, X007, X008, X009, X010, X011, X012,
+    Ask, Finding, Hint, X001, X002, X003, X004, X005, X006, X007, X008, X009, X010, X011, X012, X024,
     X013, X014, X015, X016, X021, X023,
 };
 use crate::evidence::{self, port, Ledger, Measurement};
@@ -248,6 +248,8 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         observed: BTreeMap::new(),
         measured: measured_points(&index, ledger),
         points: settings.points,
+        agree: &settings.agree,
+        open: Vec::new(),
         ways: Vec::new(),
         system: Vec::new(),
     };
@@ -424,9 +426,11 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         written,
         mut findings,
         observed,
+        open,
         ..
     } = given;
-    let hints = observations(model, observed, &mut findings);
+    let mut hints = observations(model, observed, &mut findings);
+    hints.extend(open);
     // Judge.
     let names: Vec<Prop> = rules.keys().map(|n| Prop::Named(n.clone())).collect();
     let judgement = Judgement::with(rules).unwrap_or_else(|_| index.judgement.clone());
@@ -1034,6 +1038,10 @@ struct Given<'a, 'm> {
     ways: Vec<(String, Vec<u32>, bool)>,
     /// How many points an `all` of a claim is drawn at (`Settings::points`).
     points: usize,
+    /// How a value is read through the claims of a function with no body.
+    agree: &'a crate::agree::Settings,
+    /// Each measurement those claims leave open (X024).
+    open: Vec<Hint>,
     /// What the system gave, by function, point and world: each with the
     /// measurement, its voice and count. A test of an evals block is
     /// judged on it when its own rows were not measured.
@@ -1250,6 +1258,37 @@ impl Given<'_, '_> {
             at: at.clone(),
             message,
         });
+    }
+
+    /// Whether `e` gives `want` with `values`, the functions with no body
+    /// it calls giving any value their claims allow (the user's C,
+    /// 2026-12-23: a measurement is checked against the bodies and claims
+    /// of the model, and never adds to them). With the claims it rests on.
+    fn settled(&self, exact: &Exact, values: &BTreeMap<String, Value>, e: &Expression<Op>, want: &Value) -> (Option<bool>, Vec<Prop>) {
+        use crate::agree::Gives;
+        let (gives, claims) = crate::agree::settled(self.index, &exact.calls, self.agree, values, e, want);
+        let on = claims.into_iter().map(Prop::Named).collect();
+        match gives {
+            Gives::Expected => (Some(true), on),
+            Gives::Other => (Some(false), on),
+            Gives::Either => (None, vec![]),
+        }
+    }
+
+    /// X024: what `said` of a measurement needs of `g`, a function of a
+    /// subject whose claims and facts leave it open.
+    fn left_open(&mut self, at: &Path, said: &str, g: &str) {
+        self.open.push(Hint {
+            code: X024,
+            at: at.clone(),
+            message: format!("{said} is left open: the model does not settle what `{g}` gives there; a claim or a fact of `{g}` would"),
+        });
+    }
+
+    /// Whether `g` is a function of the world, whose value a measurement
+    /// can give as an input.
+    fn of_world(&self, g: &str) -> bool {
+        g.rsplit_once("::").is_some_and(|(p, _)| self.model.parts.iter().any(|q| q.name == p && q.kind == Kind::Environment))
     }
 
     /// The ties of these functions, each by its own tie or its part's.
@@ -1611,6 +1650,8 @@ impl Given<'_, '_> {
             let shown = |v: &Value| format!("`{o} = {}`", print::value(v));
             let mut correct: Option<bool> = None;
             let mut opaque = false;
+            // The claims of functions with no body the value rests on.
+            let mut on: Vec<Prop> = vec![];
             match &expected {
                 Ok(v) if matches(v, y).is_err() => {
                     let g = matches(v, y).unwrap_err();
@@ -1648,10 +1689,18 @@ impl Given<'_, '_> {
                     self.finding(X016, &at, format!("at {point}, `{path}`: {why}"));
                 }
                 Err(Fault::Op(Undefined::Unknown(g))) => {
+                    if m.seen {
+                        (correct, on) = self.settled(&exact, &args, &call, y);
+                    }
+                    if correct.is_none() && m.seen && !self.of_world(g) {
+                        self.left_open(&at, &format!("what `{path}` gave at {point}"), g);
+                    }
                     let message = format!(
                         "at {point}, `{path}` needs what `{g}` gave, which nothing gives: measure it as an input"
                     );
-                    self.finding(X004, &at, message);
+                    if correct.is_none() && (!m.seen || self.of_world(g)) {
+                        self.finding(X004, &at, message);
+                    }
                 }
                 // The model gives no value there.
                 Err(_) if m.seen => correct = Some(false),
@@ -1717,7 +1766,7 @@ impl Given<'_, '_> {
                     let holds = crate::agree::drawn_at_row(&c.holds, &mut at_row, &exact, self.points)
                         .unwrap_or_else(|| c.holds.clone());
                     match eval(&exact, &at_row, &holds) {
-                        Ok(Value::Truth(b)) => held.push((c, b)),
+                        Ok(Value::Truth(b)) => held.push((c, b, vec![])),
                         Err(Fault::Op(Undefined::Unknown(g)))
                             if !self.index.functions.contains_key(g.as_str()) =>
                         {
@@ -1729,7 +1778,15 @@ impl Given<'_, '_> {
                             self.finding(X010, &at, message);
                         }
                         Err(Fault::Op(Undefined::Unknown(g))) => {
+                            if let (Some(b), on) = self.settled(&exact, &at_row, &holds, &Value::Truth(true)) {
+                                held.push((c, b, on));
+                                continue;
+                            }
                             undecided = true;
+                            if !self.of_world(&g) {
+                                self.left_open(&at, &format!("claim `{}` at {point}", c.name), &g);
+                                continue;
+                            }
                             let message = format!(
                                 "claim `{}` at {point}: it needs what `{g}` gave, which nothing gives",
                                 c.name
@@ -1759,7 +1816,7 @@ impl Given<'_, '_> {
             // With no value to compare, the claims decide: false when one
             // is, true when all are.
             if opaque && !held.is_empty() {
-                if held.iter().any(|(_, b)| !b) {
+                if held.iter().any(|(_, b, _)| !b) {
                     correct = Some(false);
                 } else if !undecided {
                     correct = Some(true);
@@ -1804,7 +1861,7 @@ impl Given<'_, '_> {
             if correct.is_some() || !held.is_empty() {
                 self.take(ran.clone(), true, m.count, &m.by, Source::Measurement(i));
             }
-            let ties = [vec![ran.clone()], ties].concat();
+            let ties = [vec![ran.clone()], ties, on].concat();
             if let Some(value) = correct {
                 let prop = Prop::Correct {
                     function: path.clone(),
@@ -1818,7 +1875,7 @@ impl Given<'_, '_> {
                 );
                 self.written.push((f.clone(), prop));
             }
-            for (c, value) in held {
+            for (c, value, on) in held {
                 let claim = f.then(&c.name);
                 let instance = Prop::Named(format!("{claim} at {point}"));
                 self.take(
@@ -1833,6 +1890,7 @@ impl Given<'_, '_> {
                 let pre = [
                     vec![ran.clone(), Prop::Named(claim.to_string())],
                     self.ties(&through),
+                    on,
                 ]
                 .concat();
                 self.write(

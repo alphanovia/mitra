@@ -1,0 +1,8 @@
+[package]
+name = "mitra-git"
+description = "`mitra git`: explain a model at two git revisions, and say what differs. A plugin of the `mitra` command."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# It runs `mitra` and `git`, and builds on neither: no dependency.

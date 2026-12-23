@@ -1,8 +1,10 @@
 // A counter of words, its functions left to an agent: what each must
-// give is said by tests of an evals block alone, or by a claim.
+// give is said by a claim, and shown case by case by an evals block.
 subject Words {
     // How many words a text holds, spaces between them.
-    fn count(text: [~char]) -> n: integer;
+    fn count(text: [~char]) -> n: integer where {
+        claim from_zero: n >= 0;
+    }
 
     // The first word of a text, nothing when it holds none.
     fn first(text: [~char]) -> w: [~char] where {

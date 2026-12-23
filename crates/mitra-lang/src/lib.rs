@@ -45,3 +45,4 @@ pub mod store;
 pub mod strength;
 pub mod structure;
 pub mod tactic;
+pub mod together;

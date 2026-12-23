@@ -4384,7 +4384,7 @@ impl Ranges {
     /// true: each comparison of a name with what bounds give of the other
     /// side, among the `&&` at the top of `e`, cuts that name's span, one
     /// name at a time. `None` when a span is cut to nothing: `e` is true
-    /// nowhere in `bounds`. Strict on `Int`, not on `Real`, where the end
+    /// nowhere in `bounds`. Strict on whole numbers, not on `Real`, where the end
     /// stays in.
     pub fn kept(
         &self,
@@ -4420,7 +4420,7 @@ impl Ranges {
                     continue;
                 };
                 let whole =
-                    numbers == Numbers::Int || over.iter().any(|(m, t)| m == n && t == &Type::Int);
+                    numbers.whole() || over.iter().any(|(m, t)| m == n && t == &Type::Int);
                 let Ok(Bounds {
                     span: Span::Number(_, ol, oh),
                     ..

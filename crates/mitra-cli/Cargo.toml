@@ -12,6 +12,8 @@ path = "src/main.rs"
 [dependencies]
 mitra-lang = { path = "../mitra-lang" }
 mitra-store = { path = "../mitra-store" }
+# `mitra diff` reads what `explain --json` wrote.
+serde_json = "1"
 mitra-rust-reader = { path = "../../rust/mitra-rust-reader" }
 
 [dev-dependencies]

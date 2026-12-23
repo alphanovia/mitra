@@ -8,6 +8,7 @@ mitra blame MODEL [--code DIR]... [--report FILE | --no-test] [--store FILE]...
 mitra mc MODEL [--fn PATH | --step PATH [--init PATH] [--depth N]]
 mitra search MODEL [--keep-givens]
 mitra trace MODEL [--fn PATH]
+mitra diff BEFORE AFTER
 mitra ties MODEL [--code DIR]... [--store FILE]... [--all | --missing]
 mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--crate KEY] [--continue | --clean] [--override PATH]... [--compile PATH]...) [--code DIR]... [--store FILE]...
 ```
@@ -41,9 +42,10 @@ mitra generate MODEL (--plan [--out DIR] | --out DIR [--bin NAME | --lib] [--cra
 
 Reads the model alone. First whether it is **well formed** (it parses,
 names resolve, types fit): the first problem is an error, and nothing
-else runs. One kind of error stops nothing, as the rest still reads: a
-promise that rests on nothing ([M043](codes/M043.md)). Each is listed,
-with how many promises stand on it, and the exit code is 1. Then **agree** compares what the model says twice (bodies,
+else runs. Two kinds of error stop nothing, as the rest still reads: a
+promise that rests on nothing ([M043](codes/M043.md)), and a subject's
+function the model says nothing of ([M044](codes/M044.md)). Each is
+listed, and the exit code is 1. Then **agree** compares what the model says twice (bodies,
 claims, facts, evals tests, contracts) and gives findings. The claims of a step
 function (`steps from`, [chapter 3](3-functions.md#steps-from-a-start))
 are read over its steps, as `mc` reads them.
@@ -53,13 +55,17 @@ check: well formed; agree: 9 comparisons, 9 hold, 0 findings
 1 of 1 promises rest on no evals, so none of them can be strong: `mitra asks` writes a first scenario for each
 ```
 
-With promises that rest on nothing, the line says so instead:
+With either error, the line says so instead:
 
 ```text
-check: not well formed, 2 promises rest on nothing (M043); agree: 9 comparisons, 9 hold, 0 findings
+check: not well formed, 2 promises rest on nothing (M043), the model says nothing of 1 function (M044); agree: 9 comparisons, 9 hold, 0 findings
 ```
 
-`explain` lists them too, gives its verdicts on the rest, and ends with
+A row of an evals test that the claims do not settle is a hint
+([A031](codes/A031.md)), counted before the findings: `7 hold, 2 left to
+the system, 0 findings`.
+
+`explain` lists the errors too, gives its verdicts on the rest, and ends with
 exit code 1. `generate` refuses the model. The other commands say how
 many there are, and answer their question.
 
@@ -171,6 +177,24 @@ the model names (`steps from`) is read so with no flag. Each path also
 records its **case**: the way the function went through its own `if`s
 and `match`es, which explain matches with measured runs.
 
+A function with no body has no run, so `mc` names each one, and what it
+could check of it:
+
+```text
+Shop::price: no body: no result keeps its claims at `Shop::price(n)`
+Shop::cap: no body: some result keeps its claims at each of the 4 inputs tried
+Clock::now: no body: nothing to check, the model says nothing of what it gives
+finding[A032]: nothing `Shop::price(n)` can give keeps these together: `Shop::cap::small`, `Shop::price::high`, `Shop::price::low`
+```
+
+Its claims are read against each other and against all the model says
+of the functions they call: claims, bodies, facts and ranges. When no
+result keeps them all, no code can: [A032](codes/A032.md). The search is
+of small inputs, so finding none is no proof that there is none. "Not
+told" means that no result tried keeps the claims, and that nothing
+shows there is none: numbers are only sampled. A claim about the
+calls a run makes (`at most 1 …`) is not read here.
+
 ## search
 
 Runs each fact and each row of a test with the results of the
@@ -214,6 +238,51 @@ claim priced: calls(Shop::price).all { c -> c.gives == c.takes.n * 3 };
 Where a call is written stays out of the value: a claim reading line
 numbers would break on every edit. `#2` began before `#3`: `tax`'s
 argument, `price(n)`, is computed first.
+
+## diff
+
+What two runs of `mitra explain … --json FILE` say apart. It reads the
+two files alone, so they may come from anywhere: two versions of the
+project, two machines.
+
+```text
+$ mitra explain model.mitra --code src --json before.json
+$ mitra explain model.mitra --code src --json after.json
+$ mitra diff before.json after.json
+altered  Timer::left::within
+    was: claim within: l <= d;
+    now: claim within: 0 <= l;
+    system: explained -> contradicted
+
+diff: 0 added, 1 altered, 0 removed; 1 verdicts moved
+```
+
+Each piece of the model is told on its own: records, functions, claims,
+rules, ensures and requires, by path, as `added`, `altered`, `removed`,
+or `same` when only its verdict moved. `system:` is the verdict on the
+system, a promise's with its strength. The exit code is 0 whatever
+differs, 2 when a file is not one `explain --json` wrote.
+
+## Plugins
+
+`mitra NAME …`, for a NAME that is no command above, runs the program
+`mitra-NAME` with the rest of the line, as Cargo does. It is looked for
+beside `mitra`, then on `PATH`, and finds in the environment variable
+`MITRA` the path of the `mitra` that ran it. Its exit code is kept. A
+plugin builds on what `mitra` prints and writes, and `mitra` knows
+nothing of it.
+
+`mitra git REV MODEL …` is one (`crates/mitra-git`). It explains the
+model as it was at a git revision and as it is now, and prints the
+`diff`:
+
+```text
+$ mitra git main model.mitra --code src
+```
+
+What follows the model goes to `explain`, both times. REV is checked out
+in a folder of its own, deleted at the end; the working folder is not
+touched. The tests run at both, unless `--no-test` says not to.
 
 ## ties
 
@@ -813,6 +882,7 @@ does not read (exit code 1). Of `mitra explain`:
 | `command`, `model` | `"explain"`, the model's file as given |
 | `ladder` | `stands_on` and `next` (a rung's name, or `null`), `refused`, `tests` (`ran`, `failed`, `ignored`; `null` when none ran), `contradicted` (`system`, `model`), and `cases`, `reviewed`, `strong`, each `done` of `all` |
 | `counts` | `propositions`, `explained`, `assumed`, `waiting_on_review`, `contradicted`, `unsupported` |
+| `statements` | what each piece of the model says: `at` (its path), `says` (its text) |
 | `propositions` | each one's `at` (its path), `says` (as printed), `verdict`, `strength` and what it is `missing` (a promise's; else `null` and none), `expected`, `belief`, `disbelief`, `uncertainty` |
 | `model_statements` | the model column: `at`, `verdict` (`proved`, `read`, `contradicted`, `reviewed`, `unknown`), `why`, `by`, `cases` (`done` of `all`, or `null`), `lent` |
 | `errors` | `code`, `at`, `message` |
@@ -821,7 +891,7 @@ does not read (exit code 1). Of `mitra explain`:
 | `reviews_asked`, `tests_asked` | `code`, `at`, `message`, the `line` to write, `blocking` |
 
 Of `mitra check`: `command`, `model`, `well_formed`, `comparisons`,
-`hold`, `errors`, `findings`.
+`hold`, `left_to_the_system`, `errors`, `findings`.
 
 ```text
 $ mitra explain model.mitra --code . --json said.json
@@ -834,7 +904,7 @@ $ jq .ladder.cases said.json
 | Code | Meaning |
 |---|---|
 | 0 | done; findings and verdicts are answers, not faults |
-| 1 | something is not well formed: the model, the evidence or `mitra.toml`; `check` and `explain` still read a model whose only errors are promises that rest on nothing (M043) |
+| 1 | something is not well formed: the model, the evidence or `mitra.toml`; `check` and `explain` still read a model whose only errors are promises that rest on nothing (M043) and functions it says nothing of (M044) |
 | 2 | a wrong command line, or a file that cannot be read |
 | 3 | `explain` or `asks`: a blocking ask stands (`[explain] e2e` or `strength = "blocking"`) |
 | 101 | a fault of Mitra itself (please report it), as Rust gives for a panic |

@@ -460,7 +460,8 @@ target/release/mitra check examples/div/model.mitra
 
 The workspace: `crates/mitra-lang` (the language; reads no file, knows
 no code language), `crates/mitra-store` (the disk: the project, its
-`mitra.toml`), `crates/mitra-cli` (the `mitra` command). What is
+`mitra.toml`), `crates/mitra-cli` (the `mitra` command), `crates/mitra-git` (its plugin
+`mitra git`, which compares two git revisions). What is
 Rust's is under `rust/`: `rust/mitra-rust-reader` (reads Rust code and
 `cargo test`), and `rust/mitra-rust-test` with `rust/mitra-rust-derive`
 (the test macros, a dev-dependency of yours: `mitra = { package =

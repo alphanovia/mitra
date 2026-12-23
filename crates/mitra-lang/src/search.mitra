@@ -27,6 +27,8 @@ subject search {
         from (never_all_from_samples_runs);
     ensure mc: "`mitra mc` breaks a claim (A024) only on a path the claims of the functions with no body allow, and writes that path as a row"
         from (mc_runs, mc_ranges_runs);
+    ensure together: "`mitra mc` names each function with no body, and finds the inputs, among the small ones it tries, where no result keeps its claims together with those of the functions they call (A032)"
+        from (together_runs);
     ensure needed: "`mitra search` says a condition on opaque results a claim needs (A025) only where a path breaks the claim and no claim of a function with no body rules the path out; it guesses nothing from the rows' values"
         from (needed_runs);
     ensure steps: "`mitra mc --step` runs a step function a few steps deep over every sequence of free events, and reads its claims after each step"

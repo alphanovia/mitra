@@ -42,7 +42,8 @@ Every ensure says what gives it. One with no `from` rests on nothing:
 it is only its sentence, no evidence can reach it through the model, and
 whatever is built on it stands on words. That is an error,
 [M043](codes/M043.md), which `check` and `explain` list before they go
-on with the rest.
+on with the rest. A subject's function with neither a body nor a `where`
+body is one too, [M044](codes/M044.md).
 
 An environment is held to the same. The world cannot be proved, but what
 you rely on can be claimed on its functions, as `light::bright` is, and

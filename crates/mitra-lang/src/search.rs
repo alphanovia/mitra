@@ -111,7 +111,7 @@ pub struct Case {
 /// Evaluate `holds` of `f` at a run, the body traced when it reads calls.
 /// The claims of the records `f` takes, each read of its input:
 /// `let self = x; claim`.
-fn input_claims(index: &crate::model::Index, f: &Function) -> Vec<Expression<Op>> {
+pub(crate) fn input_claims(index: &crate::model::Index, f: &Function) -> Vec<Expression<Op>> {
     let mut out = vec![];
     for (n, t) in &f.takes {
         let crate::simulation::Type::Record(r) = t else { continue };

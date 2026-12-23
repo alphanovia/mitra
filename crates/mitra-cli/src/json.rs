@@ -9,6 +9,7 @@ use mitra_lang::explain::{Explanation, Ladder, Verdict};
 use mitra_lang::judgement::Prop;
 use mitra_lang::numbers::Numbers;
 use mitra_lang::store::ReaderFinding;
+use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
 /// A JSON value.
@@ -95,13 +96,14 @@ fn share((done, all): (usize, usize)) -> Json {
 }
 
 /// `mitra check`: the comparisons, and what it found.
-pub fn check(model: &str, comparisons: usize, hold: usize, errors: &[Error], findings: &[Finding]) -> Json {
+pub fn check(model: &str, comparisons: usize, hold: usize, open: usize, errors: &[Error], findings: &[Finding]) -> Json {
     Json::Object(vec![
         ("command", text("check")),
         ("model", text(model)),
         ("well_formed", Json::Bool(errors.is_empty())),
         ("comparisons", Json::Count(comparisons)),
         ("hold", Json::Count(hold)),
+        ("left_to_the_system", Json::Count(open)),
         ("errors", Json::List(errors.iter().map(error).collect())),
         ("findings", Json::List(findings.iter().map(finding).collect())),
     ])
@@ -109,7 +111,7 @@ pub fn check(model: &str, comparisons: usize, hold: usize, errors: &[Error], fin
 
 /// `mitra explain`: the ladder, the counts, each proposition's verdict on
 /// the system, each statement's on the model, the findings and the asks.
-pub fn explain(model: &str, e: &Explanation, n: &Numbers, ladder: &Ladder, errors: &[Error], found: &[ReaderFinding]) -> Json {
+pub fn explain(model: &str, says: &BTreeMap<String, String>, e: &Explanation, n: &Numbers, ladder: &Ladder, errors: &[Error], found: &[ReaderFinding]) -> Json {
     let word = |v: &Verdict| match v {
         Verdict::Explained => "explained",
         Verdict::Assumed { .. } => "assumed",
@@ -181,6 +183,7 @@ pub fn explain(model: &str, e: &Explanation, n: &Numbers, ladder: &Ladder, error
                 ("unsupported", count("unsupported")),
             ]),
         ),
+        ("statements", Json::List(says.iter().map(|(at, says)| Json::Object(vec![("at", text(at)), ("says", text(says))])).collect())),
         ("propositions", Json::List(propositions.collect())),
         ("model_statements", Json::List(statements.collect())),
         ("errors", Json::List(errors.iter().map(error).collect())),

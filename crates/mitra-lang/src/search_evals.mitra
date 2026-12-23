@@ -27,6 +27,24 @@ subject search {
         }
     }
 
+    evals together_scenarios {
+        live Mitra;
+
+        test together_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Two functions, each fine on its own: no price is at least 100 and at most a cap of 50.
+            ([("main.mitra", "subject Shop { fn price(n: integer) -> p: integer where { claim low: p <= Shop::cap(n); claim high: p >= 100; } fn cap(n: integer) -> c: integer where { claim small: c <= 50; } }")], "mc main.mitra", "keeps these together: `Shop::cap::small`, `Shop::price::high`, `Shop::price::low`", 1),
+            ([("main.mitra", "subject Shop { fn price(n: integer) -> p: integer where { claim low: p <= Shop::cap(n); claim high: p >= 100; } fn cap(n: integer) -> c: integer where { claim small: c <= 150; } }")], "mc main.mitra", "finding[A032]", 0),
+            // Every case of a truth read.
+            ([("main.mitra", "subject Shop { fn lit(on: bool) -> off: bool where { claim not: off != on; claim same: off == Shop::twin(on); } fn twin(on: bool) -> t: bool where { claim id: t == on; } }")], "mc main.mitra", "finding[A032]: nothing `Shop::lit(false)` can give keeps these together: `Shop::lit::not`, `Shop::lit::same`, `Shop::twin::id`", 1),
+            ([("main.mitra", "subject Shop { fn lit(on: bool) -> off: bool where { claim not: off != on; claim same: off == Shop::twin(on); } fn twin(on: bool) -> t: bool where { claim id: t != on; } }")], "mc main.mitra", "`Shop::lit::same`", 0),
+            // One the model says nothing of is named.
+            ([("main.mitra", "environment Clock { fn now() -> t: integer; } subject Shop { fn late() -> b: bool { Clock::now() > 9 } }")], "mc main.mitra", "Clock::now: no body: nothing to check", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
     evals needed_scenarios {
         live Mitra;
 

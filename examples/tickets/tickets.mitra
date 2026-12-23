@@ -43,8 +43,8 @@ subject Tickets {
 
     // Events as lines of text. The format is the code's.
     subject Codec {
-        fn encode(e: Event) -> t: [~char];
-        fn decode(t: [~char]) -> l: Line;
+        fn encode(e: Event) -> t: [~char] where { claim written: t != ""; }
+        fn decode(t: [~char]) -> l: Line where { fact ("") -> Line::Cut; }
         // A line reads back as its event; any cut of it reads as Cut.
         fn reads(e: Event, cut: [~char]) -> ok: bool {
             decode(encode(e)) == Line::Whole(e)

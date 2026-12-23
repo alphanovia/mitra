@@ -121,6 +121,12 @@ fn grounded_runs() {
     play("structure::grounded_runs", "structure_found", structure_found);
 }
 
+// mitra: implements structure::said_runs
+#[test]
+fn a_function_said_nothing_of_is_an_error() {
+    play("structure::said_runs", "structure_unsaid", structure_unsaid);
+}
+
 // mitra: implements structure::carried_runs
 #[test]
 fn carried_runs() {
@@ -630,6 +636,12 @@ fn claims_held_runs() {
 #[test]
 fn mc_runs() {
     play("search::mc_runs", "says", says);
+}
+
+// mitra: implements search::together_runs
+#[test]
+fn together_runs() {
+    play("search::together_runs", "says", says);
 }
 
 // mitra: implements search::mc_ranges_runs

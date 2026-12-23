@@ -80,6 +80,7 @@ example, and the fix. The letter says which step found it.
 - [M041](M041.md): a `main` that is not a program's entry: its shape, its part or its body
 - [M042](M042.md): two `main`s that would be programs of one name
 - [M043](M043.md): a promise that rests on nothing
+- [M044](M044.md): a function the model says nothing of
 
 ## A (agree): the model compared with itself (`check`)
 
@@ -113,6 +114,8 @@ example, and the fix. The letter says which step found it.
 - [A028](A028.md): a `use` that changes nothing
 - [A029](A029.md): an `as` bounds do not show fits
 - [A030](A030.md): a body with no value at some inputs, no claim reading it
+- [A031](A031.md): a test row the claims leave to the system
+- [A032](A032.md): claims of several functions no result keeps together
 
 ## R (reader): `mitra:` comments in code and the test report
 
@@ -173,6 +176,7 @@ example, and the fix. The letter says which step found it.
 - [X021](X021.md): a test of an evals block never run on the system
 - [X022](X022.md): an `as` no bound shows fits: a bound to write, a test past it
 - [X023](X023.md): a promise that is not strong: what would make it stronger
+- [X024](X024.md): a measurement the claims of a function it goes through leave open
 
 ## B (blame): diagnoses
 

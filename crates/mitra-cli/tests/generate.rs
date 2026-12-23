@@ -22,14 +22,16 @@ fn planned(args: &[&str], entry: &str) {
 }
 
 /// Planned whole, and refused only for the promises known to rest on
-/// nothing (M043), whose number may only go down.
-fn planned_but_for_promises(args: &[&str], entries: &str, nothing: usize) {
+/// nothing (M043) and the functions known to have nothing said of them
+/// (M044), whose numbers may only go down.
+fn planned_but_for_promises(args: &[&str], entries: &str, nothing: usize, unsaid: usize) {
     let (code, text) = plan(args);
     assert_eq!(code, 1, "{text}");
     assert_eq!(text.matches("error[M043]").count(), nothing, "{text}");
+    assert_eq!(text.matches("error[M044]").count(), unsaid, "{text}");
     let last = text.lines().last().unwrap_or("");
     assert!(last.starts_with(&format!("plan: {entries};")), "{last}");
-    assert!(last.ends_with(&format!("; {nothing} refused, 0 blocked")), "{last}");
+    assert!(last.ends_with(&format!("; {} refused, 0 blocked", nothing + unsaid)), "{last}");
 }
 
 /// wc with `lines` opaque, as it was before it had a body in Mitra: two
@@ -45,7 +47,7 @@ fn opaque_lines(root: &std::path::Path, project: &std::path::Path) {
 
 #[test]
 fn mitra_itself() {
-    planned_but_for_promises(&["crates/mitra-cli/src/main.mitra", "--code", "crates/mitra-lang", "--code", "crates/mitra-store", "--code", "crates/mitra-cli", "--code", "rust", "--store", "evidence.mitra"], "entry `cli::main`", 27);
+    planned_but_for_promises(&["crates/mitra-cli/src/main.mitra", "--code", "crates/mitra-lang", "--code", "crates/mitra-store", "--code", "crates/mitra-cli", "--code", "rust", "--store", "evidence.mitra"], "entry `cli::main`", 27, 8);
 }
 
 /// The factory's harnesses are values of a trait (`Rc<dyn Coder>`),
@@ -75,7 +77,7 @@ fn semver() {
 #[test]
 fn the_assistant_is_planned_with_no_function_refused() {
     // Two programs, the server and its command line, on one library.
-    planned_but_for_promises(&["examples/assistant/src/system.mitra", "--code", "examples/assistant/src", "--store", "examples/assistant/evidence.mitra"], "entries `Server::main`, `Cli::main`", 23);
+    planned_but_for_promises(&["examples/assistant/src/system.mitra", "--code", "examples/assistant/src", "--store", "examples/assistant/evidence.mitra"], "entries `Server::main`, `Cli::main`", 23, 23);
 }
 
 /// The assistant's two programs run code of its own crate's programs
@@ -169,7 +171,7 @@ fn a_refusal_ends_with_1() {
     let out = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&dir).args(["generate", "m.mitra", "--plan"]).output().unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.status.code(), Some(1), "{text}");
-    assert!(text.contains("error[G002]"), "{text}");
+    assert!(text.contains("error[M044]"), "{text}");
     let out = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&dir).args(["generate", "m.mitra"]).output().unwrap();
     assert_eq!(out.status.code(), Some(2));
     std::fs::remove_dir_all(&dir).ok();
@@ -627,8 +629,8 @@ fn the_users_crate_is_called_as_it_is_written() {
         project.join("src/shop.mitra"),
         "subject enum Color { Red, Green }\n\n\
          subject Light {\n    record { color: Color, label: [~char] }\n\
-         \x20   fn named(self, prefix: [~char]) -> ok: bool;\n\
-         \x20   fn shout(words: [[~char]]) -> s: [~char];\n\
+         \x20   fn named(self, prefix: [~char]) -> ok: bool where { claim holds: prefix != \"\" || ok; }\n\
+         \x20   fn shout(words: [[~char]]) -> s: [~char] where { fact ([\"a\"]) -> \"A\"; }\n\
          \x20   fn green(self) -> g: Light { Light { color: Color::Green, label: self.label } }\n\
          \x20   fn main(args: [[~char]]) -> exit: Exit {\n\
          \x20       let l = Light { color: Color::Red, label: \"lamp\" }.green();\n\

@@ -49,6 +49,7 @@ fn agreed(text: &str, settings: &Settings) -> Vec<String> {
                 Agreement::Endless { fault, .. } => format!("endless: {}", fault.endless(None).unwrap_or_default()),
                 Agreement::Wrong { code, why } => format!("{code}: {why}"),
                 Agreement::Uncalled { call, .. } => format!("uncalled: {call}"),
+                Agreement::Open { why } => format!("open: {why}"),
             };
             format!("{} {}: {outcome}", a.at, a.against)
         })

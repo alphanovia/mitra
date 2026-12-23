@@ -318,7 +318,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     let (code, out) = mitra(&["check", "crates/mitra-cli/src/main.mitra"]);
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.contains("check: not well formed, 27 promises rest on nothing (M043); agree: 250 comparisons, 213 hold, 37 findings"),
+        out.contains("check: not well formed, 27 promises rest on nothing (M043), the model says nothing of 8 functions (M044); agree: 254 comparisons, 217 hold, 37 findings"),
         "{out}"
     );
     // Its ties (`src/simulation.rs/…`) are read from the root, not from
@@ -339,10 +339,11 @@ fn the_dogfood_model_is_whole_and_checks() {
         "evidence.mitra",
         "--no-test",
     ]);
-    // Some of its promises rest on nothing (M043).
+    // Some of its promises rest on nothing (M043), and of some of its
+    // functions it says nothing (M044).
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 269 ties")),
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 272 ties")),
         "{out}"
     );
 }
@@ -528,7 +529,7 @@ fn the_assistant_rows_end_to_end() {
     let (code, out) = mitra(&["check", path]);
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.contains("check: not well formed, 23 promises rest on nothing (M043); agree: 147 comparisons, 126 hold, 21 findings"),
+        out.contains("check: not well formed, 23 promises rest on nothing (M043), the model says nothing of 23 functions (M044); agree: 147 comparisons, 126 hold, 21 findings"),
         "{out}"
     );
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
