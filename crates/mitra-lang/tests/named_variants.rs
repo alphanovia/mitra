@@ -12,17 +12,17 @@ const STEP: &str = "subject enum Step { Move { x: integer, y: integer }, Stop }
 subject Walk {
     use Step;
     fn far(s: Step) -> d: integer {
-        match s { Move { x, y: b } => x + b, Stop => 0 }
+        match s { Step::Move { x, y: b } => x + b, Step::Stop => 0 }
     } where {
-        fact (Move { y: 2, x: 1 }) -> 3; fact (Stop) -> 0; fact (Step::Move { x: 4, y: 0 }) -> 4;
+        fact (Step::Move { y: 2, x: 1 }) -> 3; fact (Step::Stop) -> 0; fact (Step::Move { x: 4, y: 0 }) -> 4;
     }
-    fn east(n: integer) -> s: Step { Move { x: n, y: 0 } } where {
-        fact (3) -> Move { x: 3, y: 0 };
+    fn east(n: integer) -> s: Step { Step::Move { x: n, y: 0 } } where {
+        fact (3) -> Step::Move { x: 3, y: 0 };
     }
     fn only_x(s: Step) -> x: integer {
         match s { Step::Move { x, .. } => x, _ => 0 }
     } where {
-        fact (Move { x: 5, y: 9 }) -> 5;
+        fact (Step::Move { x: 5, y: 9 }) -> 5;
     }
 }
 ";
@@ -51,25 +51,25 @@ fn it_is_written_back_as_declared() {
     let again = parse(&printed).unwrap();
     assert_eq!(print(&again), printed);
     let v = model.parts[1].functions[1].facts[0].gives.as_ref().unwrap();
-    assert_eq!(mitra_lang::print::value(v), "Move { x: 3, y: 0 }");
+    assert_eq!(mitra_lang::print::value(v), "Step::Move { x: 3, y: 0 }");
 }
 
 #[test]
 fn each_wrong_form_is_p007() {
     let with = |from: &str, to: &str| refused(&STEP.replace(from, to));
-    let named = "`Move` of `Step` names what it holds: write `Move { x: integer, y: integer }`";
-    assert!(with("(3) -> Move { x: 3, y: 0 }", "(3) -> Move(3, 0)").contains(named));
-    assert!(with("Move { x: n, y: 0 }", "Move(n, 0)").contains(named));
-    assert!(with("Move { x, y: b } => x + b", "Move(x, b) => x + b").contains(named));
-    assert!(with("Move { x: n, y: 0 }", "Move { x: n }").contains("`Move` is not given `y`: a variant is given every field"));
-    assert!(with("Move { x: n, y: 0 }", "Move { x: n, z: 0, y: 0 }").contains("`Move` has no field `z`: it names `x`, `y`"));
-    assert!(with("Move { x: n, y: 0 }", "Move { x: n, x: 1, y: 0 }").contains("`x` of `Move` is given twice"));
-    assert!(with("Move { x, y: b } => x + b", "Move { x } => x").contains("`Move { … }` does not bind `y`: bind it, or write `..` for the fields not read"));
+    let named = "`Step::Move` names what it holds: write `Step::Move { x: integer, y: integer }`";
+    assert!(with("(3) -> Step::Move { x: 3, y: 0 }", "(3) -> Step::Move(3, 0)").contains(named));
+    assert!(with("Step::Move { x: n, y: 0 }", "Step::Move(n, 0)").contains(named));
+    assert!(with("Step::Move { x, y: b } => x + b", "Step::Move(x, b) => x + b").contains(named));
+    assert!(with("Step::Move { x: n, y: 0 }", "Step::Move { x: n }").contains("`Step::Move` is not given `y`: a variant is given every field"));
+    assert!(with("Step::Move { x: n, y: 0 }", "Step::Move { x: n, z: 0, y: 0 }").contains("`Step::Move` has no field `z`: it names `x`, `y`"));
+    assert!(with("Step::Move { x: n, y: 0 }", "Step::Move { x: n, x: 1, y: 0 }").contains("`x` of `Step::Move` is given twice"));
+    assert!(with("Step::Move { x, y: b } => x + b", "Step::Move { x } => x").contains("`Step::Move { … }` does not bind `y`: bind it, or write `..` for the fields not read"));
     assert!(with("Move { x: integer, y: integer }", "Move { x: integer, x: integer }").contains("`Move` names `x` twice"));
-    assert!(with("Stop => 0", "Stop { a } => 0").contains("`Stop` of `Step` holds nothing: write `Stop`"));
+    assert!(with("Step::Stop => 0", "Step::Stop { a } => 0").contains("`Step::Stop` holds nothing: write `Step::Stop`"));
     for wrong in [
         with("Move { x: integer, y: integer }", "Move {}"),
-        with("Move { x, y: b } => x + b", "Move { x, z } => x"),
+        with("Step::Move { x, y: b } => x + b", "Step::Move { x, z } => x"),
     ] {
         assert!(wrong.contains("P007"), "{wrong}");
     }

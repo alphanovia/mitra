@@ -35,6 +35,7 @@ pub mod location;
 pub mod model;
 pub mod numbers;
 pub mod parse;
+mod pattern;
 pub mod plan;
 pub mod pin;
 pub mod print;

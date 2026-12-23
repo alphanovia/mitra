@@ -1538,10 +1538,8 @@ pub fn settle_worlds(model: &mut Model) {
                     p.f = one.clone();
                 }
                 let Some((takes, out)) = functions.get(p.f.as_str()) else { continue };
-                let places = takes.iter().map(|(_, t)| t.clone()).chain(std::iter::once(out.1.clone()));
-                let pats = p.args.iter().map(Some).chain(std::iter::once(p.gives.as_ref()));
-                for (pat, t) in pats.zip(places) {
-                    if let Some(simulation::Pat::Is(k)) = pat {
+                for (pat, t) in p.places(takes, &out.1) {
+                    if let simulation::Pat::Is(k) = pat {
                         if let Some(v) = values.get_mut(*k) {
                             *v = crate::parse::settle_value(v.clone(), &t);
                         }

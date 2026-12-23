@@ -83,8 +83,8 @@ subject agree {
 
         test heights_runs for (m: [~char], want: [[~char]]) in [
             // Broken by a tree two levels deep; by one of four, past the highest tried.
-            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn deep(t: Tree) -> n: integer { match t { Leaf => 0, Node(l, _, _) => 1 + deep(l) } } where { claim c: n < 2; } }", ["A001 a::deep"]),
-            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn deep(t: Tree) -> n: integer { match t { Leaf => 0, Node(l, _, _) => 1 + deep(l) } } where { claim c: n < 4; } }", ["A007 a::deep"])
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn deep(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, _) => 1 + deep(l) } } where { claim c: n < 2; } }", ["A001 a::deep"]),
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn deep(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, _) => 1 + deep(l) } } where { claim c: n < 4; } }", ["A007 a::deep"])
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;
@@ -122,9 +122,9 @@ subject agree {
         live Mitra;
 
         test induction_runs for (m: [~char], want: [[~char]]) in [
-            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree) -> n: integer { match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) } } where { claim c: 0 <= n by induction t; } }", []),
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, r) => size(l) + 1 + size(r) } } where { claim c: 0 <= n by induction t; } }", []),
             // The step does not keep it: small trees show it.
-            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree) -> n: integer { match t { Leaf => 0, Node(l, _, r) => size(l) - 1 + size(r) } } where { claim c: 0 <= n by induction t; } }", ["A001 a::size"])
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, r) => size(l) - 1 + size(r) } } where { claim c: 0 <= n by induction t; } }", ["A001 a::size"])
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;
@@ -158,7 +158,7 @@ subject agree {
             ("subject record Tree; subject a { fn f(t: Tree, u: Tree) -> s: bool { t == u } where { claim c: !s; } }", "a::f", "claim `c`", "unknown"),
             // How long a sequence of them is, and which case one is in, need nothing of them.
             ("subject record Tree; subject a { fn f(t: Tree, u: Tree) -> n: integer { [t, u].len() } where { claim c: n == 2; } }", "a::f", "claim `c`", "holds"),
-            ("subject record Tree; subject enum R { Good(Tree), Bad } subject a { fn f(t: Tree) -> n: integer { match R::Good(t) { Good(_) => 1, Bad => 2 } } where { claim c: n == 1; } }", "a::f", "claim `c`", "holds"),
+            ("subject record Tree; subject enum R { Good(Tree), Bad } subject a { fn f(t: Tree) -> n: integer { match R::Good(t) { R::Good(_) => 1, R::Bad => 2 } } where { claim c: n == 1; } }", "a::f", "claim `c`", "holds"),
             // Claims over one fit together when two values known by their name keep them.
             ("subject record Tree; subject a { fn f(t: Tree) -> u: Tree where { claim c: u == t; } }", "a::f", "its claims together", "holds"),
             ("subject record Tree; subject a { fn f(t: Tree) -> u: Tree where { claim c: u != t; } }", "a::f", "its claims together", "holds"),

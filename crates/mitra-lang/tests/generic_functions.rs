@@ -89,7 +89,7 @@ fn a_generic_function_calls_another_at_its_own_parameter() {
     let text = "subject enum Tree<Op> { Leaf(Op), Two(Op, Tree<Op>, Tree<Op>) }
     subject S {
         fn size<Op>(t: Tree<Op>) -> n: integer {
-            match t { Leaf(_o) => 1, Two(_o, a, b) => size(a) + size(b) + 1 }
+            match t { Tree::Leaf(_o) => 1, Tree::Two(_o, a, b) => size(a) + size(b) + 1 }
         } where { fact (Tree::Two(0, Tree::Leaf(1), Tree::Leaf(2))) -> 3; }
         fn top(t: Tree<bool>) -> n: integer { size(t) }
     }";
@@ -103,10 +103,10 @@ fn a_call_on_an_element_of_a_list_taken_apart_ends() {
     let rose = "subject enum Rose<Op> { Name([~char]), Apply(Op, [Rose<Op>]) }
     subject S {
         fn size<Op>(e: Rose<Op>) -> n: integer {
-            match e { Name(_x) => 1, Apply(_o, args) => args.fold(n: 1) { a -> n + size(a) } }
+            match e { Rose::Name(_x) => 1, Rose::Apply(_o, args) => args.fold(n: 1) { a -> n + size(a) } }
         } where { fact (Rose::Apply(0, [Rose::Name(\"x\"), Rose::Apply(1, [])])) -> 3; }
         fn head<Op>(e: Rose<Op>) -> n: integer {
-            match e { Name(_x) => 0, Apply(_o, args) => if args.len() == 0 { 0 } else { head(args[0]) + 1 } }
+            match e { Rose::Name(_x) => 0, Rose::Apply(_o, args) => if args.len() == 0 { 0 } else { head(args[0]) + 1 } }
         }
     }";
     assert!(findings(rose).is_empty(), "{:?}", findings(rose));
@@ -115,14 +115,14 @@ fn a_call_on_an_element_of_a_list_taken_apart_ends() {
     subject enum Expr<Op> { Name([~char]), Apply(Op, [Arg<Op>]) }
     subject S {
         fn size<Op>(e: Expr<Op>) -> n: integer {
-            match e { Name(_x) => 1, Apply(_o, args) => args.fold(n: 1) { a -> n + size(a.body) } }
+            match e { Expr::Name(_x) => 1, Expr::Apply(_o, args) => args.fold(n: 1) { a -> n + size(a.body) } }
         } where { fact (Expr::Apply(0, [Arg { binds: [], body: Expr::Name(\"x\") }])) -> 2; }
     }";
     assert!(findings(args).is_empty(), "{:?}", findings(args));
     let bad = "subject enum Rose<Op> { Name([~char]), Apply(Op, [Rose<Op>]) }
     subject S {
         fn bad<Op>(e: Rose<Op>) -> n: integer {
-            match e { Name(_x) => 1, Apply(o, args) => bad(Rose::Apply(o, args)) }
+            match e { Rose::Name(_x) => 1, Rose::Apply(o, args) => bad(Rose::Apply(o, args)) }
         }
     }";
     let errors: Vec<String> = check(&parse(bad).unwrap()).iter().map(|e| e.to_string()).collect();
@@ -240,7 +240,7 @@ fn a_row_at_types_the_model_never_calls_makes_its_function() {
     let text = "subject enum Tree<Op> { Leaf(Op), Two(Op, Tree<Op>, Tree<Op>) }
     subject S {
         fn size<Op>(t: Tree<Op>) -> n: integer {
-            match t { Leaf(_o) => 1, Two(_o, a, b) => size(a) + size(b) + 1 }
+            match t { Tree::Leaf(_o) => 1, Tree::Two(_o, a, b) => size(a) + size(b) + 1 }
         } where { claim positive: n >= 1; }
     }";
     let mut model = parse(text).unwrap();

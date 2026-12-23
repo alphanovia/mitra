@@ -237,25 +237,25 @@ fn a_function_calling_itself_is_read_below_its_top() {
         "subject s {
             subject enum Tree { Leaf, Node(Tree, integer, Tree) }
             fn size(t: Tree) -> n: integer {
-                match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) }
+                match t { Tree::Leaf => 0, Tree::Node(l, _, r) => size(l) + 1 + size(r) }
             } where {
                 claim small: n <= 1;
             }
         }",
     );
-    let store = "measure s::size (Node(Node(Leaf, 1, Leaf), 2, Leaf)) -> 2 by \"test:size\";";
+    let store = "measure s::size (s::Tree::Node(s::Tree::Node(s::Tree::Leaf, 1, s::Tree::Leaf), 2, s::Tree::Leaf)) -> 2 by \"test:size\";";
     let l = mitra_lang::store::read_store("s", store, &m, &m.ties)
         .unwrap()
         .0;
     let e = explain(&m, &l, &Settings::default());
-    let way = " on the way of s::size at (Node(Node(Leaf, 1, Leaf), 2, Leaf))";
-    let below = format!("s::size::small at (Node(Leaf, 1, Leaf)){way}");
+    let way = " on the way of s::size at (s::Tree::Node(s::Tree::Node(s::Tree::Leaf, 1, s::Tree::Leaf), 2, s::Tree::Leaf))";
+    let below = format!("s::size::small at (s::Tree::Node(s::Tree::Leaf, 1, s::Tree::Leaf)){way}");
     assert!(
         matches!(of(&e, &below), Some(Verdict::Assumed { .. })),
         "{below}: {:?}",
         e.verdicts
     );
-    let top = format!("s::size::small at (Node(Node(Leaf, 1, Leaf), 2, Leaf)){way}");
+    let top = format!("s::size::small at (s::Tree::Node(s::Tree::Node(s::Tree::Leaf, 1, s::Tree::Leaf), 2, s::Tree::Leaf)){way}");
     assert_eq!(of(&e, &top), None);
 }
 

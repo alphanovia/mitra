@@ -193,11 +193,17 @@ subject enum Shape { Dot(Point), Square(rational) }
 
 ```mitra
     fn area(s: Shape) -> a: rational {
-        match s { Dot(p) => 0.0, Square(side) => side * side }
+        match s { Shape::Dot(p) => 0.0, Shape::Square(side) => side * side }
     } where {
         fact (Shape::Square(3.0)) -> 9.0;
     }
 ```
+
+A variant is written after its enum, `Shape::Dot(p)`, in a value and in
+a pattern, as in Rust. Only the four of Rust's prelude stand alone:
+`Some`, `None`, `Ok` and `Err`, always `Option`'s and `Result`'s. Any
+other alone, `Dot(p)`, is P007, and so are those of the other enums of
+the standard model: `Exit::Success`, `IoError::NotFound`.
 
 A variant may name what it holds instead, as Rust's does:
 
@@ -207,40 +213,57 @@ subject enum Step { Move { x: integer, y: integer }, Stop }
 
 ```mitra
     fn far(s: Step) -> d: integer {
-        match s { Move { x, y: b } => x + b, Stop => 0 }
+        match s { Step::Move { x, y: b } => x + b, Step::Stop => 0 }
     } where {
-        fact (Move { y: 2, x: 1 }) -> 3;
-        fact (Stop) -> 0;
+        fact (Step::Move { y: 2, x: 1 }) -> 3;
+        fact (Step::Stop) -> 0;
     }
 ```
 
-- It is made with every field named, in any order: `Move { x: 1, y:
-  2 }`. Not `Move(1, 2)`: P007 says which form it takes.
-- An arm binds each field to its own name, `Move { x, y }`, or to
-  another, `Move { y: b, .. }`; `..` skips the fields not read, and
+- It is made with every field named, in any order: `Step::Move { x:
+  1, y: 2 }`. Not `Step::Move(1, 2)`: P007 says which form it takes.
+- An arm binds each field to its own name, `Step::Move { x, y }`, or to
+  another, `Step::Move { y: b, .. }`; `..` skips the fields not read, and
   without it every field is bound (P007).
 - It is written back the same way, in a row, a finding or the store:
-  `Move { x: 1, y: 2 }`. A run holds the values in order all the same.
+  `Step::Move { x: 1, y: 2 }`. A run holds the values in order all the same.
 
-A `match` has an arm for every variant, or `_` for the rest (P006). No
-guards and no nested patterns yet, apart from tuples.
+A `match` tries its arms in order and takes the first whose pattern
+fits, as Rust. A pattern is:
 
-`match (a, b)` takes a tuple apart, as Rust: each place of a pattern is
-`_`, a name that binds the value there, or a variant of that place's
-enum. Arms are tried in order and the first that matches is taken.
-Every case needs an arm (P006 names one that has none, `(Dot, Dot)`),
-and an arm the ones above it already cover is refused (P006).
+| Pattern | Fits |
+|---|---|
+| `_` | any value |
+| `x`, a name in lowercase | any value, bound to `x` |
+| `None`, `Some(p)`, `Shape::Dot(p)`, `Step::Move { x: p, .. }` | that variant, when each `p` fits what it holds |
+| `(p, q)` | a tuple whose places fit |
+| `Point { x: p, .. }`, `Id(p)` | a record whose fields fit |
+
+Each `p` is a pattern too, at any depth: `Err(Failure::Refused(code))`.
+Every case needs an arm: P006 shows each one that has none, as a
+pattern, `(Shape::Dot(_), Shape::Dot(_))`. An arm the ones above it
+already cover is refused (P006), and a pattern binds a name once (P007).
+Unlike Rust, there are no guards, no literals and no `|` in a pattern.
 
 ```mitra
     fn bigger(a: Shape, b: Shape) -> s: bool {
         match (a, b) {
-            (Square(x), Square(y)) => x > y,
-            (Square(_), Dot(_)) => true,
+            (Shape::Square(x), Shape::Square(y)) => x > y,
+            (Shape::Square(_), Shape::Dot(_)) => true,
             _ => false,
         }
     } where {
         fact (Shape::Square(3.0), Shape::Square(2.0)) -> true;
         fact (Shape::Dot(Point { x: 0.0, y: 0.0 }), Shape::Square(1.0)) -> false;
+    }
+```
+
+```mitra
+    fn height(s: Option<Shape>) -> h: rational {
+        match s { Some(Shape::Dot(Point { y, .. })) => y, Some(Shape::Square(side)) => side, None => 0.0 }
+    } where {
+        fact (Some(Shape::Dot(Point { x: 1.0, y: 2.0 }))) -> 2.0;
+        fact (None) -> 0.0;
     }
 ```
  `Option<T>` and `Result<T, E>` come
@@ -263,11 +286,11 @@ function can be shown `by induction` on that input:
 
 ```mitra
     fn size(t: Tree) -> n: integer {
-        match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) }
+        match t { Tree::Leaf => 0, Tree::Node(l, _, r) => size(l) + 1 + size(r) }
     } where {
         claim counted: 0 <= n by induction t;
-        fact (Leaf) -> 0;
-        fact (Node(Leaf, 5, Node(Leaf, 6, Leaf))) -> 2;
+        fact (Tree::Leaf) -> 0;
+        fact (Tree::Node(Tree::Leaf, 5, Tree::Node(Tree::Leaf, 6, Tree::Leaf))) -> 2;
     }
 ```
 
@@ -291,8 +314,8 @@ subject enum Rose<Op> { Name([~char]), Apply(Op, [Rose<Op>]) }
 ```mitra
     fn size<Op>(e: Rose<Op>) -> n: integer {
         match e {
-            Name(_x) => 1,
-            Apply(_o, args) => args.fold(n: 1) { a -> n + size(a) }
+            Rose::Name(_x) => 1,
+            Rose::Apply(_o, args) => args.fold(n: 1) { a -> n + size(a) }
         }
     } where {
         fact (Rose::Apply(0, [Rose::Name("x"), Rose::Apply(1, [])])) -> 3;

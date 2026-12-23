@@ -6,16 +6,16 @@ subject Trees {
     // `size` calls itself on `l` and `r`, the parts `match` takes apart
     // from `t`: each call is on a smaller tree, so it ends.
     fn size(t: Tree) -> n: integer {
-        match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) }
+        match t { Tree::Leaf => 0, Tree::Node(l, _, r) => size(l) + 1 + size(r) }
     } where {
         claim counted: 0 <= n by induction t;
-        fact (Leaf) -> 0;
-        fact (Node(Leaf, 5, Node(Leaf, 6, Leaf))) -> 2;
+        fact (Tree::Leaf) -> 0;
+        fact (Tree::Node(Tree::Leaf, 5, Tree::Node(Tree::Leaf, 6, Tree::Leaf))) -> 2;
     }
 
     fn sum(t: Tree) -> s: integer {
-        match t { Leaf => 0, Node(l, x, r) => sum(l) + x + sum(r) }
+        match t { Tree::Leaf => 0, Tree::Node(l, x, r) => sum(l) + x + sum(r) }
     } where {
-        fact (Node(Node(Leaf, 1, Leaf), 2, Leaf)) -> 3;
+        fact (Tree::Node(Tree::Node(Tree::Leaf, 1, Tree::Leaf), 2, Tree::Leaf)) -> 3;
     }
 }

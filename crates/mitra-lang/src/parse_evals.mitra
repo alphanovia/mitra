@@ -55,9 +55,30 @@ subject parse {
         live Mitra;
 
         test exhaustive_runs for (t: [~char], want: [~char]) in [
-            ("subject enum L { Red, Amber, Green }\nsubject a { fn go(l: L) -> g: bool {\n match l { Green => true, Amber => false } } }", "P006 3:2"),
-            ("subject enum L { Red, Amber, Green }\nsubject a { fn go(l: L) -> g: bool {\n match l { Green => true, _ => false } } }", ""),
+            ("subject enum L { Red, Amber, Green }\nsubject a { fn go(l: L) -> g: bool {\n match l { L::Green => true, L::Amber => false } } }", "P006 3:2"),
+            ("subject enum L { Red, Amber, Green }\nsubject a { fn go(l: L) -> g: bool {\n match l { L::Green => true, _ => false } } }", ""),
+            // Patterns in patterns: a case missed under `Err`, all taken, an arm never reached.
+            ("subject enum L { Red, Amber }\nsubject a { fn go(l: Result<L, L>) -> g: bool {\n match l { Ok(_) => true, Err(L::Red) => false } } }", "P006 3:2"),
+            ("subject enum L { Red, Amber }\nsubject a { fn go(l: Result<L, L>) -> g: bool {\n match l { Ok(_) => true, Err(L::Red) => false, Err(L::Amber) => true } } }", ""),
+            ("subject enum L { Red, Amber }\nsubject a { fn go(l: Result<L, L>) -> g: bool {\n match l { Err(_) => true, Err(L::Red) => false, Ok(_) => true } } }", "P006 3:28"),
             ("subject a { fn f(x: integer) -> y: bool {\n [] == [] } }", "P009 2:2")
+        ] {
+            when let got = Mitra::parse_refuses(t);
+            then got == want;
+        }
+    }
+
+    evals variants_scenarios {
+        live Mitra;
+
+        test variants_named_runs for (t: [~char], want: [~char]) in [
+            // Alone, in a value and in a pattern; with its enum.
+            ("subject enum L { Red, Amber }\nsubject a { fn f() -> l: L {\n Red } }", "P007 3:2"),
+            ("subject enum L { Red, Amber }\nsubject a { fn f(l: L) -> b: bool {\n match l { Red => true, _ => false } } }", "P007 3:12"),
+            ("subject enum L { Red, Amber }\nsubject a { fn f(l: L) -> b: bool {\n match l { L::Red => true, _ => l == L::Amber } } }", ""),
+            // Rust's prelude stands alone, whatever other enum has a `None`; std's other enums do not.
+            ("subject enum L { None, Red }\nsubject a { fn f(l: Option<L>) -> r: Result<L, integer> {\n match l { None => Err(1), Some(l) => Ok(l) } } }", ""),
+            ("subject a { fn f() -> e: Exit {\n Success } }", "P007 2:2")
         ] {
             when let got = Mitra::parse_refuses(t);
             then got == want;

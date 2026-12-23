@@ -520,10 +520,10 @@ pub const CATALOGUE: &[Entry] = &[
     entry(P003, "not what the language has here"),
     entry(P004, "a tuple or record whose type cannot be told"),
     entry(P005, "a fraction with zero below"),
-    entry(P006, "a `match` that misses a variant, or names one twice"),
+    entry(P006, "a `match` that misses a case, or has an arm never taken"),
     entry(
         P007,
-        "an unknown variant, or one given the wrong number of values",
+        "an unknown variant, one without its enum, or a wrong count of values",
     ),
     entry(P008, "a type given the wrong type arguments"),
     entry(P009, "a value whose type cannot be told here"),

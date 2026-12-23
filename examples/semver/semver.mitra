@@ -24,9 +24,9 @@ subject Semver {
         // The bumped version: one more at the level, 0 below it, no pre-release.
         fn bump(self, l: Level) -> w: Version {
             match l {
-                Major => Version { major: self.major + 1, minor: 0, patch: 0, pre: None },
-                Minor => Version { minor: self.minor + 1, patch: 0, pre: None, ..self },
-                Patch => Version { patch: self.patch + 1, pre: None, ..self }
+                Level::Major => Version { major: self.major + 1, minor: 0, patch: 0, pre: None },
+                Level::Minor => Version { minor: self.minor + 1, patch: 0, pre: None, ..self },
+                Level::Patch => Version { patch: self.patch + 1, pre: None, ..self }
             }
         } where {
             claim drops_pre: w.pre == None;
@@ -138,13 +138,13 @@ subject Semver {
         // What a failure says, and its exit status.
         fn message(f: Failure) -> t: [~char] {
             match f {
-                Usage => "usage: semver bump <major|minor|patch> <version>",
-                UnknownLevel => "unknown level: expected major, minor or patch",
-                BadVersion => "bad version: expected MAJOR.MINOR.PATCH[-PRE]"
+                Failure::Usage => "usage: semver bump <major|minor|patch> <version>",
+                Failure::UnknownLevel => "unknown level: expected major, minor or patch",
+                Failure::BadVersion => "bad version: expected MAJOR.MINOR.PATCH[-PRE]"
             }
         }
         fn code(f: Failure) -> c: u8 {
-            match f { Usage => 2, UnknownLevel => 3, BadVersion => 4 }
+            match f { Failure::Usage => 2, Failure::UnknownLevel => 3, Failure::BadVersion => 4 }
         }
 
         ensure answers: "the command prints a version or names its failure" from (run::usage);

@@ -1044,11 +1044,21 @@ pub fn effects(e: &crate::model::Effects) -> String {
 /// form, each value it compares with by `value(k)`.
 pub fn route(r: &crate::simulation::Route, value: &dyn Fn(usize) -> String) -> String {
     use crate::simulation::{Compare, Pat, RouteKind};
-    let pat = |p: &Pat| match p {
-        Pat::Any => "_".to_string(),
-        Pat::Bind(n) => n.clone(),
-        Pat::Is(k) => value(*k),
-    };
+    fn pat(p: &Pat, value: &dyn Fn(usize) -> String) -> String {
+        let each = |ps: &[Pat]| ps.iter().map(|p| pat(p, value)).collect::<Vec<_>>();
+        match p {
+            Pat::Any => "_".to_string(),
+            Pat::Bind(n) => n.clone(),
+            Pat::Is(k) => value(*k),
+            Pat::Variant(e, i, ps) => variant_pattern(e, *i, &each(ps)),
+            Pat::Fields(r, ps) => match r.name.as_str() {
+                "" => format!("({})", each(ps).join(", ")),
+                name if r.positional() => format!("{name}({})", each(ps).join(", ")),
+                name => format!("{name} {}", field_pattern(&r.fields.iter().map(|(f, _)| f.clone()).collect::<Vec<_>>(), &each(ps))),
+            },
+        }
+    }
+    let pat = |p: &Pat| pat(p, value);
     let call = |c: &crate::simulation::CallPattern| {
         let args: Vec<String> = c.args.iter().map(pat).collect();
         match &c.gives {
@@ -1093,18 +1103,30 @@ pub fn givens(w: &crate::model::Given) -> String {
     format!(" given {}", rows.join(", "))
 }
 
-/// `(a: 0..10) where a > 5`, as written.
-/// A variant as a model writes it: its name alone, but the whole path
-/// for a part's `Parts`, whose variants are never found by name alone.
-fn variant_name(e: &crate::simulation::Enum, i: usize) -> String {
+/// A variant as a model writes it, `Light::Red`: its enum, then its name;
+/// alone for those of Rust's prelude (`crate::parse::PRELUDE`).
+pub(crate) fn variant_name(e: &crate::simulation::Enum, i: usize) -> String {
     let name = e.variants.get(i).map(|(n, _)| n.as_str()).unwrap_or("?");
-    if e.name == crate::parse::PARTS || e.name.ends_with(&format!("::{}", crate::parse::PARTS)) {
-        format!("{}::{name}", e.name)
-    } else {
-        name.to_string()
+    // A stand-in, for a type parameter or before enums are read, has no
+    // enum to name.
+    let alone = e.name.is_empty() || e.stands_in() || crate::parse::PRELUDE.contains(&(name, e.name.as_str()));
+    match alone {
+        true => name.to_string(),
+        false => format!("{}::{name}", e.name),
     }
 }
 
+/// The pattern of a variant, each thing it holds as in `held`.
+fn variant_pattern(e: &crate::simulation::Enum, i: usize, held: &[String]) -> String {
+    let name = variant_name(e, i);
+    match (held.is_empty(), e.fields_of(i)) {
+        (true, _) => name,
+        (false, Some(fields)) => format!("{name} {}", field_pattern(fields, held)),
+        (false, None) => format!("{name}({})", held.join(", ")),
+    }
+}
+
+/// `(a: 0..10) where a > 5`, as written.
 pub fn print_set(s: &Set) -> String {
     let calling = Calling::default();
     let cx = Cx {
@@ -1554,19 +1576,28 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
                 false => wrap(sim_at(cx, e), OR),
             };
             let mut arms = Vec::new();
-            for ((v, ts), arm) in en.variants.iter().zip(&args[1..]) {
+            for ((_, ts), arm) in en.variants.iter().zip(&args[1..]) {
                 if arm.binds.len() != ts.len() {
                     return bad;
                 }
-                let k = arms.len();
-                let pattern = match (ts.is_empty(), en.fields_of(k)) {
-                    (true, _) => v.clone(),
-                    (false, Some(fields)) => format!("{v} {}", field_pattern(fields, &arm.binds)),
-                    (false, None) => format!("{v}({})", arm.binds.join(", ")),
-                };
+                let pattern = variant_pattern(en, arms.len(), &arm.binds);
                 arms.push(format!("{pattern} => {}", sim_in(cx, &arm.body)));
             }
             (format!("match {e} {{ {} }}", arms.join(", ")), LET)
+        }
+        // `always f(x): p` binds what its pattern names in `p`.
+        (Op::Route(r), n, _) if n == r.arity() => {
+            let shown = route(r, &|k| match args.get(k) {
+                Some(a) => sim_in(cx, &a.body),
+                None => MALFORMED.to_string(),
+            });
+            match r.kind {
+                crate::simulation::RouteKind::Always => {
+                    let head = shown.trim_end_matches(" …");
+                    (format!("{head} {}", sim_in(cx, body(n - 1))), LET)
+                }
+                _ => (shown, CMP),
+            }
         }
         (_, _, false) => bad,
         // `None`, `Some(x)`.
@@ -1615,19 +1646,6 @@ fn sim_at(cx: &Cx, e: &Expression<Op>) -> (String, u8) {
         ),
         (Op::Calls(f), 0, _) => (format!("calls({})", cx.call(f)), POSTFIX),
         (Op::Traced, 1, _) => sim_at(cx, body(0)),
-        (Op::Route(r), n, _) if n == r.arity() => {
-            let shown = route(r, &|k| match args.get(k) {
-                Some(a) => sim_in(cx, &a.body),
-                None => MALFORMED.to_string(),
-            });
-            match r.kind {
-                crate::simulation::RouteKind::Always => {
-                    let head = shown.trim_end_matches(" …");
-                    (format!("{head} {}", sim_in(cx, body(n - 1))), LET)
-                }
-                _ => (shown, CMP),
-            }
-        }
         (Op::Truth(b), 0, _) => (b.to_string(), ATOM),
         (Op::Int(n), 0, _) => (n.to_string(), if n.is_negative() { UNARY } else { ATOM }),
         (Op::Text(s), 0, _) => (string(s), ATOM),

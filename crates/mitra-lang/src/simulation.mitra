@@ -136,8 +136,8 @@ subject simulation {
             let q = x / y;
             let r = x % y;
             match a.division {
-                TowardZero => Some((q, r)),
-                Floor => if r != 0 && (r < 0) != (y < 0) { Some((q - 1, r + y)) } else { Some((q, r)) },
+                Division::TowardZero => Some((q, r)),
+                Division::Floor => if r != 0 && (r < 0) != (y < 0) { Some((q - 1, r + y)) } else { Some((q, r)) },
             }
         }
     } where {
@@ -145,12 +145,12 @@ subject simulation {
         claim smaller: match qr { Some(p) => (0 <= p.1 && p.1 < y) || (y < p.1 && p.1 <= 0) || (p.1 <= 0 && 0 - p.1 < y) || (0 <= p.1 && p.1 < 0 - y), None => true };
         // Toward zero, what is left has the sign of x; down, of y.
         claim rounded: match qr {
-            Some(p) => p.1 == 0 || match a.division { TowardZero => (p.1 < 0) == (x < 0), Floor => (p.1 < 0) == (y < 0) },
+            Some(p) => p.1 == 0 || match a.division { Division::TowardZero => (p.1 < 0) == (x < 0), Division::Floor => (p.1 < 0) == (y < 0) },
             None => true,
         };
-        fact (Arithmetic { overflow: Fail, division: TowardZero }, -7, 2) -> Some((-3, -1));
-        fact (Arithmetic { overflow: Fail, division: Floor }, -7, 2) -> Some((-4, 1));
-        fact (Arithmetic { overflow: Fail, division: Floor }, 7, 0) -> None;
+        fact (Arithmetic { overflow: Overflow::Fail, division: Division::TowardZero }, -7, 2) -> Some((-3, -1));
+        fact (Arithmetic { overflow: Overflow::Fail, division: Division::Floor }, -7, 2) -> Some((-4, 1));
+        fact (Arithmetic { overflow: Overflow::Fail, division: Division::Floor }, 7, 0) -> None;
     }
     // A whole number kept in a machine type's range `lowest..=highest`, as
     // the setting says. Rust's `Arithmetic::kept` takes the machine type,
@@ -159,9 +159,9 @@ subject simulation {
         if highest < lowest { None } else {
             if lowest <= n && n <= highest { Some(n) } else {
                 match a.overflow {
-                    Fail => None,
-                    Clamp => if n < lowest { Some(lowest) } else { Some(highest) },
-                    Wrap => {
+                    Overflow::Fail => None,
+                    Overflow::Clamp => if n < lowest { Some(lowest) } else { Some(highest) },
+                    Overflow::Wrap => {
                         let size = highest - lowest + 1;
                         Some(lowest + ((n - lowest) % size + size) % size)
                     },
@@ -171,11 +171,11 @@ subject simulation {
     } where {
         claim inside: match k { Some(v) => lowest <= v && v <= highest, None => true };
         claim unchanged: !(lowest <= n && n <= highest) || k == Some(n);
-        claim fails_only_when_told: match k { Some(_) => true, None => highest < lowest || match a.overflow { Fail => true, Wrap => false, Clamp => false } };
-        fact (Arithmetic { overflow: Fail, division: TowardZero }, 0, 255, 256) -> None;
-        fact (Arithmetic { overflow: Wrap, division: TowardZero }, 0, 255, 256) -> Some(0);
-        fact (Arithmetic { overflow: Wrap, division: TowardZero }, -128, 127, 128) -> Some(-128);
-        fact (Arithmetic { overflow: Clamp, division: TowardZero }, 0, 255, -3) -> Some(0);
+        claim fails_only_when_told: match k { Some(_) => true, None => highest < lowest || match a.overflow { Overflow::Fail => true, Overflow::Wrap => false, Overflow::Clamp => false } };
+        fact (Arithmetic { overflow: Overflow::Fail, division: Division::TowardZero }, 0, 255, 256) -> None;
+        fact (Arithmetic { overflow: Overflow::Wrap, division: Division::TowardZero }, 0, 255, 256) -> Some(0);
+        fact (Arithmetic { overflow: Overflow::Wrap, division: Division::TowardZero }, -128, 127, 128) -> Some(-128);
+        fact (Arithmetic { overflow: Overflow::Clamp, division: Division::TowardZero }, 0, 255, -3) -> Some(0);
     }
     // Shown by tests/dry_run.rs and tests/redteam_machine.rs.
     ensure arithmetic: "a machine integer past its type's range has no value (Undefined::Overflow), is taken around the range, or is its nearest end, as the model's arithmetic setting says; by bounds, the bounds follow the same setting"

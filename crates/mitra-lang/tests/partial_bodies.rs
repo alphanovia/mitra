@@ -83,7 +83,7 @@ fn a_given_the_partial_body_cannot_give_counts_against() {
         "given Identity::who(false, 1) -> Person { role: Role::Owner } when (false) then true",
     ));
     assert!(
-        found.iter().any(|f| f.starts_with("finding[A027]") && f.contains("whatever its `_` give, it gives Person { role: Stranger }")),
+        found.iter().any(|f| f.starts_with("finding[A027]") && f.contains("whatever its `_` give, it gives Person { role: Role::Stranger }")),
         "{found:?}"
     );
 }

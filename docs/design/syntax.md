@@ -52,7 +52,7 @@ subject stone {
 | `record Pair<T> { a: T, b: T }`, `enum Light { Red, Amber, Green }`, `enum Option<T> { None, Some(T) }` | `Record.params`, `Enum` | Rust's `struct` and `enum`; `T: Number` flagged |
 | `Option<integer>`, `Pair<rational>` | a type given its parameters | Rust |
 | `Some(x)`, `None`, `Light::Red`, `Option::Some(x)` | `Op::Variant` | Rust; a variant alone when one enum the part reads has it |
-| `match o { Some(x) => x, None => 0 }`, `_ => …` for the rest | `Op::Match`, one arm per variant | Rust; no guards, no nested patterns, no `\|` in a pattern |
+| `match o { Some(x) => x, None => 0 }`, `_ => …` for the rest | `Op::Match`, one arm per variant (`pattern.rs` reads nested patterns as nested matches) | Rust, patterns in patterns; no guards, no literals, no `\|` in a pattern |
 | `fn f(x: rational) -> y: rational;` opaque, `… { body }` | `Function` | Rust, but the named result is flagged |
 | `where { claim …; rule …; examples { … } }` after the signature or body | claims, rules, examples | flagged |
 | `claim c: expression;` | `Claim` | flagged: every naming form reads `name: …` (claim, require, ensure, rule, contract claim); `=` stays for `let x = e`, which binds a value, and for a port `path = value` in a model example row, which gives one |

@@ -194,8 +194,8 @@ subject simulation {
 
         test variants_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
             // The other arm would divide by zero: it is not run.
-            ("subject enum L { Red, Amber(integer) }", "integer", "match L::Amber(4) { Red => 1 / 0, Amber(n) => n + 1 }", "5"),
-            ("subject enum L { Red, Amber(integer) }", "integer", "match L::Red { Red => 1, Amber(n) => n / 0 }", "1")
+            ("subject enum L { Red, Amber(integer) }", "integer", "match L::Amber(4) { L::Red => 1 / 0, L::Amber(n) => n + 1 }", "5"),
+            ("subject enum L { Red, Amber(integer) }", "integer", "match L::Red { L::Red => 1, L::Amber(n) => n / 0 }", "1")
         ] {
             when let got = Mitra::simulation_gives(with, t, e);
             then got == want;

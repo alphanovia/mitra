@@ -31,12 +31,12 @@ subject judgement {
 
         // An instance or a witness reads one point, the cases every point.
         test quantified_runs for (step: judgement::Step, of_all: bool, xs: [judgement::Judged], want: judgement::Judged) in [
-            (Instance, true, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [[1]], againsts: [] }),
-            (Instance, false, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [], againsts: [[2]] }),
-            (Witness, true, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [], againsts: [[2]] }),
-            (Witness, false, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [[1]], againsts: [] }),
-            (Cases, true, [judgement::Judged { fors: [[1]], againsts: [[2]] }, judgement::Judged { fors: [[3]], againsts: [[4]] }], judgement::Judged { fors: [[1, 3]], againsts: [[2], [4]] }),
-            (Cases, false, [judgement::Judged { fors: [[1]], againsts: [[2]] }, judgement::Judged { fors: [[3]], againsts: [[4]] }], judgement::Judged { fors: [[1], [3]], againsts: [[2, 4]] })
+            (Step::Instance, true, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [[1]], againsts: [] }),
+            (Step::Instance, false, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [], againsts: [[2]] }),
+            (Step::Witness, true, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [], againsts: [[2]] }),
+            (Step::Witness, false, [judgement::Judged { fors: [[1]], againsts: [[2]] }], judgement::Judged { fors: [[1]], againsts: [] }),
+            (Step::Cases, true, [judgement::Judged { fors: [[1]], againsts: [[2]] }, judgement::Judged { fors: [[3]], againsts: [[4]] }], judgement::Judged { fors: [[1, 3]], againsts: [[2], [4]] }),
+            (Step::Cases, false, [judgement::Judged { fors: [[1]], againsts: [[2]] }, judgement::Judged { fors: [[3]], againsts: [[4]] }], judgement::Judged { fors: [[1], [3]], againsts: [[2, 4]] })
         ] {
             when let got = judgement::quantified(step, of_all, xs);
             then got == want;

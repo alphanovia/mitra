@@ -9,7 +9,7 @@ subject enum Shape { Dot(Point), Square(rational) }
 
 subject Shapes {
     fn area(s: Shape) -> a: rational {
-        match s { Dot(p) => 0.0, Square(side) => side * side }
+        match s { Shape::Dot(p) => 0.0, Shape::Square(side) => side * side }
     } where {
         fact (Shape::Square(3.0)) -> 9.0;
     }
@@ -18,13 +18,20 @@ subject Shapes {
     // matches taken.
     fn bigger(a: Shape, b: Shape) -> s: bool {
         match (a, b) {
-            (Square(x), Square(y)) => x > y,
-            (Square(_), Dot(_)) => true,
+            (Shape::Square(x), Shape::Square(y)) => x > y,
+            (Shape::Square(_), Shape::Dot(_)) => true,
             _ => false,
         }
     } where {
         fact (Shape::Square(3.0), Shape::Square(2.0)) -> true;
         fact (Shape::Dot(Point { x: 0.0, y: 0.0 }), Shape::Square(1.0)) -> false;
+    }
+    // A pattern may hold patterns, at any depth.
+    fn height(s: Option<Shape>) -> h: rational {
+        match s { Some(Shape::Dot(Point { y, .. })) => y, Some(Shape::Square(side)) => side, None => 0.0 }
+    } where {
+        fact (Some(Shape::Dot(Point { x: 1.0, y: 2.0 }))) -> 2.0;
+        fact (None) -> 0.0;
     }
 
     // `let x = …;` names a value in a block, as in Rust.
@@ -117,10 +124,10 @@ subject enum Step { Move { x: integer, y: integer }, Stop }
 
 subject Walk {
     fn far(s: Step) -> d: integer {
-        match s { Move { x, y: b } => x + b, Stop => 0 }
+        match s { Step::Move { x, y: b } => x + b, Step::Stop => 0 }
     } where {
-        fact (Move { y: 2, x: 1 }) -> 3;
-        fact (Stop) -> 0;
+        fact (Step::Move { y: 2, x: 1 }) -> 3;
+        fact (Step::Stop) -> 0;
     }
 }
 

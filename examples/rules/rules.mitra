@@ -4,6 +4,9 @@
 
 subject enum Level { NoAccess, ReadOnly, ReadWrite }
 subject enum Status { Open, Landed, Closed }
+// Why a change did not land: a file another change holds, or no right to
+// write, with the right its author has.
+subject enum Refusal { Held(File), Right(Level) }
 subject record Item { id: i64, status: Status, version: i64, text: [~char] }
 subject record File { path: [~char] }
 subject record Change { id: i64, status: Status, files: [File] }
@@ -39,7 +42,7 @@ subject Store {
         self.changes.any { x -> x.id > q.id && x.status == Status::Landed && x.files.any { f -> q.files.any { g -> g.path == f.path } } }
     }
 
-    fn rank(l: Level) -> n: i64 { match l { NoAccess => 0, ReadOnly => 1, ReadWrite => 2 } } where {
+    fn rank(l: Level) -> n: i64 { match l { Level::NoAccess => 0, Level::ReadOnly => 1, Level::ReadWrite => 2 } } where {
         // Between two numbers: a Rust range, as clippy holds it.
         claim ranked: n >= 0 && n <= 2;
         fact (Level::ReadOnly) -> 1;
@@ -51,6 +54,29 @@ subject Store {
     }
 
     fn may_write(s: Status, l: Level) -> ok: bool {
-        match s { Open => l == Level::ReadWrite, Landed => false, Closed => false }
+        match s { Status::Open => l == Level::ReadWrite, Status::Landed => false, Status::Closed => false }
+    }
+
+    // How long to wait before a change is tried again, by what it came
+    // to: patterns in patterns, written as such in Rust.
+    fn wait(r: Result<Status, Refusal>, last: Option<i64>) -> n: i64 {
+        match (r, last) {
+            (Ok(Status::Open), Some(n)) => n,
+            (Ok(_), _) => 0,
+            (Err(Refusal::Right(Level::ReadOnly)), _) => 60,
+            (Err(Refusal::Held(File { path })), None) => if path == "" { 1 } else { 2 },
+            (Err(Refusal::Held(_)), Some(n)) => if n < 100 { n + 1 } else { 100 },
+            (Err(_), _) => 0,
+        }
+    } where {
+        fact (Ok(Status::Open), Some(5)) -> 5;
+        fact (Err(Refusal::Right(Level::ReadOnly)), None) -> 60;
+        fact (Err(Refusal::Held(File { path: "a" })), None) -> 2;
+        fact (Err(Refusal::Held(File { path: "a" })), Some(3)) -> 4;
+    }
+
+    // Only a right to write lets a held change through.
+    fn asks(r: Result<Status, Refusal>) -> l: Option<Level> {
+        match r { Err(Refusal::Right(l)) => Some(l), _ => None }
     }
 }

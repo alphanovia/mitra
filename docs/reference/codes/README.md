@@ -10,8 +10,8 @@ example, and the fix. The letter says which step found it.
 - [P003](P003.md): not what the language has here
 - [P004](P004.md): a tuple or record whose type cannot be told
 - [P005](P005.md): a fraction with zero below
-- [P006](P006.md): a `match` that misses a variant, or names one twice
-- [P007](P007.md): an unknown variant, or one given the wrong number of values
+- [P006](P006.md): a `match` that misses a case, or has an arm never taken
+- [P007](P007.md): an unknown variant, one without its enum, or a wrong count of values
 - [P008](P008.md): a type given the wrong type arguments
 - [P009](P009.md): a value whose type cannot be told here
 - [P010](P010.md): a part no file of the project declares

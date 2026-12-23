@@ -99,7 +99,7 @@ subject Harness {
     fn stopped(r: Reply) -> s: Reply { Reply { stop: true, ..r } } where {
         claim same: s.text == r.text && s.stop;
     }
-    fn first(s: Step) -> b: bool { match s { Answer(_) => true, Stop => false } }
+    fn first(s: Step) -> b: bool { match s { Step::Answer(_) => true, Step::Stop => false } }
 }";
     let model = parse(text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(check(&model), vec![]);

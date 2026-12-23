@@ -345,7 +345,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     // functions it says nothing (M044).
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 280 ties")),
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 281 ties")),
         "{out}"
     );
 }
@@ -599,7 +599,7 @@ fn a_used_function_comes_before_a_built_in() {
 fn trace_prints_each_example_run_as_a_tree() {
     let (code, out) = mitra(&["trace", "examples/semver/semver.mitra", "--fn", "Semver::Version::bump"]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("examples/semver/semver.mitra:25:9  #0 Semver::Version::bump(self: Semver::Version { major: 1, minor: 4, patch: 2, pre: None }, l: Minor) -> w: Semver::Version { major: 1, minor: 5, patch: 0, pre: None }"), "{out}");
+    assert!(out.contains("examples/semver/semver.mitra:25:9  #0 Semver::Version::bump(self: Semver::Version { major: 1, minor: 4, patch: 2, pre: None }, l: Semver::Level::Minor) -> w: Semver::Version { major: 1, minor: 5, patch: 0, pre: None }"), "{out}");
     assert!(out.trim_end().ends_with("runs"), "{out}");
     let (code, out) = mitra(&["trace", "examples/semver/semver.mitra", "--fn", "Nope::x"]);
     assert_eq!(code, 1, "{out}");

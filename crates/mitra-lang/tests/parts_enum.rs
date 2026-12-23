@@ -16,7 +16,7 @@ subject Containers {
 subject Deploy {
     use Container;
     fn runs_in(p: Containers::Parts) -> c: Container {
-        match p { Edge => Container::Webapp, Gate => Container::Webapp, Backlog => Container::Worker }
+        match p { Containers::Parts::Edge => Container::Webapp, Containers::Parts::Gate => Container::Webapp, Containers::Parts::Backlog => Container::Worker }
     } where {
         fact (Containers::Parts::Edge) -> Container::Webapp; fact (Containers::Parts::Backlog) -> Container::Worker;
     }
@@ -50,5 +50,5 @@ fn it_follows_the_parts_and_is_not_written_back() {
     // A part added is a variant more: a match that misses it is refused.
     let more = DEPLOY.replace("    subject Backlog", "    subject Ledger { fn up() -> b: bool { true } }\n    subject Backlog");
     let said = parse(&more).unwrap_err().to_string();
-    assert!(said.contains("P006") && said.contains("`Ledger`"), "{said}");
+    assert!(said.contains("P006") && said.contains("`Containers::Parts::Ledger`"), "{said}");
 }

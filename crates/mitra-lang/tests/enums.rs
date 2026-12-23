@@ -102,9 +102,9 @@ fn an_example_row_of_a_variant_is_compared() {
 fn every_variant_is_tried() {
     let text = "subject enum Light { Red, Amber, Green }
 subject road {
-    fn go(l: Light) -> g: bool { match l { Green => true, _ => false } } where {
-        claim never_red: match l { Red => !g, Amber => !g, Green => g };
-        claim wrong: match l { Amber => g, _ => true };
+    fn go(l: Light) -> g: bool { match l { Light::Green => true, _ => false } } where {
+        claim never_red: match l { Light::Red => !g, Light::Amber => !g, Light::Green => g };
+        claim wrong: match l { Light::Amber => g, _ => true };
     }
 }";
     let out = agreed(text);
@@ -115,7 +115,7 @@ subject road {
     );
     assert!(
         out.iter()
-            .any(|o| o.contains("wrong") && o.contains("fails at l = Amber")),
+            .any(|o| o.contains("wrong") && o.contains("fails at l = Light::Amber")),
         "{out:?}"
     );
 }
@@ -127,14 +127,14 @@ fn a_match_gives_each_variant_one_arm() {
             "subject enum Light {{ Red, Amber, Green }} subject s {{ fn go(l: Light) -> g: bool {{ match l {{ {arms} }} }} }}"
         ))
     };
-    assert!(light("Green => true, Amber => false").contains("error[P006]: `match` misses `Red`"));
-    assert!(light("Red => true, Red => false, _ => true").contains("`Red` is matched twice"));
+    assert!(light("Light::Green => true, Light::Amber => false").contains("error[P006]: `match` misses `Light::Red`"));
+    assert!(light("Light::Red => true, Light::Red => false, _ => true").contains("this arm is never taken"));
     assert!(
-        light("Red => true, Amber => true, Green => true, _ => false")
-            .contains("`_` matches nothing")
+        light("Light::Red => true, Light::Amber => true, Light::Green => true, _ => false")
+            .contains("this arm is never taken")
     );
-    assert!(light("_ => true, _ => false").contains("`_` is written twice"));
-    assert_eq!(light("Red => true, _ => false"), "parsed");
+    assert!(light("_ => true, _ => false").contains("this arm is never taken"));
+    assert_eq!(light("Light::Red => true, _ => false"), "parsed");
 }
 
 #[test]
@@ -157,8 +157,10 @@ fn variants_are_named_and_given_what_they_hold() {
         "{:?}",
         errors(text)
     );
-    // Two enums have `None`: it is written with its enum.
-    assert!(f("None").contains("error[P007]"), "{}", f("None"));
+    // `None` alone is `Option`'s, as in Rust, whatever other enum has one;
+    // that one, and any other variant, is written with its enum.
+    assert_eq!(f("None"), "parsed");
+    assert!(f("Shape::None") != "" && f("Dot(1.0)").contains("`Dot` is a variant of `Shape`: write `Shape::Dot`"), "{}", f("Dot(1.0)"));
     assert_eq!(f("Option::None"), "parsed");
     assert_eq!(f("Option::Some(x)"), "parsed");
     // `Some(true)` is an `Option<bool>`: check says the body is of another type.
@@ -236,10 +238,10 @@ subject enum Light { Red, Amber, Green }
 subject record Pair<T> { a: T, b: T }
 subject s {
     fn f(p: Pair<integer>, l: Light) -> o: Option<integer> {
-        match l { Red => None, Amber => Some(p.a), _ => Some(p.b) }
+        match l { Light::Red => None, Light::Amber => Some(p.a), _ => Some(p.b) }
     } where {
         claim c: match o { Some(v) => v == p.a || v == p.b, None => l == Light::Red };
-        fact (Pair { a: 1, b: 2 }, Amber) -> Some(1); fact (Pair { a: 1, b: 2 }, Red) -> None;
+        fact (Pair { a: 1, b: 2 }, Light::Amber) -> Some(1); fact (Pair { a: 1, b: 2 }, Light::Red) -> None;
     }
 }";
     let model = parse(text).unwrap();

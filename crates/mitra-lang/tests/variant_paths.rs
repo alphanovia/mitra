@@ -10,7 +10,7 @@ use mitra_lang::parse::parse;
 const APP: &str = "subject app {
     subject enum Script { Halted, Done }
     subject enum State { Done, Run }
-    fn over(s: Script) -> b: bool { match s { Halted => true, Script::Done => false } } where {
+    fn over(s: Script) -> b: bool { match s { Script::Halted => true, Script::Done => false } } where {
         fact (Script::Halted) -> true; fact (app::Script::Done) -> false;
     }
 }

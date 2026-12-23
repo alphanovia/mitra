@@ -134,9 +134,9 @@ subject NamedPartOfTheSystem {
     // match, Option, tuples with labels.
     fn matched(c: AChoice) -> o: Option<integer> {
         match c {
-            Nothing => None,
-            One(a) => Some(a),
-            Two(a, b) => { let t = (first: a, second: b); Some(t.first + t.second) }
+            AChoice::Nothing => None,
+            AChoice::One(a) => Some(a),
+            AChoice::Two(a, b) => { let t = (first: a, second: b); Some(t.first + t.second) }
         }
     } where {
         fact (AChoice::Two(2, 3)) -> Some(5);
@@ -159,7 +159,7 @@ subject NamedPartOfTheSystem {
         claim all_counted: c == n by invariant n;
     }
     fn size(t: ATree) -> n: integer {
-        match t { Leaf => 0, Node(l, _, r) => size(l) + 1 + size(r) }
+        match t { ATree::Leaf => 0, ATree::Node(l, _, r) => size(l) + 1 + size(r) }
     } where {
         claim never_negative: 0 <= n by induction t;
         fact (ATree::Node(ATree::Leaf, 5, ATree::Leaf)) -> 1;

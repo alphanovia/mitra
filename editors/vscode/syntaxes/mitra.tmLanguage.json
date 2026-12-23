@@ -153,6 +153,7 @@
           "name": "support.type.primitive.mitra",
           "match": "\\b(bool|char|byte|integer|rational|real|Int|Real|u8|u16|u32|u64|u128|usize|i8|i16|i32|i64|i128|isize|f32|f64)\\b"
         },
+        { "comment": "The variants that stand alone, Rust's prelude (parse::PRELUDE); any other is written after its enum.", "name": "variable.other.enummember.mitra", "match": "\\b(Some|None|Ok|Err)\\b" },
         { "name": "entity.name.type.mitra", "match": "\\b[A-Z]\\w*\\b" }
       ]
     },

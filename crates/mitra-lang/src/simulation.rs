@@ -1241,13 +1241,83 @@ pub struct CallPattern {
     pub gives: Option<Pat>,
 }
 
-/// `_` any value; a new name, which binds the value; or the value of the
-/// route's argument at this place.
+/// A pattern, of an arm of a `match` or in a route: `_` any value; a new
+/// name, which binds the value; in a route, the value of the route's
+/// argument at this place; a variant, by its place in its enum, or a
+/// tuple or record, with a pattern for each thing it holds, in order.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Pat {
     Any,
     Bind(String),
     Is(usize),
+    Variant(Enum, usize, Vec<Pat>),
+    Fields(Record, Vec<Pat>),
+}
+
+impl Pat {
+    /// The names it binds, in order, one twice when written twice.
+    pub fn names(&self) -> Vec<&String> {
+        match self {
+            Pat::Any | Pat::Is(_) => vec![],
+            Pat::Bind(n) => vec![n],
+            Pat::Variant(_, _, ps) | Pat::Fields(_, ps) => ps.iter().flat_map(Pat::names).collect(),
+        }
+    }
+    /// Whether it matches whatever it reads.
+    pub fn always(&self) -> bool {
+        match self {
+            Pat::Any | Pat::Bind(_) => true,
+            Pat::Is(_) | Pat::Variant(..) => false,
+            Pat::Fields(_, ps) => ps.iter().all(Pat::always),
+        }
+    }
+    /// Each `_`, name and value in it, with the type of what it reads:
+    /// `of`, for the whole.
+    pub fn places<'p>(&'p self, of: &Type) -> Vec<(&'p Pat, Type)> {
+        let inside = |ps: &'p [Pat], ts: Vec<Type>| ps.iter().zip(ts).flat_map(|(p, t)| p.places(&t)).collect();
+        match (self, of) {
+            // A tree's inner one is written with no variant: the
+            // pattern's own enum says what it holds.
+            (Pat::Variant(own, i, ps), Type::Enum(e)) => {
+                let held = e.variants.get(*i).or_else(|| own.variants.get(*i)).map(|(_, ts)| ts.clone()).unwrap_or_default();
+                inside(ps, held)
+            }
+            (Pat::Variant(e, i, ps), _) => inside(ps, e.variants.get(*i).map(|(_, ts)| ts.clone()).unwrap_or_default()),
+            (Pat::Fields(_, ps), Type::Record(r)) | (Pat::Fields(r, ps), _) => inside(ps, r.fields.iter().map(|(_, t)| t.clone()).collect()),
+            _ => vec![(self, of.clone())],
+        }
+    }
+    /// It, the place of each value moved by `offset`.
+    pub fn moved(self, offset: usize) -> Pat {
+        let all = |ps: Vec<Pat>| ps.into_iter().map(|p| p.moved(offset)).collect();
+        match self {
+            Pat::Is(k) => Pat::Is(k + offset),
+            Pat::Variant(e, i, ps) => Pat::Variant(e, i, all(ps)),
+            Pat::Fields(r, ps) => Pat::Fields(r, all(ps)),
+            p => p,
+        }
+    }
+    /// The places of the values it compares with.
+    fn values(&self) -> Vec<usize> {
+        match self {
+            Pat::Any | Pat::Bind(_) => vec![],
+            Pat::Is(k) => vec![*k],
+            Pat::Variant(_, _, ps) | Pat::Fields(_, ps) => ps.iter().flat_map(Pat::values).collect(),
+        }
+    }
+}
+
+impl CallPattern {
+    /// Each `_`, name and value in its patterns, with the type of what it
+    /// reads in a call of a function that takes and gives these.
+    pub fn places(&self, takes: &[(String, Type)], gives: &Type) -> Vec<(&Pat, Type)> {
+        let takes = self.args.iter().zip(takes.iter().map(|(_, t)| t));
+        takes.chain(self.gives.iter().map(|g| (g, gives))).flat_map(|(p, t)| p.places(t)).collect()
+    }
+    /// The names its patterns bind, one twice when written twice.
+    pub fn names(&self) -> Vec<&String> {
+        self.args.iter().chain(self.gives.iter()).flat_map(Pat::names).collect()
+    }
 }
 
 impl Route {
@@ -1255,11 +1325,9 @@ impl Route {
     pub fn binders(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
         for p in std::iter::once(&self.call).chain(self.after.iter()) {
-            for pat in p.args.iter().chain(p.gives.iter()) {
-                if let Pat::Bind(n) = pat {
-                    if !names.contains(n) {
-                        names.push(n.clone());
-                    }
+            for n in p.names() {
+                if !names.contains(n) {
+                    names.push(n.clone());
                 }
             }
         }
@@ -1277,9 +1345,7 @@ impl Route {
         let mut at = Vec::new();
         for p in std::iter::once(&self.call).chain(self.after.iter()) {
             for pat in p.args.iter().chain(p.gives.iter()) {
-                if let Pat::Is(k) = pat {
-                    at.push(*k);
-                }
+                at.extend(pat.values());
             }
         }
         at
@@ -1293,14 +1359,12 @@ impl Route {
         let mut types: BTreeMap<String, Type> = BTreeMap::new();
         for p in std::iter::once(&self.call).chain(self.after.iter()) {
             let callee = calls.get(&p.f)?;
-            let places = callee.takes.iter().map(|(_, t)| t).chain(std::iter::once(&callee.gives));
-            let pats = p.args.iter().map(Some).chain(std::iter::once(p.gives.as_ref()));
-            for (pat, t) in pats.zip(places) {
-                if let Some(Pat::Bind(n)) = pat {
-                    if types.get(n).is_some_and(|u| u != t) {
+            for (pat, t) in p.places(&callee.takes, &callee.gives) {
+                if let Pat::Bind(n) = pat {
+                    if types.get(n).is_some_and(|u| *u != t) {
                         return None;
                     }
-                    types.insert(n.clone(), t.clone());
+                    types.insert(n.clone(), t);
                 }
             }
         }
@@ -1884,11 +1948,9 @@ impl Standard for Simulation {
                     if p.args.len() != callee.takes.len() {
                         return None;
                     }
-                    let places = callee.takes.iter().map(|(_, t)| t).chain(std::iter::once(&callee.gives));
-                    let pats = p.args.iter().map(Some).chain(std::iter::once(p.gives.as_ref()));
-                    for (pat, t) in pats.zip(places) {
-                        if let Some(Pat::Is(k)) = pat {
-                            if takes.get(*k) != Some(t) {
+                    for (pat, t) in p.places(&callee.takes, &callee.gives) {
+                        if let Pat::Is(k) = pat {
+                            if takes.get(*k) != Some(&t) {
                                 return None;
                             }
                         }
@@ -2911,6 +2973,38 @@ impl Exact {
         Ok(Value::Seq((*t).clone(), holds))
     }
 
+    /// Whether `v` fits the pattern `pat` of a route: each name bound in
+    /// `env`, or equal to what it is bound to there; `value` gives the
+    /// values compared with.
+    fn fits(&self, pat: &Pat, v: &Value, value: &dyn Fn(usize) -> Exactly, env: &mut BTreeMap<String, Value>) -> Result<bool, Fault<Undefined>> {
+        let (holds, pats) = match pat {
+            Pat::Any => return Ok(true),
+            Pat::Is(k) => return equal(&self.run, v, &value(*k)?),
+            Pat::Bind(n) => {
+                if let Some(w) = env.get(n) {
+                    return equal(&self.run, v, w);
+                }
+                env.insert(n.clone(), v.clone());
+                return Ok(true);
+            }
+            Pat::Variant(_, i, pats) => match self.run.resolve(v)? {
+                Value::Variant(_, j, _) if j != *i => return Ok(false),
+                Value::Variant(_, _, holds) => (holds, pats),
+                _ => return Err(Fault::Stuck),
+            },
+            Pat::Fields(_, pats) => match self.run.resolve(v)? {
+                Value::Record(_, holds) => (holds, pats),
+                _ => return Err(Fault::Stuck),
+            },
+        };
+        for (p, v) in pats.iter().zip(&holds) {
+            if !self.fits(p, v, value, env)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// A route short form over the calls of the run read.
     #[inline(never)]
     fn route(
@@ -2936,18 +3030,7 @@ impl Exact {
             };
             let pats = p.args.iter().zip(&c.made.1).chain(p.gives.iter().map(|g| (g, gave)));
             for (pat, v) in pats {
-                let ok = match pat {
-                    Pat::Any => true,
-                    Pat::Is(k) => equal(&self.run, v, &value(*k)?)?,
-                    Pat::Bind(n) => match env.get(n) {
-                        Some(w) => equal(&self.run, v, w)?,
-                        None => {
-                            env.insert(n.clone(), v.clone());
-                            true
-                        }
-                    },
-                };
-                if !ok {
+                if !self.fits(pat, v, &value, env)? {
                     return Ok(false);
                 }
             }

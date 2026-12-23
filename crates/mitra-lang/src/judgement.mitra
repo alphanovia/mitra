@@ -55,20 +55,20 @@ subject judgement {
     subject record Never;
 
     fn told(t: bool, f: bool) -> s: State {
-        if t { if f { Conflict } else { True } } else { if f { False } else { Unknown } }
+        if t { if f { State::Conflict } else { State::True } } else { if f { State::False } else { State::Unknown } }
     } where {
         claim back: sides(s) == (t, f);
     }
     // Told true, told false.
     fn sides(s: State) -> p: (bool, bool) {
-        match s { Unknown => (false, false), True => (true, false), False => (false, true), Conflict => (true, true) }
+        match s { State::Unknown => (false, false), State::True => (true, false), State::False => (false, true), State::Conflict => (true, true) }
     }
     fn and(x: State, y: State) -> z: State {
         match x {
-            Unknown => match y { False => False, Conflict => False, _ => Unknown },
-            True => y,
-            False => False,
-            Conflict => match y { True => Conflict, Conflict => Conflict, _ => False },
+            State::Unknown => match y { State::False => State::False, State::Conflict => State::False, _ => State::Unknown },
+            State::True => y,
+            State::False => State::False,
+            State::Conflict => match y { State::True => State::Conflict, State::Conflict => State::Conflict, _ => State::False },
         }
     } where {
         // Told false when either is; told true only when both are.
@@ -77,17 +77,17 @@ subject judgement {
     }
     fn join(x: State, y: State) -> z: State {
         match x {
-            Unknown => y,
-            True => match y { False => Conflict, Conflict => Conflict, _ => True },
-            False => match y { True => Conflict, Conflict => Conflict, _ => False },
-            Conflict => Conflict,
+            State::Unknown => y,
+            State::True => match y { State::False => State::Conflict, State::Conflict => State::Conflict, _ => State::True },
+            State::False => match y { State::True => State::Conflict, State::Conflict => State::Conflict, _ => State::False },
+            State::Conflict => State::Conflict,
         }
     } where {
         // Join forgets nothing either tells.
         claim keeps: (!sides(x).0 || sides(z).0) && (!sides(x).1 || sides(z).1) && (!sides(y).0 || sides(z).0) && (!sides(y).1 || sides(z).1);
     }
     fn negate(x: State) -> z: State {
-        match x { Unknown => Unknown, True => False, False => True, Conflict => Conflict }
+        match x { State::Unknown => State::Unknown, State::True => State::False, State::False => State::True, State::Conflict => State::Conflict }
     } where {
         claim swaps: sides(z).0 == sides(x).1 && sides(z).1 == sides(x).0;
     }
@@ -158,14 +158,14 @@ subject judgement {
         let one_for = joined(fors_of(xs));
         let one_against = joined(againsts_of(xs));
         match step {
-            Instance => if of_all { Judged { fors: one_for, againsts: [] } } else { Judged { fors: [], againsts: one_against } },
-            Witness => if of_all { Judged { fors: [], againsts: one_against } } else { Judged { fors: one_for, againsts: [] } },
-            Cases => if of_all { Judged { fors: all_of(fors_of(xs)), againsts: one_against } } else { Judged { fors: one_for, againsts: all_of(againsts_of(xs)) } },
+            Step::Instance => if of_all { Judged { fors: one_for, againsts: [] } } else { Judged { fors: [], againsts: one_against } },
+            Step::Witness => if of_all { Judged { fors: [], againsts: one_against } } else { Judged { fors: one_for, againsts: [] } },
+            Step::Cases => if of_all { Judged { fors: all_of(fors_of(xs)), againsts: one_against } } else { Judged { fors: one_for, againsts: all_of(againsts_of(xs)) } },
         }
     } where {
-        fact (Instance, true, [Judged { fors: [[1]], againsts: [[2]] }]) -> Judged { fors: [[1]], againsts: [] };
-        fact (Cases, true, [Judged { fors: [[1]], againsts: [] }, Judged { fors: [[2]], againsts: [[3]] }]) -> Judged { fors: [[1, 2]], againsts: [[3]] };
-        fact (Cases, false, [Judged { fors: [], againsts: [[1]] }, Judged { fors: [[2]], againsts: [[3]] }]) -> Judged { fors: [[2]], againsts: [[1, 3]] };
+        fact (Step::Instance, true, [Judged { fors: [[1]], againsts: [[2]] }]) -> Judged { fors: [[1]], againsts: [] };
+        fact (Step::Cases, true, [Judged { fors: [[1]], againsts: [] }, Judged { fors: [[2]], againsts: [[3]] }]) -> Judged { fors: [[1, 2]], againsts: [[3]] };
+        fact (Step::Cases, false, [Judged { fors: [], againsts: [[1]] }, Judged { fors: [[2]], againsts: [[3]] }]) -> Judged { fors: [[2]], againsts: [[1, 3]] };
     }
     // Each way `x` follows true, with each way it follows false, is a set
     // of takings that cannot all hold. For each taking of the

@@ -39,8 +39,8 @@ subject Roses {
     // Lean and Coq: each element is a smaller tree.
     fn size<Op>(e: Rose<Op>) -> n: integer {
         match e {
-            Name(_x) => 1,
-            Apply(_o, args) => args.fold(n: 1) { a -> n + size(a) }
+            Rose::Name(_x) => 1,
+            Rose::Apply(_o, args) => args.fold(n: 1) { a -> n + size(a) }
         }
     } where {
         fact (Rose::Apply(0, [Rose::Name("x"), Rose::Apply(1, [])])) -> 3;

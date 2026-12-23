@@ -492,8 +492,8 @@ subject walk {
     fn go(_n: integer) -> g: bool { match now() { Weather::Sun => true, Weather::Rain => false } }
     evals walking {
         stub sky;
-        test rain { given sky::now() -> Rain; when let g = walk::go(1); then !g; }
-        test sun { given now() -> Sun; when let g = walk::go(2); then g; }
+        test rain { given sky::now() -> Weather::Rain; when let g = walk::go(1); then !g; }
+        test sun { given now() -> Weather::Sun; when let g = walk::go(2); then g; }
     }
 }",
     )

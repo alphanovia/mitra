@@ -13,7 +13,7 @@ subject record Asked { who: Who, doors: [Door] }
 subject Access {
     // Whether `who` may open `door`.
     fn opens(who: Who, door: Door) -> o: bool {
-        match who { Owner => true, Guest { nights, .. } => nights > 0 && !door.locked, Stranger => false }
+        match who { Who::Owner => true, Who::Guest { nights, .. } => nights > 0 && !door.locked, Who::Stranger => false }
     } where {
         claim owner: who != Who::Owner || o;
         claim stranger: who != Who::Stranger || !o;

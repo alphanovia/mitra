@@ -20,7 +20,7 @@ fn an_inner_tree_of_an_example_is_told_by_the_outer() {
     holds(&format!(
         "{TREE}subject s {{
     fn names(e: T<integer>) -> n: integer {{
-        match e {{ Name(_x) => 1, One(_o, a) => names(a), Two(_o, a, b) => names(a) + names(b) }}
+        match e {{ T::Name(_x) => 1, T::One(_o, a) => names(a), T::Two(_o, a, b) => names(a) + names(b) }}
     }} where {{
         fact (T::Two(0, T::Name(\"x\"), T::One(1, T::Name(\"y\")))) -> 2; fact (T::Name(\"x\")) -> 1;
     }}
@@ -55,7 +55,7 @@ fn a_record_inside_a_tree_inside_the_record_is_told() {
     holds(&format!(
         "{ROSE}subject s {{
     fn size<Op>(e: E<Op>) -> n: integer {{
-        match e {{ Name(_x) => 1, Apply(_o, args) => args.fold(n: 1) {{ a -> n + size(a.body) }} }}
+        match e {{ E::Name(_x) => 1, E::Apply(_o, args) => args.fold(n: 1) {{ a -> n + size(a.body) }} }}
     }} where {{
         fact (E::Apply(0, [A {{ binds: [], body: E::Apply(1, [A {{ binds: [\"x\"], body: E::Name(\"x\") }}]) }}])) -> 3;
     }}
@@ -117,7 +117,7 @@ fn a_parameter_named_like_an_enum_is_not_its_stand_in() {
 subject enum Op { P, Q, R, S }
 subject s {
     fn same<Op>(e: E<Op>) -> r: E<Op> {
-        match e { N(_n) => e, Ap(o, args) => E::Ap(o, args) }
+        match e { E::N(_n) => e, E::Ap(o, args) => E::Ap(o, args) }
     }
     fn at(e: E<Op>) -> r: E<Op> { same(e) } where {
         fact (E::Ap(Op::S, [])) -> E::Ap(Op::S, []); fact (E::Ap(Op::P, [])) -> E::Ap(Op::P, []);

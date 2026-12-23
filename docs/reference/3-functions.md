@@ -182,7 +182,9 @@ A claim can say what a run of the function calls, and in what order:
 | `f(…) only after g(…)` | makes each `f` call after some `g` call; `g(…) -> v` asks that `g` gave `v` |
 | `always f(x): c` | makes only calls where `c` holds of `x` |
 
-A pattern is the function's arguments, `_` for any. A name in a pattern
+Each input, and what the call gave, is a pattern ([chapter
+4](4-values.md#enums-and-match)): `_` for any, `Ok(id)`,
+`Err(Failure::Late(_))`; or a value to compare with. A name in a pattern
 (`Tool::call(t, _)`) must be read again, in the other pattern or the
 condition (P018). The function named must be one of the model (M036),
 and a route claim sits on a function with a body (M035).

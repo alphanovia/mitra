@@ -115,8 +115,8 @@ subject Notes {
     use Disk::write;
     fn save(n: integer) -> r: Out { if n < 0 { Out::Skipped } else { write(\"a\"); Out::Done(n) } } where {
         fact when (1) then Out::Done(1), Disk::write(\"a\");
-        fact when (-1) then Skipped;
-        fact (2) -> Done(2);
+        fact when (-1) then Out::Skipped;
+        fact (2) -> Out::Done(2);
     }
 }";
     let m = parse(text).unwrap();

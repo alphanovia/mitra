@@ -82,35 +82,35 @@ fn dogfood_within() {
 
 // -------------------------------------------------------------- judgement
 
-// mitra: measures judgement::told (true, false) -> True
-// mitra: measures judgement::told (true, true) -> Conflict
+// mitra: measures judgement::told (true, false) -> State::True
+// mitra: measures judgement::told (true, true) -> State::Conflict
 #[test]
 fn dogfood_told() {
     assert_eq!(State::told(true, false), State::True);
     assert_eq!(State::told(true, true), State::Conflict);
 }
 
-// mitra: measures judgement::sides (False) -> (false, true)
+// mitra: measures judgement::sides (State::False) -> (false, true)
 #[test]
 fn dogfood_sides() {
     assert_eq!(State::False.sides(), (false, true));
 }
 
-// mitra: measures judgement::and (True, Conflict) -> Conflict
-// mitra: measures judgement::and (True, Unknown) -> Unknown
+// mitra: measures judgement::and (State::True, State::Conflict) -> State::Conflict
+// mitra: measures judgement::and (State::True, State::Unknown) -> State::Unknown
 #[test]
 fn dogfood_and() {
     assert_eq!(state(true, false).and(state(true, true)), State::Conflict);
     assert_eq!(state(true, false).and(state(false, false)), State::Unknown);
 }
 
-// mitra: measures judgement::join (True, False) -> Conflict
+// mitra: measures judgement::join (State::True, State::False) -> State::Conflict
 #[test]
 fn dogfood_join() {
     assert_eq!(State::True.join(State::False), State::Conflict);
 }
 
-// mitra: measures judgement::negate (True) -> False
+// mitra: measures judgement::negate (State::True) -> State::False
 #[test]
 fn dogfood_negate() {
     assert_eq!(!State::True, State::False);

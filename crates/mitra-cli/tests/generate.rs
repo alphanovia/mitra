@@ -1218,6 +1218,10 @@ fn compiled_bodies_read_as_written_by_hand() {
     assert!(!lib.contains(".clone()"), "{lib}");
     assert!(lib.contains("g.path == f.path"), "{lib}");
     assert!(lib.contains("pub fn highest(ls: &[Level]) -> i64"), "{lib}");
+    // Patterns in patterns stay so.
+    assert!(lib.contains("Err(Refusal::Right(l)) => Some(*l)"), "{lib}");
+    assert!(lib.contains("Err(Refusal::Right(Level::ReadOnly)) => 60"), "{lib}");
+    assert!(lib.contains("Err(Refusal::Held(File { path })) => match &last"), "{lib}");
     // A `match` that is `Option::map` (clippy's `manual_map`), and the
     // model's eight inputs allowed as they are (`too_many_arguments`).
     assert!(lib.contains("self.find(id).map(|x| x.version)"), "{lib}");
@@ -1228,11 +1232,11 @@ fn compiled_bodies_read_as_written_by_hand() {
     assert!(lib.contains("// mitra: implements Store::version\n    pub fn version("), "{lib}");
     let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["ties", "rules.mitra", "--code", "gen"]).output().unwrap();
     let text = String::from_utf8(o.stdout).unwrap();
-    assert!(text.contains("model to code: 13 of 13 items tied (100%)\ncode to model: 13 of 13 items tied (100%)"), "{text}");
+    assert!(text.contains("model to code: 16 of 16 items tied (100%)\ncode to model: 16 of 16 items tied (100%)"), "{text}");
     let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "rules.mitra", "--code", ".", "--out", "gen"]).output().unwrap();
     let text = String::from_utf8(o.stdout).unwrap();
     assert_eq!(o.status.code(), Some(0), "{text}");
-    assert!(text.contains("7 compiled, 0 linked"), "{text}");
+    assert!(text.contains("9 compiled, 0 linked"), "{text}");
 }
 
 /// `[generate.attributes]`: Rust attributes on one type or field written
@@ -1315,7 +1319,7 @@ fn mitra_toml_lists_more_crates() {
     let text = String::from_utf8(o.stdout).unwrap();
     assert_eq!(o.status.code(), Some(0), "{text}");
     assert!(text.contains("generate: the crate `rules` of mitra.toml (core/rules.mitra into gen/rules)"), "{text}");
-    assert!(text.contains("the rlib library `app_rules` and no program (7 compiled"), "{text}");
+    assert!(text.contains("the rlib library `app_rules` and no program (9 compiled"), "{text}");
     assert!(project.join("gen/app/src/bin").exists() && project.join("gen/rules/generate.lock").exists());
     assert!(project.join(".mitra/generate-rules").exists());
     let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "core/rules.mitra", "--crate", "other"]).output().unwrap();

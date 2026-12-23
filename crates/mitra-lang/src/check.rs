@@ -1651,7 +1651,7 @@ fn calls_itself(model: &Model) -> Vec<Error> {
             let message = match shared {
                 true => format!("`{at}` calls itself, through its body"),
                 false => format!(
-                    "`{at}` calls itself on what is not a part of its input taken apart by a `match`: a call on `l` of `match t {{ Node(l, …) => … }}` ends, another may not"
+                    "`{at}` calls itself on what is not a part of its input taken apart by a `match`: a call on `l` of `match t {{ Tree::Node(l, …) => … }}` ends, another may not"
                 ),
             };
             errors.push(error(M019, at, message));

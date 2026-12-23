@@ -15,9 +15,9 @@ subject Deploy {
     use Way;
     fn via(from: Box, to: Box) -> w: Way {
         match (from, to) {
-            (Device, Webapp) => Way::Https,
-            (Device, Edge) => Way::Socket,
-            (Edge, _) => Way::Https,
+            (Box::Device, Box::Webapp) => Way::Https,
+            (Box::Device, Box::Edge) => Way::Socket,
+            (Box::Edge, _) => Way::Https,
             _ => Way::Nothing,
         }
     } where {
@@ -59,19 +59,19 @@ fn the_first_arm_that_matches_is_taken() {
 fn every_case_needs_an_arm() {
     let text = ARROWS.replace("            _ => Way::Nothing,\n", "");
     let said = parse(&text).unwrap_err().to_string();
-    assert!(said.contains("P006") && said.contains("`match` misses `(Device, Device)`"), "{said}");
+    assert!(said.contains("P006") && said.contains("`match` misses `(Box::Device, Box::Device)`"), "{said}");
 }
 
 #[test]
 fn an_arm_no_case_reaches_is_refused() {
-    let text = ARROWS.replace("            (Edge, _) => Way::Https,\n", "            (Edge, _) => Way::Https,\n            (Edge, Webapp) => Way::Socket,\n");
+    let text = ARROWS.replace("            (Box::Edge, _) => Way::Https,\n", "            (Box::Edge, _) => Way::Https,\n            (Box::Edge, Box::Webapp) => Way::Socket,\n");
     let said = parse(&text).unwrap_err().to_string();
     assert!(said.contains("P006") && said.contains("never taken"), "{said}");
 }
 
 #[test]
 fn a_pattern_names_the_variants_of_its_place() {
-    let text = ARROWS.replace("(Device, Webapp) => Way::Https", "(Device, Https) => Way::Https");
+    let text = ARROWS.replace("(Box::Device, Box::Webapp) => Way::Https", "(Box::Device, Way::Https) => Way::Https");
     let said = parse(&text).unwrap_err().to_string();
-    assert!(said.contains("P007") && said.contains("`Https` is no variant of `Box`"), "{said}");
+    assert!(said.contains("P007") && said.contains("`Way::Https` is no variant of `Box`"), "{said}");
 }

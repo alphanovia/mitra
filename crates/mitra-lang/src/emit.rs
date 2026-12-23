@@ -1508,7 +1508,9 @@ fn world_test(cx: &mut Cx, f: &Function, called: &str, e: &crate::model::Fact, w
             .map(|p| match p {
                 crate::simulation::Pat::Any => Ok(None),
                 crate::simulation::Pat::Is(k) => Ok(r.values.get(*k).cloned()),
-                crate::simulation::Pat::Bind(_) => Err("its route binds a name, which the Rust tests do not count yet".to_string()),
+                crate::simulation::Pat::Bind(_) | crate::simulation::Pat::Variant(..) | crate::simulation::Pat::Fields(..) => {
+                    Err("its route has a pattern the Rust tests do not count yet".to_string())
+                }
             })
             .collect::<Result<_, _>>()?;
         let fits = fits(cx, &args)?;
@@ -2555,6 +2557,148 @@ fn binary(cx: &mut Cx, args: &[Arg<Op>], op: &str, prec: u8) -> R {
     R { text: format!("{} {op} {}", l.text, rr.text), prec, bare: l.bare || rr.bare }
 }
 
+/// A pattern of a Rust arm: a name, with its type, or a variant or a
+/// record with a pattern for each thing it holds.
+#[derive(Clone)]
+enum Held {
+    Name(String, Type),
+    Variant(crate::simulation::Enum, usize, Vec<Held>),
+    Fields(crate::simulation::Record, Vec<Held>),
+}
+
+impl Held {
+    /// The names it binds, with their types.
+    fn names(&self) -> Vec<(String, Type)> {
+        match self {
+            Held::Name(n, t) => vec![(n.clone(), t.clone())],
+            Held::Variant(_, _, hs) | Held::Fields(_, hs) => hs.iter().flat_map(Held::names).collect(),
+        }
+    }
+    fn binds(&self, n: &str) -> bool {
+        n != "_" && self.names().iter().any(|(m, _)| m == n)
+    }
+    /// It, `to` in place of the name `n`.
+    fn with(&self, n: &str, to: &Held) -> Held {
+        let all = |hs: &[Held]| hs.iter().map(|h| h.with(n, to)).collect();
+        match self {
+            Held::Name(m, _) if m == n => to.clone(),
+            Held::Name(..) => self.clone(),
+            Held::Variant(en, k, hs) => Held::Variant(en.clone(), *k, all(hs)),
+            Held::Fields(rec, hs) => Held::Fields(rec.clone(), all(hs)),
+        }
+    }
+    /// It in Rust, a name `body` does not read written `_`.
+    fn rust(&self, cx: &Cx, body: &Expression<Op>) -> String {
+        // `{ x, y: b }`; `..` for the fields not read, in a record's.
+        let by_name = |fields: Vec<&String>, held: Vec<String>, skips: bool| {
+            let read = fields.iter().zip(&held).filter(|(_, b)| !skips || *b != "_").map(|(f, b)| match ident(f) == *b {
+                true => b.clone(),
+                false => format!("{}: {b}", ident(f)),
+            });
+            let rest = skips && held.iter().any(|b| b == "_");
+            format!("{{ {} }}", read.chain(rest.then(|| "..".to_string())).collect::<Vec<_>>().join(", "))
+        };
+        match self {
+            Held::Name(n, _) => binding(std::slice::from_ref(n), body).remove(0),
+            Held::Variant(en, k, hs) => {
+                let v = &en.variants[*k].0;
+                let head = match en.name.as_str() {
+                    "Option" | "Result" => v.clone(),
+                    _ => format!("{}::{v}", cx.name(&en.name)),
+                };
+                let held: Vec<String> = hs.iter().map(|h| h.rust(cx, body)).collect();
+                match (held.is_empty(), en.fields_of(*k)) {
+                    (true, _) => head,
+                    (false, Some(fields)) => format!("{head} {}", by_name(fields.iter().collect(), held, false)),
+                    (false, None) => format!("{head}({})", held.join(", ")),
+                }
+            }
+            Held::Fields(rec, hs) => {
+                let held: Vec<String> = hs.iter().map(|h| h.rust(cx, body)).collect();
+                match (rec.name.is_empty(), rec.positional()) {
+                    (true, _) => format!("({})", held.join(", ")),
+                    (false, true) => format!("{}({})", cx.name(&rec.name), held.join(", ")),
+                    (false, false) => format!("{} {}", cx.name(&rec.name), by_name(rec.fields.iter().map(|(f, _)| f).collect(), held, true)),
+                }
+            }
+        }
+    }
+}
+
+/// An arm of a Rust `match`, its body the model's.
+struct RustArm<'e> {
+    held: Held,
+    body: &'e Expression<Op>,
+}
+
+/// The arms of a `match` on `en` in Rust: one for each variant, but
+/// patterns in the pattern, `Err(Failure::Refused(code))`, where an arm
+/// only takes apart a value it bound.
+fn rust_arms<'e>(en: &crate::simulation::Enum, args: &'e [Arg<Op>]) -> Vec<RustArm<'e>> {
+    variant_arms(en, args).into_iter().flat_map(nested).collect()
+}
+
+/// An arm for each variant of `en`, as the model's `match` has them.
+fn variant_arms<'e>(en: &crate::simulation::Enum, args: &'e [Arg<Op>]) -> Vec<RustArm<'e>> {
+    let arms = en.variants.iter().enumerate().zip(args.iter().skip(1));
+    arms.map(|((k, (_, held)), arm)| {
+        let held = arm.binds.iter().zip(held.iter()).map(|(n, t)| Held::Name(n.clone(), t.clone())).collect();
+        RustArm { held: Held::Variant(en.clone(), k, held), body: &arm.body }
+    })
+    .collect()
+}
+
+/// `arm`, or the arms it is when its body only matches a value it bound,
+/// or names the fields of one, read nowhere else. Not a `match` whose arms
+/// are `true` and `false`, written `x.is_ok()`.
+fn nested(arm: RustArm<'_>) -> Vec<RustArm<'_>> {
+    match &arm.body {
+        Expression::Apply(Op::Match(en), args) if args.len() == en.variants.len() + 1 => {
+            let Expression::Name(read) = &args[0].body else { return vec![arm] };
+            let says = args[1..].iter().all(|a| matches!(a.body, Expression::Apply(Op::Truth(_), _)));
+            let inner = variant_arms(en, args);
+            let apart = inner.iter().all(|i| !mentions(i.body, read) && i.held.names().iter().all(|(n, _)| !arm.held.binds(n)));
+            if says || !apart || !arm.held.binds(read) {
+                return vec![arm];
+            }
+            inner.into_iter().flat_map(|i| nested(RustArm { held: arm.held.with(read, &i.held), body: i.body })).collect()
+        }
+        Expression::Apply(Op::Let, _) => match fields_named(&arm) {
+            Some(apart) => nested(apart),
+            None => vec![arm],
+        },
+        _ => vec![arm],
+    }
+}
+
+/// An arm whose body begins `let x = r.x; let y = r.y; …`, `r` a record
+/// it bound and read nowhere after, with the fields named in its pattern.
+fn fields_named<'e>(arm: &RustArm<'e>) -> Option<RustArm<'e>> {
+    let mut body = arm.body;
+    let mut of: Option<(&String, crate::simulation::Record, Vec<Held>)> = None;
+    while let Expression::Apply(Op::Let, args) = body {
+        let [value, then] = args.as_slice() else { break };
+        let (Expression::Apply(Op::Field(f), read), [x]) = (&value.body, then.binds.as_slice()) else { break };
+        let Some(Expression::Name(r)) = read.first().map(|a| &a.body) else { break };
+        if of.is_none() {
+            let (_, t) = arm.held.names().into_iter().find(|(n, _)| n == r && n != "_")?;
+            let Type::Record(rec) = t else { return None };
+            let held = rec.fields.iter().map(|(_, t)| Held::Name("_".to_string(), t.clone())).collect();
+            of = Some((r, rec, held));
+        }
+        let (whole, rec, held) = of.as_mut()?;
+        let at = rec.fields.iter().position(|(g, _)| g == f)?;
+        let taken = arm.held.binds(x) || held.iter().any(|h| h.binds(x)) || !matches!(&held[at], Held::Name(n, _) if n == "_");
+        if *whole != r || taken {
+            break;
+        }
+        held[at] = Held::Name(x.clone(), rec.fields[at].1.clone());
+        body = &then.body;
+    }
+    let (whole, rec, held) = of?;
+    (!mentions(body, whole)).then(|| RustArm { held: arm.held.with(whole, &Held::Fields(rec, held)), body })
+}
+
 /// A pattern that binds `names`, each not read in `body` bound to `_`.
 fn binding(names: &[String], body: &Expression<Op>) -> Vec<String> {
     names.iter().map(|n| if mentions(body, n) { ident(n) } else { "_".to_string() }).collect()
@@ -2889,31 +3033,11 @@ fn rx(cx: &mut Cx, e: &Expression<Op>) -> R {
                 }
             }
             let mut arms = vec![];
-            for (k, (v, held)) in en.variants.iter().enumerate() {
-                let Some(arm) = args.get(k + 1) else { continue };
-                let head = match en.name.as_str() {
-                    "Option" | "Result" => v.clone(),
-                    _ => format!("{}::{v}", cx.name(&en.name)),
-                };
-                let binds = binding(&arm.binds, &arm.body);
-                let pattern = match (arm.binds.is_empty(), en.fields_of(k)) {
-                    (true, _) => head,
-                    (false, Some(fields)) => {
-                        let fields: Vec<String> = fields
-                            .iter()
-                            .zip(&binds)
-                            .map(|(f, b)| match ident(f) == *b {
-                                true => b.clone(),
-                                false => format!("{}: {b}", ident(f)),
-                            })
-                            .collect();
-                        format!("{head} {{ {} }}", fields.join(", "))
-                    }
-                    (false, None) => format!("{head}({})", binds.join(", ")),
-                };
+            for arm in rust_arms(en, args) {
+                let pattern = arm.held.rust(cx, arm.body);
                 let mark = cx.scope.len();
-                cx.scope.extend(arm.binds.iter().zip(held.iter()).map(|(n, t)| (n.clone(), Some(t.clone()), lent)));
-                let body = ex(cx, &arm.body);
+                cx.scope.extend(arm.held.names().into_iter().map(|(n, t)| (n, Some(t), lent)));
+                let body = ex(cx, arm.body);
                 cx.scope.truncate(mark);
                 arms.push(format!("{pattern} => {}", braced(&body)));
             }

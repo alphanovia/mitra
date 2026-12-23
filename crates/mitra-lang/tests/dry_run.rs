@@ -228,10 +228,10 @@ subject Counter {
     fn start() -> s: Shared { Shared { count: 0, a: 0, b: 0, done: 0 } }
     fn step(s: Shared, e: Event) -> t: Shared {
         match e {
-            ReadA => Shared { count: s.count, a: s.count, b: s.b, done: s.done },
-            WriteA => Shared { count: s.a + 1, a: s.a, b: s.b, done: s.done + 1 },
-            ReadB => Shared { count: s.count, a: s.a, b: s.count, done: s.done },
-            WriteB => Shared { count: s.b + 1, a: s.a, b: s.b, done: s.done + 1 },
+            Event::ReadA => Shared { count: s.count, a: s.count, b: s.b, done: s.done },
+            Event::WriteA => Shared { count: s.a + 1, a: s.a, b: s.b, done: s.done + 1 },
+            Event::ReadB => Shared { count: s.count, a: s.a, b: s.count, done: s.done },
+            Event::WriteB => Shared { count: s.b + 1, a: s.a, b: s.b, done: s.done + 1 },
         }
     } where {
         claim none_lost: t.count == t.done;

@@ -337,6 +337,12 @@ fn exhaustive_runs() {
     play("parse::exhaustive_runs", "parse_refuses", parse_refuses);
 }
 
+// mitra: implements parse::variants_named_runs
+#[test]
+fn variants_named_runs() {
+    play("parse::variants_named_runs", "parse_refuses", parse_refuses);
+}
+
 // mitra: implements parse::rest_runs
 #[test]
 fn rest_runs() {

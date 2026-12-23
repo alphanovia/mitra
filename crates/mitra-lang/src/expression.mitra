@@ -59,16 +59,16 @@ subject expression {
     // Whether `x` is free in `e`: read where no argument around it binds it.
     fn is_free<Op>(e: Expression<Op>, x: [~char]) -> f: bool {
         match e {
-            Name(n) => n == x,
-            Apply(_o, args) => args.fold(f: false) { a ->
+            Expression::Name(n) => n == x,
+            Expression::Apply(_o, args) => args.fold(f: false) { a ->
                 f || (!a.binds.any { y -> y == x } && is_free(a.body, x))
             }
         }
     } where {
         // A name an argument binds is not free in it.
         claim bound_not_free: match e {
-            Name(_n) => true,
-            Apply(_o, args) => args.len() != 1 || !args[0].binds.any { y -> y == x } || !f
+            Expression::Name(_n) => true,
+            Expression::Apply(_o, args) => args.len() != 1 || !args[0].binds.any { y -> y == x } || !f
         };
         fact (Expression::Name("x"), "x") -> true;
         fact (Expression::Name("y"), "x") -> false;
@@ -113,8 +113,8 @@ subject expression {
     // `e` with each free name `s` replaces written over.
     fn under<Op>(e: Expression<Op>, s: [([~char], Expression<Op>)]) -> r: Expression<Op> {
         match e {
-            Name(n) => match replaced(s, n) { Some(w) => w, None => e },
-            Apply(o, args) => Expression::Apply(o, args.fold(out: []) { a ->
+            Expression::Name(n) => match replaced(s, n) { Some(w) => w, None => e },
+            Expression::Apply(o, args) => Expression::Apply(o, args.fold(out: []) { a ->
                 let l = live(s, a.binds, a.body);
                 if l.len() == 0 {
                     out ++ [a]
@@ -166,10 +166,10 @@ subject expression {
        
     {
         match e {
-            Name(n) => nearest(g, n),
+            Expression::Name(n) => nearest(g, n),
             // Each argument in turn, checked with the names it binds typed
             // as the standard says from the types of those before it.
-            Apply(o, args) => match args.fold(ts: Option::Some([])) { a ->
+            Expression::Apply(o, args) => match args.fold(ts: Option::Some([])) { a ->
                 match ts {
                     None => Option::None,
                     Some(before) => {
@@ -214,11 +214,11 @@ subject expression {
        
     {
         match e {
-            Name(n) => read(vs, n),
+            Expression::Name(n) => read(vs, n),
             // Each argument that binds no name, in order, stuck in the
             // place of one that binds; and each that binds, run once with
             // its names standing for what the arguments before it gave.
-            Apply(op, args) => if args.all { a -> a.binds.len() == 0 } {
+            Expression::Apply(op, args) => if args.all { a -> a.binds.len() == 0 } {
                 r.apply(op, args.fold(out: []) { a -> out ++ [eval(r, a.body, vs)] })
             } else {
                 r.bind(

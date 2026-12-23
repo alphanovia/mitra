@@ -157,7 +157,10 @@ subject Containers {
 subject Deploy {
     use Container;
     fn runs_in(p: Containers::Parts) -> c: Container {
-        match p { Edge => Container::Webapp, Backlog => Container::Worker }
+        match p {
+            Containers::Parts::Edge => Container::Webapp,
+            Containers::Parts::Backlog => Container::Worker,
+        }
     } where {
         fact (Containers::Parts::Edge) -> Container::Webapp;
     }
