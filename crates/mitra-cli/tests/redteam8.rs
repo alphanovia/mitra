@@ -787,7 +787,7 @@ fn c1_the_spelling_of_a_path_changes_the_ties() {
     }
     assert!(
         outs.iter()
-            .all(|o| o.contains("1 ties") && o.contains("3 diagnoses")),
+            .all(|o| o.contains("1 ties") && o.contains("5 diagnoses")),
         "{outs:#?}"
     );
 }
@@ -896,8 +896,8 @@ fn held_numbers_invariants() {
 }
 
 /// Claim 3 held on seeded ledgers: every diagnosis meets every conflict
-/// and is smallest, none drops a claim of the model, sizes never fall,
-/// and `complete` is true when the search ran out.
+/// and is smallest, none drops a claim of the model nothing contradicts,
+/// mistakes never grow fewer, and `complete` is true when the search ran out.
 #[test]
 fn held_blame_diagnoses_are_hitting_sets() {
     let model = div();
@@ -911,11 +911,13 @@ fn held_blame_diagnoses_are_hitting_sets() {
                 "seed {seed}: {:?}",
                 d.suspects
             );
-            assert!(d.suspects.len() >= last);
-            last = d.suspects.len();
+            let mistakes = mitra_lang::blame::mistakes(&e, &d.suspects).len();
+            assert!(mistakes >= last);
+            last = mistakes;
             for t in &d.drop {
                 let claim = matches!(&t.prop, Prop::Named(n) if n == "calc::div::spec" || n == "calc::div::bounded");
-                assert!(!(claim && t.by == MODEL), "seed {seed}: drops {t:?}");
+                let contradicted = !e.opinions[&t.prop].rests_against().is_empty();
+                assert!(!(claim && t.by == MODEL) || contradicted, "seed {seed}: drops {t:?}");
             }
         }
         // Explained: some rest with nothing the model alone says.

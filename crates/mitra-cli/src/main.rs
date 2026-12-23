@@ -1453,6 +1453,12 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
             said.push("proved in the model".to_string());
         }
         said.extend(voices);
+        // A promise that does not stand: the piece under it that does not.
+        let held = e.held_back.iter().find(|(at, _)| v.prop == mitra_lang::judgement::Prop::Named(at.to_string()));
+        if let Some((_, (piece, broken))) = held {
+            let how = if *broken { "contradicted" } else { "unsupported" };
+            said.push(format!("it rests on `{piece}`, {how}"));
+        }
         // A promise standing: how strong, and the first thing it lacks.
         let strength = e.strengths.iter().find(|s| v.prop == mitra_lang::judgement::Prop::Named(s.at.to_string()));
         let word = match strength {

@@ -157,7 +157,8 @@ subject numbers {
     fn doubt(doubts: [rational]) -> x: rational {
         doubts.fold(most: 0.0) { d -> if most < d { d } else { most } }
     }
-    // A diagnosis's doubt: the chance every one of its suspects is wrong.
+    // A diagnosis's doubt: the chance every one of its mistakes was made,
+    // those that make one same statement, a tie and its review, being one.
     fn diagnosis_doubt(doubts: [rational]) -> x: rational {
         doubts.fold(each: 1.0) { d -> each * d }
     } where {
@@ -165,7 +166,7 @@ subject numbers {
     }
     // Shown by tests/numbers.rs: a test at one point is a third of a
     // belief; blame ranks the most doubtful diagnosis first.
-    ensure from_rests: "a proposition's belief is its strongest rest for, its disbelief its strongest rest against, a rest as strong as its takings' opinions multiplied; a suspect is as doubtful as its most doubtful taking, a diagnosis as the product of its suspects', and blame's diagnoses are ranked most doubtful first"
+    ensure from_rests: "a proposition's belief is its strongest rest for, its disbelief its strongest rest against, a rest as strong as its takings' opinions multiplied; a suspect is as doubtful as its most doubtful taking, suspects that make one statement as the most doubtful of them, a diagnosis as the product of its mistakes', and blame's diagnoses are ranked most doubtful first"
         from (from_rests_runs);
 
     ensure in_unit: "every number given is between 0 and 1, and belief, disbelief and uncertainty add to 1, up to floating point rounding"

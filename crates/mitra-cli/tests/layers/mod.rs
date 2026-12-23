@@ -2,7 +2,7 @@
 //! the `*_evals.mitra` files name it.
 
 use mitra_lang::agree::{self, agree, Agreement};
-use mitra_lang::blame::{blame, Suspect};
+use mitra_lang::blame::{blame, Diagnosis, Suspect};
 use mitra_lang::check::check;
 use mitra_lang::evidence::Ledger;
 use mitra_lang::explain::{explain, Explanation, Settings, Verdict};
@@ -10,6 +10,7 @@ use mitra_lang::expression::{eval, Fault};
 use mitra_lang::judgement;
 use mitra_lang::linear;
 use mitra_lang::model::{self, Model};
+use mitra_lang::numbers;
 use mitra_lang::parse::{parse, parse_prop};
 use mitra_lang::print;
 use mitra_lang::simulation::{self, lies_in, Arithmetic, Bounds, Budget, Calls, Division, Exact, Numbers, Overflow, Ranges, Rational, Span, Type, Undefined, Value};
@@ -260,20 +261,32 @@ pub fn explain_found(a: &[Value]) -> Value {
     texts(e.findings.iter().map(|f| format!("{} {}", f.code, f.at)))
 }
 
+/// What a diagnosis drops: a measurement or a review by its voice, a
+/// taking by what it says.
+fn dropped(ledger: &Ledger, d: &Diagnosis) -> String {
+    let dropped = d.suspects.iter().map(|s| match s {
+        Suspect::Measurement(i) => ledger.measurements[*i].by.clone(),
+        Suspect::Review(i) => ledger.reviews[*i].by.clone(),
+        Suspect::Taking(t) => print::print_prop(&t.prop),
+    });
+    dropped.collect::<Vec<_>>().join(" + ")
+}
+
 // mitra: implements Mitra::blame_doubted
-/// Each diagnosis of `blame`, first the likeliest: what it drops, a
-/// measurement or a review by its voice, a taking by what it says.
+/// Each diagnosis of `blame`, first the likeliest, by what it drops.
 pub fn blame_doubted(a: &[Value]) -> Value {
     let (m, ledger, e) = explained(text(&a[0]), text(&a[1]));
     let b = blame(&m, &e, &Default::default());
-    texts(b.diagnoses.iter().map(|d| {
-        let dropped = d.suspects.iter().map(|s| match s {
-            Suspect::Measurement(i) => ledger.measurements[*i].by.clone(),
-            Suspect::Review(i) => ledger.reviews[*i].by.clone(),
-            Suspect::Taking(t) => print::print_prop(&t.prop),
-        });
-        dropped.collect::<Vec<_>>().join(" + ")
-    }))
+    texts(b.diagnoses.iter().map(|d| dropped(&ledger, d)))
+}
+
+// mitra: implements Mitra::blame_first
+/// The first diagnoses `mitra blame` lists, by doubt, and what each
+/// drops.
+pub fn blame_first(a: &[Value]) -> Value {
+    let (m, ledger, e) = explained(text(&a[0]), text(&a[1]));
+    let ranked = numbers::Numbers::of(&e, &Default::default()).rank(&blame(&m, &e, &Default::default()));
+    texts(ranked.iter().take(number(&a[2]) as usize).map(|(d, _)| dropped(&ledger, d)))
 }
 
 // mitra: implements Mitra::ended

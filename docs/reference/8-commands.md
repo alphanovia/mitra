@@ -79,11 +79,12 @@ Reads the evidence and gives each statement of the model a verdict,
 with its numbers ([chapter 1](1-ideas.md#verdicts)), then a summary:
 
 ```text
-explain: 20 propositions, 10 explained, 3 assumed (2 waiting on a review), 6 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked
+explain: 20 propositions, 10 explained, 2 assumed (1 waiting on a review), 7 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked
 ```
 
 A promise that is explained or assumed also shows its strength, and
-the first thing it lacks:
+the first thing it lacks. Here `divides` without Ana's wrong run, which
+contradicts `spec` and so the promise:
 
 ```text
 assumed fragile calc::divides 0.54 (b 0.09, d 0.00, u 0.91: 1 for, 0 against, assuming 1 link to review and 1 require the world gives, human:bo, fragile: no evals of its own measured on the system)
@@ -124,7 +125,7 @@ ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc:
 
 == X023: a promise that is not strong: what would make it stronger (1)
 
-ask[X023]: the promise `calc::divides` is fragile: no evals of its own measured on the system; no one reviewed that its `from` covers its sentence; nothing it rests on is measured on the system; nothing it rests on is proved; it rests on `calc::inputs`, said in words
+ask[X023]: the promise `calc::divides` is contradicted: no evals of its own measured on the system
  --> calc::divides
   = help: write a scenario and rest the promise on it:
         evals divides_scenarios {
@@ -136,7 +137,7 @@ ask[X023]: the promise `calc::divides` is fragile: no evals of its own measured 
         ensure divides: "div gives a / b rounded down, and 0 when b is 0" from (div::spec, inputs, divides_scenarios);
 
 asks: 2 (1 X012, 1 X023); not shown here: 0 findings of explain, 0 of reading the code and the report (`mitra explain` shows them)
-ladder: clean, tested, consistent: 6 contradicted in the system and 0 in the model, cases 0/0, reviewed 0/1, strong 0/1 (stands on tested; next: consistent)
+ladder: clean, tested, consistent: 7 contradicted in the system and 0 in the model, cases 0/0, reviewed 0/1, strong 0/1 (stands on tested; next: consistent)
 ```
 
 Explain shows at most `[explain] asks` of the tests (20); `mitra asks`
@@ -152,6 +153,18 @@ first.
 ```text
 diagnosis 1 (doubt 0.33): drop measurements::3 (human:ana, saw calc::div::q = 4)
 ```
+
+- **Doubt** is the chance that what is dropped is wrong, `1 −` its
+  [expected value](1-ideas.md#trust-numbers): 0.50 for what only the model
+  says, such as a tie no one reviewed, 0.40 for a link no one reviewed,
+  0.33 for one run or one review.
+- Several mistakes in one diagnosis multiply. A statement and the review of
+  it are one mistake, counted once.
+- Of two as doubtful, the one with the link nearest the promise that
+  failed comes first.
+- A claim can be wrong too: it is a suspect where something says that very
+  claim is false. When only a promise above it failed, the link between
+  them is the suspect, and the claim is held.
 
 ## mc
 

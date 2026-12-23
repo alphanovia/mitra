@@ -7,21 +7,26 @@
 //! or a review of the ledger, whole, or a taking of the model's own or
 //! of a check. A diagnosis is a smallest set of suspects whose dropping
 //! leaves no conflict: a minimal hitting set of the conflicts (Reiter,
-//! 1987). Everything can be doubted but the model's claims: given the
-//! model explains the system, they hold. Diagnoses come fewest suspects
-//! first, then by the most trusted kind each drops: what only the model
-//! assumed, then measurements, reviews, the rules explain wrote, and
-//! proofs last.
+//! 1987). Everything can be doubted, a claim of the model where something
+//! says that very claim is false: a run, a review, another statement. A
+//! claim suspected only through a promise above it that failed is held.
+//! A statement several suspects make, a tie and the review of it say, is
+//! one mistake: it is wrong for all of them at once. Diagnoses come
+//! fewest mistakes first, then by the most trusted kind each drops: what
+//! only the model assumed, then measurements, reviews, the rules explain
+//! wrote, and proofs last; and then the one with the link nearest the
+//! promise that failed.
 //!
 //! Conflicts that share no suspect are apart: each group's diagnoses are
 //! found on their own, and a diagnosis of all is one of each group's.
 
 use crate::catalogue::{Finding, B001, B002, B003};
+use crate::evidence;
 use crate::explain::{Explanation, Source};
 use crate::judgement::{Prop, Taking};
-use crate::model::{Index, Item, Model, Path};
+use crate::model::{self, Index, Item, Model, Path};
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, BinaryHeap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
 /// How far blame looks.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,6 +64,9 @@ pub enum Suspect {
 pub struct Diagnosis {
     pub suspects: BTreeSet<Suspect>,
     pub drop: BTreeSet<Taking>,
+    /// How many links lie between a promise found false and the nearest
+    /// link it drops, 0 its own; `None` when it drops no link.
+    pub away: Option<usize>,
 }
 
 /// What blame gives.
@@ -100,12 +108,86 @@ pub fn kind(explanation: &Explanation, s: &Suspect) -> u8 {
     }
 }
 
+/// The mistakes `suspects` come to: those that make one same statement,
+/// a tie and its review or two runs that saw the same, are one.
+pub fn mistakes<'s>(explanation: &Explanation, suspects: &'s BTreeSet<Suspect>) -> Vec<BTreeSet<&'s Suspect>> {
+    let mut out: Vec<(BTreeSet<(&Prop, bool)>, BTreeSet<&Suspect>)> = Vec::new();
+    for s in suspects {
+        let mut one = (said(explanation, s), BTreeSet::from([s]));
+        let mut apart = Vec::new();
+        for (says, of) in out {
+            match says.is_disjoint(&one.0) {
+                true => apart.push((says, of)),
+                false => {
+                    one.0.extend(says);
+                    one.1.extend(of);
+                }
+            }
+        }
+        apart.push(one);
+        out = apart;
+    }
+    out.into_iter().map(|(_, of)| of).collect()
+}
+
+/// What a suspect says: each proposition it takes, and whether true.
+fn said<'e>(explanation: &'e Explanation, s: &Suspect) -> BTreeSet<(&'e Prop, bool)> {
+    let of = |t: &&Taking| match s {
+        Suspect::Taking(one) => *t == one,
+        _ => suspect(explanation, t) == *s,
+    };
+    explanation.sources.keys().filter(of).map(|t| (&t.prop, t.value)).collect()
+}
+
+/// Whether something says `p` itself is false, or a piece it rests on: not
+/// only a promise above it that failed, whose `links` lead down to it,
+/// nor the model denying what it states.
+fn found_false(explanation: &Explanation, links: &BTreeSet<Prop>, p: &Prop) -> bool {
+    let found = explanation.opinions.get(p);
+    let denied = |t: &Taking| t.prop == *p && explanation.sources.get(t) == Some(&Source::Model);
+    let says = |r: &BTreeSet<Taking>| !r.iter().all(denied) && r.iter().all(|t| !links.contains(&t.prop));
+    found.is_some_and(|o| o.rests_against().iter().any(says))
+}
+
+/// Each link of the model, with how many links lie between it and a
+/// promise found false: 0 when it is that promise's own.
+fn away(index: &Index, explanation: &Explanation, every: &BTreeSet<Prop>) -> BTreeMap<Prop, usize> {
+    let links: BTreeMap<&Path, Vec<(Prop, Vec<Path>)>> = index
+        .items
+        .keys()
+        .map(|at| (at, evidence::links(index, at).into_iter().filter_map(|list| Some((model::link(index, at, &list)?, list))).collect()))
+        .collect();
+    let mut todo: VecDeque<(&Path, usize)> = links
+        .iter()
+        .filter(|(at, _)| found_false(explanation, every, &Prop::Named(at.to_string())))
+        .map(|(at, _)| (*at, 0))
+        .collect();
+    let mut out = BTreeMap::new();
+    while let Some((at, far)) = todo.pop_front() {
+        for (link, list) in links.get(at).into_iter().flatten() {
+            if out.contains_key(link) {
+                continue;
+            }
+            out.insert(link.clone(), far);
+            todo.extend(list.iter().map(|p| (p, far + 1)));
+        }
+    }
+    out
+}
+
 /// Blame the evidence: what to drop so that nothing conflicts.
 pub fn blame(model: &Model, explanation: &Explanation, settings: &Settings) -> Blame {
     let index = Index::of(model);
-    // What holds, given the model explains the system: its claims.
+    let links: BTreeSet<Prop> = index
+        .items
+        .keys()
+        .flat_map(|at| evidence::links(&index, at).into_iter().map(|list| model::link(&index, at, &list)).collect::<Vec<_>>())
+        .flatten()
+        .collect();
+    // What is held: a claim of the model nothing says is false itself.
     let fixed = |t: &Taking| {
-        explanation.sources.get(t) == Some(&Source::Model)
+        !found_false(explanation, &links, &t.prop)
+            && explanation.sources.get(t) == Some(&Source::Model)
             && matches!(&t.prop, Prop::Named(n) if is_claim(&index, n))
     };
     let mut findings = Vec::new();
@@ -135,10 +217,15 @@ pub fn blame(model: &Model, explanation: &Explanation, settings: &Settings) -> B
         }
     }
     let conflicts = smallest(found);
+    let far = away(&index, explanation, &links);
+    // The nearest link `d` drops; past every one when it drops none.
+    let nearest = |d: &BTreeSet<Suspect>| d.iter().flat_map(|s| said(explanation, s)).filter_map(|(p, _)| far.get(p)).min().copied();
     let rank = |d: &BTreeSet<Suspect>| {
-        let mut kinds: Vec<u8> = d.iter().map(|s| kind(explanation, s)).collect();
+        // One mistake is as trusted as its most trusted suspect.
+        let mistakes = mistakes(explanation, d);
+        let mut kinds: Vec<u8> = mistakes.iter().filter_map(|m| m.iter().map(|s| kind(explanation, s)).max()).collect();
         kinds.sort_unstable_by(|a, b| b.cmp(a));
-        (d.len(), kinds, d.clone())
+        (mistakes.len(), kinds, nearest(d).unwrap_or(usize::MAX), d.clone())
     };
     let (diagnoses, complete) = hitting_sets(&conflicts, settings, &rank);
     if !complete {
@@ -162,7 +249,8 @@ pub fn blame(model: &Model, explanation: &Explanation, settings: &Settings) -> B
                 .filter(|t| suspects.contains(&suspect(explanation, t)))
                 .cloned()
                 .collect();
-            Diagnosis { suspects, drop }
+            let away = nearest(&suspects);
+            Diagnosis { suspects, drop, away }
         })
         .collect();
     // A proof by cases read one taking a point: a diagnosis that drops it

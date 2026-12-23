@@ -104,12 +104,14 @@ fn a_failed_test_is_blamed_first() {
         by: MODEL.to_string(),
     });
     assert_eq!(suspects[1], BTreeSet::from([tie, everywhere]));
-    // The claims hold: no diagnosis drops one.
-    assert!(b
-        .diagnoses
-        .iter()
-        .flat_map(|d| &d.drop)
-        .all(|t| t.prop != Prop::Named("calc::div::spec".to_string())));
+    // The run contradicts the claim `spec` itself, so it can be the wrong
+    // one, after those; nothing contradicts `bounded`: it is held.
+    let first = |claim: &str| {
+        let claim = Prop::Named(claim.to_string());
+        b.diagnoses.iter().position(|d| d.drop.iter().any(|t| t.prop == claim))
+    };
+    assert!(first("calc::div::spec") > Some(1));
+    assert_eq!(first("calc::div::bounded"), None);
 }
 
 /// Nothing conflicts: nothing to blame.
@@ -129,7 +131,8 @@ fn where_nothing_conflicts_nothing_is_blamed() {
     );
 }
 
-/// A review against a claim is blamed: the claim holds.
+/// A review against a claim: the claim only the model states is doubted
+/// first, then the review.
 #[test]
 fn a_review_against_a_claim() {
     let model = div();
@@ -147,8 +150,14 @@ fn a_review_against_a_claim() {
         rulings: vec![],
     };
     let b = blame(&model, &explained(&model, &ledger), &Settings::default());
-    let first: Vec<_> = b.diagnoses[0].suspects.iter().collect();
-    assert_eq!(first, vec![&Suspect::Review(0)]);
+    let claim = Suspect::Taking(Taking {
+        prop: Prop::Named("calc::div::spec".to_string()),
+        value: true,
+        count: 0,
+        by: MODEL.to_string(),
+    });
+    let suspects: Vec<BTreeSet<Suspect>> = b.diagnoses.iter().map(|d| d.suspects.clone()).collect();
+    assert_eq!(suspects, vec![BTreeSet::from([claim]), BTreeSet::from([Suspect::Review(0)])]);
 }
 
 #[test]

@@ -32,7 +32,9 @@ pub struct Numbers<'e>   // Numbers::of(explanation, settings)
   swapped, as explain keeps them.
 - **Doubt**: a taking is wrong with `1 −` the chance its proposition is as
   it says, every taking of it fused; a measurement or a review with its
-  most doubtful taking; a diagnosis with the product of its suspects'.
+  most doubtful taking; a diagnosis with the product of its mistakes':
+  suspects that make one same statement, a tie and its review, are one
+  mistake, as doubtful as the most doubtful of them.
   `rank` puts the most doubtful diagnosis first.
 
 On div: one test at `(6, 2)` gives `correct(div, (6, 2))` a belief of ⅓

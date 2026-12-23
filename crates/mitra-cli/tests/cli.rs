@@ -48,9 +48,11 @@ fn explain_gives_a_verdict_on_each_proposition() {
     assert!(out.contains("contradicted calc::div::spec "), "{out}");
     // What rests on a link no one reviewed, and on a require said in
     // words, is assumed: the line says which, and what a review lifts.
-    assert!(out.contains("assumed fragile calc::divides 0.54 (b 0.09, d 0.00, u 0.91: 1 for, 0 against, assuming 1 link to review and 1 require the world gives, human:bo, fragile: no evals of its own measured on the system)"), "{out}");
+    assert!(out.contains("assumed      {calc::div::spec, calc::inputs} calc::divides {calc::divides} 0.60 (b 0.20, d 0.00, u 0.80: 0 for, 0 against, assuming 1 link to review)"), "{out}");
+    // A promise falls with the claim it rests on, and the line says which.
+    assert!(out.contains("contradicted calc::divides 0.42 (b 0.09, d 0.24, u 0.68: 1 for, 2 against, 2 only the model says, human:bo, it rests on `calc::div::spec`, contradicted)"), "{out}");
     assert!(out.contains("assumed      calc::inputs 0.50 (b 0.00, d 0.00, u 1.00: 0 for, 0 against, assuming 1 require the world gives)"), "{out}");
-    assert!(out.contains("explain: 20 propositions, 10 explained, 3 assumed (2 waiting on a review), 6 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked"), "{out}");
+    assert!(out.contains("explain: 20 propositions, 10 explained, 2 assumed (1 waiting on a review), 7 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked"), "{out}");
 }
 
 #[test]
@@ -63,7 +65,7 @@ fn asks_lists_every_ask_by_kind() {
     assert!(out.contains("ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides`"), "{out}");
     // A promise that is not strong: what would make it stronger, a first
     // scenario written from the facts it rests on.
-    assert!(out.contains("ask[X023]: the promise `calc::divides` is fragile: no evals of its own measured on the system; no one reviewed that its `from` covers its sentence"), "{out}");
+    assert!(out.contains("ask[X023]: the promise `calc::divides` is contradicted: no evals of its own measured on the system"), "{out}");
     assert!(out.contains("        evals divides_scenarios {\n            test div_runs {\n                when let r = calc::div(6, 2);\n                then r == 3;\n            }\n        }\n        ensure divides: \"div gives a / b rounded down, and 0 when b is 0\" from (div::spec, inputs, divides_scenarios);"), "{out}");
     assert!(out.contains("asks: 2 (1 X012, 1 X023); not shown here: 0 findings of explain"), "{out}");
     // No verdict: only the asks.
@@ -76,7 +78,7 @@ fn explain_and_asks_end_with_the_ladder() {
     args.extend(EVIDENCE);
     let (_, out) = mitra(&args);
     let last = out.trim_end().lines().last().unwrap_or_default();
-    assert_eq!(last, "ladder: clean, tested, consistent: 6 contradicted in the system and 0 in the model, cases 0/0, reviewed 0/1, strong 0/1 (stands on tested; next: consistent)", "{out}");
+    assert_eq!(last, "ladder: clean, tested, consistent: 7 contradicted in the system and 0 in the model, cases 0/0, reviewed 0/1, strong 0/1 (stands on tested; next: consistent)", "{out}");
 }
 
 #[test]
@@ -111,7 +113,7 @@ fn blame_doubts_the_measurement_taken_wrong_first() {
         ),
         "{out}"
     );
-    assert!(out.contains("blame: 3 conflicts, 3 diagnoses"), "{out}");
+    assert!(out.contains("blame: 5 conflicts, 5 diagnoses"), "{out}");
 }
 
 #[test]
@@ -343,7 +345,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     // functions it says nothing (M044).
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 277 ties")),
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 280 ties")),
         "{out}"
     );
 }

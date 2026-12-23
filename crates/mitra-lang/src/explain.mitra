@@ -26,6 +26,9 @@ subject explain {
     ensure only_known: "a measurement known in part is a taking only where what it knows decides; elsewhere X010 says which field" from (in_part);
     ensure verdicts: "each proposition is explained, assumed, contradicted or unsupported, as judgement gives it from the model and the ledger; assumed names the links no one reviewed and the requires in words it rests on"
         from (checked, fits, kernel, read, given, verdicts_runs);
+    // A review can be wrong as any piece can (the user, 2026-12-23).
+    ensure pieces: "a promise stands only as far as the pieces it rests on, whatever review says it holds: false when each list it is from has a piece found false, unsupported when each has a gap; what a failed promise says of its own pieces makes no other promise false"
+        from (pieces_runs);
     // The verdict rule (review semantics-in-code, row 1). A taking as
     // the verdict reads it: evidence (a test, a review, a measurement,
     // Mitra's checker), what only the model says, a require said in

@@ -36,12 +36,16 @@ subject blame {
     } where {
         claim in_order: 0 <= k && k <= 4;
     }
-    // Shown by tests/blame.rs: a failed test is blamed before what only
-    // the model says, and no diagnosis drops a claim.
-    ensure claims_held: "blame never doubts a claim of the model: a conflict of the model's claims alone is B001, for agree to show, and blames nothing"
+    // Anything can be wrong, a claim too (the user, 2026-12-23). When only
+    // a promise above it failed, its link or that failure is the suspect.
+    ensure claims_held: "blame doubts a claim of the model only where something says that very claim is false; one that only a failed promise above leads to is held, and a conflict of held claims alone is B001, for agree to show"
         from (claims_held_runs);
-    ensure order: "diagnoses come smallest first; of two as small, the one whose most trusted suspect is less trusted comes first: what only the model says and what no one reviewed, then measurements and tests, reviews, the rules explain wrote, and Mitra's checker last"
+    ensure order: "diagnoses come fewest mistakes first, a statement and its review being one mistake; of two with as many, the one whose most trusted suspect is less trusted comes first: what only the model says and what no one reviewed, then measurements and tests, reviews, the rules explain wrote, and Mitra's checker last"
         from (kind::in_order, order_runs, trusted_runs);
+    // What `mitra blame` prints, by the numbers (the user's choice,
+    // 2026-12-23, on a wrong piece planted in turn).
+    ensure likeliest: "what is most likely wrong is listed first, a statement and its review doubted once; of two as likely, the one with the link nearest the promise that failed"
+        from (likeliest_runs);
     ensure minimal: "each diagnosis is a smallest set of suspects whose drop leaves nothing contradicted among the reasons explain kept"
         from (explained);
 }

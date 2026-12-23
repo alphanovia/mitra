@@ -287,7 +287,7 @@ fn divided(a: i64, b: i64, q: i64) -> mitra_lang::evidence::Measurement {
 use mitra_lang::simulation::Value;
 
 /// A part two levels down, tied whole: explain reads its tie through
-/// the function's whole part, and blame holds its claims fixed.
+/// the function's whole part, and blame doubts its claim, which the run contradicts, by it.
 #[test]
 fn a_nested_part_is_explained_and_blamed_by_its_whole_path() {
     let m = model(NESTED_DIV);
@@ -318,7 +318,7 @@ fn a_nested_part_is_explained_and_blamed_by_its_whole_path() {
         b.diagnoses
             .iter()
             .flat_map(|d| &d.drop)
-            .all(|t| t.prop != spec),
+            .any(|t| t.prop == spec),
         "{:?}",
         b.diagnoses
     );

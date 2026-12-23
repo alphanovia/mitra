@@ -60,6 +60,13 @@ claims live on tests and reviews.
 - **contradicted**: evidence goes against it;
 - **unsupported**: only the model says it.
 
+A promise stands only as far as the pieces it rests on, whatever review
+says it holds: the review is one piece more, and can be wrong like any
+other. When a piece is contradicted, so is the promise, and every promise
+on it; when a piece is unsupported, so is the promise. From several lists
+(`from (a) | (b)`), one that stands is enough. The line names the piece:
+``it rests on `reader::listed`, unsupported``.
+
 A require that names another part's ensure (`require checked:
 check::sound;`) is that ensure by another name: Mitra checks the link
 itself, so it is never an assumption.

@@ -19,7 +19,14 @@
 //! (tollens), and alls and anys by their points, until nothing changes.
 //! Each proposition is explained when some set of takings it follows
 //! from holds none of the model's own, contradicted when it follows
-//! false from some, and unsupported otherwise. Nothing given is dropped
+//! false from some, and unsupported otherwise.
+//!
+//! A review of a promise is a piece of it like those its `from` lists,
+//! and can be wrong (the user's rule, 2026-12-23): with it the promise
+//! stands only as far as those pieces do. A piece found false makes the
+//! promise false, once every list has one, and the review with it. That
+//! goes up only: what a promise found false says of its pieces, by its
+//! link, is not carried up again. Nothing given is dropped
 //! quietly: what explain cannot read is a finding (suit `X`).
 
 use crate::catalogue::{
@@ -220,6 +227,9 @@ pub struct Explanation {
     pub strengths: Vec<crate::strength::Strengthened>,
     /// The promises of the model, but std's: how many.
     pub promises: usize,
+    /// Each promise that does not stand: the first of its pieces that does
+    /// not either, and whether that one is false.
+    pub held_back: BTreeMap<Path, (Path, bool)>,
 }
 
 /// Explain the system: the model, assuming the evidence.
@@ -252,7 +262,12 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         open: Vec::new(),
         ways: Vec::new(),
         system: Vec::new(),
+        rising: Vec::new(),
+        doubting: Vec::new(),
+        forward: BTreeSet::new(),
+        answered: BTreeSet::new(),
     };
+    given.pieces();
     // The links a review answers: those are not taken as written.
     let reviewed: BTreeSet<Prop> = ledger
         .reviews
@@ -312,8 +327,19 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
                 .map(|t| t.prop())
                 .collect(),
         };
+        // Of a promise that rests on pieces, it is one piece more: the
+        // promise follows from it with them, and is false without it.
+        let rests = r.from.is_none() && !evidence::links(&index, &r.prop).is_empty();
         for p in props {
+            let p = if rests { as_reviewed(&r.prop) } else { p };
             given.take(p, r.holds, 1, &r.by, Source::Review(i));
+        }
+        // With it, the promise no longer rests on a link no one reviewed:
+        // that link gives it nothing the review does not.
+        if rests && r.holds {
+            for list in evidence::links(&index, &r.prop) {
+                given.answered.extend(model::link(&index, &r.prop, &list).filter(|l| !reviewed.contains(l)));
+            }
         }
     }
     // Each run that judged an ensure: what it said, and that it shows
@@ -428,6 +454,10 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         mut findings,
         observed,
         open,
+        rising,
+        doubting,
+        forward,
+        answered,
         ..
     } = given;
     let mut hints = observations(model, observed, &mut findings);
@@ -449,6 +479,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         opinions: BTreeMap::new(),
         changed: Changed::default(),
         stopped: BTreeSet::new(),
+        answered,
         alike: BTreeMap::new(),
     };
     for (p, ts) in grouped {
@@ -458,7 +489,8 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     }
     let mut rule_props: BTreeSet<Prop> = props.iter().map(|(_, p)| p.clone()).collect();
     rule_props.extend(names);
-    rule_props.retain(|p| judge.judgement.premises(p).is_some());
+    // Those that carry a contradiction up are read apart, below.
+    rule_props.retain(|p| judge.judgement.premises(p).is_some() && !rising.contains(p) && !doubting.contains(p));
     let rule_props: Vec<Prop> = rule_props.into_iter().collect();
     let quantified: Vec<Prop> = props
         .iter()
@@ -509,7 +541,23 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
             judge.add(o);
         }
     }
-    let done = judge.run(&rule_props, &quantified, settings);
+    // What is found false of the pieces, without what a promise found
+    // false says of them by its link: that is what goes up.
+    let links: BTreeSet<Prop> = index
+        .items
+        .keys()
+        .flat_map(|at| evidence::links(&index, at).into_iter().filter_map(|list| model::link(&index, at, &list)).collect::<Vec<_>>())
+        .collect();
+    let one_way: BTreeSet<Prop> = forward.iter().chain(&links).cloned().collect();
+    let mut done = judge.run(&rule_props, &quantified, &one_way, settings);
+    let found = judge.opinions.clone();
+    done &= judge.run(&rising, &[], &rising.iter().cloned().collect(), settings);
+    let risen = std::mem::replace(&mut judge.opinions, found);
+    done &= judge.run(&rule_props, &quantified, &forward, settings);
+    for (_, o) in risen {
+        judge.add(o);
+    }
+    done &= judge.run(&doubting, &[], &doubting.iter().cloned().collect(), settings);
     for t in &judge.stopped {
         findings.push(Finding {
             code: X006,
@@ -542,6 +590,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         let verdict = verdict(judge.opinion(&prop).as_ref(), &said);
         verdicts.push(Verdicted { at, prop, verdict });
     }
+    let held_back = held_back(&index, &verdicts);
     findings.sort();
     findings.dedup();
     // The links to review first are those the most verdicts assume.
@@ -596,7 +645,32 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         reviewed,
         strengths,
         promises,
+        held_back,
     }
+}
+
+/// Each promise that rests on pieces and does not stand, with the first
+/// of them that does not either: a false one before a gap.
+fn held_back(index: &Index, verdicts: &[Verdicted]) -> BTreeMap<Path, (Path, bool)> {
+    let of: BTreeMap<&Prop, &Verdict> = verdicts.iter().map(|v| (&v.prop, &v.verdict)).collect();
+    // Whether the statement at `at` is false, or a gap; None: it stands.
+    let falls = |at: &Path| match index.prop_at(at).map(|p| of.get(&p)) {
+        Some(Some(Verdict::Contradicted { .. })) => Some(true),
+        Some(Some(Verdict::Unsupported)) => Some(false),
+        _ => None,
+    };
+    let mut out = BTreeMap::new();
+    for at in index.items.keys() {
+        let pieces = evidence::links(index, at).concat();
+        let first = |broken: bool| pieces.iter().find(|p| falls(p) == Some(broken)).map(|p| (p.clone(), broken));
+        if falls(at).is_none() {
+            continue;
+        }
+        if let Some(piece) = first(true).or_else(|| first(false)) {
+            out.insert(at.clone(), piece);
+        }
+    }
+    out
 }
 
 /// What would make the promise at `at` stronger (X023), the next piece
@@ -901,6 +975,11 @@ fn alike(a: &Measurement, b: &Measurement) -> bool {
         && a.world == b.world
 }
 
+/// What the reviews of a promise say, one piece of it.
+fn as_reviewed(at: &Path) -> Prop {
+    Prop::Named(format!("{at}, as reviewed"))
+}
+
 /// The requires said in words: what the world must give, which the
 /// model assumes.
 fn said_in_words(index: &Index) -> BTreeSet<Prop> {
@@ -1047,6 +1126,16 @@ struct Given<'a, 'm> {
     /// measurement, its voice and count. A test of an evals block is
     /// judged on it when its own rows were not measured.
     system: Vec<Gave>,
+    /// The rules that carry a contradiction from a piece up to its
+    /// promise, and from a promise to the review of it.
+    rising: Vec<Prop>,
+    doubting: Vec<Prop>,
+    /// The rules read forward only: those that give a promise by its
+    /// review say nothing back of the pieces.
+    forward: BTreeSet<Prop>,
+    /// The links no one reviewed of a promise someone did: read back
+    /// only.
+    answered: BTreeSet<Prop>,
 }
 
 /// What the system gave for a function at a point, in a world: the
@@ -1235,6 +1324,58 @@ impl Given<'_, '_> {
         }
         self.sources.entry(taking.clone()).or_insert(source);
         self.takings.push(taking);
+    }
+
+    /// How each promise, and each require that names one, stands on its
+    /// pieces beside its link (the user's rule, 2026-12-23): with a review
+    /// of it they give it; one of them false, it is false, and its review
+    /// with it. From several lists, any gives it, so each must have one
+    /// false.
+    fn pieces(&mut self) {
+        let index = self.index;
+        let not = |p: Prop| Prop::Not(Box::new(p));
+        for at in index.items.keys() {
+            let lists: Vec<(String, Vec<Prop>)> = evidence::links(index, at)
+                .into_iter()
+                .filter_map(|list| {
+                    let pre: Option<Vec<Prop>> = list.iter().map(|p| index.prop_at(p)).collect();
+                    let names: Vec<String> = list.iter().map(|p| p.to_string()).collect();
+                    pre.filter(|pre| !pre.is_empty()).map(|pre| (names.join(", "), pre))
+                })
+                .collect();
+            if lists.is_empty() {
+                continue;
+            }
+            let promise = Prop::Named(at.to_string());
+            let mut broken = Vec::new();
+            for (names, pre) in &lists {
+                let with = format!("{at}, by its review with ({names})");
+                self.forward.insert(Prop::Named(with.clone()));
+                let premises = [vec![as_reviewed(at)], pre.clone()].concat();
+                self.write(with, premises, promise.clone());
+                let way = match lists.len() {
+                    1 => promise.clone(),
+                    _ => Prop::Named(format!("{at} from ({names})")),
+                };
+                for p in pre {
+                    let falls = format!("{} false makes {} false", print::print_prop(p), print::print_prop(&way));
+                    self.rising.push(Prop::Named(falls.clone()));
+                    self.write(falls, vec![not(p.clone())], not(way.clone()));
+                }
+                broken.push(not(way));
+            }
+            if lists.len() > 1 {
+                let falls = format!("every way to {at} false makes it false");
+                self.rising.push(Prop::Named(falls.clone()));
+                self.write(falls, broken, not(promise.clone()));
+            }
+            let refused = format!("{at}, by its review");
+            self.forward.insert(Prop::Named(refused.clone()));
+            self.write(refused, vec![not(as_reviewed(at))], not(promise.clone()));
+            let doubted = format!("{at} false makes its review wrong");
+            self.doubting.push(Prop::Named(doubted.clone()));
+            self.write(doubted, vec![not(promise)], not(as_reviewed(at)));
+        }
     }
 
     /// A rule `pre |- post`, by `name`, written once and taken by the
@@ -2051,6 +2192,8 @@ struct Judge {
     changed: Changed,
     /// The rules left out: their premises rest on too many sets.
     stopped: BTreeSet<Prop>,
+    /// The rules read back only.
+    answered: BTreeSet<Prop>,
     /// Each taking a proof by cases read at a point, with the others
     /// that say the same there.
     alike: BTreeMap<Taking, Vec<Taking>>,
@@ -2212,8 +2355,9 @@ impl Judge {
     /// it reads of something changed: forward, its premises true; back,
     /// a post false, or the other premises true. What a round gives is
     /// joined at its end, so every rule of a round reads what the round
-    /// began with: one link of a chain a round.
-    fn run(&mut self, rules: &[Prop], quantified: &[Prop], settings: &Settings) -> bool {
+    /// began with: one link of a chain a round. Those of `one_way` are
+    /// read forward only.
+    fn run(&mut self, rules: &[Prop], quantified: &[Prop], one_way: &BTreeSet<Prop>, settings: &Settings) -> bool {
         for round in 0..settings.rounds {
             let changed = std::mem::take(&mut self.changed);
             if changed.is_empty() && round > 0 {
@@ -2233,7 +2377,7 @@ impl Judge {
                     continue;
                 }
                 // Forward: from every premise, each post.
-                let all: Option<Vec<_>> = match premises_more {
+                let all: Option<Vec<_>> = match premises_more && !self.answered.contains(t) {
                     true => premises.iter().map(|p| self.told_true(p)).collect(),
                     false => None,
                 };
@@ -2256,6 +2400,9 @@ impl Judge {
                 }
                 // Back: from a post false and every premise but one, that
                 // one is false.
+                if one_way.contains(t) {
+                    continue;
+                }
                 for (post, q) in posts.iter().enumerate() {
                     if !premises_more && !changed.false_of(q) {
                         continue;

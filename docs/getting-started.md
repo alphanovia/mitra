@@ -114,19 +114,20 @@ mitra explain model.mitra --code src
 mitra blame model.mitra --code src
 ```
 
-Two tests fail. `explain` now says `contradicted` for the tie and the
-claim `spec`. `blame` lists the ways out of the contradiction, most
+Two tests fail. `explain` now says `contradicted` for the tie, the
+claim `spec`, and the promise `divides` that rests on it. `blame` lists the ways out of the contradiction, most
 doubtful first:
 
 ```text
 diagnosis 1 (doubt 0.25): drop calc::div at src/lib.rs/div (only the model says it); calc::div::everywhere (only the model says it)
-diagnosis 2 (doubt 0.11): drop measurements::0 (test:tests::div_by_two, did not see calc::div::q = 3); measurements::2 (test:tests::div_by_three, did not see calc::div::q = 3)
+diagnosis 2 (doubt 0.25): drop calc::div at src/lib.rs/div (only the model says it); calc::div::spec (only the model says it)
+diagnosis 3 (doubt 0.11): drop measurements::0 (test:tests::div_by_two, did not see calc::div::q = 3); measurements::2 (test:tests::div_by_three, did not see calc::div::q = 3)
 …
 ```
 
 Diagnosis 1 reads: the code at `src/lib.rs/div` is probably not the
-model's `div`. Diagnosis 2 is the other way out: the two tests are
-wrong. Mitra ranks the tie first because only the model says it, while
+model's `div`, or the model's own `spec` is wrong too. Diagnosis 3 is
+the other way out: the two tests are wrong. Mitra ranks the tie first because only the model says it, while
 each test is a run. Put the code back.
 
 ## 6. Evidence written by hand

@@ -61,6 +61,12 @@ fn order_runs() {
     play("blame::order_runs", "blame_doubted", blame_doubted);
 }
 
+// mitra: implements blame::likeliest_runs
+#[test]
+fn likeliest_runs() {
+    play("blame::likeliest_runs", "blame_first", blame_first);
+}
+
 // mitra: implements check::one_value_runs
 #[test]
 fn one_value_runs() {
@@ -353,6 +359,12 @@ fn pinned_runs() {
 #[test]
 fn verdicts_runs() {
     play("explain::verdicts_runs", "explain_says", explain_says);
+}
+
+// mitra: implements explain::pieces_runs
+#[test]
+fn pieces_runs() {
+    play("explain::pieces_runs", "explain_says", explain_says);
 }
 
 // mitra: implements explain::by_ties_runs

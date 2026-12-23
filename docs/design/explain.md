@@ -103,6 +103,15 @@ For each proposition of the model, then each a measurement wrote:
 - **Unsupported**, otherwise: only what the model alone says holds it, or
   nothing.
 
+A promise with a `from` rests on its pieces and on its reviews together
+(the user's rule, 2026-12-23: a review is a piece like any other). So a
+review of it that holds is taken of `E, as reviewed`, which gives `E` with
+the pieces of one list, and stands for a link no one reviewed. A piece
+found false makes `E` false, once every list has one, and `E` false makes
+its review wrong. These rules go up only, from what was found false of the
+pieces before any failed promise was read back down: one promise that fails
+makes its pieces suspect, and no other promise false.
+
 A claim over all of ℤ or ℚ is never explained by tests: they explain it
 at their points (`f::c at x`), and how much that says is the numbers
 layer's (corroboration).
@@ -145,8 +154,9 @@ A hint is below a finding: something that may help.
 4. **The model gives no value (a fault, say a division by zero) where a
    test saw one**: the function is not correct there.
 5. **One taking a point in a proof by cases**, the first.
-6. **A review of a proposition is always read**: by its own verdict, so
-   "a review nothing uses" is not a finding.
+6. **A review of a proposition is always read**: by its own verdict, or
+   its promise's (`E, as reviewed`), so "a review nothing uses" is not a
+   finding.
 7. **Measurements that say the same are one**, their counts added: the
    same run written twice says nothing new apart, and blame doubts them
    together.

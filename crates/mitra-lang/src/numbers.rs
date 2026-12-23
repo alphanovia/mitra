@@ -18,9 +18,9 @@
 //! Blame ranks by doubt: a taking is wrong with what is left of the
 //! chance its proposition is as it says; a measurement or a review with
 //! its most doubtful taking; a diagnosis with the product of its
-//! suspects'.
+//! mistakes', suspects that make one same statement being one.
 
-use crate::blame::{Blame, Diagnosis, Suspect};
+use crate::blame::{mistakes, Blame, Diagnosis, Suspect};
 use crate::explain::{Explanation, Source, CHECK, LINK, PATH, SHOWS};
 use crate::judgement::{Prop, Rests, Taking};
 use std::collections::{BTreeMap, BTreeSet};
@@ -305,13 +305,17 @@ impl<'e> Numbers<'e> {
             .collect()
     }
 
-    /// The chance every suspect of a diagnosis is wrong.
+    /// The chance every mistake of a diagnosis was made: suspects that
+    /// make one same statement, a tie and its review, are one mistake, as
+    /// doubtful as the most doubtful of them.
     pub fn diagnosis_doubt(&self, d: &Diagnosis) -> f64 {
-        d.suspects.iter().map(|s| self.doubt(s)).product()
+        let one = |m: &BTreeSet<&Suspect>| m.iter().map(|s| self.doubt(s)).fold(0.0, f64::max);
+        mistakes(self.explanation, &d.suspects).iter().map(one).product()
     }
 
-    /// Blame's diagnoses, the most doubtful first; as blame ranked them
-    /// where two are as doubtful.
+    /// Blame's diagnoses, the most doubtful first; of two as doubtful, the
+    /// one with the link nearest the promise that failed, then as blame
+    /// ranked them.
     pub fn rank(&self, blame: &Blame) -> Vec<(Diagnosis, f64)> {
         let mut ranked: Vec<(usize, Diagnosis, f64)> = blame
             .diagnoses
@@ -319,7 +323,13 @@ impl<'e> Numbers<'e> {
             .enumerate()
             .map(|(i, d)| (i, d.clone(), self.diagnosis_doubt(d)))
             .collect();
-        ranked.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
+        // As doubtful up to rounding: a product read in another order.
+        let rounded = |x: f64| (x * 1e9).round();
+        let away = |d: &Diagnosis| d.away.unwrap_or(usize::MAX);
+        ranked.sort_by(|a, b| {
+            let doubt = rounded(b.2).total_cmp(&rounded(a.2));
+            doubt.then(away(&a.1).cmp(&away(&b.1))).then(a.0.cmp(&b.0))
+        });
         ranked.into_iter().map(|(_, d, x)| (d, x)).collect()
     }
 }
