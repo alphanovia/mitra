@@ -103,6 +103,11 @@ fn pending(text: &str) -> bool {
     squeezed(text).contains(&squeezed(MARK)) || text.starts_with(REOPENED)
 }
 
+/// A file of a crate written that still waits for a function's code.
+pub fn to_write(text: &str) -> bool {
+    pending(text)
+}
+
 /// The first line of code written before its function's model changed:
 /// the function is a task again until whoever writes it has read the
 /// new model and taken the line out (ouivibe's gap 50).

@@ -33,6 +33,13 @@ pub struct Asked {
     pub observe: bool,
     /// Each claim Verus can read as an `ensures` on the Rust compiled.
     pub prove: bool,
+    /// The functions, and tests of evals blocks, of the crates this one is
+    /// built on (ouivibe's 68): each tied there is called there, and
+    /// neither written nor tested again here.
+    pub theirs: BTreeSet<String>,
+    /// The labelled tuples such a crate writes, by their Rust name, each
+    /// with its module there.
+    pub labelled: BTreeMap<String, String>,
 }
 
 /// A function written with what Verus is to prove of it.
@@ -171,6 +178,8 @@ struct Cx<'a> {
     /// functions whose run reaches the world.
     points: Option<crate::agree::Points<'a>>,
     worldly: BTreeSet<String>,
+    /// `Asked::theirs`.
+    theirs: &'a BTreeSet<String>,
 }
 
 impl Cx<'_> {
@@ -324,7 +333,7 @@ pub fn emit(
             }
         }
     }
-    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], evals: vec![], lends, judged, scope: vec![], copies: BTreeSet::new(), overrides: BTreeSet::new(), draft: None, compiled: vec![], moved: BTreeSet::new(), seen: BTreeMap::new(), bodies: vec![], points: crate::agree::Points::of(model), worldly: crate::plan::reaches_world(model) };
+    let mut cx = Cx { model, names, labelled: BTreeSet::new(), methods, links, borrows, refused: vec![], at: String::new(), checks: vec![], evals: vec![], lends, judged, scope: vec![], copies: BTreeSet::new(), overrides: BTreeSet::new(), draft: None, compiled: vec![], moved: BTreeSet::new(), seen: BTreeMap::new(), bodies: vec![], points: crate::agree::Points::of(model), worldly: crate::plan::reaches_world(model), theirs: &asked.theirs };
     cx.overrides = plan.steps.iter().filter(|s| s.overridden.is_some()).map(|s| s.path.clone()).collect();
     // The model's types tied to a type of your code that is `Copy`.
     for part in &model.parts {
@@ -525,9 +534,18 @@ pub fn emit(
         let mut impls: BTreeMap<&str, String> = BTreeMap::new();
         let mut tests_impl: Vec<(String, String)> = vec![];
         let mut oracles: Vec<(String, String)> = vec![];
+        // The code of its functions that a crate this one is built on
+        // writes: `app_rules::Rules`, the type they are of.
+        let mut theirs: Option<String> = None;
         for f in &part.functions {
             let path = format!("{}::{}", part.name, f.name);
             let Some(w) = way.get(path.as_str()).copied() else { continue };
+            if asked.theirs.contains(&path) && (w == Way::Test || cx.links.contains_key(&path)) {
+                if w != Way::Test {
+                    theirs = theirs.or(cx.linked(&path).and_then(|c| c.rsplit_once("::").map(|(of, _)| of.to_string())));
+                }
+                continue;
+            }
             if w == Way::Test {
                 let f = model.generics.written(&path).unwrap_or(f);
                 cx.at = path.clone();
@@ -575,7 +593,11 @@ pub fn emit(
                 None => inherent.push(it),
             }
         }
-        if !own && (!inherent.is_empty() || !impls.is_empty() || !under_verus.is_empty()) {
+        // A part with no value of its own, written there: that type.
+        let built_on = !own && theirs.is_some();
+        if let (true, Some(code)) = (built_on, &theirs) {
+            body.push_str(&format!("pub use {code} as {rust};\n\n"));
+        } else if !own && (!inherent.is_empty() || !impls.is_empty() || !under_verus.is_empty()) {
             let verus = if under_verus.is_empty() { "" } else { "#[verus_verify]\n" };
             body.push_str(&format!("{verus}#[derive(Clone, Debug, Default, PartialEq{more})]\npub struct {rust} {{}}\n\n"));
         }
@@ -588,7 +610,7 @@ pub fn emit(
         // A type of another crate (the code its part is tied to) takes no
         // methods of this one: they are a trait's, `{rust}Model`, which
         // the library implements for it.
-        let foreign = own && cx.linked(&part.name).is_some();
+        let foreign = built_on || (own && cx.linked(&part.name).is_some());
         if foreign && !inherent.is_empty() {
             let sigs: String = inherent.iter().map(|(sig, _)| format!("    {}{};\n", many_inputs(sig), sig.rsplit("\n    ").next().unwrap_or(sig))).collect();
             let text: String = inherent.iter().map(|it| written("", it)).collect();
@@ -625,6 +647,11 @@ pub fn emit(
         }
     }
     for labels in cx.labelled.clone() {
+        let name = labelled_name(&labels);
+        if let Some(module) = asked.labelled.get(&name) {
+            body.push_str(&format!("pub use {module}::{name};\n\n"));
+            continue;
+        }
         let ps: Vec<String> = (0..labels.len()).map(|k| format!("T{k}")).collect();
         let fields: Vec<String> = labels.iter().zip(&ps).map(|(l, p)| format!("    pub {}: {p},\n", ident(l))).collect();
         body.push_str(&format!(
@@ -648,6 +675,11 @@ pub fn emit(
     }
 
     out.push_str("// Written by `mitra generate` from the model: change the model, not this file.\n");
+    // A nested part whose last name another has too is written with its
+    // whole path, `Local::Webapp` as `Local_Webapp`.
+    if cx.names.values().any(|n| n.contains('_') && defines(&body, n)) {
+        out.push_str("#![allow(non_camel_case_types)] // `Local_Webapp` is the model's `Local::Webapp`\n");
+    }
     out.push('\n');
     // What the crate stands on: mitra-std's items its code names, and no
     // other (the whole of it, `*`, would be an import some crates leave
@@ -751,7 +783,8 @@ pub fn emit(
     let imports = std_imports(&built, &out);
     let only_tests: Vec<&str> = std_imports(&tests, &out).into_iter().filter(|i| !imports.contains(i)).collect();
     for t in &mut todo {
-        t.yours = STD_TYPES.iter().filter(|n| reads(&t.signature, n) && defines(&code_only(&out), n)).map(|n| n.to_string()).collect();
+        // (The type a task writes is itself, of the same name or not.)
+        t.yours = STD_TYPES.iter().filter(|n| !t.record || t.signature != format!("pub struct {n}")).filter(|n| reads(&t.signature, n) && defines(&code_only(&out), n)).map(|n| n.to_string()).collect();
     }
     let mut head = String::new();
     if !imports.is_empty() {
@@ -1463,7 +1496,7 @@ fn evals_test(cx: &mut Cx, part: &Part, f: &Function, path: &str, tests_impl: &m
     let worlds: Vec<(String, crate::model::World)> = part.worlds.iter().filter(|(t, _, _)| *t == f.name).map(|(_, e, w)| (e.clone(), w.clone())).collect();
     for (k, e) in f.facts.iter().enumerate() {
         let shown = format!("{} row {}", f.name, k + 1);
-        match world_test(cx, f, &called, e, &worlds, |cx, items| format!("{}::{name}({})", cx.name(&part.name), items.join(", "))) {
+        match world_test(cx, f, &called, e, &worlds, |cx, items| test_call(cx, f, &part.name, &name, items)) {
             Ok(code) => task.facts.push((format!("{id}__{k}"), code, shown)),
             Err(why) => task.untested.push(format!("{shown}: {why}")),
         }
@@ -1976,7 +2009,10 @@ fn value(cx: &mut Cx, v: &crate::simulation::Value) -> Option<String> {
                 return Some(format!("{} {{ {} }}", labelled_name(&labels), fields.join(", ")));
             }
             let fields: Vec<String> = labels.iter().zip(&items).map(|(l, v)| format!("{}: {v}", ident(l))).collect();
-            format!("{} {{ {} }}", cx.name(&r.name), fields.join(", "))
+            match r.positional() {
+                true => format!("{}({})", cx.name(&r.name), items.join(", ")),
+                false => format!("{} {{ {} }}", cx.name(&r.name), fields.join(", ")),
+            }
         }
         V::Variant(en, k, held) => {
             let (v, _) = &en.variants[*k];
@@ -3071,6 +3107,10 @@ fn rx(cx: &mut Cx, e: &Expression<Op>) -> R {
                 return R { text: format!("{} {{ {}, ..{made} }}", cx.name(&rec.name), fields_made(&labels, &items)), prec: POST, bare: true };
             }
             let items: Vec<String> = (0..args.len()).map(|k| a(cx, k)).collect();
+            // A tuple struct is made as one: `Id(1)`.
+            if rec.positional() {
+                return r(format!("{}({})", cx.name(&rec.name), items.join(", ")), POST);
+            }
             R { text: format!("{} {{ {} }}", cx.name(&rec.name), fields_made(&labels, &items)), prec: POST, bare: true }
         }
         // A field of a name read in place, only the field copied (ouivibe's
@@ -3586,7 +3626,8 @@ fn labelled_from(cx: &mut Cx, path: &str, called: String) -> String {
     let (part, name) = path.rsplit_once("::").unwrap_or(("", path));
     let gives = cx.model.parts.iter().find(|p| p.name == part).and_then(|p| p.functions.iter().find(|f| f.name == name)).map(|f| f.gives.1.clone());
     match gives {
-        Some(t @ Type::Record(_)) if matches!(&t, Type::Record(r) if r.name.is_empty() && r.fields.iter().any(|(l, _)| l.parse::<usize>().is_err())) => {
+        // (A crate of the model's own gives the labelled tuple itself.)
+        Some(t @ Type::Record(_)) if !cx.theirs.contains(path) && matches!(&t, Type::Record(r) if r.name.is_empty() && r.fields.iter().any(|(l, _)| l.parse::<usize>().is_err())) => {
             format!("<{}>::from({called})", ty(cx, &t))
         }
         _ => called,

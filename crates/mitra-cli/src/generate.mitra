@@ -100,6 +100,9 @@ subject Generate {
             // A public view for a secret, serde's attributes per type and
             // field in mitra.toml (ouivibe's 63).
             ("view", Ending::Written),
+            // A program built on a crate of the same model, with code of yours
+            // on that crate's types (ouivibe's 68).
+            ("shared", Ending::Written),
             // Your crate built on the one written, its tests playing the
             // evals live: what is written depends on nothing of yours
             // (ouivibe's 65). tests/generate.rs builds the two together.

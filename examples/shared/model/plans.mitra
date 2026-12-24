@@ -1,0 +1,31 @@
+// A plan and what is said of it. Both crates read this file.
+subject enum Level { Low, High(i64) }
+subject record Plan { target: i64, steps: [i64], level: Level }
+subject record Judged { ok: bool, why: [~char] }
+
+subject Plans {
+    // Whether a target is small enough to need no person.
+    fn small(target: i64) -> b: bool { target < 10 }
+
+    // A plan is accepted when it is small and has a step.
+    fn judge(p: Plan) -> j: Judged {
+        if !small(p.target) { Judged { ok: false, why: "too large" } }
+        else if p.steps.len() == 0 { Judged { ok: false, why: "no step" } }
+        else { Judged { ok: true, why: "" } }
+    } where {
+        claim large_waits: small(p.target) || !j.ok;
+        fact (Plan { target: 3, steps: [1], level: Level::Low }) -> Judged { ok: true, why: "" };
+    }
+
+    ensure judged: "a plan too large for a person to leave alone is never accepted by itself" from (judge::large_waits);
+
+    // The lower and the higher of two targets.
+    fn between(a: i64, b: i64) -> r: (low: i64, high: i64) {
+        if a < b { (low: a, high: b) } else { (low: b, high: a) }
+    }
+}
+
+subject Counter {
+    record { n: i64 }
+    fn zero(self) -> z: bool { self.n == 0 }
+}

@@ -1,0 +1,29 @@
+// The program: it asks for a plan, and ends as the rules judge it.
+environment Web {
+    use Plan from "plans.mitra";
+    use Judged from "plans.mitra";
+
+    // The plan someone posts: your code.
+    fn posted(target: i64) -> p: Plan;
+    // Tells who posted it: your code.
+    fn tell(j: Judged) -> sent: bool;
+}
+
+subject App {
+    use Plan from "plans.mitra";
+    use Plans from "plans.mitra";
+    use Counter from "plans.mitra";
+
+    // The target asked, never above what the program takes.
+    fn capped(a: i64) -> n: i64 { Plans::between(a, 100).low } where {
+        claim cap: n <= 100;
+    }
+
+    fn done(p: Plan, sent: Counter) -> d: bool { Plans::judge(p).ok && !sent.zero() }
+
+    fn main(args: [[~char]]) -> e: Exit {
+        let p = Web::posted(capped(3));
+        let sent = Web::tell(Plans::judge(p));
+        if done(p, Counter { n: if sent { 1 } else { 0 } }) { Exit::Success } else { Exit::Failure(1) }
+    }
+}

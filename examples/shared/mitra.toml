@@ -1,0 +1,12 @@
+# shared: two crates of one model. The rules are a crate of their own,
+# which your code (web) is built on; the program is built on both, and
+# takes the rules' types and functions from their crate instead of
+# writing them again (ouivibe's gap 68).
+[generate]
+name = "app"
+observe = true
+
+[generate.crates.rules]
+model = "model/core.mitra"
+out = "gen/rules"
+name = "app-rules"

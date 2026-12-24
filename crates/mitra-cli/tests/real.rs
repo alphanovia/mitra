@@ -82,6 +82,7 @@ fn project(name: &str) -> Project {
         "evals-only" => ("examples/evals-only", vec!["model.mitra"]),
         "rules" => ("examples/rules", vec!["rules.mitra"]),
         "view" => ("examples/view", vec!["view.mitra"]),
+        "shared" => ("examples/shared", vec!["model/app.mitra", "--code", "web"]),
         "built-on" => ("examples/built-on", vec!["model.mitra", "--code", "."]),
         // wc, `lines` overridden: in a copy, whose work folder is its own.
         "wc, its lines overridden" => {
@@ -191,13 +192,14 @@ fn generate(p: &Project) -> Ending {
 /// is asserted, so that a failure says every row.
 #[test]
 fn ends() {
-    let rows: [(&str, Ending); 17] = [
+    let rows: [(&str, Ending); 18] = [
         ("wc", Ending::TasksLeft(1)),
         ("wc, held to clippy's pedantic lints", Ending::Refused(vec!["G012".into()])),
         ("wc, its lines overridden", Ending::TasksLeft(2)),
         ("linked, its shut overridden", Ending::TasksLeft(1)),
         ("rules", Ending::Written),
         ("view", Ending::Written),
+        ("shared", Ending::Written),
         ("built-on", Ending::Written),
         ("linked", Ending::Written),
         ("evals-only", Ending::TasksLeft(2)),

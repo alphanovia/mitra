@@ -538,6 +538,9 @@ pub fn read(text: &str) -> Result<Settings> {
                 ("generate", "crates") => {
                     let shape = "`[generate.crates.<key>]` has `model` and `out`, paths from the root, and may have `name`, `library` and `prove`: `model = \"model/core.mitra\"`, `out = \"gen/rules\"`".to_string();
                     let DeValue::Table(all) = value.get_ref() else { return Err(fail(value.span(), shape)) };
+                    // As written: one crate is built on those before it.
+                    let mut all: Vec<_> = all.iter().collect();
+                    all.sort_by_key(|(key, _)| key.span().start);
                     for (key, table) in all {
                         let DeValue::Table(entries) = table.get_ref() else { return Err(fail(table.span(), shape)) };
                         let mut c = Crate { key: key.get_ref().to_string(), model: String::new(), out: String::new(), name: None, library: Library::Rust, prove: false };

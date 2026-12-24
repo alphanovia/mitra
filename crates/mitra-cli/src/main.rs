@@ -63,6 +63,7 @@ macro_rules! out {
 }
 
 mod bodies;
+mod crates;
 mod diff;
 mod json;
 mod plugin;
@@ -398,36 +399,6 @@ fn arguments(args: &[String]) -> Result<Given, String> {
     Ok(given)
 }
 
-/// Each crate of `[generate.crates]`, written after the default one by
-/// the same command (gap 46): `mitra generate MODEL --out OUT --crate KEY`,
-/// with this run's `--continue`, `--clean`, `--code` and `--store`. The
-/// run ends as the worst of them: a fault of Mitra (101), refused (1),
-/// work left (3), written.
-fn other_crates(args: &[String], root: &Path, crates: &[mitra_store::settings::Crate], ended: ExitCode) -> ExitCode {
-    let mut codes = vec![ended];
-    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("mitra"));
-    for c in crates {
-        let mut child: Vec<String> = vec!["generate".to_string(), root.join(&c.model).display().to_string(), "--out".to_string(), root.join(&c.out).display().to_string(), "--crate".to_string(), c.key.clone()];
-        let mut it = args.iter();
-        while let Some(a) = it.next() {
-            match a.as_str() {
-                "--continue" if root.join(format!(".mitra/generate-{}", c.key)).exists() => child.push(a.clone()),
-                "--clean" => child.push(a.clone()),
-                "--code" | "--store" => {
-                    child.push(a.clone());
-                    child.extend(it.next().cloned());
-                }
-                _ => {}
-            }
-        }
-        out!("\ngenerate: the crate `{}` of mitra.toml ({} into {})", c.key, c.model, c.out);
-        let _ = std::io::Write::flush(&mut std::io::stdout());
-        let code = std::process::Command::new(&exe).args(&child).status().ok().and_then(|s| s.code()).unwrap_or(1);
-        codes.push(ExitCode::from(u8::try_from(code).unwrap_or(1)));
-    }
-    worst(codes)
-}
-
 /// How several runs of `mitra` end as one: the worst of their codes, a
 /// fault of Mitra itself first.
 fn worst(codes: Vec<ExitCode>) -> ExitCode {
@@ -566,6 +537,23 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         return check_out(&model, &agree, &dangling, given.json.as_deref().map(|f| (f, shown.as_str())));
     }
+    // The crates listed beside this one, and those of them its model is
+    // built on (ouivibe's 68), written first.
+    let listed = match given.command == "generate" {
+        true => crates::listed(&root, &settings),
+        false => vec![],
+    };
+    let own = project.model.clone().unwrap_or_default();
+    let used = crates::used_by(&listed, given.krate.as_deref(), &own, &model);
+    let mut runs = crates::Runs { all: &listed, root: &root, args, ended: BTreeMap::new() };
+    let writes = given.command == "generate" && given.out.is_some() && !given.plan;
+    if writes && given.krate.is_none() && !runs.first(&used) {
+        if let Some(u) = used.iter().find(|u| crates::written(&root, &u.krate).is_none_or(|(_, left)| left)).or(used.first()) {
+            out!("{}\n", crates::waits(&format!("`{shown}`"), &u.krate));
+        }
+        runs.rest();
+        return Ok(runs.code(ExitCode::from(3)));
+    }
     // Paths from the model's folder, however both are spelled.
     let whole = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let root = whole(&root);
@@ -584,6 +572,32 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         // What generate wrote is the model's, ties and all (gap 48): no
         // code of yours to link to.
         code.retain(|(_, text)| !text.starts_with("// Written by `mitra generate`"));
+        // But of a crate this one is built on: its types and functions
+        // are that crate's, by the ties generate wrote there.
+        let mut writers: BTreeMap<String, &str> = BTreeMap::new();
+        for u in &used {
+            let k = &u.krate;
+            let Some((files, left)) = crates::written(&root, k) else {
+                out!("error: the model is built on the crate `{}` of mitra.toml, not written yet: run `mitra generate {} --crate {}` first", k.key, k.model, k.key);
+                return Ok(ExitCode::from(1));
+            };
+            if left && writes {
+                out!("{}", crates::waits(&format!("`{shown}`"), k));
+                return Ok(ExitCode::from(3));
+            }
+            for f in &files {
+                let text = read(f)?;
+                for item in text.lines().filter_map(|l| l.trim().strip_prefix("// mitra: implements ")) {
+                    if let Some(other) = writers.insert(item.to_string(), &k.key).filter(|o| *o != k.key) {
+                        out!("error: the crates `{other}` and `{}` of mitra.toml both write `{item}`, whose types would differ: write `{}` again, `mitra generate {} --crate {}`, and it uses that of `{other}`", k.key, k.key, k.model, k.key);
+                        return Ok(ExitCode::from(1));
+                    }
+                }
+                let name = relative_to(&root, &whole(f)).display().to_string().replace('\\', "/");
+                code.retain(|(n, _)| *n != name);
+                code.push((name, text));
+            }
+        }
         let store = stores.read();
         let view = match mitra_rust_reader::ties::ties(&model, &code, store, false) {
             Ok(view) => view,
@@ -645,6 +659,8 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             out!("generate: {refusing} refused (your types and the model's disagree), nothing written");
             return Ok(ExitCode::from(1));
         }
+        let built = crates::built(&root, &model, &listed, &used, &view.ties);
+        let theirs = |path: &str| built.functions.contains(path) && built.places.contains_key(path);
         let tied = view.model.iter().filter(|i| i.tied).map(|i| i.path.to_string()).collect();
         let mut plan = mitra_lang::plan::plan(&model, &tied);
         // The gates, before anything is written (the user's V1-V2,
@@ -659,7 +675,8 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         mitra_lang::plan::checked(&mut plan, &mitra_lang::search::mc(&model, &search, None));
         mitra_lang::plan::checked(&mut plan, &mitra_lang::search::search(&model, &search, true));
         if let Some(dir) = given.out.as_ref().filter(|_| !given.plan) {
-            if given.resume && !tasks::started(&root.join(settings.generate.work()), dir) {
+            // (One that waited for a crate it is built on starts now.)
+            if given.resume && used.is_empty() && !tasks::started(&root.join(settings.generate.work()), dir) {
                 out!("error: nothing to continue in {}: run the command without `--continue` first", dir.display());
                 return Ok(ExitCode::from(1));
             }
@@ -849,7 +866,8 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             };
             // The functions overridden: as DIR keeps them, changed by
             // `--override` and `--compile` (the user's, 2026-12-22).
-            let open = mitra_lang::plan::overridable(m, p);
+            let mut open = mitra_lang::plan::overridable(m, p);
+            open.retain(|o| !theirs(o));
             let mut kept = tasks::overrides(dir);
             for (asked, adding) in given.overrides.iter().map(|o| (o, true)).chain(given.compiles.iter().map(|c| (c, false))) {
                 let flag = if adding { "--override" } else { "--compile" };
@@ -901,11 +919,13 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                     ),
                 );
             }
-            let ended = emit_out(m, &model, &p, &view, &root, &settings.generate, &settings.toolchain(), &settings.dependencies, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "))?;
-            if given.krate.is_some() || settings.generate.crates.is_empty() {
+            let ended = emit_out(m, &model, &p, &view, &root, &settings.generate, &settings.toolchain(), &settings.dependencies, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "), &built)?;
+            if given.krate.is_some() || listed.is_empty() {
                 return Ok(ended);
             }
-            return Ok(other_crates(args, &root, &settings.generate.crates, ended));
+            out!("");
+            runs.rest();
+            return Ok(runs.code(ended));
         }
         // With `--out DIR`: the functions it overrides, said.
         if let Some(dir) = &given.out {
@@ -1795,6 +1815,7 @@ fn emit_out(
     slices: &BTreeMap<String, tasks::Slice>,
     outcomes: &BTreeMap<String, bodies::Outcome>,
     again: &str,
+    on: &crates::Built,
 ) -> Result<ExitCode, String> {
     // A test of an evals block tied to a test of yours is run by the
     // crate that holds yours, never called from the crate written: its
@@ -1802,6 +1823,8 @@ fn emit_out(
     // built on the one written, and the two would be a cycle).
     let a_test = |item: &str| plan.steps.iter().any(|s| s.way == mitra_lang::plan::Way::Test && s.path == item);
     let mut ties: BTreeMap<String, String> = view.ties.iter().map(|t| (t.item.to_string(), t.at.path.join("/"))).filter(|(item, _)| !a_test(item)).collect();
+    // What a crate this one is built on writes is that crate's.
+    ties.extend(on.places.iter().filter(|(item, _)| !a_test(item)).map(|(i, p)| (i.clone(), p.clone())));
     // Code compiled for tests only (under `#[cfg(test)]`, or in a
     // `tests` folder) can be called by no crate: an environment only
     // tests meet is no part of the program; any other function tied there
@@ -1988,7 +2011,9 @@ fn emit_out(
             types.insert(path);
         }
     }
-    if let Some((at, _)) = settings.attributes.iter().find(|(at, _)| !types.contains(at)) {
+    // (Of a crate of `[generate.crates]`, the run of the project's own
+    // model says it: its types are not read here.)
+    if let Some((at, _)) = settings.attributes.iter().filter(|_| settings.key.is_none()).find(|(at, _)| !types.contains(at) && !on.types.contains(at)) {
         out!("error[{}]: `[generate.attributes]` gives `{at}` attributes, and the crate writes no type or field `{at}`: name a record or enum of the model (`Pairing`), or one of its fields (`Pairing::token_hash`)", mitra_lang::catalogue::G014);
         return Ok(ExitCode::from(1));
     }
@@ -2006,7 +2031,7 @@ fn emit_out(
             return Ok(ExitCode::from(1));
         }
     }
-    let mut emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &copies, &root.display().to_string(), &mitra_lang::emit::Asked { derives: settings.derives.clone(), attributes: settings.attributes.clone(), observe: settings.observe, prove: settings.prove });
+    let mut emitted = mitra_lang::emit::emit(model, plan, &ties, &crates, &borrows, &copies, &root.display().to_string(), &mitra_lang::emit::Asked { derives: settings.derives.clone(), attributes: settings.attributes.clone(), observe: settings.observe, prove: settings.prove, theirs: on.functions.clone(), labelled: on.labelled.clone() });
     // A function overridden because a check refused its compiled Rust:
     // what the check said, in its task.
     for t in emitted.tasks.iter_mut().filter(|t| !t.draft.is_empty()) {
@@ -2025,7 +2050,7 @@ fn emit_out(
     let (missing, _) = mitra_rust_reader::ties::missing(view);
     let written = |p: &str| model.parts.iter().any(|q| q.name == p && (!q.records.is_empty() || !q.enums.is_empty()) && !q.file.as_deref().is_some_and(|f| f.starts_with("std/")));
     let tasks: std::collections::BTreeSet<&str> = emitted.tasks.iter().filter(|t| t.record).map(|t| t.path.as_str()).collect();
-    for m in missing.iter().filter(|m| tasks.contains(m.item.as_str()) || written(&m.item)) {
+    for m in missing.iter().filter(|m| !ties.contains_key(&m.item)).filter(|m| tasks.contains(m.item.as_str()) || written(&m.item)) {
         let what = match tasks.contains(m.item.as_str()) {
             true => "a type to write",
             false => "a type the crate writes from the model",
@@ -2115,10 +2140,14 @@ fn emit_out(
             let test_crate = std::fs::canonicalize(test_crate).map(|p| p.display().to_string()).unwrap_or(test_crate.to_string());
             (
                 format!("mitra = {{ package = \"mitra-rust-test\", path = \"{test_crate}\", optional = true }}\n"),
-                "\n# For the tests of the crates built on this one: `mitra::Observe` on its types.\n[features]\nobserve = [\"dep:mitra\", \"mitra-std/observe\"]\n",
+                // Those it is built on, their types too.
+                format!(
+                    "\n# For the tests of the crates built on this one: `mitra::Observe` on its types.\n[features]\nobserve = [\"dep:mitra\", \"mitra-std/observe\"{}]\n",
+                    on.packages.iter().map(|p| format!(", \"{p}/observe\"")).collect::<String>()
+                ),
             )
         }
-        false => (String::new(), ""),
+        false => (String::new(), String::new()),
     };
     cargo.push_str(&format!(
         "\n[dependencies]\nmitra-std = {{ path = \"{std_crate}\"{std_features} }}\n{observe}{}{features}\n# A fault of the model (an overflow) is a panic, in release too.\n[profile.release]\noverflow-checks = true\n\n[workspace]\n",
@@ -2198,20 +2227,28 @@ fn emit_out(
         _ => format!("the programs {}", shown.join(", ")),
     };
     let overridden = plan.steps.iter().filter(|s| s.overridden.is_some()).count();
+    // Those of the crates this one is built on, by how they are written.
+    let theirs = |w: mitra_lang::plan::Way| plan.steps.iter().filter(|s| s.way == w && on.functions.contains(&s.path) && on.places.contains_key(&s.path)).count();
+    let taken = theirs(mitra_lang::plan::Way::Compile) + theirs(mitra_lang::plan::Way::Link);
     out!(
-        "generate: wrote {}: the {} library `{library}` and {programs} ({} compiled, {} linked, {} generated{}: {} locked, {} to write, {} failed their check)",
+        "generate: wrote {}: the {} library `{library}` and {programs} ({} compiled, {} linked, {}{} generated{}: {} locked, {} to write, {} failed their check)",
         dir.display(),
         settings.library.crate_type(),
         // A body in Mitra accepted is compiled, but counted generated; a
         // function overridden is generated.
         // (An accepted body overridden is counted once, overridden.)
         count(mitra_lang::plan::Way::Compile)
+            - theirs(mitra_lang::plan::Way::Compile)
             - overridden
             - outcomes
                 .iter()
                 .filter(|(id, o)| matches!(o, bodies::Outcome::Accepted { .. }) && !plan.steps.iter().any(|s| s.overridden.is_some() && mitra_lang::emit::task_id(&s.path) == **id))
                 .count(),
-        count(mitra_lang::plan::Way::Link),
+        count(mitra_lang::plan::Way::Link) - theirs(mitra_lang::plan::Way::Link),
+        match taken {
+            0 => String::new(),
+            n => format!("{n} of the crates it is built on, "),
+        },
         done.locked + done.pending + done.failed + done.held,
         match overridden {
             0 => String::new(),
@@ -2299,7 +2336,7 @@ fn emit_out(
             tasks::keep_overrides(dir, &kept)?;
             let mut p = plan.clone();
             mark_overrides(&mut p, &kept, dir);
-            return emit_out(model, pinned, &p, view, root, settings, toolchain, manifest, target, dir, slices, outcomes, again);
+            return emit_out(model, pinned, &p, view, root, settings, toolchain, manifest, target, dir, slices, outcomes, again, on);
         }
     }
     for (check, said) in &checks {

@@ -458,6 +458,20 @@ linked  Wc::shown: your code keeps its 4 facts and 0 claims
   worst of them (1, then 3, then 0). Each has its own work folder,
   `.mitra/generate-KEY`; `--crate KEY` writes that crate alone (`--out`
   defaults to its `out`).
+- A crate is built on each listed crate it shares a part with: the same
+  part, read from the same file, whether or not its model includes the
+  other's own file. It takes that crate's types and functions (`pub use`)
+  and writes neither again, tied code of yours on that crate's types fits
+  it, and nothing accepted there is a task here (examples/shared). It
+  still writes what it adds to a part. So the crates are written in the
+  order of mitra.toml, a crate whose model includes another's file always
+  after that one, and the crate of `--out` last. While a function of a
+  crate it is built on is to write, it waits, and says so (exit 3): write
+  that one's tasks and run `--continue`.
+- A crate given a `[generate.crates.KEY]` it did not have before works in
+  another folder: move its accepted answers with it,
+  `git mv .mitra/generate/bodies .mitra/generate-KEY/bodies`, or they
+  are asked again.
 - `[generate] derives` lists derive macros every record and enum written
   takes besides Mitra's own: `["serde::Serialize", "serde::Deserialize"]`.
   A macro of another crate (the part before `::`) needs that crate in
@@ -902,7 +916,7 @@ prove = false          # true: Verus proves the claims it can read on the Rust c
 [generate.attributes]   # Rust attributes, without `#[…]`, on one type or field written (G014 when it names none)
 "Pairing::token_hash" = ["serde(skip_serializing)"]
 "Intent" = ["derive(Default)"]
-[generate.crates.rules] # another crate, from its own model, written by the same command (`--crate rules` writes it alone)
+[generate.crates.rules] # another crate, from its own model, written first by the same command, and used by the one above where they share parts (`--crate rules` writes it alone)
 model = "core/rules.mitra" # its model, from the root
 out = "gen/rules"      # its folder, from the root
 name = "wc-rules"      # its name (its key when not said); `library` and `prove` as above, each at its default when not said

@@ -1328,6 +1328,163 @@ fn mitra_toml_lists_more_crates() {
     assert!(text.contains("`--crate other` names no crate of mitra.toml's `[generate.crates]`; it has `rules`"), "{text}");
 }
 
+/// A program built on a crate of `[generate.crates]` uses its types and
+/// its functions, and so does the code of yours it runs: no type is
+/// written twice, and the two build together (ouivibe's 68).
+#[test]
+fn a_program_uses_the_crate_already_written() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("shared");
+    let _ = std::fs::remove_dir_all(&project);
+    copy_dir(&std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/shared")), &project);
+    let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "model/app.mitra", "--code", "web", "--out", "gen/app"]).output().unwrap();
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    assert!(text.contains("the rlib library `app_rules` and no program (4 compiled"), "{text}");
+    assert!(text.contains("the program `app` (3 compiled, 0 linked, 4 of the crates it is built on, 0 generated"), "{text}");
+    let lib = std::fs::read_to_string(project.join("gen/app/src/lib.rs")).unwrap();
+    for theirs in ["Level", "Plan", "Judged", "Plans", "Counter"] {
+        assert!(lib.contains(&format!("pub use app_rules::{theirs};")), "{theirs}: {lib}");
+        assert!(!lib.contains(&format!("struct {theirs} ")) && !lib.contains(&format!("enum {theirs} ")), "{theirs}: {lib}");
+    }
+    // Your `web`, on the rules' types, and the program's are one.
+    let run = Command::new("cargo").current_dir(project.join("gen/app")).args(["run", "-q"]).output().unwrap();
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    assert_eq!(String::from_utf8(run.stdout).unwrap(), "accepted: true\n");
+}
+
+/// A crate the program is built on comes first: the program waits while a
+/// function of it is to write, `--continue` goes through both, and what
+/// was accepted there is no task here: an opaque type, a contract's
+/// method, a labelled result, and a part the program adds a function to.
+/// An evals test is lent the texts and lists it takes, and two nested
+/// parts of one name are written with their whole path.
+#[test]
+fn a_program_waits_for_the_crate_it_is_built_on() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("shared-tasks");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(project.join("model")).unwrap();
+    std::fs::write(project.join("mitra.toml"), r#"[generate]
+name = "app"
+observe = true
+[generate.attributes]
+"Plan::target" = ["allow(dead_code)"]
+[generate.crates.rules]
+model = "model/core.mitra"
+out = "gen/rules"
+name = "app-rules"
+"#).unwrap();
+    std::fs::write(project.join("model/core.mitra"), r#"subject enum Level { Low, High(i64) }
+subject record Plan { target: i64, steps: [i64], level: Level }
+subject record Verdict { ok: bool, why: [~char] }
+environment Disk {
+    record { .. }
+    fn read(self, n: i64) -> r: i64;
+}
+contract Judge { fn weigh(self, n: i64) -> w: i64; }
+subject Rules {
+    fn small(n: i64) -> b: bool { n < 10 }
+    fn judge(p: Plan) -> v: Verdict where {
+        claim small_ok: !small(p.target) || v.ok;
+    }
+    fn both(a: i64, b: i64) -> r: (low: i64, count: i64) { (low: if a < b { a } else { b }, count: a) }
+}
+subject Counter {
+    record { n: i64 }
+    impl Judge { fn weigh(self, n: i64) -> w: i64 { if self.n < n { self.n } else { n } } }
+    fn next(self) -> c: Counter where { claim up: c.n > self.n || self.n > 100; }
+    fn zero(self) -> z: bool { self.n == 0 }
+    evals counts {
+        test zeros for (n: i64, want: bool) in [(0, true), (3, false)] {
+            when let r = Counter { n: n }.zero();
+            then r == want;
+        }
+    }
+}
+"#).unwrap();
+    std::fs::write(project.join("model/app.mitra"), r#"subject North { subject Door { fn open(n: i64) -> b: bool { n > 0 } } }
+subject South { subject Door { fn open(n: i64) -> b: bool { n < 0 } } }
+subject record Shown { a: i64, plan: Plan }
+subject Rules {
+    fn extra(n: i64) -> b: bool { small(n) && n > 2 }
+}
+subject App {
+    use Plan from "core.mitra";
+    use Verdict from "core.mitra";
+    use Level from "core.mitra";
+    use Rules;
+    use Counter from "core.mitra";
+    use Disk from "core.mitra";
+    fn plan(n: i64) -> p: Plan { Plan { target: n, steps: [n], level: Level::High(n) } }
+    fn low(a: i64) -> r: (low: i64, count: i64) { Rules::both(a, 3) }
+    fn shown(p: Plan) -> s: Shown { Shown { a: low(p.target).low, plan: p } }
+    fn run(n: i64) -> v: Verdict { if later(Counter { n: n }) || Rules::extra(n) { Verdict { ok: false, why: "zero" } } else { Rules::judge(plan(n)) } }
+    fn later(c: Counter) -> z: bool { c.next().zero() || c.weigh(3) == 7 }
+    fn load(d: Disk) -> n: i64 { d.read(4) }
+    fn main(args: [[~char]]) -> e: Exit { if run(1).ok { Exit::Success } else { Exit::Failure(1) } }
+    evals runs {
+        test ran for (n: i64, want: bool) in [(5, false)] {
+            when let r = App::run(n);
+            then r.ok == want;
+        }
+        test why for (n: i64, want: [~char], steps: [i64]) in [(5, "zero", [5])] {
+            when let r = App::run(n);
+            then r.why == want && plan(n).steps == steps;
+        }
+    }
+}
+"#).unwrap();
+    let run = |more: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["generate", "model/app.mitra", "--out", "gen/app"]).args(more).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    let (code, text) = run(&[]);
+    assert_eq!(code, Some(3), "{text}");
+    assert!(text.contains("generate: `model/app.mitra` is not written yet: it is built on the crate `rules` (gen/rules), which comes first"), "{text}");
+    assert!(!project.join("gen/app").exists(), "{text}");
+    let written = project.join(".mitra/generate-rules/crate/src/generated");
+    std::fs::write(written.join("counter__next.rs"), "// why: a test of Rust answers.\nuse crate::*;\n\npub fn next(this: &Counter) -> Counter {\n    Counter { n: this.n.saturating_add(1) }\n}\n").unwrap();
+    std::fs::write(written.join("disk.rs"), "#[derive(Clone, Debug, PartialEq)]\npub struct Disk {\n    pub path: String,\n}\n").unwrap();
+    std::fs::write(written.join("disk__read.rs"), "use crate::*;\n\npub fn read(this: &Disk, n: i64) -> i64 {\n    n + i64::try_from(this.path.len()).unwrap_or(0)\n}\n").unwrap();
+    let judge = project.join(".mitra/generate-rules/bodies/rules__judge.mitra");
+    let asked = std::fs::read_to_string(&judge).unwrap();
+    std::fs::write(&judge, asked.replace("\n    _\n", "\n    Verdict { ok: true, why: \"fine\" }\n")).unwrap();
+    let (code, text) = run(&["--continue"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(!text.contains("task "), "{text}");
+    let lib = std::fs::read_to_string(project.join("gen/app/src/lib.rs")).unwrap();
+    for theirs in ["Level", "Plan", "Verdict", "Rules", "Counter", "Disk"] {
+        assert!(lib.contains(&format!("pub use app_rules::{theirs};")), "{theirs}: {lib}");
+    }
+    let test = Command::new("cargo").current_dir(project.join("gen/app")).args(["test", "-q", "--features", "observe"]).output().unwrap();
+    assert!(test.status.success(), "{}{}", String::from_utf8_lossy(&test.stdout), String::from_utf8_lossy(&test.stderr));
+}
+
+/// Of the crates listed, one built on another comes after it whatever
+/// mitra.toml's order, and takes the part they share from it.
+#[test]
+fn crates_of_one_part_are_written_in_their_order() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("shared-order");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(project.join(name), text).unwrap();
+    write("base.mitra", "subject record Id(i64)\n");
+    write("one.mitra", "subject One {\n    use Id from \"base.mitra\";\n    fn first() -> i: Id { Id(1) }\n}\n");
+    write("two.mitra", "subject Two {\n    use Id from \"base.mitra\";\n    use One from \"one.mitra\";\n    fn pick(b: bool) -> i: Id { if b { One::first() } else { Id(2) } }\n}\n");
+    write("app.mitra", "subject App {\n    use Two from \"two.mitra\";\n    use Id from \"base.mitra\";\n    fn main(args: [[~char]]) -> e: Exit { if Two::pick(true) == Id(1) { Exit::Success } else { Exit::Failure(1) } }\n}\n");
+    let listed = |key: &str| format!("[generate.crates.{key}]\nmodel = \"{key}.mitra\"\nout = \"gen/{key}\"\n");
+    write("mitra.toml", &format!("[generate]\nname = \"app\"\n{}{}", listed("two"), listed("one")));
+    let run = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(args).output().unwrap();
+        (o.status.code(), String::from_utf8(o.stdout).unwrap())
+    };
+    let (code, text) = run(&["generate", "app.mitra", "--out", "gen/app"]);
+    assert_eq!(code, Some(0), "{text}");
+    let at = |what: &str| text.find(what).unwrap_or_else(|| panic!("no `{what}`: {text}"));
+    assert!(at("the crate `one` of mitra.toml") < at("the crate `two` of mitra.toml"), "{text}");
+    let two = std::fs::read_to_string(project.join("gen/two/src/lib.rs")).unwrap();
+    assert!(two.contains("pub use one::Id;") && two.contains("pub use one::One;"), "{two}");
+}
+
 /// A record holding records, lists of them and enums deeper than the
 /// points go still has points: its least values there. A claim on a
 /// function taking it is a test, not "not run yet" (ouivibe's 49).

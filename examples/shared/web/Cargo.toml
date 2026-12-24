@@ -1,0 +1,13 @@
+# Your code, built on the rules' crate: write that one first,
+#   mitra generate model/core.mitra --crate rules
+[package]
+name = "web"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+app-rules = { path = "../gen/rules" }
+
+# A workspace of its own.
+[workspace]

@@ -1,0 +1,8 @@
+// The rules: the crate your code is built on. Its parts are in a file of
+// their own, which the program reads too.
+subject Core {
+    use Plans from "plans.mitra";
+    use Counter from "plans.mitra";
+
+    require judged: Plans::judged;
+}
