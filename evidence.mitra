@@ -65,9 +65,6 @@ review judgement::join::keeps holds by "agent:anthropic/opus-5.5/dogfood" seeing
 review judgement::negate::swaps holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:dogfood_state_claims_everywhere";
 review judgement::told::back holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:dogfood_told";
 
-// The red team found rows the reader takes from inside a string and
-// from a one-line test, with no finding (F1, F2): this ensure fails.
-review reader::nothing_dropped fails by "agent:anthropic/opus-5.5/dogfood";
 // cargo: seen in every report read for the dogfood.
 review cargo::reports holds by "agent:anthropic/opus-5.5/dogfood";
 
@@ -372,3 +369,9 @@ review numbers::fused::clean_rate holds by "agent:anthropic/opus-5.6/sweep" seei
 review numbers::times::in_unit holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::a_product_stays_an_opinion" at "ae3c72";
 review blame::order from (blame::kind::in_order, blame::order_runs, blame::trusted_runs) holds by "agent:anthropic/opus-5.6/sweep" at "001e8b";
 review blame::kind::in_order holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_kind" at "6ebd57";
+
+// Sweep 2: what the reader rests on is played on the real cargo, and the
+// reader reads code without its strings, characters and comments: the
+// review that said `reader::nothing_dropped` fails is gone with its two
+// causes. Bounds and values, generated together, on the claim itself.
+review simulation::sound holds by "agent:anthropic/opus-5.6/sweep" seeing "test:exact_lies_in_ranges", "test:each_operation_covers", "test:all_covers" at "1d90ac";

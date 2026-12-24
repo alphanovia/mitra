@@ -19,7 +19,9 @@ The tie's location is the file, then the `mod` and `impl` around the
 item, then its name: `src/lib.rs/div`, `src/lib.rs/Calc/div`, as the
 store writes `tie calc::div at "src/lib.rs/div";` (the model writes none, P026). The item must be a part,
 record or function of the model (R002). The reader counts braces line
-by line to know what is around an item: a brace in a string counts too.
+by line to know what is around an item, on the code with its strings,
+characters and comments blank. A `mitra:` comment after code on its line
+is above nothing (R002, R003).
 
 ## Tests, in Rust code (flagged)
 

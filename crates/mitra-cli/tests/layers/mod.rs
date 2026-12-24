@@ -367,6 +367,33 @@ pub fn says(a: &[Value]) -> Value {
     Value::Int(all.lines().filter(|l| l.contains(text(&a[2]))).count().into())
 }
 
+// mitra: implements cargo::prints
+/// What `cargo test` prints in a folder of these files, but for what cargo
+/// says of building and of failing, how long it took and the hashes.
+pub fn cargo_prints(a: &[Value]) -> Value {
+    let folder = Folder::of(&a[0]);
+    let command: Vec<String> = "cargo test".split(' ').chain(text(&a[1]).split(' ')).map(str::to_string).collect();
+    let all = mitra_rust_reader::run::cargo_test(&folder.0, &command).unwrap();
+    // An error of cargo's goes on till the next binary.
+    let mut failing = false;
+    let mut said = vec![];
+    for line in all.lines() {
+        let begins = ["Running ", "Doc-tests "].iter().any(|b| line.trim_start().starts_with(b));
+        failing = !begins && (failing || line.starts_with("error"));
+        let of_building = ["Blocking ", "Compiling ", "Finished ", "warning"].iter().any(|b| line.trim_start().starts_with(b));
+        if failing || of_building || line.trim().is_empty() {
+            continue;
+        }
+        let line = if begins { line.trim_start() } else { line };
+        let line = line.split("; finished in ").next().unwrap();
+        said.push(match line.rsplit_once('-') {
+            Some((name, hash)) if begins && hash.ends_with(')') => format!("{name}-HASH)"),
+            _ => line.to_string(),
+        });
+    }
+    texts(said)
+}
+
 // mitra: implements Mitra::asserts
 /// What a test prints with the asserts of the mitra crate, built and run
 /// by cargo: its lines for Mitra, then how it ended.

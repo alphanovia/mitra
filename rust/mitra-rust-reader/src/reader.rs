@@ -80,7 +80,8 @@ type Pending = Comment;
 /// functions there are, and the records values are made of.
 ///
 /// Braces are counted line by line to know the modules and `impl`
-/// around an item: a brace in a string or a character is counted too.
+/// around an item, on what is left of the code once its strings,
+/// characters and comments are blank (`code_only`).
 pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
     let mut reading = RustReading::default();
     // The modules and `impl` around, each with the depth inside it.
@@ -90,6 +91,8 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
     let mut cfg_test = false;
     let mut depth: i64 = 0;
     let mut pending: Vec<(Pending, usize)> = vec![];
+    // A `mod` or `impl` whose block opens on a later line.
+    let mut opening: Option<(String, bool)> = None;
     let mut test = false;
     let mut attribute = 0i64;
     let base: Vec<String> = file
@@ -97,11 +100,19 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .collect();
-    for (i, text) in source.lines().enumerate() {
+    let (code, trailing) = code_only(source);
+    for (line, said) in trailing {
+        if let Some(said) = mitra_comment(&said) {
+            let message = format!("`// mitra: {said}` follows code on its line, so it is above nothing: write it on a line of its own, above the item");
+            let code = if said.starts_with("measures") { R003 } else { R002 };
+            reading.findings.push(finding(code, file, line, message));
+        }
+    }
+    for (i, text) in code.lines().enumerate() {
         let line = i + 1;
         let trimmed = text.trim();
-        if let Some(said) = trimmed.strip_prefix("// mitra:") {
-            match read_comment(said.trim(), model) {
+        if let Some(said) = mitra_comment(trimmed) {
+            match read_comment(said, model) {
                 Ok(p) => pending.push((p, line)),
                 Err(message) => reading.findings.push(finding(R001, file, line, message)),
             }
@@ -112,14 +123,19 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
         }
         // An attribute on lines of its own (`#[derive(\n    Clone,\n)]`,
         // as rustfmt writes a long one): the rest of it, till it closes.
+        let mut trimmed = trimmed;
         if attribute > 0 {
-            attribute += brackets(trimmed);
-            continue;
+            (attribute, trimmed) = after_attribute(trimmed, attribute);
         }
-        if trimmed.starts_with("#[") {
-            attribute = brackets(trimmed).max(0);
-            test |= trimmed.starts_with("#[test]") || trimmed.contains("::test]");
-            cfg_test |= trimmed.starts_with("#[cfg(test)]");
+        // An item may follow its attributes on their line: `#[test] fn a() {`.
+        while attribute == 0 && trimmed.starts_with("#[") {
+            let (open, rest) = after_attribute(trimmed, 0);
+            let said = &trimmed[..trimmed.len() - rest.len()];
+            test |= said.starts_with("#[test]") || said.trim_end().ends_with("::test]") || said.contains("::test(");
+            cfg_test |= said.starts_with("#[cfg(test)]");
+            (attribute, trimmed) = (open, rest);
+        }
+        if trimmed.is_empty() {
             continue;
         }
         let mut item = item(trimmed);
@@ -211,9 +227,13 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
         let opens = text.matches('{').count() as i64;
         let closes = text.matches('}').count() as i64;
         if let Some((Item::Scope, name)) = item {
+            opening = Some((name, cfg_test));
+        }
+        if opening.is_some() && (text.contains('{') || text.contains(';')) {
+            let (name, for_tests) = opening.take().unwrap();
             if opens > closes {
                 around.push((name, depth + 1));
-                if cfg_test && tests_from.is_none() {
+                if for_tests && tests_from.is_none() {
                     tests_from = Some(depth + 1);
                 }
             }
@@ -240,6 +260,111 @@ pub fn read_rust(file: &str, source: &str, model: &Model) -> RustReading {
         ));
     }
     reading
+}
+
+/// Rust code with every character of a string, a character or a comment
+/// blank, line for line, so that a brace or a `// mitra:` in one is not
+/// read as code. A comment that starts its line stays: it may be Mitra's.
+/// Each that follows code is given with its line.
+fn code_only(source: &str) -> (String, Vec<(usize, String)>) {
+    let mut trailing = vec![];
+    // The line of `chars[counted]`.
+    let (mut line, mut counted) = (1, 0);
+    let chars: Vec<char> = source.chars().collect();
+    let at = |i: usize| chars.get(i).copied().unwrap_or('\0');
+    let mut out = String::with_capacity(source.len());
+    let blank = |out: &mut String, from: usize, to: usize| {
+        out.extend(chars[from..to.min(chars.len())].iter().map(|c| if *c == '\n' { '\n' } else { ' ' }));
+    };
+    let mut i = 0;
+    while i < chars.len() {
+        let mut end = i;
+        match chars[i] {
+            '/' if at(i + 1) == '/' => {
+                while end < chars.len() && chars[end] != '\n' {
+                    end += 1;
+                }
+                if out.chars().rev().take_while(|c| *c != '\n').all(char::is_whitespace) {
+                    out.extend(&chars[i..end]);
+                    i = end;
+                    continue;
+                }
+                line += chars[counted..i].iter().filter(|c| **c == '\n').count();
+                counted = i;
+                trailing.push((line, chars[i..end].iter().collect()));
+            }
+            '/' if at(i + 1) == '*' => {
+                // A comment holds others.
+                let mut inside = 0;
+                while end < chars.len() {
+                    match (chars[end], at(end + 1)) {
+                        ('/', '*') => (inside, end) = (inside + 1, end + 2),
+                        ('*', '/') => (inside, end) = (inside - 1, end + 2),
+                        _ => end += 1,
+                    }
+                    if inside == 0 {
+                        break;
+                    }
+                }
+            }
+            '"' => {
+                end += 1;
+                while end < chars.len() && chars[end] != '"' {
+                    end += if chars[end] == '\\' { 2 } else { 1 };
+                }
+                end += 1;
+            }
+            // `r"…"`, `br#"…"#`: closed by a quote and as many `#`; `r#type` is a name.
+            'r' if raw_hashes(&chars, i).is_some() => {
+                let hashes = raw_hashes(&chars, i).unwrap();
+                end += hashes + 2;
+                while end < chars.len() && !(chars[end] == '"' && (1..=hashes).all(|k| at(end + k) == '#')) {
+                    end += 1;
+                }
+                end += hashes + 1;
+            }
+            // `'{'`, `'\u{7f}'`: a character; `'a` is a lifetime.
+            '\'' if at(i + 1) == '\\' => {
+                end += 3;
+                while end < chars.len() && chars[end] != '\'' {
+                    end += 1;
+                }
+                end += 1;
+            }
+            '\'' if at(i + 2) == '\'' => end += 3,
+            _ => {
+                out.push(chars[i]);
+                i += 1;
+                continue;
+            }
+        }
+        blank(&mut out, i, end);
+        i = end;
+    }
+    (out, trailing)
+}
+
+/// What a comment says to Mitra: `implements a::b` of
+/// `// mitra: implements a::b`, a doc comment's `///` too.
+fn mitra_comment(comment: &str) -> Option<&str> {
+    let said = comment.strip_prefix("//")?.trim_start_matches('/').trim_start();
+    said.strip_prefix("mitra:").map(str::trim)
+}
+
+/// How many `#` the raw string starting at the `r` at `i` has, if one does.
+fn raw_hashes(chars: &[char], i: usize) -> Option<usize> {
+    // The `r` of a name (`var`), not of `r"`, `br"` or `cr"`.
+    let named = |c: char| c.is_alphanumeric() || c == '_';
+    let before = match i {
+        0 => None,
+        _ if ['b', 'c'].contains(&chars[i - 1]) => i.checked_sub(2).map(|k| chars[k]),
+        _ => Some(chars[i - 1]),
+    };
+    if before.is_some_and(named) {
+        return None;
+    }
+    let hashes = chars[i + 1..].iter().take_while(|c| **c == '#').count();
+    (chars.get(i + 1 + hashes) == Some(&'"')).then_some(hashes)
 }
 
 /// Whether a line calls a macro at item level: `name! {`, `name!(`,
@@ -319,21 +444,43 @@ fn item(line: &str) -> Option<(Item, String)> {
             // `impl<T> Shape for Point<T>`: the type after `for`, else the first.
             let after_impl = line[line.find("impl")? + 4..].trim_start();
             let after_impl = match after_impl.starts_with('<') {
-                true => after_impl.split_once('>').map(|(_, r)| r)?.trim_start(),
+                true => after_generics(after_impl)?.trim_start(),
                 false => after_impl,
             };
+            // `impl<F> Shape for F where F: for<'a> Fn(&'a T)`: the first ` for `.
             let target = match after_impl.split_once(" for ") {
-                Some((_, t)) => t,
-                None => after_impl,
+                Some((_, t)) if !t.starts_with('<') => t,
+                _ => after_impl,
             };
-            let name: String = target
+            // `&mut geo::Point<T>` is `Point`.
+            let target = target.trim_start().trim_start_matches('&').trim_start_matches("mut ");
+            let path: String = target
                 .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == ':')
                 .collect();
+            let name = path.rsplit("::").next().unwrap_or_default().trim_end_matches(':').to_string();
             (!name.is_empty()).then_some((Item::Scope, name))
         }
         _ => None,
     }
+}
+
+/// What follows the `<…>` a text starts with, the `<…>` in it and the
+/// `>` of an arrow (`F: Fn(T) -> U`) passed over.
+fn after_generics(text: &str) -> Option<&str> {
+    let (mut inside, mut before) = (0, ' ');
+    for (i, c) in text.char_indices() {
+        match c {
+            '<' => inside += 1,
+            '>' if before != '-' => inside -= 1,
+            _ => {}
+        }
+        if inside == 0 {
+            return Some(&text[i + 1..]);
+        }
+        before = c;
+    }
+    None
 }
 
 /// What an item line declares: `fn`, `struct`, `enum`, `trait`, `type`,
@@ -434,7 +581,8 @@ fn read_test_lines(report: &str) -> (Vec<TestRun>, Vec<(usize, String)>) {
         let Some(rest) = line.trim_end().strip_prefix("test ") else {
             continue;
         };
-        if rest.starts_with("result: ") {
+        // A slow test is said so, and its result comes on its own line.
+        if rest.starts_with("result: ") || rest.contains(" has been running for over ") {
             continue;
         }
         let read = rest.rsplit_once(" ... ").and_then(|(name, result)| {
@@ -1202,11 +1350,21 @@ pub fn placed(
     findings
 }
 
-/// How many `[` and `(` a line opens and does not close.
-fn brackets(line: &str) -> i64 {
-    line.chars().map(|c| match c {
-        '[' | '(' => 1,
-        ']' | ')' => -1,
-        _ => 0,
-    }).sum()
+/// What a line has after the attribute it starts with, or ends when `open`
+/// of its `[` and `(` are open from the lines before; else how many are.
+fn after_attribute(line: &str, open: i64) -> (i64, &str) {
+    let mut open = open;
+    for (i, c) in line.char_indices() {
+        match c {
+            '[' | '(' => open += 1,
+            ']' | ')' => {
+                open -= 1;
+                if open == 0 {
+                    return (0, line[i + 1..].trim_start());
+                }
+            }
+            _ => {}
+        }
+    }
+    (open, "")
 }

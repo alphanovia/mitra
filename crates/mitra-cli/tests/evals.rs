@@ -745,3 +745,51 @@ fn ends_runs() {
 fn budgeted_runs() {
     play("simulation::budgeted_runs", "simulation_gives", simulation_gives);
 }
+
+// mitra: implements cargo::reports_runs
+#[test]
+fn cargo_reports_runs() {
+    play("cargo::reports_runs", "cargo_prints", cargo_prints);
+}
+
+// mitra: implements cargo::binaries_runs
+#[test]
+fn cargo_binaries_runs() {
+    play("cargo::binaries_runs", "cargo_prints", cargo_prints);
+}
+
+// mitra: implements cargo::kinds_runs
+#[test]
+fn cargo_kinds_runs() {
+    play("cargo::kinds_runs", "cargo_prints", cargo_prints);
+}
+
+// mitra: implements reader::ties_read_runs
+#[test]
+fn ties_read_runs() {
+    play("reader::ties_read_runs", "says", says);
+}
+
+// mitra: implements reader::nothing_dropped_runs
+#[test]
+fn nothing_dropped_runs() {
+    play("reader::nothing_dropped_runs", "says", says);
+}
+
+// mitra: implements parse::calls_runs
+#[test]
+fn calls_runs() {
+    play("parse::calls_runs", "says", says);
+}
+
+// mitra: implements search::exact_cases_runs
+#[test]
+fn exact_cases_runs() {
+    play("search::exact_cases_runs", "says", says);
+}
+
+// mitra: implements model::generic_claims_runs
+#[test]
+fn generic_claims_runs() {
+    play("model::generic_claims_runs", "says", says);
+}

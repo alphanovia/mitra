@@ -1,6 +1,7 @@
 //! Running the tests, and finding the Rust files to read.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The tests run at `root` by `command` (the toolchain's `system`, `cargo test`
 /// unless said), all it prints, its own lines and the tests' in the
@@ -8,7 +9,10 @@ use std::path::{Path, PathBuf};
 /// last lines say why.
 pub fn cargo_test(root: &Path, command: &[String]) -> Result<String, String> {
     let shown = command.join(" ");
-    let file = std::env::temp_dir().join(format!("mitra-cargo-test-{}.txt", std::process::id()));
+    // A file of its own: two runs at once may be of one process.
+    static RUNS: AtomicUsize = AtomicUsize::new(0);
+    let run = RUNS.fetch_add(1, Ordering::Relaxed);
+    let file = std::env::temp_dir().join(format!("mitra-cargo-test-{}-{run}.txt", std::process::id()));
     let out = std::fs::File::create(&file)
         .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
     let err = out

@@ -117,4 +117,24 @@ subject parse {
             then got == want;
         }
     }
+
+    evals calls_scenarios {
+        live Mitra;
+
+        test calls_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // The one its uses read, by the function's name or the part's; one of both names is one.
+            ([("main.mitra", "subject B { fn f() -> n: integer { 2 } fn h() -> n: integer { 4 } } subject A { use B::f; fn g() -> n: integer { f() } where { claim c: n == 2; } }")], "check main.mitra", "2 hold, 0 findings", 1),
+            ([("main.mitra", "subject B { fn f() -> n: integer { 2 } fn h() -> n: integer { 4 } } subject A { use B; fn g() -> n: integer { f() } where { claim c: n == 2; } }")], "check main.mitra", "2 hold, 0 findings", 1),
+            ([("main.mitra", "subject B { fn f() -> n: integer { 2 } fn h() -> n: integer { 4 } } subject C { fn f() -> n: integer { 3 } } subject A { use C; use B::h; fn g() -> n: integer { f() + h() } where { claim c: n == 7; } }")], "check main.mitra", "2 hold, 0 findings", 1),
+            // The part's own first, whatever it uses.
+            ([("main.mitra", "subject B { fn f() -> n: integer { 2 } fn h() -> n: integer { 4 } } subject A { use B; fn f() -> n: integer { 1 } fn g() -> n: integer { f() } where { claim c: n == 1; } }")], "check main.mitra", "2 hold, 0 findings", 1),
+            // Several, or none: it names no function. Two of one name are each called by their paths.
+            ([("main.mitra", "subject B { fn f() -> n: integer { 2 } fn h() -> n: integer { 4 } } subject C { fn f() -> n: integer { 3 } } subject A { use B; use C; fn g() -> n: integer { f() } }")], "check main.mitra", "error[M017]: `f` names several functions its uses read, `B::f`, `C::f`: write which", 1),
+            ([("main.mitra", "subject B { fn f() -> n: integer { 2 } fn h() -> n: integer { 4 } } subject A { fn g() -> n: integer { f() } }")], "check main.mitra", "error[M017]: `f` names no function of the model", 1),
+            ([("main.mitra", "subject B { fn f() -> n: integer { 2 } fn h() -> n: integer { 4 } } subject C { fn f() -> n: integer { 3 } } subject A { use B; use C; fn g() -> n: integer { B::f() + C::f() } where { claim c: n == 5; } }")], "check main.mitra", "2 hold, 0 findings", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
 }

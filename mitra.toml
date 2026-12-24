@@ -5,3 +5,8 @@
 system = ["cargo", "test", "--release", "--no-fail-fast", "--", "--show-output"]
 # What generate holds the code it writes to (the user's, 2026-12-22).
 checks = [["cargo", "clippy", "--lib", "--tests", "--", "-D", "warnings"], ["cargo", "fmt", "--check"]]
+
+# `explain::verdicts` rests on almost all of Mitra: 1024 sets of takings
+# are too few for it, and X006 left it out (sweep of 2026-12-24).
+[explain]
+rests = 4096

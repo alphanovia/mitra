@@ -741,3 +741,33 @@ fn a_row_not_of_its_function_says_why() {
     assert!(found[1].contains("the row gives 1 inputs, the function takes 2"), "{found:?}");
     assert!(found[2].contains("what the row gives, false, is bool"), "{found:?}");
 }
+
+/// What a string, a character or a comment holds is no code: the braces in
+/// it open nothing, and a `// mitra:` in it ties nothing.
+#[test]
+fn only_code_is_read_as_code() {
+    let model = div();
+    let tied = |before: &str| {
+        let source = format!("mod a {{\n{before}\n}}\n// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 {{ a / b }}\n");
+        let reading = read_rust("src/lib.rs", &source, &model);
+        assert_eq!(reading.findings, vec![], "{before}");
+        reading.ties.iter().map(|t| t.at.path.join("/")).collect::<Vec<_>>()
+    };
+    for before in [
+        "const S: &str = \"{\";",
+        "const S: &str = \"\\\"{\";",
+        "const S: &str = \"\n{\n// mitra: implements calc::div\nfn div() {}\n\";",
+        "const S: &str = r\"\\\";",
+        "const S: &str = r#\"\"{\"#;",
+        "const S: &[u8] = br##\"\"#{\"##;",
+        "const C: char = '{';",
+        "const C: char = '\\'';\nconst D: char = '{';",
+        "const C: char = '\\u{7b}';",
+        "const B: u8 = b'{';",
+        "fn f<'a>(a: &'a str) -> &'a str { a } // {",
+        "/* { /* { */ { */",
+        "fn r#type() {}\nfn var() -> &'static str { \"}\" }",
+    ] {
+        assert_eq!(tied(before), ["src/lib.rs/div"], "{before}");
+    }
+}

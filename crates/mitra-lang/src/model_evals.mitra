@@ -120,4 +120,20 @@ subject model {
             then got == want;
         }
     }
+
+    evals generic_claims_scenarios {
+        live Mitra;
+
+        test generic_claims_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Its claim, the promise from it and their link, however many types it is called at.
+            ([("main.mitra", "subject A { fn id<T>(t: T) -> r: T { t } where { claim same: r == t; } ensure e: \"e\" from (id::same); }")], "explain main.mitra --no-test", "explain: 3 propositions", 1),
+            ([("main.mitra", "subject A { fn id<T>(t: T) -> r: T { t } where { claim same: r == t; } fn g(n: integer) -> m: integer { id(n) } fn h(b: bool) -> c: bool { id(b) } ensure e: \"e\" from (id::same); }")], "explain main.mitra --no-test", "explain: 3 propositions", 1),
+            ([("main.mitra", "subject A { fn id<T>(t: T) -> r: T { t } where { claim same: r == t; } fn g(n: integer) -> m: integer { id(n) } fn h(b: bool) -> c: bool { id(b) } ensure e: \"e\" from (id::same); }")], "explain main.mitra --no-test", "A::id<", 0),
+            // What says it false says it at every type.
+            ([("main.mitra", "subject A { fn id<T>(t: T) -> r: T { t } where { claim same: r == t; } fn g(n: integer) -> m: integer { id(n) } fn h(b: bool) -> c: bool { id(b) } ensure e: \"e\" from (id::same); }"), ("s.mitra", "review A::id::same fails by \"human:a\";")], "explain main.mitra --no-test --store s.mitra", "contradicted A::id::same", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
 }

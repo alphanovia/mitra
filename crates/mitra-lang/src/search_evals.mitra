@@ -85,4 +85,24 @@ subject search {
             then got == want;
         }
     }
+
+    evals exact_cases_scenarios {
+        live Mitra;
+
+        test exact_cases_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Every value it can be, a path each: a truth, an enum, a record, a sequence of up to two.
+            ([("main.mitra", "subject A { fn g(a: bool) -> n: integer { if a { 0 } else { 1 } } where { claim c: 0 <= n; } }")], "mc main.mitra", "1 hold, 0 hold on the paths read, 0 fail, 0 unknown; 2 paths", 1),
+            ([("main.mitra", "subject enum E { P, Q(bool) } subject A { fn g(e: E) -> n: integer { match e { E::P => 0, E::Q(b) => if b { 1 } else { 2 } } } where { claim c: 0 <= n; } }")], "mc main.mitra", "1 hold, 0 hold on the paths read, 0 fail, 0 unknown; 3 paths", 1),
+            ([("main.mitra", "subject record R { a: bool, b: bool } subject A { fn g(r: R) -> n: integer { if r == (R { a: true, b: false }) { 0 } else { 1 } } where { claim c: 0 <= n; } }")], "mc main.mitra", "1 hold, 0 hold on the paths read, 0 fail, 0 unknown; 4 paths", 1),
+            ([("main.mitra", "subject A { fn g(xs: [bool]) -> n: integer { if xs == [true, false] { 0 } else { 1 } } where { claim c: 0 <= n; } }")], "mc main.mitra", "0 unknown; 7 paths", 1),
+            // Not taken apart where nothing reads it.
+            ([("main.mitra", "subject record R { a: bool, b: bool } subject A { fn g(r: R) -> n: integer { if r.a { 0 } else { 1 } } where { claim c: 0 <= n; } }")], "mc main.mitra", "0 unknown; 2 paths", 1),
+            // A few values of a number or a text, and said so: never shown for all.
+            ([("main.mitra", "subject A { fn g(a: integer) -> n: integer { if a < 3 { 0 } else { 1 } } where { claim c: 0 <= n; } }")], "mc main.mitra", "holds on the 6 paths read, not shown: some paths took sample numbers, texts or lengths", 1),
+            ([("main.mitra", "subject A { fn g(t: [~char]) -> n: integer { if t == \"x\" { 0 } else { 1 } } where { claim c: 0 <= n; } }")], "mc main.mitra", "not shown: some paths took sample numbers, texts or lengths", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
 }

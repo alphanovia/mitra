@@ -3,27 +3,27 @@
 // `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
 
 environment cargo {
-    ensure reports: "`cargo test` prints one line `test NAME ... ok`, `FAILED` or `ignored` for each test it runs";
-    ensure binaries: "`cargo test` prints `Running FILE` before each test binary and `test result:` after it, and with `--show-output` each test's output under `---- NAME stdout ----`";
-    ensure kinds: "`cargo test` runs unit tests in `src/` as `Running unittests FILE (…/deps/CRATE-HASH)`, `tests/`, examples and benches as `Running FILE`, doc tests after `Doc-tests CRATE`, and its `test result:` counts the tests it ran";
-}
+    // What `cargo test` prints, its lines and the tests' in the order
+    // printed, in a folder of these files, each a place and a text.
+    fn prints(files: [([~char], [~char])], args: [~char]) -> said: [[~char]];
 
-environment rust {
-    // The reader finds the modules around an item by counting braces
-    // line by line: a brace in a string, a character or a comment moves
-    // a tie into the wrong module, with no finding (finding to fix).
-    ensure braces: "in a file with ties, every brace opens or closes a block";
+    ensure reports: "`cargo test` prints one line `test NAME ... ok`, `FAILED` or `ignored` for each test it runs"
+        from (reports_runs);
+    ensure binaries: "`cargo test` prints `Running FILE` before each test binary and `test result:` after it, and with `--show-output` each test's output under `---- NAME stdout ----`"
+        from (binaries_runs);
+    ensure kinds: "`cargo test` runs unit tests in `src/` as `Running unittests FILE (…/deps/CRATE-HASH)`, an example as `Running unittests FILE (…/examples/NAME-HASH)`, `tests/` and benches as `Running FILE`, doc tests after `Doc-tests CRATE`, and its `test result:` counts the tests it ran"
+        from (kinds_runs);
 }
 
 subject reader {
     require report: cargo::reports;
-    ensure nothing_dropped: "whatever the reader is given and cannot use is a finding of suit R";
-    require braces: rust::braces;
+    ensure nothing_dropped: "whatever the reader is given and cannot use is a finding of suit R"
+        from (nothing_dropped_runs);
     // Above a fn, struct, enum, trait or type; named file/mods-and-impls/name.
     // Only a part or what it holds directly can be named so far: an item
     // of a part inside a part is not found (finding to fix).
     ensure ties_read: "a comment above an item saying which piece of the model it implements ties that item, named by its file, the modules around it and its name; the piece is a part or what a part holds directly"
-        from (braces);
+        from (ties_read_runs);
     require printed: checks::prints_rows;
     require listed: cargo::binaries;
     ensure rows_read: "each `mitra: row` printed under a test's output is a measurement by that test, of the model's function tied to the Rust path; a row it cannot read or place is R001, one through no tie R007"

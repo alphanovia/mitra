@@ -47,7 +47,7 @@ fn opaque_lines(root: &std::path::Path, project: &std::path::Path) {
 
 #[test]
 fn mitra_itself() {
-    planned_but_for_promises(&["crates/mitra-cli/src/main.mitra", "--code", "crates/mitra-lang", "--code", "crates/mitra-store", "--code", "crates/mitra-cli", "--code", "rust", "--store", "evidence.mitra"], "entry `cli::main`", 27, 8);
+    planned_but_for_promises(&["crates/mitra-cli/src/main.mitra", "--code", "crates/mitra-lang", "--code", "crates/mitra-store", "--code", "crates/mitra-cli", "--code", "rust", "--store", "evidence.mitra"], "entry `cli::main`", 19, 8);
 }
 
 /// The factory's harnesses are values of a trait (`Rc<dyn Coder>`),

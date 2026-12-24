@@ -13,18 +13,17 @@ subject Dogfood {
     fn contradicted(p: Project) -> n: i64 where { claim counted: n >= 0; }
     fn contradicted_in_model(p: Project) -> n: i64 where { claim counted: n >= 0; }
 
-    ensure own: "what check refuses of Mitra's own model is only the promises known to rest on nothing and the functions known to have nothing said of them, whose number may only go down, nothing of Mitra's code contradicts it, and in the model only what is known to be: `reader::nothing_dropped`, which a review says fails, and the three promises that rest on it" from (own);
+    ensure own: "what check refuses of Mitra's own model is only the promises known to rest on nothing and the functions known to have nothing said of them, whose number may only go down, and nothing contradicts it, in Mitra's code or in the model" from (own);
 
     evals own {
         live Repository;
         test holds {
             when let p = Repository::project("mitra");
-            // 27 promises that rest on nothing, and 8 functions the model
+            // 19 promises that rest on nothing, and 8 functions the model
             // says nothing of. Down to 0, never up.
-            then Dogfood::errors(p) == 35;
+            then Dogfood::errors(p) == 27;
             then Dogfood::contradicted(p) == 0;
-            // One a review says fails, and the three that rest on it.
-            then Dogfood::contradicted_in_model(p) == 4;
+            then Dogfood::contradicted_in_model(p) == 0;
         }
     }
 }

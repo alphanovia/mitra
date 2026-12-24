@@ -78,7 +78,8 @@ subject model {
         from (links_runs);
     ensure rules: "a rule is the proposition named by its path, and each term written in it is one too, named by the rule's path and its place, `0`, `1`… for a premise, `then` for its conclusion, or the term itself where it says where functions are correct; a rule with a proof is a leaf all the same, which Mitra's checker takes when the proof shows it"
         from (rules_runs);
-    ensure generic_claims: "a claim of a function made from a generic one, at other types, is the generic one's claim: one proposition, not one per type";
+    ensure generic_claims: "a claim of a function made from a generic one, at other types, is the generic one's claim: one proposition, not one per type"
+        from (generic_claims_runs);
     ensure prefix: "a location is within another when its names begin with the other's, and every location is within itself"
         from (itself, prefix_runs);
 }
