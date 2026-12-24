@@ -108,7 +108,7 @@ fn pending(text: &str) -> bool {
 /// new model and taken the line out (ouivibe's gap 50).
 const REOPENED: &str = "// mitra generate: the model of this function changed: read its task again, then take this line out";
 
-fn lines_of(path: &Path) -> Vec<Vec<String>> {
+pub fn lines_of(path: &Path) -> Vec<Vec<String>> {
     let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
     text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).map(|l| l.split_whitespace().map(str::to_string).collect()).collect()
 }
@@ -1157,6 +1157,11 @@ pub static STACK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 /// A command of the toolchain run in `dir`, `{filter}` in its words
 /// made `filter`: whether it passed, and what it said.
 pub fn command(dir: &Path, words: &[String], filter: &str) -> Result<(bool, String), String> {
+    command_in(dir, words, filter, None)
+}
+
+/// `command`, cargo building in the folder `built`, when one is given.
+pub fn command_in(dir: &Path, words: &[String], filter: &str, built: Option<&Path>) -> Result<(bool, String), String> {
     let words: Vec<String> = words.iter().map(|w| w.replace("{filter}", filter)).collect();
     let program = match words[0].as_str() {
         "cargo" => std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string()),
@@ -1164,6 +1169,9 @@ pub fn command(dir: &Path, words: &[String], filter: &str) -> Result<(bool, Stri
     };
     let mut run = std::process::Command::new(&program);
     run.args(&words[1..]).current_dir(dir).env("CARGO_TERM_COLOR", "never");
+    if let Some(built) = built {
+        run.env("CARGO_TARGET_DIR", std::path::absolute(built).unwrap_or_else(|_| built.to_path_buf()));
+    }
     // The stack of the tests' threads, as `[toolchain] stack` asks,
     // unless the environment says its own.
     let stack = STACK.load(std::sync::atomic::Ordering::Relaxed);

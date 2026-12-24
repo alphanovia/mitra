@@ -102,17 +102,18 @@ subject numbers {
     fn weight(checker: rational, link: rational, given: Option<rational>, by: [~char], count: rational) -> w: rational {
         match given {
             Some(x) => x * count,
-            None => if by == "machine:mitra-check" { checker * count }
+            None => if by == "machine:mitra-check" || by == "machine:verus" { checker * count }
                 else { if by == "assumed:link" || by == "assumed:path" || by == "assumed:judge" { link * count } else { count } },
         }
     } where {
         fact (1000.0, 1/2, None, "machine:mitra-check", 1.0) -> 1000.0;
+        fact (1000.0, 1/2, None, "machine:verus", 1.0) -> 1000.0;
         fact (1000.0, 1/2, None, "assumed:judge", 2.0) -> 1.0;
         fact (1000.0, 1/2, None, "test:a", 3.0) -> 3.0;
         fact (1000.0, 1/2, Some(2.0), "machine:mitra-check", 1.0) -> 2.0;
     }
     // Shown by tests/numbers.rs.
-    ensure weights: "a count weighs as many runs as the settings give its voice; with none given, Mitra's checker weighs `checker` runs (1,000), a link, a path or a checker's verdict no one reviewed `link` runs (0.5), any other voice 1 run"
+    ensure weights: "a count weighs as many runs as the settings give its voice; with none given, Mitra's checker and Verus weigh `checker` runs (1,000), a link, a path or a checker's verdict no one reviewed `link` runs (0.5), any other voice 1 run"
         from (weights_runs);
 
     // What a taking says: its proposition's opinion, all its takings

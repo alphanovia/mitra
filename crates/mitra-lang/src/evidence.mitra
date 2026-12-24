@@ -16,7 +16,8 @@ subject record Review {
     prop: Path, from: Option<[Path]>, holds: bool, by: [~char], seeing: [[~char]], pin: Option<[~char]>
 }
 
-// What a checker, or a failed test a review saw, says of an ensure.
+// What a checker, or a failed test a review saw, says of an ensure; or a
+// claim Verus proved on the Rust Mitra wrote.
 subject record Ruling { prop: Path, by: [~char], passed: bool }
 
 subject evidence {

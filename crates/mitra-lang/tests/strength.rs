@@ -203,3 +203,46 @@ fn check_counts_the_promises_on_no_evals() {
     assert_eq!(mitra_lang::strength::without_evals(&m), (1, 4));
 }
 
+
+/// A proof is one kind of evidence, not two: with a review and nothing
+/// seen of the system, a promise is fragile. Verus's proof of a claim on
+/// the code written explains the claim, with no review of it asked.
+#[test]
+fn a_proof_is_no_measure() {
+    use mitra_lang::catalogue::V009;
+    use mitra_lang::evidence::{self, Ruling};
+    use mitra_lang::explain::{Verdict, VERUS};
+    let m = model(TIMER);
+    let mut ledger = ledger_of(&m, vec![], vec![reviewed("Timer::counts", &["Timer::twice::even", "Timer::five"], "human:ann")]);
+    ledger.rulings = vec![Ruling { prop: path("Timer::twice::even"), by: VERUS.to_string(), passed: true }];
+    let e = explain(&m, &ledger, &Settings::default());
+    let claim = mitra_lang::judgement::Prop::Named("Timer::twice::even".to_string());
+    assert_eq!(e.verdicts.iter().find(|v| v.prop == claim).unwrap().verdict, Verdict::Explained);
+    assert!(!e.asks.iter().any(|a| a.at == path("Timer::twice::even")), "{:?}", e.asks);
+    let kinds = e.strengths.iter().find(|s| s.at == path("Timer::counts")).map(|s| s.kinds.clone()).unwrap_or_default();
+    assert!(!kinds.contains(&Kind::Measure), "{kinds:?}");
+    // What Verus does not prove is no evidence, and it speaks of claims.
+    for (at, passed) in [("Timer::twice::even", false), ("Timer::counts", true)] {
+        ledger.rulings = vec![Ruling { prop: path(at), by: VERUS.to_string(), passed }];
+        assert!(evidence::check(&m, &ledger).iter().any(|e| e.code == V009), "{at}");
+    }
+}
+
+/// The same of a rule the model proves: fragile, as nothing is measured.
+#[test]
+fn a_proved_rule_alone_is_fragile() {
+    let m = model(&TIMER.replace(
+        "subject Timer {",
+        "subject Lamp {
+    fn on(n: integer) -> r: bool { n > 4 } where {
+        rule up: correct(on, (5)) |- correct(on, (6));
+        rule six: on::up, correct(on, (5)) |- correct(on, (6)) by ponens;
+    }
+    ensure lit: \"the lamp stays lit as the count grows\" from (on::six);
+}
+subject Timer {",
+    ));
+    let e = explain(&m, &ledger_of(&m, vec![], vec![reviewed("Lamp::lit", &["Lamp::on::six"], "human:ann")]), &Settings::default());
+    let s = of(&e, "Lamp::lit");
+    assert_eq!((s.strength, s.kinds), (Strength::Fragile, [Kind::Proof].into_iter().collect()));
+}

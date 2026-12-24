@@ -57,6 +57,10 @@ pub const LINK: &str = "assumed:link";
 /// so that the code went that way, as the model does, is assumed
 /// (finding 14, the user's choice of the reading by the model).
 pub const PATH: &str = "assumed:path";
+/// The voice of Verus, which proved a claim on the Rust `mitra generate`
+/// wrote: what it was asked is Mitra's own text, so no one reviews it.
+pub const VERUS: &str = "machine:verus";
+
 /// The voice of a run that judged an ensure (`evidence::Ruling`) and no
 /// one reviewed: the ensure is said in words, so nothing checks that the
 /// run shows it;
@@ -179,6 +183,9 @@ pub enum Source {
     /// What a run said of an ensure, ruling `usize` of the ledger: it
     /// passed, or not, by the run's voice.
     Ruling(usize),
+    /// A claim a prover showed on the code written, for every input,
+    /// ruling `usize` of the ledger.
+    Prover(usize),
     /// That a run shows the ensure it judged, no one reviewed
     /// (`SHOWS`).
     Shows,
@@ -344,7 +351,15 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     }
     // Each run that judged an ensure: what it said, and that it shows
     // the ensure, assumed until a review of the ensure seeing it answers.
+    // A claim is a formula: a proof of it is of the claim itself, and no
+    // one has to say that it shows it.
     for (i, s) in ledger.rulings.iter().enumerate() {
+        if s.by == VERUS {
+            if let (Some(claim), true) = (index.prop_at(&s.prop), s.passed) {
+                given.take(claim, true, 1, VERUS, Source::Prover(i));
+            }
+            continue;
+        }
         let Some(ensure) = index.prop_at(&s.prop) else {
             continue;
         };
@@ -619,7 +634,8 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         .filter(|c| c.said == crate::columns::Said::Proved)
         .map(|c| c.at.clone())
         .collect();
-    let strengths = crate::strength::strengths(model, &index, ledger, &refused, &verdicts, &sources, &proved);
+    let judged = crate::strength::Judged { verdicts: &verdicts, opinions: &judge.opinions, sources: &sources };
+    let strengths = crate::strength::strengths(model, &index, ledger, &refused, &judged, &proved);
     let promises = crate::strength::promises(model, &index).len();
     let stronger: Vec<Ask> = crate::strength::promises(model, &index)
         .iter()
@@ -776,6 +792,10 @@ pub struct Ladder {
     /// they show nothing either way, and the rung waits on them (the
     /// user's choice, 2026-12-21, finding 45 J2).
     pub ignored: usize,
+    /// Functions of the code written the prover did not prove; none when
+    /// it did not run to its end (the user's A4, 2026-12-23: loud, and
+    /// not against the claim).
+    pub unproved: Option<usize>,
     /// Contradictions: of the system, of the model.
     pub contradicted: (usize, usize),
     /// Promises that are strong, of all (std's left out).
@@ -803,6 +823,7 @@ impl Ladder {
             refused,
             tests,
             ignored: 0,
+            unproved: Some(0),
             contradicted: (system, model),
             strong: (
                 e.strengths.iter().filter(|s| s.strength == crate::strength::Strength::Strong).count(),
@@ -816,6 +837,10 @@ impl Ladder {
     pub fn ignoring(self, n: usize) -> Ladder {
         Ladder { ignored: n, ..self }
     }
+    /// With `n` functions the prover did not prove, none when it did not run.
+    pub fn unproved(self, n: Option<usize>) -> Ladder {
+        Ladder { unproved: n, ..self }
+    }
     /// Each rung, said, and whether it is complete.
     pub fn rungs(&self) -> Vec<(String, bool)> {
         let count = |name: &str, (m, n): (usize, usize)| (format!("{name} {m}/{n}"), m == n);
@@ -824,11 +849,23 @@ impl Ladder {
                 0 => ("clean".to_string(), true),
                 n => (format!("clean: {n} refused"), false),
             },
-            match self.tests {
-                None => ("tested: no test ran".to_string(), false),
-                Some((_, 0)) if self.ignored > 0 => (format!("tested: {}", ignored(self.ignored)), false),
-                Some((_, 0)) => ("tested".to_string(), true),
-                Some((_, f)) => (format!("tested: {f} failed"), false),
+            {
+                let mut left = match self.tests {
+                    None => vec!["no test ran".to_string()],
+                    Some((_, 0)) if self.ignored > 0 => vec![ignored(self.ignored)],
+                    Some((_, 0)) => vec![],
+                    Some((_, f)) => vec![format!("{f} failed")],
+                };
+                match self.unproved {
+                    Some(0) => {}
+                    Some(1) => left.push("1 proof failed".to_string()),
+                    Some(n) => left.push(format!("{n} proofs failed")),
+                    None => left.push("the prover did not run".to_string()),
+                }
+                match left.is_empty() {
+                    true => ("tested".to_string(), true),
+                    false => (format!("tested: {}", left.join(" and ")), false),
+                }
             },
             match self.contradicted {
                 (0, 0) => ("consistent".to_string(), true),
@@ -928,7 +965,7 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
         }
         // A run that judged it: that it shows the sentence, until a
         // review of the ensure seeing the run says so (finding 1).
-        for s in ledger.rulings.iter().filter(|s| &s.prop == at) {
+        for s in ledger.rulings.iter().filter(|s| &s.prop == at && s.by != VERUS) {
             let seen = ledger.reviews.iter().enumerate().any(|(j, r)| {
                 r.from.is_none()
                     && &r.prop == at

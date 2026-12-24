@@ -1,0 +1,66 @@
+// What Verus can prove of the Rust Mitra writes: claims on enums, lists,
+// records and machine integers, each for every input there is, where a
+// test says it for the inputs it tried.
+
+// What is known of a question: nothing, one side, or both at once.
+subject enum State { Unknown, True, False, Conflict }
+
+subject Judgement {
+    // What is told for and against, as a state.
+    fn told(for_it: bool, against: bool) -> s: State {
+        if for_it { if against { State::Conflict } else { State::True } }
+        else { if against { State::False } else { State::Unknown } }
+    } where {
+        claim back: sides(s) == (for_it, against);
+    }
+
+    fn sides(s: State) -> p: (bool, bool) {
+        match s {
+            State::Unknown => (false, false),
+            State::True => (true, false),
+            State::False => (false, true),
+            State::Conflict => (true, true),
+        }
+    }
+
+    fn and(x: State, y: State) -> z: State {
+        match x {
+            State::Unknown => match y { State::False => State::False, State::Conflict => State::False, _ => State::Unknown },
+            State::True => y,
+            State::False => State::False,
+            State::Conflict => match y { State::True => State::Conflict, State::Conflict => State::Conflict, _ => State::False },
+        }
+    } where {
+        claim false_wins: (sides(x).1 || sides(y).1) == sides(z).1;
+        claim true_needs_both: !sides(z).0 || (sides(x).0 && sides(y).0);
+    }
+
+    ensure careful: "Two answers together are true only when both are, and false as soon as one is"
+        from (and::false_wins, and::true_needs_both);
+}
+
+subject record Bag { items: [i64], state: State }
+
+subject Lists {
+    fn last_or(xs: [i64], other: i64) -> n: i64 {
+        if xs.len() == 0 { other } else { xs[xs.len() - 1] }
+    } where {
+        claim nothing: xs.len() != 0 || n == other;
+        claim last: xs.len() == 0 || n == xs[xs.len() - 1];
+    }
+
+    // One more, and no more than 100: it never overflows.
+    fn next(n: i64) -> m: i64 { if n < 100 { n + 1 } else { n } } where {
+        claim more: m as integer >= n as integer;
+    }
+
+    // Its proof stands on what `Judgement::and` says.
+    fn usable(s: State, b: Bag) -> r: bool { Judgement::and(s, b.state) == State::True && b.items.len() != 0 } where {
+        claim needs: !r || (Judgement::sides(s).0 && b.items.len() > 0);
+    }
+
+    // A loop: Verus asks what each turn keeps, so this claim is tested.
+    fn highest(xs: [i64]) -> m: i64 { xs.fold(m: 0) { x -> if x > m { x } else { m } } } where {
+        claim positive: m >= 0;
+    }
+}

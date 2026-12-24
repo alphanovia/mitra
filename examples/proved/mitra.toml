@@ -1,0 +1,11 @@
+# proved: the claims of a model proved by Verus on the Rust Mitra writes.
+# `mitra generate model.mitra --out gen`, then `mitra explain model.mitra
+# --code gen`. It needs Verus: experiments/verus/README.md says how to get
+# the version that goes with this `vstd`. tests/real.rs runs it, with bugs
+# planted in the Rust.
+
+[generate]
+prove = true
+
+[dependencies]
+vstd = "=0.0.0-2026-12-20-0236"

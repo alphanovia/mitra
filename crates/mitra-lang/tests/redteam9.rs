@@ -559,7 +559,8 @@ fn after_a_voice_is_of_a_kind() {
         ("robot:r2", true),
         ("human:ana", false),
         ("agent:claude", false),
-        ("machine:verus", false),
+        ("machine:verus", true),
+        ("machine:lean", false),
         ("test:tests::div_by_two", true),
     ] {
         let ledger = Ledger {

@@ -139,6 +139,7 @@ example, and the fix. The letter says which step found it.
 - [R018](R018.md): a review of what the model no longer says
 - [R019](R019.md): a call a test recorded with a value it cannot write
 - [R020](R020.md): a failed test the model does not explain
+- [R021](R021.md): a proof of code or of a claim that changed since
 - [README](README.md): # Codes
 
 ## V (evidence): measurements and reviews

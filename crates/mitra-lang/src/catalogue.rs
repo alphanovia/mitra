@@ -288,6 +288,7 @@ pub const R017: Code = reader(17);
 pub const R018: Code = reader(18);
 pub const R019: Code = reader(19);
 pub const R020: Code = reader(20);
+pub const R021: Code = reader(21);
 
 const fn generate(number: u16) -> Code {
     Code {
@@ -578,6 +579,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(R018, "a review of what the model no longer says"),
     entry(R019, "a call a test recorded with a value it cannot write"),
     entry(R020, "a failed test the model does not explain"),
+    entry(R021, "a proof of code or of a claim that changed since"),
     entry(G001, "a body to compile that holds a form that only judges"),
     entry(G002, "a function to generate that nothing says what it gives"),
     entry(G003, "a body to compile that breaks its claim"),

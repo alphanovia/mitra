@@ -807,8 +807,10 @@ every input`.
 - Verus is installed apart. Its library, `vstd`, is a dependency of the
   crate, so mitra.toml lists it, at the version of your Verus. Without
   either, [G017](codes/G017.md).
-- `mitra explain` does not read these proofs yet: the claims count by
-  their tests.
+- `mitra explain`, `asks` and `blame` put the crate to Verus again, as they
+  run its tests, when `--code` reads it: see
+  [chapter 5](5-ties-and-evidence.md#proofs-of-the-code).
+  `DIR/generate.lock` keeps what Verus was asked.
 
 - Every run lists the functions compiled from their body, and the
   command that overrides each, in `.mitra/generate/compiled.md`.
@@ -867,7 +869,7 @@ strength = "advice"    # a promise that is not strong (X023): "advice", or "bloc
 [numbers]
 base_rate = 0.5        # what a statement is expected to be with no evidence
 prior_weight = 2.0     # how many runs uncertainty weighs as
-checker = 1000.0       # how many runs one check by Mitra is
+checker = 1000.0       # how many runs one check by Mitra, or proof by Verus, is
 link = 0.5             # how many runs a link no one reviewed is (`assumed:link`), and a way the code went as the model reads it (`assumed:path`)
 [numbers.voices]       # how many runs one count of a voice is (1.0 when not said)
 "human:ana" = 2.0
@@ -941,7 +943,7 @@ does not read (exit code 1). Of `mitra explain`:
 | Key | Holds |
 |---|---|
 | `command`, `model` | `"explain"`, the model's file as given |
-| `ladder` | `stands_on` and `next` (a rung's name, or `null`), `refused`, `tests` (`ran`, `failed`, `ignored`; `null` when none ran), `contradicted` (`system`, `model`), and `cases`, `reviewed`, `strong`, each `done` of `all` |
+| `ladder` | `stands_on` and `next` (a rung's name, or `null`), `refused`, `tests` (`ran`, `failed`, `ignored`; `null` when none ran), `unproved` (functions Verus did not prove; `null` when it did not run), `contradicted` (`system`, `model`), and `cases`, `reviewed`, `strong`, each `done` of `all` |
 | `counts` | `propositions`, `explained`, `assumed`, `waiting_on_review`, `contradicted`, `unsupported` |
 | `statements` | what each piece of the model says: `at` (its path), `says` (its text) |
 | `propositions` | each one's `at` (its path), `says` (as printed), `verdict`, `strength` and what it is `missing` (a promise's; else `null` and none), `expected`, `belief`, `disbelief`, `uncertainty` |

@@ -21,6 +21,12 @@ subject enum Ending {
     TasksLeft(i64)      // 3: this many functions left for an agent to write
 }
 
+// What `mitra explain` makes of the proofs of the Rust generate wrote:
+// how many claims Verus is asked, those that count as proved, the codes of
+// what it says of the others, once each, and how many claims it finds
+// false.
+subject record Proofs { asked: i64, counted: [[~char]], said: [[~char]], against: i64 }
+
 // The repository, as it is on disk now.
 environment Repository {
     fn project(name: [~char]) -> p: Project;
@@ -33,6 +39,39 @@ subject Generate {
             Ending::Refused(codes) => codes.len() > 0,
             Ending::TasksLeft(n) => n > 0
         };
+    }
+
+    // generate, then explain, with Verus.
+    fn proofs(p: Project) -> r: Proofs where {
+        claim loud: r.counted.len() as integer == r.asked as integer || r.said.len() > 0;
+        claim fair: r.against == 0;
+    }
+
+    ensure proved: "a claim counts as proved only when Verus proves it in this run, on the code as generate wrote it and the claim as the model says it now; any other is said, and never counts against the claim" from (proofs::loud, proofs::fair, counted);
+
+    // tests/real.rs plays it on the real Verus, the version that goes with
+    // the `vstd` of examples/proved. It is ignored where Verus is not
+    // installed: `cargo test --release --test real -- --ignored` runs it.
+    // A bug is planted in the Rust as Verus reads it, as if Mitra had
+    // compiled the body wrong: the tests do not see it.
+    evals proved {
+        live Repository;
+        test counted for (name: [~char], proofs: Proofs) in [
+            ("proved", Proofs { asked: 7, counted: ["Judgement::and::false_wins", "Judgement::and::true_needs_both", "Judgement::told::back", "Lists::last_or::last", "Lists::last_or::nothing", "Lists::next::more", "Lists::usable::needs"], said: [], against: 0 }),
+            // Nothing changed since: Verus proves it again all the same.
+            ("proved, explained twice", Proofs { asked: 7, counted: ["Judgement::and::false_wins", "Judgement::and::true_needs_both", "Judgement::told::back", "Lists::last_or::last", "Lists::last_or::nothing", "Lists::next::more", "Lists::usable::needs"], said: [], against: 0 }),
+            ("proved, last_or giving the first item", Proofs { asked: 7, counted: ["Judgement::and::false_wins", "Judgement::and::true_needs_both", "Judgement::told::back", "Lists::next::more", "Lists::usable::needs"], said: ["G016"], against: 0 }),
+            // `usable` calls `and`: its proof falls with that of `and`.
+            ("proved, and giving Unknown for False", Proofs { asked: 7, counted: ["Judgement::told::back", "Lists::last_or::last", "Lists::last_or::nothing", "Lists::next::more"], said: ["G016"], against: 0 }),
+            ("proved, next overflowing", Proofs { asked: 7, counted: ["Judgement::and::false_wins", "Judgement::and::true_needs_both", "Judgement::told::back", "Lists::last_or::last", "Lists::last_or::nothing", "Lists::usable::needs"], said: ["G016"], against: 0 }),
+            ("proved, its code edited since", Proofs { asked: 7, counted: [], said: ["R021"], against: 0 }),
+            // `last_or::nothing` says something else now.
+            ("proved, a claim changed since", Proofs { asked: 7, counted: ["Judgement::and::false_wins", "Judgement::and::true_needs_both", "Judgement::told::back", "Lists::last_or::last", "Lists::next::more", "Lists::usable::needs"], said: ["R021"], against: 0 }),
+            ("proved, Verus not there", Proofs { asked: 7, counted: [], said: ["G017"], against: 0 })
+        ] {
+            when let r = Generate::proofs(Repository::project(name));
+            then r == proofs;
+        }
     }
 
     ensure real: "generate takes each real project of the repository, Mitra's own model among them, exactly as far as it is known to go: written, refused by the codes its row lists, or with the number of tasks its row says left" from (real);

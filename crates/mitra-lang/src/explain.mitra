@@ -31,7 +31,7 @@ subject explain {
         from (pieces_runs);
     // The verdict rule (review semantics-in-code, row 1). A taking as
     // the verdict reads it: evidence (a test, a review, a measurement,
-    // Mitra's checker), what only the model says, a require said in
+    // Mitra's checker, Verus on the code written), what only the model says, a require said in
     // words, or an assumption no one reviewed: a link, the path a run
     // went, that a test shows its ensure.
     subject enum Voice { Evidence, Model, Said, Link, Path, Test }
@@ -53,6 +53,7 @@ subject explain {
         else { if by == "assumed:judge" { Voice::Test } else { Voice::Evidence } } } }
     } where {
         fact ("machine:mitra-check", false) -> Voice::Evidence;
+        fact ("machine:verus", false) -> Voice::Evidence;
         fact ("test:div", false) -> Voice::Evidence;
         fact ("model", true) -> Voice::Said;
         fact ("model", false) -> Voice::Model;

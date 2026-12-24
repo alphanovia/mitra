@@ -1467,6 +1467,48 @@ subject Lists {
     ] {
         assert!(text.contains(said), "{said}: {text}");
     }
+
+    // explain counts what is proved now, of the code and claims as they
+    // are; the rest it says, and holds against no claim. (tests/real.rs
+    // plays the same on the real Verus.)
+    let explain = |more: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["explain", "m.mitra", "--code", "gen"]).args(more).output().unwrap();
+        String::from_utf8(o.stdout).unwrap()
+    };
+    let proved = |text: &str| -> Vec<String> { text.lines().filter(|l| l.starts_with("explained ") && l.contains("machine:verus")).map(|l| l.split_whitespace().nth(1).unwrap().to_string()).collect() };
+    let text = explain(&[]);
+    assert_eq!(proved(&text), ["Lists::last::end", "Lists::last::one", "Lists::size::exact", "Lists::up::grows"], "{text}");
+    for said in [
+        "` in gen: 4 claims proved on the code, 2 not proved\n",
+        "finding[G016]: Verus does not prove `Rule::and`: `both`. The code may be wrong, or Verus may lack a hint: it counts neither for nor against\n\nerror: postcondition not satisfied",
+        "finding[G016]: `items` of `Rule::full` would be proved if `Rule::and` were, which it calls: not counted\n --> gen/src/lib.rs:",
+        "ladder: clean, tested: 1 proof failed, consistent, ",
+    ] {
+        assert!(text.contains(said), "{said}: {text}");
+    }
+    // No one is asked to review a proof: Mitra wrote what Verus reads.
+    assert!(!text.contains("shows `Lists::"), "{text}");
+    let text = explain(&["--no-test"]);
+    assert!(proved(&text).is_empty() && text.contains("`--no-test`: the proofs of gen are not run, and count for nothing\n"), "{text}");
+
+    // A claim, then a function a claim reads, says something else.
+    let model = std::fs::read_to_string(project.join("m.mitra")).unwrap();
+    std::fs::write(project.join("m.mitra"), model.replace("claim end: xs.len() == 0 ||", "claim end: xs.len() < 1 ||")).unwrap();
+    let text = explain(&[]);
+    assert_eq!(proved(&text), ["Lists::last::one", "Lists::size::exact", "Lists::up::grows"], "{text}");
+    assert!(text.contains("finding[R021]: Verus proves `Lists::last::end` as it was when the code was written, and the model says something else now"), "{text}");
+    std::fs::write(project.join("m.mitra"), &model).unwrap();
+
+    // The code edited by hand: none of its proofs counts.
+    std::fs::write(project.join("gen/src/lib.rs"), format!("{lib}\n// mine\n")).unwrap();
+    let text = explain(&[]);
+    assert!(proved(&text).is_empty() && text.contains("finding[R021]: the code changed since `mitra generate` wrote it for Verus, so none of its proofs counts"), "{text}");
+    std::fs::write(project.join("gen/src/lib.rs"), &lib).unwrap();
+
+    // The prover gone: said, and the ladder waits on it.
+    toml(vstd, "[\"no-such-prover\"]");
+    let text = explain(&[]);
+    assert!(proved(&text).is_empty() && text.contains("finding[G017]: no proof counts: cannot run `no-such-prover`") && text.contains("tested: the prover did not run, "), "{text}");
 }
 
 /// `[generate] derives` puts its macros on every type written, the

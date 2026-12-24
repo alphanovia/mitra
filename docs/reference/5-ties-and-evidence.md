@@ -362,6 +362,37 @@ judges stays an actor's to check. The example's checker,
 [checks/compose.py](../../examples/deploy/checks/compose.py), is about
 fifty lines of Python.
 
+## Proofs of the code
+
+With `[generate] prove = true`, `mitra generate` writes claims on the Rust
+for Verus to prove ([chapter 8](8-commands.md)). When `--code` reads that
+crate, explain runs Verus on it, each time, as it runs the tests:
+
+```text
+ran `cargo verus focus -- --output-json --time-expanded` in gen: 7 claims proved on the code, 0 not proved
+
+explained    Lists::last_or::last 1.00 (b 1.00, d 0.00, u 0.00: 1 for, 0 against, machine:verus)
+```
+
+A claim proved is **explained**: it holds of the real code, for every
+input. A test says it for the inputs it tried. No one reviews the proof,
+since Mitra wrote what Verus read. Its voice, `machine:verus`, weighs as
+Mitra's own checker does (`[numbers] checker`), and no store can speak
+with it.
+
+A proof counts only for what was proved. The rest is said first, and never
+counts against a claim: Verus failing to prove it does not show it false.
+
+| What happened | What explain says |
+|---|---|
+| Verus does not prove a function | [G016](codes/G016.md), and the ladder stops at `tested: 1 proof failed` |
+| it calls a function not proved | G016: its own proof took what the other claims as given |
+| the code changed since generate wrote it | [R021](codes/R021.md): none of its proofs counts |
+| a claim, or what it reads, changed in the model | R021: that proof does not count |
+| Verus is missing, or stopped | [G017](codes/G017.md), and the ladder stops at `tested: the prover did not run` |
+
+`--no-test` runs no proof, and says so.
+
 ## The store: evidence by hand
 
 Not all evidence comes from tests. A store is a file of measurements,
@@ -526,8 +557,8 @@ ensure whose verdict is explained or assumed: `assumed fragile`,
 
 | Kind | What gives it |
 |---|---|
-| proof | a claim in the ensure's `from` that the model proves (check, mc) |
-| measure | a unit test or a fact measured on the system, through a tie |
+| proof | a claim in the ensure's `from` that the model proves (check, mc), or Verus on the code |
+| measure | a unit test or a fact measured on the system, through a tie; a proof alone is none |
 | scenario | the promise's own evals test, run on the system |
 
 An ensure is prose, and its `from` narrows it to what can be checked:
@@ -570,7 +601,7 @@ ladder: clean, tested, consistent, cases 12/15, reviewed 27/54, strong 1/4 (stan
 | Rung | Complete when |
 |---|---|
 | clean | no evidence refused |
-| tested | tests ran, none failed, and no test tied to the model was ignored |
+| tested | tests ran, none failed, no test tied to the model was ignored, and Verus proved every function it was asked |
 | consistent | nothing contradicted, in the system or in the model column |
 | cases m/n | every case of every proved claim was measured, agreeing |
 | reviewed m/n | every review the model needs is written (links, words, checkers' verdicts) |

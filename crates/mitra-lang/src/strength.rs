@@ -5,10 +5,11 @@
 //! Three kinds of evidence count:
 //!
 //! - **proof**: a claim or rule the promise rests on (`from`) that the
-//!   model proves (the model column says `proved`);
+//!   model proves (the model column says `proved`), or that Verus proves
+//!   on the Rust Mitra wrote;
 //! - **measure**: a claim or rule it rests on that the system's
 //!   measurements hold (unit tests, facts measured through ties): its
-//!   own verdict is explained or assumed;
+//!   own verdict is explained or assumed, and not by proofs alone;
 //! - **scenario**: a test of an `evals` block it rests on, measured
 //!   right on the system. For a promise of an environment, only a test
 //!   that plays that environment live or on replays counts: a stub says
@@ -30,7 +31,7 @@
 
 use crate::evidence::Ledger;
 use crate::explain::{Source, Verdict, Verdicted};
-use crate::judgement::{Prop, Taking};
+use crate::judgement::{Opinion, Prop, Taking};
 use crate::model::{Index, Item, Kind as PartKind, Model, Path, World};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -120,6 +121,13 @@ impl Strengthened {
     }
 }
 
+/// What judging gave: the verdicts, and what they rest on.
+pub(crate) struct Judged<'a> {
+    pub(crate) verdicts: &'a [Verdicted],
+    pub(crate) opinions: &'a BTreeMap<Prop, Opinion>,
+    pub(crate) sources: &'a BTreeMap<Taking, Source>,
+}
+
 /// The strength of every promise the verdicts find explained or assumed,
 /// in the order of the model.
 pub(crate) fn strengths(
@@ -127,18 +135,18 @@ pub(crate) fn strengths(
     index: &Index,
     ledger: &Ledger,
     refused: &BTreeSet<Path>,
-    verdicts: &[Verdicted],
-    sources: &BTreeMap<Taking, Source>,
+    judged: &Judged,
     proved: &BTreeSet<Path>,
 ) -> Vec<Strengthened> {
-    let held: BTreeMap<Prop, &Verdict> = verdicts.iter().map(|v| (v.prop.clone(), &v.verdict)).collect();
+    let held: BTreeMap<Prop, &Verdict> = judged.verdicts.iter().map(|v| (v.prop.clone(), &v.verdict)).collect();
     let mut on = On {
         model,
         index,
         ledger,
         refused,
         held,
-        sources,
+        opinions: judged.opinions,
+        sources: judged.sources,
         proved,
         known: BTreeMap::new(),
         open: BTreeSet::new(),
@@ -273,6 +281,7 @@ struct On<'a, 'm> {
     ledger: &'a Ledger,
     refused: &'a BTreeSet<Path>,
     held: BTreeMap<Prop, &'a Verdict>,
+    opinions: &'a BTreeMap<Prop, Opinion>,
     sources: &'a BTreeMap<Taking, Source>,
     proved: &'a BTreeSet<Path>,
     known: BTreeMap<Path, Strengthened>,
@@ -287,6 +296,22 @@ impl On<'_, '_> {
             self.held.get(&Prop::Named(at.to_string())),
             Some(Verdict::Explained | Verdict::Assumed { .. })
         )
+    }
+
+    /// Whether what is at `at` stands on something seen of the system, not
+    /// on proofs alone: a proof is one kind of evidence, not two.
+    fn measured(&self, at: &Path) -> bool {
+        let seen = |t: &Taking| {
+            matches!(self.sources.get(t), Some(Source::Measurement(_) | Source::Ruling(_) | Source::Review(_) | Source::Path(_) | Source::Lent))
+        };
+        let held = self.opinions.get(&Prop::Named(at.to_string()));
+        self.stands(at) && held.is_some_and(|o| o.rests_for().iter().flatten().any(seen))
+    }
+
+    /// Whether Verus proved the claim at `at` on the code written.
+    fn proved_in_code(&self, at: &Path) -> bool {
+        let named = Prop::Named(at.to_string());
+        self.sources.iter().any(|(t, s)| t.prop == named && matches!(s, Source::Prover(_)))
     }
 
     /// Whether the test at `test` was measured right on the system, in a
@@ -390,10 +415,10 @@ impl On<'_, '_> {
                     }
                 }
                 Some(Item::Claim | Item::Rule(_)) => {
-                    if self.proved.contains(p) {
+                    if self.proved.contains(p) || self.proved_in_code(p) {
                         kinds.insert(Kind::Proof);
                     }
-                    if self.stands(p) {
+                    if self.measured(p) {
                         kinds.insert(Kind::Measure);
                     }
                 }

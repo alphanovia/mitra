@@ -92,11 +92,15 @@ impl Review {
 /// the ensure saw, that failed (finding 1). The ensure is said in words,
 /// so nothing the model can evaluate checks that the run shows it: that
 /// is assumed until someone reviews it, seeing the run.
+///
+/// Or a claim Verus proved on the Rust `mitra generate` wrote, by
+/// `machine:verus`: only a proof is one, as Verus failing to prove a
+/// claim does not show it false.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ruling {
-    /// The ensure it is of.
+    /// The ensure it is of, or the claim Verus proved.
     pub prop: Path,
-    /// The run's voice, `checker:name` or `test:name`.
+    /// The run's voice, `checker:name`, `test:name` or `machine:verus`.
     pub by: String,
     pub passed: bool,
 }
@@ -106,7 +110,8 @@ pub struct Ruling {
 pub struct Ledger {
     pub measurements: Vec<Measurement>,
     pub reviews: Vec<Review>,
-    /// What checkers, and failed tests a review saw, say of ensures.
+    /// What checkers, and failed tests a review saw, say of ensures,
+    /// and what Verus proved.
     pub rulings: Vec<Ruling>,
     /// The ties the store writes, `tie a::b at "src/lib.rs/b";`: the
     /// model writes none, and the code's are its `implements` comments.
@@ -155,7 +160,7 @@ pub const KINDS: [&str; 5] = ["human", "agent", "machine", "test", "checker"];
 
 /// What is wrong with a voice the ledger gives, if anything: none, one
 /// not of a kind, or one of Mitra's own (`model`, `machine:mitra-check`,
-/// `assumed:link`),
+/// `machine:verus`, `assumed:link`),
 /// which only explain takes with.
 fn voice_error(by: &str) -> Option<String> {
     if by.is_empty() {
@@ -164,6 +169,7 @@ fn voice_error(by: &str) -> Option<String> {
     if [
         crate::explain::MODEL,
         crate::explain::CHECK,
+        crate::explain::VERUS,
         crate::explain::LINK,
         crate::explain::PATH,
         crate::explain::SHOWS,
@@ -308,6 +314,12 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
     }
     for (i, s) in ledger.rulings.iter().enumerate() {
         let at = Path::to(&["rulings", &i.to_string()]);
+        if s.by == crate::explain::VERUS {
+            if !matches!(index.items.get(&s.prop), Some(Item::Claim)) || !s.passed {
+                errors.push(Error { code: V009, at, message: format!("`{}` is no claim proved: Verus says of a claim that it holds", s.prop) });
+            }
+            continue;
+        }
         if !matches!(index.items.get(&s.prop), Some(Item::Ensure(_))) {
             errors.push(Error {
                 code: V009,

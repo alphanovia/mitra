@@ -21,7 +21,7 @@
 //! mistakes', suspects that make one same statement being one.
 
 use crate::blame::{mistakes, Blame, Diagnosis, Suspect};
-use crate::explain::{Explanation, Source, CHECK, LINK, PATH, SHOWS};
+use crate::explain::{Explanation, Source, CHECK, LINK, PATH, SHOWS, VERUS};
 use crate::judgement::{Prop, Rests, Taking};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,7 +32,8 @@ pub struct Settings {
     pub base_rate: f64,
     /// How many runs uncertainty weighs as: 2.
     pub prior_weight: f64,
-    /// How many runs one count of Mitra's checker (`machine:mitra-check`)
+    /// How many runs one count of Mitra's checker (`machine:mitra-check`),
+    /// and of Verus on the code written (`machine:verus`),
     /// is: 1,000. It finds the same each time it checks, so one check
     /// weighs more than one run of a test, and it stays a suspect.
     pub checker: f64,
@@ -139,13 +140,13 @@ fn times(x: Belief, y: Belief) -> Belief {
     }
 }
 
-/// Counts read by voice: the checker's by `checker`, a link's by
+/// Counts read by voice: a checker's or a prover's by `checker`, a link's by
 /// `link`, unless `voices`
 /// says otherwise.
 fn weight(t: &Taking, settings: &Settings) -> f64 {
     let w = match settings.voices.get(&t.by) {
         Some(w) => *w,
-        None if t.by == CHECK => settings.checker,
+        None if t.by == CHECK || t.by == VERUS => settings.checker,
         None if t.by == LINK || t.by == PATH || t.by == SHOWS => settings.link,
         None => 1.0,
     };

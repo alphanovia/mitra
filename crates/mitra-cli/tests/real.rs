@@ -124,6 +124,12 @@ fn project(name: &str) -> Project {
             }
             ("examples/wc-pedantic", vec!["wc.mitra"])
         }
+        // proved, written once with Verus; then, for each name, what
+        // changed since, or what Verus is given to read.
+        name if name.starts_with("proved") => {
+            proved(&root.join("examples/proved"), name);
+            ("examples/proved", vec!["model.mitra"])
+        }
         "factory" => ("crates/mitra-factory", vec!["src/factory.mitra", "--code", "."]),
         // Mitra's own crates, not the factory's: it is a project of its
         // own, whose ties name its own model's parts.
@@ -214,6 +220,122 @@ fn ends() {
         println!("mitra: row Generate::ends ({name:?}, {}) -> {}", want.row(), got == want);
         if got != want {
             wrong.push(format!("{name}: generate ended {}, its row says {}", got.row(), want.row()));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// `examples/proved` in `folder`, generated once by the real Verus, made
+/// what `name` says.
+fn proved(folder: &Path, name: &str) {
+    static WRITTEN: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
+    let files = ["model.mitra", "mitra.toml", "gen/src/lib.rs"];
+    let read = |f: &str| std::fs::read_to_string(folder.join(f)).unwrap();
+    let [model, toml, lib] = WRITTEN
+        .get_or_init(|| {
+            let (code, text) = mitra(&Project { folder: folder.to_path_buf(), args: vec!["model.mitra"] }, "generate", &["--out", "gen"]);
+            assert_eq!(code, Some(0), "generate with Verus (experiments/verus/README.md says how to get it):\n{text}");
+            files.map(read)
+        })
+        .clone();
+    let change = |text: &str, from: &str, to: &str| {
+        assert!(text.contains(from), "no `{from}` to change:\n{text}");
+        text.replacen(from, to, 1)
+    };
+    let verus = |command: &str| format!("{toml}\n[toolchain.rust]\nprove = {command}\n");
+    // Verus reads the library with a bug in, put back after.
+    let planted = |from: &str, to: &str| {
+        std::fs::write(folder.join("planted.rs"), change(&lib, from, to)).unwrap();
+        std::fs::write(folder.join("plant.sh"), "cp src/lib.rs ../kept.rs && cp ../planted.rs src/lib.rs\ncargo verus focus -- --output-json --time-expanded\nended=$?\ncp ../kept.rs src/lib.rs\nexit $ended\n").unwrap();
+        [model.clone(), verus("[\"sh\", \"../plant.sh\"]"), lib.clone()]
+    };
+    let made = match name {
+        "proved" | "proved, explained twice" => [model.clone(), toml.clone(), lib.clone()],
+        "proved, last_or giving the first item" => planted("xs[xs.len() - 1]\n", "xs[0]\n"),
+        "proved, and giving Unknown for False" => planted("State::False => State::False,\n", "State::False => State::Unknown,\n"),
+        "proved, next overflowing" => planted("if n < 100", "if n > 100"),
+        "proved, its code edited since" => [model.clone(), toml.clone(), change(&lib, "if n < 100", "if n < 99")],
+        "proved, a claim changed since" => [change(&model, "claim nothing: xs.len() != 0", "claim nothing: xs.len() > 0"), toml.clone(), lib.clone()],
+        "proved, Verus not there" => [model.clone(), verus("[\"no-such-verus\"]"), lib.clone()],
+        _ => panic!("no project `{name}`"),
+    };
+    for (file, text) in files.iter().zip(made) {
+        // One as it was keeps its time: cargo builds it once.
+        if read(file) != text {
+            std::fs::write(folder.join(file), text).unwrap();
+        }
+    }
+}
+
+/// What explain makes of the proofs of a crate: the model's `Proofs`.
+#[derive(Debug, PartialEq)]
+struct Proofs {
+    asked: i64,
+    counted: Vec<String>,
+    said: Vec<String>,
+    against: i64,
+}
+
+impl Proofs {
+    /// As the model writes it.
+    fn row(&self) -> String {
+        format!("Proofs {{ asked: {}, counted: {:?}, said: {:?}, against: {} }}", self.asked, self.counted, self.said, self.against)
+    }
+}
+
+// mitra: implements Generate::proofs
+/// explain run on the crate generate wrote for Verus.
+fn proofs(p: &Project) -> Proofs {
+    let (code, text) = mitra(p, "explain", &["--code", "gen"]);
+    assert_eq!(code, Some(0), "{text}");
+    let lock = std::fs::read_to_string(p.folder.join("gen/generate.lock")).unwrap();
+    let mut said: Vec<String> = text.lines().filter_map(|l| l.strip_prefix("finding[")?.split_once(']')).map(|(c, _)| c.to_string()).collect();
+    said.sort();
+    said.dedup();
+    let mut counted: Vec<String> = text
+        .lines()
+        .filter(|l| l.starts_with("explained ") && l.ends_with(", machine:verus)"))
+        .map(|l| l.split_whitespace().nth(1).unwrap().to_string())
+        .filter(|at| lock.lines().any(|l| l.strip_prefix("proved-claim ").is_some_and(|l| l.split(' ').take(2).collect::<Vec<_>>().join("::") == *at)))
+        .collect();
+    counted.sort();
+    Proofs {
+        asked: lock.lines().filter(|l| l.starts_with("proved-claim ")).count() as i64,
+        counted,
+        said,
+        against: text.lines().filter(|l| l.starts_with("contradicted ")).count() as i64,
+    }
+}
+
+// mitra: implements Generate::counted
+/// The proofs of examples/proved on the real Verus, bugs planted in turn.
+#[test]
+#[ignore = "needs Verus: experiments/verus/README.md, then cargo test --release --test real -- --ignored"]
+fn counted() {
+    let claims = |without: &[&str]| -> Vec<String> {
+        let all = ["Judgement::and::false_wins", "Judgement::and::true_needs_both", "Judgement::told::back", "Lists::last_or::last", "Lists::last_or::nothing", "Lists::next::more", "Lists::usable::needs"];
+        all.iter().filter(|c| !without.iter().any(|w| c.starts_with(w))).map(|c| c.to_string()).collect()
+    };
+    let row = |without: &[&str], said: &[&str]| Proofs { asked: 7, counted: claims(without), said: said.iter().map(|s| s.to_string()).collect(), against: 0 };
+    let rows = [
+        ("proved", row(&[], &[])),
+        ("proved, explained twice", row(&[], &[])),
+        ("proved, last_or giving the first item", row(&["Lists::last_or"], &["G016"])),
+        ("proved, and giving Unknown for False", row(&["Judgement::and", "Lists::usable"], &["G016"])),
+        ("proved, next overflowing", row(&["Lists::next"], &["G016"])),
+        ("proved, its code edited since", row(&["Judgement", "Lists"], &["R021"])),
+        ("proved, a claim changed since", row(&["Lists::last_or::nothing"], &["R021"])),
+        ("proved, Verus not there", row(&["Judgement", "Lists"], &["G017"])),
+    ];
+    let mut wrong = vec![];
+    for (name, want) in rows {
+        let got = proofs(&project(name));
+        let id: String = name.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+        println!("mitra: given Repository::project ({name:?}) -> #{id}");
+        println!("mitra: given Generate::proofs (#{id}) -> {}", got.row());
+        println!("mitra: row Generate::counted ({name:?}, {}) -> {}", want.row(), got == want);
+        if got != want {
+            wrong.push(format!("{name}: {}\n  its row says {}", got.row(), want.row()));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

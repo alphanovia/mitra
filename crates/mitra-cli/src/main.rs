@@ -43,12 +43,6 @@ use mitra_lang::numbers::Numbers;
 use mitra_lang::{agree, parse, print};
 use mitra_rust_reader::reader;
 
-mod bodies;
-mod diff;
-mod json;
-mod plugin;
-mod stores;
-mod tasks;
 use mitra_rust_reader::run::{cargo_test, rust_files};
 use mitra_store::project::{self, read};
 use mitra_store::settings;
@@ -67,6 +61,14 @@ macro_rules! out {
         }
     };
 }
+
+mod bodies;
+mod diff;
+mod json;
+mod plugin;
+mod proofs;
+mod stores;
+mod tasks;
 
 /// The commands that read a model.
 const COMMANDS: [&str; 9] = ["check", "explain", "asks", "blame", "mc", "search", "trace", "ties", "generate"];
@@ -892,7 +894,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                     ),
                 );
             }
-            let ended = emit_out(m, &p, &view, &root, &settings.generate, &settings.toolchain(), &settings.dependencies, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "))?;
+            let ended = emit_out(m, &model, &p, &view, &root, &settings.generate, &settings.toolchain(), &settings.dependencies, given.target.as_ref(), dir, &slices, &outcomes, &again.join(" "))?;
             if given.krate.is_some() || settings.generate.crates.is_empty() {
                 return Ok(ended);
             }
@@ -1011,6 +1013,16 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             ties.extend(found.ties);
         }
     }
+    // The Rust generate wrote for Verus, put to it as the tests are run
+    // (the user's, 2026-12-24).
+    let home = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
+    let place = |p: &Path| relative_to(&home, p).display().to_string();
+    let proofs = proofs::read(&crates, &model, &settings.toolchain(), !given.no_test, &place);
+    for line in &proofs.lines {
+        out!("{line}\n");
+    }
+    ledger.rulings.extend(proofs.rulings);
+    reader_findings.splice(0..0, proofs.findings);
     if let Some((name, text)) = store {
         reader_findings.extend(mitra_rust_reader::checked::unseen(&mut ledger, name, text));
     }
@@ -1078,7 +1090,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     // Tied tests that were ignored: shown, counted neither way (the
     // user's choice, 2026-12-21).
     let ignored = reader_findings.iter().filter(|f| f.code == R005 && f.message.contains("was ignored")).count();
-    let ladder = explain::Ladder::of(&e, refused.len(), tests.filter(|(n, _)| *n > 0)).ignoring(ignored);
+    let ladder = explain::Ladder::of(&e, refused.len(), tests.filter(|(n, _)| *n > 0)).ignoring(ignored).unproved(proofs.unproved);
     match given.command.as_str() {
         "explain" => {
             unpinned_out(&model, &ledger, false);
@@ -1691,6 +1703,7 @@ fn suspect_text(ledger: &evidence::Ledger, e: &Explanation, s: &Suspect) -> Stri
             let source = match e.sources.get(t) {
                 Some(Source::Model) | None => "only the model says it",
                 Some(Source::Proof) => "a proof the checker took",
+                Some(Source::Prover(_)) => "Verus proved it on the code written, for every input",
                 Some(Source::Named) => "a require naming an ensure, the checker took",
                 Some(Source::Link) => "a link no one reviewed, taken as written",
                 Some(Source::Path(_)) => {
@@ -1759,9 +1772,11 @@ fn blame_out(
 /// part; each `main` is a program on it, `src/bin/NAME.rs` (named after
 /// its part, or after the crate when it is the only one); `target`
 /// keeps one program (`--bin`), or none (`--lib`). Refused, nothing is
-/// written.
+/// written. `model` holds the bodies agents wrote in Mitra too; `pinned`
+/// is the user's own, which a later explain reads.
 fn emit_out(
     model: &Model,
+    pinned: &Model,
     plan: &mitra_lang::plan::Plan,
     view: &mitra_rust_reader::ties::TiesView,
     root: &Path,
@@ -2277,7 +2292,7 @@ fn emit_out(
             tasks::keep_overrides(dir, &kept)?;
             let mut p = plan.clone();
             mark_overrides(&mut p, &kept, dir);
-            return emit_out(model, &p, view, root, settings, toolchain, manifest, target, dir, slices, outcomes, again);
+            return emit_out(model, pinned, &p, view, root, settings, toolchain, manifest, target, dir, slices, outcomes, again);
         }
     }
     for (check, said) in &checks {
@@ -2364,7 +2379,7 @@ fn emit_out(
     // the Rust written. One it does not prove is said, and is no reason to
     // refuse the crate: Verus may only lack a hint, and the claim is still
     // tested (the user's, 2026-12-23).
-    if settings.prove && done.pending + done.failed == 0 && done.faults.is_empty() && done.cargo.is_empty() && !prove(dir, &work, &emitted, toolchain)? {
+    if settings.prove && done.pending + done.failed == 0 && done.faults.is_empty() && done.cargo.is_empty() && !proofs::prove(dir, &work, pinned, &emitted, toolchain)? {
         return Ok(ExitCode::from(1));
     }
     // Every function written: the tests of the evals blocks run on the
@@ -2416,121 +2431,6 @@ fn emit_out(
         return Ok(ExitCode::from(3));
     }
     Ok(ExitCode::SUCCESS)
-}
-
-/// The crate in `dir` put to the prover, and what it says of each claim
-/// it was given: proved, not proved, or proved only if a function it calls
-/// were. `false` when the prover did not run to its end.
-fn prove(dir: &Path, work: &Path, emitted: &mitra_lang::emit::Emitted, toolchain: &mitra_store::settings::Toolchain) -> Result<bool, String> {
-    use mitra_lang::catalogue::{G016, G017};
-    // The claims it is not asked, each with why.
-    let doc = work.join("proofs.md");
-    let left: String = emitted.unproved.iter().map(|(path, claim, why)| format!("- `{path}`, claim `{claim}`: {why}\n")).collect();
-    let text = format!("# Claims Verus is not asked to prove\n\nWritten by `mitra generate`. Each is tested, as every claim is.\n\n{left}");
-    std::fs::write(&doc, text).map_err(|e| format!("cannot write {}: {e}", doc.display()))?;
-    let left = match emitted.unproved.len() {
-        0 => String::new(),
-        n => format!("; {n} are not asked, each with why: {}", doc.display()),
-    };
-    if emitted.proofs.is_empty() {
-        out!("proved  no claim is one Verus can be asked{left}");
-        return Ok(true);
-    }
-    let command = toolchain.prove.join(" ");
-    let (_, said) = match tasks::command(dir, &toolchain.prove, "") {
-        Ok(ran) => ran,
-        Err(why) => {
-            out!("\nerror[{G017}]: {why}: install Verus, or say its command in mitra.toml, `[toolchain.{}] prove`", toolchain.language);
-            return Ok(false);
-        }
-    };
-    let Some(report) = proof_report(&said) else {
-        out!("\nerror[{G017}]: `{command}` in {} proved nothing, it stopped before\n\n{}", dir.display(), before_report(&said).trim_end());
-        return Ok(false);
-    };
-    let holds = |path: &str| emitted.proofs.iter().find(|p| p.path == path).is_some_and(|p| report.get(&p.rust) == Some(&true));
-    let (mut proved, mut open) = (0, 0);
-    for p in &emitted.proofs {
-        let names = p.claims.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join(", ");
-        // What it stands on: every function reached by its calls.
-        let mut reached: BTreeSet<&str> = BTreeSet::new();
-        let mut next: Vec<&str> = p.calls.iter().map(|c| c.as_str()).collect();
-        while let Some(c) = next.pop() {
-            if reached.insert(c) {
-                next.extend(emitted.proofs.iter().filter(|q| q.path == c).flat_map(|q| q.calls.iter().map(|c| c.as_str())));
-            }
-        }
-        let under: Vec<String> = reached.iter().filter(|c| !holds(c)).map(|c| format!("`{c}`")).collect();
-        match (holds(&p.path), under.is_empty()) {
-            (true, true) if p.claims.is_empty() => {}
-            (true, true) => {
-                proved += p.claims.len();
-                out!("proved  {}: {names}, for every input", p.path);
-            }
-            (true, false) => {
-                open += p.claims.len();
-                if !p.claims.is_empty() {
-                    out!("warning[{G016}]: {names} of `{}` would be proved if {} were, which it calls: still only tested", p.path, under.join(", "));
-                }
-            }
-            (false, _) => {
-                open += p.claims.len();
-                let what = if p.claims.is_empty() { "that it gives what its body gives".to_string() } else { names };
-                out!("\nwarning[{G016}]: Verus does not prove `{}`: {what}. The code may be wrong, or Verus may lack a hint: still only tested\n{}", p.path, said_of(dir, &p.path, &said));
-            }
-        }
-    }
-    out!("proved  {proved} claims on the Rust written, {open} not proved{left}");
-    Ok(true)
-}
-
-/// How Verus's report begins, with `--output-json`.
-const REPORT: &str = "{\n  \"func-details\"";
-
-/// What Verus's report, a JSON object in `said`, says of each function of
-/// the crate, by its name in Rust: whether it is proved. `None` when it
-/// has none, or stopped before proving.
-fn proof_report(said: &str) -> Option<BTreeMap<String, bool>> {
-    let at = said.find(REPORT)?;
-    let report: serde_json::Value = serde_json::Deserializer::from_str(&said[at..]).into_iter().next()?.ok()?;
-    let results = &report["verification-results"];
-    let ran = results["verified"].as_u64()? + results["errors"].as_u64()?;
-    if ran == 0 || results["encountered-vir-error"].as_bool()? {
-        return None;
-    }
-    let mut out = BTreeMap::new();
-    for module in report["times-ms"]["smt"]["smt-run-module-times"].as_array()? {
-        for f in module["function-breakdown"].as_array().into_iter().flatten() {
-            if let (Some(name), Some(ok)) = (f["def-path"].as_str(), f["success"].as_bool()) {
-                // Proved when each part of its proof is.
-                *out.entry(name.to_string()).or_insert(true) &= ok;
-            }
-        }
-    }
-    Some(out)
-}
-
-/// What the prover prints before its report.
-fn before_report(said: &str) -> &str {
-    &said[..said.find(REPORT).unwrap_or(said.len())]
-}
-
-/// The errors of `said` in the function at `path` of the model, in the
-/// library in `dir`: all of them when none is found in it.
-fn said_of(dir: &Path, path: &str, said: &str) -> String {
-    let lib = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap_or_default();
-    let errors: Vec<String> = blocks_of(before_report(said)).into_iter().filter(|b| b.starts_with("error") && b.contains("--> src/lib.rs:")).collect();
-    let lines: Vec<&str> = lib.lines().collect();
-    let of = |b: &&String| {
-        let at = b.find("--> src/lib.rs:").map_or(0, |k| k + "--> src/lib.rs:".len());
-        let line: usize = b[at..].chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0);
-        // An `ensures` is above its function: the tie above both is of it.
-        let tie = lines[..line.min(lines.len())].iter().rev().find_map(|l| l.trim_start().strip_prefix("// mitra: implements "));
-        tie == Some(path)
-    };
-    let own: Vec<&String> = errors.iter().filter(of).collect();
-    let shown = if own.is_empty() { errors.iter().collect() } else { own };
-    shown.iter().map(|b| format!("\n{b}\n")).collect()
 }
 
 /// The blocks of a check's output, each a fault (`error…`, `warning…`,

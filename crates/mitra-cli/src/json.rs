@@ -166,6 +166,8 @@ pub fn explain(model: &str, says: &BTreeMap<String, String>, e: &Explanation, n:
                 ("next", rung(stands)),
                 ("refused", Json::Count(ladder.refused)),
                 ("tests", ladder.tests.map_or(Json::Null, |(ran, failed)| Json::Object(vec![("ran", Json::Count(ran)), ("failed", Json::Count(failed)), ("ignored", Json::Count(ladder.ignored))]))),
+                // (`null` when the prover did not run)
+                ("unproved", ladder.unproved.map_or(Json::Null, Json::Count)),
                 ("contradicted", Json::Object(vec![("system", Json::Count(contradicted)), ("model", Json::Count(contradicted_model))])),
                 ("cases", share(ladder.cases)),
                 ("reviewed", share(ladder.reviewed)),

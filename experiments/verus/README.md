@@ -25,15 +25,17 @@ appear nowhere).
   `tests::a_product_stays_an_opinion` (crates/mitra-lang/src/numbers.rs)
   does for `times`, within a millionth of a millionth.
 - `mitra explain` does not read any of this: no promise is stronger for
-  it today.
+  it. It reads the proofs of the Rust `mitra generate` writes
+  (examples/proved).
 
 ## To run
 
-Verus at commit 7ee8f91, built from source with its Rust 1.100.1, and z3
-4.16:
+Verus's release 0.2026.12.20.7c69201, which goes with `vstd`
+0.0.0-2026-12-20-0236, built from source with its Rust 1.100.1, and z3
+4.16.0:
 
 ```text
-git clone https://github.com/verus-lang/verus && cd verus/source
+git clone --branch release/0.2026.12.20.7c69201 https://github.com/verus-lang/verus && cd verus/source
 cargo build --release
 PATH=$PWD/target-verus/release:$PATH VERUS_Z3_PATH=/path/to/z3 \
     cargo-verus build --release --manifest-path vstd/Cargo.toml
@@ -42,3 +44,10 @@ VERUS_Z3_PATH=/path/to/z3 target-verus/release/verus state.rs
 
 The build took seven minutes, then four for its library, on this machine;
 a proof, one to two seconds.
+
+With `cargo-verus` on the `PATH` and `VERUS_Z3_PATH` set, the proofs of the
+Rust Mitra writes are played, bugs planted in it included:
+
+```text
+cargo test --release --test real -- --ignored
+```
