@@ -119,7 +119,7 @@ fn what_the_run_gave_is_the_tests() {
         rulings: vec![],
     };
     let e = explain(&m, &ledger, &Settings::default());
-    let gave = Prop::Named("measurements::0 gave calc::div at (6, 2)".to_string());
+    let gave = Prop::Named("a run gave calc::div at (6, 2)".to_string());
     let taken: Vec<(&str, u64, Source)> = e
         .sources
         .iter()
@@ -172,7 +172,7 @@ fn claims_alone_take_what_the_run_gave() {
         rulings: vec![],
     };
     let e = explain(&m, &ledger, &Settings::default());
-    let gave = Prop::Named("measurements::0 gave s::f at (1)".to_string());
+    let gave = Prop::Named("a run gave s::f at (1)".to_string());
     assert!(e.sources.keys().any(|t| t.prop == gave && t.by == "test:t"));
     let instance = Prop::Named("s::f::up at (1)".to_string());
     let o = &e.opinions[&instance];
@@ -223,6 +223,6 @@ fn a_claim_undecided_still_takes_what_the_run_gave() {
         .verdicts
         .iter()
         .any(|v| matches!(&v.prop, Prop::Correct { .. })));
-    let gave = Prop::Named("measurements::0 gave s::f at (1)".to_string());
+    let gave = Prop::Named("a run gave s::f at (1)".to_string());
     assert!(e.sources.keys().any(|t| t.prop == gave && t.by == "test:t"));
 }

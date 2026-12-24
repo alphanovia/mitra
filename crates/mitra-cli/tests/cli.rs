@@ -320,7 +320,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     let (code, out) = mitra(&["check", "crates/mitra-cli/src/main.mitra"]);
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.contains("check: not well formed, 27 promises rest on nothing (M043), the model says nothing of 8 functions (M044); agree: 257 comparisons, 220 hold, 37 findings"),
+        out.contains("check: not well formed, 27 promises rest on nothing (M043), the model says nothing of 8 functions (M044); agree: 258 comparisons, 221 hold, 37 findings"),
         "{out}"
     );
     // Its ties (`src/simulation.rs/…`) are read from the root, not from

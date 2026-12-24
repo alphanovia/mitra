@@ -398,11 +398,11 @@ fn arguments(args: &[String]) -> Result<Given, String> {
     Ok(given)
 }
 
-// mitra: implements cli::run
 /// Each crate of `[generate.crates]`, written after the default one by
 /// the same command (gap 46): `mitra generate MODEL --out OUT --crate KEY`,
 /// with this run's `--continue`, `--clean`, `--code` and `--store`. The
-/// run ends as the worst of them: refused (1), work left (3), written.
+/// run ends as the worst of them: a fault of Mitra (101), refused (1),
+/// work left (3), written.
 fn other_crates(args: &[String], root: &Path, crates: &[mitra_store::settings::Crate], ended: ExitCode) -> ExitCode {
     let mut codes = vec![ended];
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("mitra"));
@@ -425,10 +425,17 @@ fn other_crates(args: &[String], root: &Path, crates: &[mitra_store::settings::C
         let code = std::process::Command::new(&exe).args(&child).status().ok().and_then(|s| s.code()).unwrap_or(1);
         codes.push(ExitCode::from(u8::try_from(code).unwrap_or(1)));
     }
-    let worst = |c: &ExitCode| [ExitCode::from(1), ExitCode::from(2), ExitCode::from(3)].iter().position(|w| w == c);
-    codes.into_iter().min_by_key(|c| worst(c).unwrap_or(9)).unwrap_or(ExitCode::SUCCESS)
+    worst(codes)
 }
 
+/// How several runs of `mitra` end as one: the worst of their codes, a
+/// fault of Mitra itself first.
+fn worst(codes: Vec<ExitCode>) -> ExitCode {
+    let place = |c: &ExitCode| [101, 1, 2, 3].iter().position(|w| ExitCode::from(*w) == *c);
+    codes.into_iter().min_by_key(|c| place(c).unwrap_or(9)).unwrap_or(ExitCode::SUCCESS)
+}
+
+// mitra: implements cli::run
 fn run(args: &[String]) -> Result<ExitCode, String> {
     if matches!(args.first().map(String::as_str), Some("--help" | "-h" | "help")) {
         out!("{USAGE}");
@@ -2989,6 +2996,20 @@ fn relative_to(root: &Path, full: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use std::process::ExitCode;
+
+    /// A crate whose run was a fault of Mitra never hides behind the ones
+    /// that were written.
+    #[test]
+    fn the_worst_code_of_several_runs_is_the_one_given() {
+        let worst = |codes: &[u8]| super::worst(codes.iter().map(|c| ExitCode::from(*c)).collect());
+        assert_eq!(worst(&[0, 101]), ExitCode::from(101));
+        assert_eq!(worst(&[1, 0, 101]), ExitCode::from(101));
+        assert_eq!(worst(&[3, 0, 1, 2]), ExitCode::from(1));
+        assert_eq!(worst(&[0, 3]), ExitCode::from(3));
+        assert_eq!(worst(&[0, 0]), ExitCode::SUCCESS);
+    }
+
     /// What a function of the user's code takes, read from its
     /// signature: given, lent, or lent to change; a `->` inside an input's
     /// type closes nothing.

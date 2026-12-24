@@ -97,7 +97,7 @@ type E = Expression<Op>;
 fn op(op: Op, args: Vec<E>) -> E {
     apply(op, args)
 }
-fn name(x: &str) -> E {
+fn name<O>(x: &str) -> Expression<O> {
     Expression::Name(x.to_string())
 }
 fn n() -> E {
@@ -737,5 +737,251 @@ fn rows_of_check_and_eval() {
             Err(Fault::Stuck) => "Result::Err(Fault::Stuck)".to_string(),
         };
         println!("mitra: row expression::eval (Counting {{ }}, {me}, [(\"n\", Result::Ok({v}))]) -> {o}");
+    }
+}
+
+/// The names a wild expression reads and binds: `NAMES`, and one more
+/// that no input gives.
+const WILD: [&str; 5] = ["x", "y", "n", "x'", "z"];
+
+/// Any expression at all, most of them ones no check passes: an operation
+/// on none to three arguments, each binding none to two names.
+fn wild(rng: &mut Rng, depth: u32) -> E {
+    if depth == 0 || rng.below(4) == 0 {
+        return name(rng.pick(&WILD));
+    }
+    let op = rng.pick(&[Op::Zero, Op::Succ, Op::Pred, Op::IfZero, Op::Let, Op::Pair]).clone();
+    let args = (0..rng.below(4)).map(|_| Arg {
+        binds: (0..rng.below(3)).map(|_| rng.pick(&WILD).to_string()).collect(),
+        body: wild(rng, depth - 1),
+    });
+    Expression::Apply(op, args.collect())
+}
+
+/// The claims of `is_free` and `substitute` in src/expression.mitra, and
+/// `eval::substituted`, on expressions a check passes and on wild ones:
+/// the store reviews each claim by this test.
+#[test]
+fn dogfood_free_and_substitute_claims() {
+    use mitra_lang::expression::free;
+    let mut rng = Rng::new(31);
+    let (mut read, mut renamed, mut gave, mut fault) = (0, 0, 0, 0);
+    for k in 0..20_000 {
+        let depth = rng.below(6) as u32;
+        let any = |rng: &mut Rng, depth| match k % 2 {
+            0 => random(rng, depth, &mut vec![], &WILD),
+            _ => wild(rng, depth),
+        };
+        let (e, w) = (any(&mut rng, depth), any(&mut rng, depth.min(3)));
+        // is_free::bound_not_free
+        let binds: Vec<String> = (0..rng.below(4)).map(|_| rng.pick(&WILD).to_string()).collect();
+        let around = free(&Expression::Apply(Op::Succ, vec![Arg { binds: binds.clone(), body: e.clone() }]));
+        for x in WILD {
+            assert_eq!(around.contains(x), free(&e).contains(x) && !binds.iter().any(|b| b == x), "{x} in {binds:?} {e:?}");
+        }
+        let x = *rng.pick(&WILD);
+        let s = substitute(&e, x, &w);
+        let (fe, fw, fs) = (free(&e), free(&w), free(&s));
+        // substitute::untouched
+        assert!(fe.contains(x) || s == e, "{x} {e:?}");
+        // substitute::gone
+        assert_eq!(fs.contains(x), fe.contains(x) && fw.contains(x), "{x} := {w:?} in {e:?}");
+        // substitute::free_names, for every name any of the three reads
+        for n in fe.iter().chain(&fw).chain(&fs).map(String::as_str).chain(WILD) {
+            assert_eq!(fs.contains(n), (n != x && fe.contains(n)) || (fe.contains(x) && fw.contains(n)), "{n}: {x} := {w:?} in {e:?}");
+        }
+        // eval::substituted: a `let` stands a name for what `w` gives, a
+        // fault or a stuck one too. `z` has no value.
+        let values: BTreeMap<String, u64> = NAMES.iter().map(|n| (n.to_string(), rng.below(3) as u64)).collect();
+        let given = eval(&Counting, &values, &let_(x, w.clone(), e.clone()));
+        assert_eq!(eval(&Counting, &values, &s), given, "{x} := {w:?} in {e:?}");
+        read += usize::from(fe.contains(x));
+        renamed += usize::from(format!("{s:?}").contains("''"));
+        gave += usize::from(given.is_ok());
+        fault += usize::from(fe.contains(x) && eval(&Counting, &values, &w).is_err());
+    }
+    // Each way was taken often enough to say something.
+    assert!(read > 2000 && renamed > 200 && gave > 2000 && fault > 500, "{read} {renamed} {gave} {fault}");
+}
+
+/// Two types, so that a value can be of the wrong one: numbers and
+/// truths. `Pred` of zero has no value.
+#[derive(Clone, Debug, PartialEq)]
+enum Kind {
+    Num,
+    Truth,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Do {
+    Num(u64),
+    Truth(bool),
+    IsZero,
+    Pred,
+    If,
+    Let,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Is {
+    Num(u64),
+    Truth(bool),
+}
+
+struct Kinds;
+
+impl Standard for Kinds {
+    type Type = Kind;
+    type Op = Do;
+    fn binds(&self, op: &Do, i: usize, before: &[Kind]) -> Vec<Kind> {
+        match (op, i, before) {
+            (Do::Let, 1, [a]) => vec![a.clone()],
+            _ => vec![],
+        }
+    }
+    fn gives(&self, op: &Do, takes: &[Kind]) -> Option<Kind> {
+        match (op, takes) {
+            (Do::Num(_), []) | (Do::Pred, [Kind::Num]) => Some(Kind::Num),
+            (Do::Truth(_), []) | (Do::IsZero, [Kind::Num]) => Some(Kind::Truth),
+            (Do::If, [Kind::Truth, a, b]) if a == b => Some(a.clone()),
+            (Do::Let, [_, b]) => Some(b.clone()),
+            _ => None,
+        }
+    }
+}
+
+type Kinded = Result<Is, Fault<&'static str>>;
+
+impl Reading for Kinds {
+    type Standard = Kinds;
+    type Value = Is;
+    type Fault = &'static str;
+    fn has_type(&self, v: &Is, t: &Kind) -> bool {
+        matches!((v, t), (Is::Num(_), Kind::Num) | (Is::Truth(_), Kind::Truth))
+    }
+    fn apply(&self, op: &Do, args: &[Kinded]) -> Kinded {
+        if let (Do::If, [c, a, b]) = (op, args) {
+            return match c.clone()? {
+                Is::Truth(true) => a.clone(),
+                Is::Truth(false) => b.clone(),
+                Is::Num(_) => Err(Fault::Stuck),
+            };
+        }
+        match (op, strict(args)?.as_slice()) {
+            (Do::Num(n), []) => Ok(Is::Num(*n)),
+            (Do::Truth(b), []) => Ok(Is::Truth(*b)),
+            (Do::IsZero, [Is::Num(n)]) => Ok(Is::Truth(*n == 0)),
+            (Do::Pred, [Is::Num(n)]) => n.checked_sub(1).map(Is::Num).ok_or(Fault::Op("pred of zero")),
+            _ => Err(Fault::Stuck),
+        }
+    }
+    fn bind(&self, op: &Do, args: &[Kinded], run: &mut dyn FnMut(usize, &[Kinded]) -> Kinded) -> Kinded {
+        match (op, args) {
+            (Do::Let, [a, _]) => run(1, std::slice::from_ref(a)),
+            _ => Err(Fault::Stuck),
+        }
+    }
+}
+
+/// An expression meant to be of the kind `want`, now and then of the
+/// other one, of a name with no type, or with names its operation does not
+/// bind.
+fn kinded(rng: &mut Rng, depth: u32, want: Kind) -> Expression<Do> {
+    let want = match rng.below(40) {
+        0 => rng.pick(&[Kind::Num, Kind::Truth]).clone(),
+        _ => want,
+    };
+    if depth == 0 || rng.below(4) == 0 {
+        return match (rng.below(3), &want) {
+            (0, Kind::Num) => apply(Do::Num(rng.below(3) as u64), vec![]),
+            (0, Kind::Truth) => apply(Do::Truth(rng.coin()), vec![]),
+            (_, Kind::Num) => name(rng.pick(&["a", "a", "a", "a", "a", "a", "c"])),
+            (_, Kind::Truth) => name(rng.pick(&["b", "b", "b", "b", "b", "b", "c"])),
+        };
+    }
+    let d = depth - 1;
+    let mut e = match (rng.below(3), &want) {
+        (0, _) => {
+            let args = vec![kinded(rng, d, Kind::Truth), kinded(rng, d, want.clone()), kinded(rng, d, want)];
+            apply(Do::If, args)
+        }
+        (1, _) => {
+            // Most bind a name to its usual kind; a few give it the other.
+            let (x, of) = rng.pick(&[("a", Kind::Num), ("b", Kind::Truth), ("c", Kind::Num), ("c", Kind::Truth)]).clone();
+            let value = kinded(rng, d, of);
+            let_in(Do::Let, x, value, kinded(rng, d, want))
+        }
+        (_, Kind::Num) => apply(Do::Pred, vec![kinded(rng, d, Kind::Num)]),
+        (_, Kind::Truth) => apply(Do::IsZero, vec![kinded(rng, d, Kind::Num)]),
+    };
+    // Now and then an argument binds a name too many, or none.
+    if let (0, Expression::Apply(_, args)) = (rng.below(40), &mut e) {
+        let k = rng.below(args.len());
+        match rng.coin() {
+            true => args[k].binds.push("c".to_string()),
+            false => args[k].binds.clear(),
+        }
+    }
+    e
+}
+
+/// `eval::preserved` and `eval::never_stuck` of src/expression.mitra, on a
+/// standard of two kinds: whatever `check` passes gives a value of the
+/// type `check` said, or an operation's fault, never a stuck one. And
+/// `check` refuses some that would be stuck, so passing it says something.
+#[test]
+fn dogfood_eval_claims() {
+    let mut rng = Rng::new(37);
+    let (mut values, mut faults, mut refused, mut stuck) = (0, 0, 0, 0);
+    for _ in 0..20_000 {
+        let depth = rng.below(6) as u32;
+        let want = rng.pick(&[Kind::Num, Kind::Truth]).clone();
+        let e = kinded(&mut rng, depth, want);
+        let types = BTreeMap::from([("a".to_string(), Kind::Num), ("b".to_string(), Kind::Truth)]);
+        let at = BTreeMap::from([("a".to_string(), Is::Num(rng.below(3) as u64)), ("b".to_string(), Is::Truth(rng.coin()))]);
+        assert!(fits(&Kinds, &types, &at));
+        let out = eval(&Kinds, &at, &e);
+        match (check(&Kinds, &types, &e), out) {
+            (Some(t), Ok(v)) => {
+                assert!(Kinds.has_type(&v, &t), "{e:?}: {v:?} is no {t:?}");
+                values += 1;
+            }
+            (Some(_), Err(Fault::Op(_))) => faults += 1,
+            (Some(t), Err(Fault::Stuck)) => panic!("{e:?}: {t:?}, and stuck"),
+            (None, out) => {
+                refused += 1;
+                stuck += usize::from(out == Err(Fault::Stuck));
+            }
+        }
+    }
+    assert!(values > 5000 && faults > 500 && refused > 500 && stuck > 100, "{values} {faults} {refused} {stuck}");
+}
+
+/// The claims of `nearest` and `read` in src/expression.mitra: of the
+/// bindings around a name, the last of that name is read, by `check` and
+/// by `eval`; with none, it has no type and is stuck.
+#[test]
+fn dogfood_nearest_claims() {
+    let mut rng = Rng::new(41);
+    let none = BTreeMap::new();
+    for _ in 0..5_000 {
+        let around: Vec<(&str, Is)> = (0..rng.below(6))
+            .map(|_| {
+                let value = if rng.coin() { Is::Num(rng.below(9) as u64) } else { Is::Truth(rng.coin()) };
+                (*rng.pick(&WILD), value)
+            })
+            .collect();
+        let x = *rng.pick(&WILD);
+        let e = around.iter().rev().fold(name(x), |body, (y, v)| {
+            let value = match v {
+                Is::Num(n) => Do::Num(*n),
+                Is::Truth(b) => Do::Truth(*b),
+            };
+            let_in(Do::Let, y, apply(value, vec![]), body)
+        });
+        let last = around.iter().rev().find(|(y, _)| *y == x).map(|(_, v)| v.clone());
+        let of = last.as_ref().map(|v| if matches!(v, Is::Num(_)) { Kind::Num } else { Kind::Truth });
+        assert_eq!(check(&Kinds, &BTreeMap::new(), &e), of, "{e:?}");
+        assert_eq!(eval(&Kinds, &none, &e), last.ok_or(Fault::Stuck), "{e:?}");
     }
 }

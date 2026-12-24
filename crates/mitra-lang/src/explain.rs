@@ -2052,8 +2052,17 @@ impl Given<'_, '_> {
             // What the run gave there, as the test saw it: a premise of
             // each rule written from it, so that what the rule gives
             // weighs what the test weighs, and the checker's weight
-            // stays its own (finding 18).
-            let ran = Prop::Named(format!("{at} gave {path} at {point}"));
+            // stays its own (finding 18). Every run at the point says it: a
+            // rule is written once a point, and rests on any one of them.
+            // Two runs one voice saw give two things would be one taking:
+            // the second says so by its place, with rules of its own.
+            let gave = |at: &str| Prop::Named(format!("a run gave {path} at {point}{at}"));
+            let run = |ran: &Prop| Taking { prop: ran.clone(), value: true, count: m.count, by: m.by.clone() };
+            let own = match self.sources.contains_key(&run(&gave(""))) {
+                true => format!(" ({at})"),
+                false => String::new(),
+            };
+            let ran = gave(&own);
             if correct.is_some() || !held.is_empty() {
                 self.take(ran.clone(), true, m.count, &m.by, Source::Measurement(i));
             }
@@ -2075,7 +2084,7 @@ impl Given<'_, '_> {
                 };
                 self.take(prop.clone(), value, m.count, &m.by, Source::Measurement(i));
                 self.write(
-                    format!("{path} at {point}, by its ties"),
+                    format!("{path} at {point}, by its ties{own}"),
                     ties.clone(),
                     prop.clone(),
                 );
@@ -2100,7 +2109,7 @@ impl Given<'_, '_> {
                 ]
                 .concat();
                 self.write(
-                    format!("{claim} at {point}, by its ties"),
+                    format!("{claim} at {point}, by its ties{own}"),
                     pre,
                     instance.clone(),
                 );
@@ -2627,20 +2636,20 @@ mod tests {
     #[test]
     fn verdict_rule_runs() {
         let rows: &[(&[&[&str]], &[&[&str]], &str)] = &[
-            (&[], &[], "Unsupported"),
-            (&[&[]], &[], "Explained"),
-            (&[&["Model"]], &[], "Unsupported"),
-            (&[&["Said"]], &[], "Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
-            (&[&["Model"], &["Model"]], &[], "Unsupported"),
-            (&[&["Model"], &["Said"]], &[], "Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
-            (&[&["Said"], &["Model"]], &[], "Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
-            (&[&["Said"], &["Said"]], &[], "Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
-            (&[&["Said"], &["Path"]], &[], "Assumed { links: 0, requires: 0, paths: 1, tests: 0 }"),
+            (&[], &[], "explain::Verdict::Unsupported"),
+            (&[&[]], &[], "explain::Verdict::Explained"),
+            (&[&["Model"]], &[], "explain::Verdict::Unsupported"),
+            (&[&["Said"]], &[], "explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
+            (&[&["Model"], &["Model"]], &[], "explain::Verdict::Unsupported"),
+            (&[&["Model"], &["Said"]], &[], "explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
+            (&[&["Said"], &["Model"]], &[], "explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
+            (&[&["Said"], &["Said"]], &[], "explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
+            (&[&["Said"], &["Path"]], &[], "explain::Verdict::Assumed { links: 0, requires: 0, paths: 1, tests: 0 }"),
             // One against wins over evidence; evidence over an assumption;
             // the fewest links win, whatever else the rest holds.
-            (&[&["Evidence"]], &[&["Model"]], "Contradicted"),
-            (&[&["Link"], &["Evidence"]], &[], "Explained"),
-            (&[&["Link"], &["Said", "Path", "Test"]], &[], "Assumed { links: 0, requires: 1, paths: 1, tests: 1 }"),
+            (&[&["Evidence"]], &[&["Model"]], "explain::Verdict::Contradicted"),
+            (&[&["Link"], &["Evidence"]], &[], "explain::Verdict::Explained"),
+            (&[&["Link"], &["Said", "Path", "Test"]], &[], "explain::Verdict::Assumed { links: 0, requires: 1, paths: 1, tests: 1 }"),
         ];
         for (fors, againsts, want) in rows {
             let mut requires = BTreeSet::new();
@@ -2668,11 +2677,11 @@ mod tests {
             };
             let opinion = Opinion::resting(fors.iter().map(|r| takings(r)).collect(), againsts.iter().map(|r| takings(r)).collect());
             let got = match verdict(Some(&opinion), &requires) {
-                Verdict::Explained => "Explained".to_string(),
-                Verdict::Contradicted { .. } => "Contradicted".to_string(),
-                Verdict::Unsupported => "Unsupported".to_string(),
+                Verdict::Explained => "explain::Verdict::Explained".to_string(),
+                Verdict::Contradicted { .. } => "explain::Verdict::Contradicted".to_string(),
+                Verdict::Unsupported => "explain::Verdict::Unsupported".to_string(),
                 Verdict::Assumed { links, requires, paths, tests } => {
-                    format!("Assumed {{ links: {}, requires: {}, paths: {}, tests: {} }}", links.len(), requires.len(), paths.len(), tests.len())
+                    format!("explain::Verdict::Assumed {{ links: {}, requires: {}, paths: {}, tests: {} }}", links.len(), requires.len(), paths.len(), tests.len())
                 }
             };
             let voices = |rs: &[&[&str]]| {

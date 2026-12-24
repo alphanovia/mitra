@@ -364,4 +364,42 @@ mod tests {
             }
         }
     }
+
+    /// The claims of `opinion` and `fused` in src/numbers.mitra, on `f64`:
+    /// belief, disbelief and uncertainty add to 1, and what is expected
+    /// lies from 0 to 1, whatever the counts, the weights and the base
+    /// rate, those no settings should hold among them.
+    #[test]
+    fn an_opinion_adds_to_one_and_expects_a_rate() {
+        const NEAR: f64 = 1e-12;
+        let tenth = |n: i32| f64::from(n) / 10.0;
+        let (mut conflicts, mut unknown) = (0, 0);
+        for (b, d, a) in (-20..=20).flat_map(|b| (-20..=20).flat_map(move |d| (0..=10).map(move |a| (tenth(b), tenth(d), tenth(a))))) {
+            let o = Belief::of(b, d, &Settings { base_rate: a, ..Settings::default() });
+            // opinion::sums_to_one
+            assert!((o.b + o.d + o.u - 1.0).abs() < NEAR, "{b} {d} {a}: {o:?}");
+            // opinion::in_unit
+            assert!(b < 0.0 || d < 0.0 || (-NEAR..=1.0 + NEAR).contains(&o.expected()), "{b} {d} {a}: {o:?}");
+            conflicts += usize::from(b + d > 1.0);
+        }
+        let taking = |value, count| Taking { prop: Prop::Named("p".into()), value, count, by: "test:t".into() };
+        let counts = [0, 1, 2, 97, u64::MAX];
+        let weights = [-1.0, 0.0, 0.5, 2.0, 1e300, f64::INFINITY, f64::NAN];
+        for (r, s) in counts.iter().flat_map(|r| counts.iter().map(move |s| (*r, *s))) {
+            for (prior_weight, voice) in weights.iter().flat_map(|p| weights.iter().map(move |v| (*p, *v))) {
+                for base_rate in [-1.0, 0.0, 0.25, 0.5, 1.0, 7.0] {
+                    let settings = Settings { base_rate, prior_weight, voices: [("test:t".to_string(), voice)].into(), ..Settings::default() };
+                    let o = fused(&[taking(true, r), taking(false, s)], &settings);
+                    // fused::clean_rate
+                    assert!((-NEAR..=1.0 + NEAR).contains(&o.expected()), "{r} {s} {settings:?}: {o:?}");
+                    // fused::nothing_known
+                    if (r == 0 && s == 0) || voice <= 0.0 {
+                        assert!(!(0.0..=1.0).contains(&base_rate) || (o.expected() - base_rate).abs() < NEAR, "{r} {s} {settings:?}: {o:?}");
+                        unknown += 1;
+                    }
+                }
+            }
+        }
+        assert!(conflicts > 1000 && unknown > 1000, "{conflicts} {unknown}");
+    }
 }

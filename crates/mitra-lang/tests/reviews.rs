@@ -375,3 +375,24 @@ fn a_review_sees_unit_and_doc_tests() {
     assert_eq!(ledger.reviews, vec![]);
     assert!(findings[0].to_string().contains("failed"), "{findings:?}");
 }
+
+/// A part's own claim is reviewed as a function's is, and its pin is of
+/// its words: once they change, the review stops counting (R018).
+#[test]
+fn a_claim_of_a_part_is_reviewed_and_pinned() {
+    let part = |claim: &str| parse(&format!("subject calc {{ fn twice(n: integer) -> m: integer {{ n + n }} claim even: all n: integer {{ {claim} }}; }}")).unwrap();
+    let read = |m: &Model, pin: &str| {
+        let text = format!("review calc::even holds by \"human:ana\" at \"{pin}\";");
+        let (ledger, findings) = read_store("s", &text, m, &m.ties).unwrap();
+        (ledger, findings.iter().map(|f| f.to_string()).collect::<Vec<_>>())
+    };
+    let m = part("twice(n) == 2 * n");
+    let (_, findings) = read(&m, "000000");
+    let pin = findings[0].split("at \"").last().unwrap()[..6].to_string();
+    assert!(findings[0].contains("R018") && findings.len() == 1, "{findings:?}");
+    let (ledger, findings) = read(&m, &pin);
+    assert!(findings.is_empty(), "{findings:?}");
+    assert_eq!(ledger.reviews.len(), 1);
+    let (_, findings) = read(&part("twice(n) == n"), &pin);
+    assert!(findings.len() == 1 && findings[0].contains("R018"), "{findings:?}");
+}

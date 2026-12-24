@@ -80,6 +80,30 @@ fn dogfood_within() {
     assert!(within(&at(&[]), &at(&[])));
 }
 
+/// The claims of `model::within` in src/model.mitra, at every pair of the
+/// 121 locations of up to four names, empty and accented ones among them.
+#[test]
+fn dogfood_within_claims_everywhere() {
+    use mitra_lang::location::within;
+    let names = ["", "ét", "été"];
+    let mut all = vec![vec![]];
+    let mut last = all.clone();
+    for _ in 0..4 {
+        last = last.iter().flat_map(|l| names.map(|n| [l.as_slice(), &[n]].concat())).collect();
+        all.extend(last.clone());
+    }
+    assert_eq!(all.len(), 121);
+    for a in &all {
+        // model::itself
+        assert!(within(&at(a), &at(a)));
+        for b in &all {
+            // within::root, and what the body says: `a` goes on from `b`
+            assert!(!b.is_empty() || within(&at(a), &at(b)));
+            assert_eq!(within(&at(a), &at(b)), a.len() >= b.len() && a[..b.len()] == b[..]);
+        }
+    }
+}
+
 // -------------------------------------------------------------- judgement
 
 // mitra: measures judgement::told (true, false) -> State::True
@@ -345,6 +369,7 @@ subject c {
 // mitra: measures blame::kind (blame::Source::Ruling(0)) -> 1
 // mitra: measures blame::kind (blame::Source::Shows) -> 0
 // mitra: measures blame::kind (blame::Source::Lent) -> 0
+// mitra: measures blame::kind (blame::Source::Prover(0)) -> 4
 #[test]
 fn dogfood_kind() {
     use mitra_lang::blame::{kind, Suspect};
@@ -361,6 +386,7 @@ fn dogfood_kind() {
         (Source::Ruling(0), 1),
         (Source::Shows, 0),
         (Source::Lent, 0),
+        (Source::Prover(0), 4),
     ] {
         let mut e = Explanation::default();
         e.sources.insert(taking(true, 1), source);

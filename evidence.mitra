@@ -344,8 +344,31 @@ review explain::verdict_rule from (explain::verdict::contradiction_wins, explain
 review explain::correct::failed_where_model_gives holds by "agent:anthropic/opus-5.6/evals" seeing "test:measured_runs";
 review explain::correct::unmade_against holds by "agent:anthropic/opus-5.6/evals" seeing "test:measured_runs";
 review explain::measured from (explain::correct::failed_where_model_gives, explain::correct::unmade_against, explain::measured_runs) holds by "agent:anthropic/opus-5.6/evals" at "909b08";
-review blame::order from (blame::kind::in_order, blame::order_runs, blame::trusted_runs) holds by "agent:anthropic/opus-5.6/evals" at "d55514";
 review model::prefix from (model::itself, model::prefix_runs) holds by "agent:anthropic/opus-5.6/evals" at "ae978e";
 // Read as a snippet in chat and agreed there (2026-12-23), written here
 // for them.
 review agree::ends from (agree::checked, agree::stops, agree::ends_runs) holds by "human:papadork" at "bbe4a3";
+
+// -------------------------------------------------------------- sweeps
+// Reviews of 2026-12-24 on, by the agent that sweeps this model four
+// times a day (the user's ask). Each sees a test written to read that very
+// claim on the code, at thousands of random inputs or every one of a small
+// world, and seen to fail once a bug was planted in what it reads.
+review expression::is_free::bound_not_free holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_free_and_substitute_claims" at "0c3191";
+review expression::substitute::untouched holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_free_and_substitute_claims" at "34ca8f";
+review expression::substitute::gone holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_free_and_substitute_claims" at "bac2e5";
+review expression::substitute::free_names holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_free_and_substitute_claims" at "200563";
+review expression::eval::substituted holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_free_and_substitute_claims" at "3fb936";
+review expression::eval::preserved holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_eval_claims" at "b7e99c";
+review expression::eval::never_stuck holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_eval_claims" at "38b8ab";
+review expression::nearest::last_wins holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_nearest_claims" at "73385c";
+review expression::nearest::unbound holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_nearest_claims" at "47ca45";
+review expression::read::last_wins holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_nearest_claims" at "dd8eee";
+review expression::read::unbound holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_nearest_claims" at "e5d3a1";
+review model::itself holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_within_claims_everywhere" at "050081";
+review numbers::opinion::sums_to_one holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::an_opinion_adds_to_one_and_expects_a_rate" at "c82723";
+review numbers::opinion::in_unit holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::an_opinion_adds_to_one_and_expects_a_rate" at "452d15";
+review numbers::fused::clean_rate holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::an_opinion_adds_to_one_and_expects_a_rate" at "f5da3e";
+review numbers::times::in_unit holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::a_product_stays_an_opinion" at "ae3c72";
+review blame::order from (blame::kind::in_order, blame::order_runs, blame::trusted_runs) holds by "agent:anthropic/opus-5.6/sweep" at "001e8b";
+review blame::kind::in_order holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_kind" at "6ebd57";

@@ -867,6 +867,7 @@ fn items(model: &Model, ties: &[Tie]) -> Vec<Path> {
         let here = Path::to(&[&part.name]);
         items.extend(part.requires.iter().map(|q| here.then(&q.name)));
         items.extend(part.ensures.iter().map(|e| here.then(&e.name)));
+        items.extend(part.claims.iter().map(|c| here.then(&c.name)));
         for r in &part.records {
             let at = here.then(&r.name);
             items.extend(r.claims.iter().map(|c| at.then(&c.name)));

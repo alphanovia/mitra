@@ -242,3 +242,59 @@ subject calc {
     let listed: BTreeSet<String> = listed.map(|e| e.code.to_string()).collect();
     assert_eq!(given, listed);
 }
+
+/// What blame says to drop is dropped, and the rest explained again:
+/// nothing is contradicted, and one suspect fewer leaves something that
+/// is. On every store of up to four runs, right or wrong, by two tests at
+/// two inputs, of a function said by claims and of one with a body. The
+/// diagnoses of runs alone: a rule or a tie is no line of
+/// evidence to take out.
+#[test]
+fn what_a_diagnosis_drops_clears_every_contradiction() {
+    let body = "subject calc { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; } }";
+    let body = mitra_lang::store::tied(&parse(body).unwrap(), "tie calc::div at \"src/lib.rs/div\";").unwrap().0;
+    for model in [div(), body] {
+        drops_clear(&model);
+    }
+}
+
+fn drops_clear(model: &Model) {
+    let contradicted = |runs: &[Measurement]| {
+        let ledger = Ledger { measurements: runs.to_vec(), ..Ledger::default() };
+        let e = explained(model, &ledger);
+        e.verdicts.iter().any(|v| matches!(v.verdict, explain::Verdict::Contradicted { .. }))
+    };
+    let mut pool = vec![];
+    for (a, b, right) in [(6, 2, 3), (9, 3, 3)] {
+        for by in ["test:a", "test:b"] {
+            for q in [right, right + 1] {
+                pool.push(Measurement { by: by.to_string(), ..divided(a, b, q) });
+            }
+        }
+    }
+    let mut read = 0;
+    for set in 1u32..1 << pool.len() {
+        if set.count_ones() > 4 {
+            continue;
+        }
+        let runs: Vec<Measurement> = (0..pool.len()).filter(|k| set >> k & 1 == 1).map(|k| pool[k].clone()).collect();
+        let ledger = Ledger { measurements: runs.clone(), ..Ledger::default() };
+        let b = blame(model, &explained(model, &ledger), &Settings { diagnoses: 100, ..Settings::default() });
+        assert!(b.complete);
+        assert_eq!(b.diagnoses.is_empty(), !contradicted(&runs), "{runs:?}");
+        for d in &b.diagnoses {
+            let dropped: Option<Vec<usize>> = d.suspects.iter().map(|s| if let Suspect::Measurement(i) = s { Some(*i) } else { None }).collect();
+            let Some(dropped) = dropped else { continue };
+            let left = |but: Option<usize>| -> Vec<Measurement> {
+                let out = |i: &usize| dropped.contains(i) && Some(*i) != but;
+                (0..runs.len()).filter(|i| !out(i)).map(|i| runs[i].clone()).collect()
+            };
+            assert!(!contradicted(&left(None)), "{runs:?}\n{dropped:?} is not enough");
+            for i in &dropped {
+                assert!(contradicted(&left(Some(*i))), "{runs:?}\n{dropped:?} without {i} is enough");
+            }
+            read += 1;
+        }
+    }
+    assert!(read > 100, "{read}");
+}
