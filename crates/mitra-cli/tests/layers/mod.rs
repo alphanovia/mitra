@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 fn text(v: &Value) -> &str {
     match v {
@@ -398,6 +398,9 @@ pub fn cargo_prints(a: &[Value]) -> Value {
 /// What a test prints with the asserts of the mitra crate, built and run
 /// by cargo: its lines for Mitra, then how it ended.
 pub fn asserts(a: &[Value]) -> Value {
+    // One at a time: they build in one folder, as one crate.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let files = [
         a_file("Cargo.toml", format!("[package]\nname = \"asserts\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dev-dependencies]\nmitra = {{ package = \"mitra-rust-test\", path = \"{root}/rust/mitra-rust-test\" }}\n\n[workspace]\n")),

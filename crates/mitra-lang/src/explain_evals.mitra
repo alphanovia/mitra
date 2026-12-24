@@ -292,4 +292,23 @@ subject explain {
             then got == want;
         }
     }
+
+    evals worlds_scenarios {
+        live Mitra;
+
+        test worlds_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Two worlds, two points, each by its own value.
+            ([("m.mitra", "environment Sun { fn light() -> w: 0..=9; } subject Stone { fn heat(m: 0..=9) -> h: integer { m * Sun::light() } where { claim up: h >= 0; } }"), ("s.mitra", "tie Sun::light at \"src/lib.rs/light\"; tie Stone::heat at \"src/lib.rs/heat\"; measure given Sun::light() -> 2 when Stone::heat(5) then 10 by \"test:a\"; measure given Sun::light() -> 3 when Stone::heat(5) then 15 by \"test:b\";"), ("src/lib.rs", "fn heat() {}\nfn light() {}\n")], "explain m.mitra --no-test --code src --store s.mitra", "explained    correct(Stone::heat, (5) given Sun::light() -> ", 2),
+            // One world wrong is wrong at its point, and there only.
+            ([("m.mitra", "environment Sun { fn light() -> w: 0..=9; } subject Stone { fn heat(m: 0..=9) -> h: integer { m * Sun::light() } where { claim up: h >= 0; } }"), ("s.mitra", "tie Sun::light at \"src/lib.rs/light\"; tie Stone::heat at \"src/lib.rs/heat\"; measure given Sun::light() -> 2 when Stone::heat(5) then 11 by \"test:a\"; measure given Sun::light() -> 3 when Stone::heat(5) then 15 by \"test:b\";"), ("src/lib.rs", "fn heat() {}\nfn light() {}\n")], "explain m.mitra --no-test --code src --store s.mitra", "contradicted correct(Stone::heat, (5) given Sun::light() -> 2)", 1),
+            ([("m.mitra", "environment Sun { fn light() -> w: 0..=9; } subject Stone { fn heat(m: 0..=9) -> h: integer { m * Sun::light() } where { claim up: h >= 0; } }"), ("s.mitra", "tie Sun::light at \"src/lib.rs/light\"; tie Stone::heat at \"src/lib.rs/heat\"; measure given Sun::light() -> 2 when Stone::heat(5) then 11 by \"test:a\"; measure given Sun::light() -> 3 when Stone::heat(5) then 15 by \"test:b\";"), ("src/lib.rs", "fn heat() {}\nfn light() {}\n")], "explain m.mitra --no-test --code src --store s.mitra", "explained    correct(Stone::heat, (5) given Sun::light() -> 3)", 1),
+            // Every input seen shows an all; every input seen in one world does not, and one wrong there is a witness against it.
+            ([("m.mitra", "environment Sun { fn light() -> w: 0..=9; } subject Stone { use Sun::light; fn heat(m: integer) -> h: integer { m } where { claim up: 0 <= m * m; rule r: heat::up |- all x in (m: 0..2): correct(heat, x); } }"), ("s.mitra", "tie Sun::light at \"src/lib.rs/light\"; tie Stone::heat at \"src/lib.rs/heat\"; measure Stone::heat (0) -> 0 by \"test:a\"; measure Stone::heat (1) -> 1 by \"test:a\";"), ("src/lib.rs", "fn heat() {}\nfn light() {}\n")], "explain m.mitra --no-test --code src --store s.mitra", "explained    all x in (m: 0..2): correct(Stone::heat, x) 0.", 1),
+            ([("m.mitra", "environment Sun { fn light() -> w: 0..=9; } subject Stone { use Sun::light; fn heat(m: integer) -> h: integer { m * light() } where { claim up: 0 <= m * m; rule r: heat::up |- all x in (m: 0..2): correct(heat, x); } }"), ("s.mitra", "tie Sun::light at \"src/lib.rs/light\"; tie Stone::heat at \"src/lib.rs/heat\"; measure given Sun::light() -> 2 when Stone::heat(0) then 0 by \"test:a\"; measure given Sun::light() -> 2 when Stone::heat(1) then 2 by \"test:a\";"), ("src/lib.rs", "fn heat() {}\nfn light() {}\n")], "explain m.mitra --no-test --code src --store s.mitra", "unsupported  all x in (m: 0..2): correct(Stone::heat, x) 0.", 1),
+            ([("m.mitra", "environment Sun { fn light() -> w: 0..=9; } subject Stone { use Sun::light; fn heat(m: integer) -> h: integer { m * light() } where { claim up: 0 <= m * m; rule r: heat::up |- all x in (m: 0..2): correct(heat, x); } }"), ("s.mitra", "tie Sun::light at \"src/lib.rs/light\"; tie Stone::heat at \"src/lib.rs/heat\"; measure given Sun::light() -> 2 when Stone::heat(0) then 0 by \"test:a\"; measure given Sun::light() -> 2 when Stone::heat(1) then 3 by \"test:a\";"), ("src/lib.rs", "fn heat() {}\nfn light() {}\n")], "explain m.mitra --no-test --code src --store s.mitra", "contradicted all x in (m: 0..2): correct(Stone::heat, x) 0.", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
 }

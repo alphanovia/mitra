@@ -793,3 +793,117 @@ fn exact_cases_runs() {
 fn generic_claims_runs() {
     play("model::generic_claims_runs", "says", says);
 }
+
+// mitra: implements settings::nothing_unread_runs
+#[test]
+fn nothing_unread_runs() {
+    play("settings::nothing_unread_runs", "says", says);
+}
+
+// mitra: implements settings::sections_runs
+#[test]
+fn sections_runs() {
+    play("settings::sections_runs", "says", says);
+}
+
+// mitra: implements parse::deep_runs
+#[test]
+fn deep_runs() {
+    play("parse::deep_runs", "says", says);
+}
+
+// mitra: implements parse::usable_runs
+#[test]
+fn usable_runs() {
+    play("parse::usable_runs", "says", says);
+}
+
+// mitra: implements evidence::no_test_reviews_runs
+#[test]
+fn no_test_reviews_runs() {
+    play("evidence::no_test_reviews_runs", "says", says);
+}
+
+// mitra: implements simulation::one_value_runs
+#[test]
+fn simulation_one_value_runs() {
+    play("simulation::one_value_runs", "says", says);
+}
+
+// mitra: implements reader::rows_read_runs
+#[test]
+fn rows_read_runs() {
+    play("reader::rows_read_runs", "says", says);
+}
+
+// mitra: implements reader::givens_read_runs
+#[test]
+fn givens_read_runs() {
+    play("reader::givens_read_runs", "says", says);
+}
+
+// mitra: implements reader::seeing_runs
+#[test]
+fn seeing_runs() {
+    play("reader::seeing_runs", "says", says);
+}
+
+// mitra: implements reader::stopped_runs
+#[test]
+fn stopped_runs() {
+    play("reader::stopped_runs", "says", says);
+}
+
+// mitra: implements reader::unread_runs
+#[test]
+fn unread_runs() {
+    play("reader::unread_runs", "says", says);
+}
+
+// mitra: implements reader::every_test_runs
+#[test]
+fn every_test_runs() {
+    play("reader::every_test_runs", "says", says);
+}
+
+// mitra: implements reader::shapes_runs
+#[test]
+fn shapes_runs() {
+    play("reader::shapes_runs", "says", says);
+}
+
+// mitra: implements judgement::set_definitions_runs
+#[test]
+fn set_definitions_runs() {
+    play("judgement::set_definitions_runs", "says", says);
+}
+
+// mitra: implements explain::worlds_runs
+#[test]
+fn worlds_runs() {
+    play("explain::worlds_runs", "says", says);
+}
+
+// mitra: implements checks::prints_rows_runs
+#[test]
+fn prints_rows_runs() {
+    play("checks::prints_rows_runs", "asserts", asserts);
+}
+
+// mitra: implements checks::prints_givens_runs
+#[test]
+fn prints_givens_runs() {
+    play("checks::prints_givens_runs", "asserts", asserts);
+}
+
+// mitra: implements checks::observed_runs
+#[test]
+fn observed_runs() {
+    play("checks::observed_runs", "asserts", asserts);
+}
+
+// mitra: implements num::exact_runs
+#[test]
+fn exact_runs() {
+    play("num::exact_runs", "simulation_gives", simulation_gives);
+}

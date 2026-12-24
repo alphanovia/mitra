@@ -20,6 +20,8 @@ subject settings {
     // language's own).
     subject record Toolchain { language: [~char], build: [[~char]], test: [[~char]], checks: [[[~char]]], format: [[~char]], system: [[~char]], prove: [[~char]], stack: u64 }
     fn read(text: [~char]) -> s: Settings;
-    ensure sections: "mitra.toml gives each layer's settings a section by the code's names, one `[budget]` for agree and explain, parse's depth twice budget's when not said, the toolchain of the project's language the commands generate, explain and blame run; an empty file changes nothing";
-    ensure nothing_unread: "a section, a key or a value Mitra does not take is P015 where it is: a count a whole number, a weight written with its point, no number made another";
+    ensure sections: "mitra.toml gives each layer's settings a section by the code's names, one `[budget]` for agree and explain, parse's depth twice budget's when not said, the toolchain of the project's language the commands generate, explain and blame run; an empty file changes nothing"
+        from (sections_runs);
+    ensure nothing_unread: "a section, a key or a value Mitra does not take is P015 where it is: a count a whole number, a weight written with its point, no number made another"
+        from (nothing_unread_runs);
 }

@@ -27,4 +27,48 @@ subject checks {
             then said == want;
         }
     }
+
+    evals prints_rows_scenarios {
+        live Mitra;
+
+        test prints_rows_runs for (items: [~char], body: [~char], want: [[~char]]) in [
+            // What the call gave, whether it is what is wanted or not: printed, then asserted.
+            ("fn add(a: i64, b: i64) -> i64 { a + b } mod geo { pub fn half(a: i64) -> Option<i64> { if a % 2 == 0 { Some(a / 2) } else { None } } } fn never(_n: i64) -> i64 { panic!(\"called\") } ", "mitra::check_eq!(add(1, 2), 3); mitra::check_eq!(geo::half(4), Some(2));", ["row add (1, 2) -> 3", "row geo::half (4) -> Some(2)", "passed"]),
+            ("fn add(a: i64, b: i64) -> i64 { a + b } mod geo { pub fn half(a: i64) -> Option<i64> { if a % 2 == 0 { Some(a / 2) } else { None } } } fn never(_n: i64) -> i64 { panic!(\"called\") } ", "mitra::check_eq!(add(1, 2), 4);", ["row add (1, 2) -> 3", "assertion `left == right` failed: mitra: row add (1, 2) -> 3"]),
+            ("fn add(a: i64, b: i64) -> i64 { a + b } mod geo { pub fn half(a: i64) -> Option<i64> { if a % 2 == 0 { Some(a / 2) } else { None } } } fn never(_n: i64) -> i64 { panic!(\"called\") } fn even(n: i64) -> bool { n % 2 == 0 } ", "mitra::check!(even(4)); mitra::check!(even(3));", ["row even (4) -> true", "row even (3) -> false", "assertion failed: mitra: row even (3) -> false"])
+        ] {
+            when let said = Mitra::asserts(items, body);
+            then said == want;
+        }
+    }
+
+    evals prints_givens_scenarios {
+        live Mitra;
+
+        test prints_givens_runs for (items: [~char], body: [~char], want: [[~char]]) in [
+            // Printed, and given back; the function, which would panic, is not called.
+            ("fn add(a: i64, b: i64) -> i64 { a + b } mod geo { pub fn half(a: i64) -> Option<i64> { if a % 2 == 0 { Some(a / 2) } else { None } } } fn never(_n: i64) -> i64 { panic!(\"called\") } ", "let n = mitra::given!(never(3), 7); std::assert_eq!(n, 7);", ["given never (3) -> 7", "passed"]),
+            // Before the row it is the world of.
+            ("fn add(a: i64, b: i64) -> i64 { a + b } mod geo { pub fn half(a: i64) -> Option<i64> { if a % 2 == 0 { Some(a / 2) } else { None } } } fn never(_n: i64) -> i64 { panic!(\"called\") } ", "let n = mitra::given!(never(3), 7); mitra::check_eq!(add(n, 1), 8);", ["given never (3) -> 7", "row add (7, 1) -> 8", "passed"])
+        ] {
+            when let said = Mitra::asserts(items, body);
+            then said == want;
+        }
+    }
+
+    evals observed_scenarios {
+        live Mitra;
+
+        test observed_runs for (items: [~char], body: [~char], want: [[~char]]) in [
+            // Numbers, truths, a char and texts, nothing.
+            ("#[derive(Clone, Debug, PartialEq, mitra::Observe)] struct P { x: i64, on: bool } #[derive(Clone, Debug, PartialEq, mitra::Observe)] struct Id(u8, bool); #[derive(Clone, Debug, PartialEq, mitra::Observe)] enum S { Dot, Line(P, i8), Arc { turn: i64 } } fn same<T>(t: T) -> T { t } ", "mitra::check_eq!(same((-3i64, 200u8, true)), (-3, 200, true)); mitra::check_eq!(same('c'), 'c'); mitra::check_eq!(same(\"a\\\"b\".to_string()), \"a\\\"b\"); mitra::check_eq!(same(()), ());", ["row same ((-3, 200, true)) -> (-3, 200, true)", "row same ('c') -> 'c'", "row same (\"a\\\"b\") -> \"a\\\"b\"", "row same (()) -> ()", "passed"]),
+            // Sequences, Some and None, Ok and Err, tuples.
+            ("#[derive(Clone, Debug, PartialEq, mitra::Observe)] struct P { x: i64, on: bool } #[derive(Clone, Debug, PartialEq, mitra::Observe)] struct Id(u8, bool); #[derive(Clone, Debug, PartialEq, mitra::Observe)] enum S { Dot, Line(P, i8), Arc { turn: i64 } } fn same<T>(t: T) -> T { t } ", "mitra::check_eq!(same(vec![Some(1), None]), vec![Some(1), None]); mitra::check_eq!(same(Ok::<i64, String>(3)), Ok(3)); mitra::check_eq!(same(Err::<i64, bool>(false)), Err(false)); mitra::check_eq!(same((1, (2, true))), (1, (2, true)));", ["row same ([Some(1), None]) -> [Some(1), None]", "row same (Ok(3)) -> Ok(3)", "row same (Err(false)) -> Err(false)", "row same ((1, (2, true))) -> (1, (2, true))", "passed"]),
+            // Records by name and fields, or values in order; variants by name and values.
+            ("#[derive(Clone, Debug, PartialEq, mitra::Observe)] struct P { x: i64, on: bool } #[derive(Clone, Debug, PartialEq, mitra::Observe)] struct Id(u8, bool); #[derive(Clone, Debug, PartialEq, mitra::Observe)] enum S { Dot, Line(P, i8), Arc { turn: i64 } } fn same<T>(t: T) -> T { t } ", "mitra::check_eq!(same(P { x: 1, on: false }), P { x: 1, on: false }); mitra::check_eq!(same(Id(5, true)), Id(5, true)); mitra::check_eq!(same(S::Dot), S::Dot); mitra::check_eq!(same(S::Line(P { x: 0, on: true }, -1)), S::Line(P { x: 0, on: true }, -1)); mitra::check_eq!(same(S::Arc { turn: 2 }), S::Arc { turn: 2 });", ["row same (P { x: 1, on: false }) -> P { x: 1, on: false }", "row same (Id(5, true)) -> Id(5, true)", "row same (S::Dot) -> S::Dot", "row same (S::Line(P { x: 0, on: true }, -1)) -> S::Line(P { x: 0, on: true }, -1)", "row same (S::Arc { turn: 2 }) -> S::Arc { turn: 2 }", "passed"])
+        ] {
+            when let said = Mitra::asserts(items, body);
+            then said == want;
+        }
+    }
 }

@@ -27,7 +27,7 @@ subject reader {
     require printed: checks::prints_rows;
     require listed: cargo::binaries;
     ensure rows_read: "each `mitra: row` printed under a test's output is a measurement by that test, of the model's function tied to the Rust path; a row it cannot read or place is R001, one through no tie R007"
-        from (printed, listed, ties_read);
+        from (printed, listed, ties_read, rows_read_runs);
     // Tests already written, with `use mitra::assert_eq;` in their module:
     // they call many functions the model says nothing of, so a call is read
     // by the whole path Rust resolved, never by its last name.
@@ -37,17 +37,17 @@ subject reader {
         from (failures_first_runs);
     require given_printed: checks::prints_givens;
     ensure givens_read: "the `mitra: given` lines a test printed since its last row are the world of its next row, `measure given … when f(a) then v`; a given no row of its test follows is R014"
-        from (given_printed, rows_read);
+        from (given_printed, rows_read, givens_read_runs);
     ensure seeing: "a review seeing tests is kept only where the report says each passed; otherwise R008 says which, and why"
-        from (report, listed);
-    ensure stopped: "a test binary that began and gave no result is R009" from (listed);
+        from (report, listed, seeing_runs);
+    ensure stopped: "a test binary that began and gave no result is R009" from (listed, stopped_runs);
     require kinds: cargo::kinds;
     ensure every_test: "every test the report gives counts, of any kind and place: a unit test is the run of its own crate and module, a doc test is named as the report names it"
-        from (report, kinds);
+        from (report, kinds, every_test_runs);
     ensure unread: "a test line the reader cannot read, or a binary whose `test result:` counts more tests than it read, is R010"
-        from (kinds);
+        from (kinds, unread_runs);
     ensure shapes: "a record or enum tied to a Rust struct or enum is checked field by field and variant by variant: a field on one side only is R011 (none past `..`), a Rust type holding values the model's does not R012, a form with no Mitra form yet R013; each tie checked is reviewed by `machine:mitra/reader`"
-        from (ties_read);
+        from (ties_read, shapes_runs);
     ensure store_ties: "a tie the store writes, `tie a::b at \"place\";`, is read before the rest of the store; one of no part, record, enum or function of the model, or at a Rust file no code read holds or a path that file has no item at, is R015 and is not read"
         from (store_ties_runs);
     ensure ties_view: "`mitra ties` counts the model's records, enums and functions tied to the code, and the code's items tied to the model, public ones or with `--all` every one, never a test's, and lists what is untied each way and each tie to nothing"

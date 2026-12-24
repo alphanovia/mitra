@@ -210,4 +210,121 @@ subject reader {
             then got == want;
         }
     }
+
+    evals rows_read_scenarios {
+        live Mitra;
+
+        test rows_read_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Each row, of the function tied; two of one test are two.
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer where { claim small: b < 1 || q <= a; } fn half(a: integer) -> h: integer; } environment Sun { fn light() -> w: integer; }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n// mitra: implements calc::half\npub fn half(a: u32) -> u32 { a / 2 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: row shop::div (6, 2) -> 3\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "evidence: 1 measurements", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer where { claim small: b < 1 || q <= a; } fn half(a: integer) -> h: integer; } environment Sun { fn light() -> w: integer; }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n// mitra: implements calc::half\npub fn half(a: u32) -> u32 { a / 2 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: row shop::div (6, 2) -> 3\nmitra: row shop::half (6) -> 3\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "evidence: 2 measurements", 1),
+            // By the test that printed it.
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer where { claim small: b < 1 || q <= a; } fn half(a: integer) -> h: integer; } environment Sun { fn light() -> w: integer; }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n// mitra: implements calc::half\npub fn half(a: u32) -> u32 { a / 2 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: row shop::div (6, 2) -> 3\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "explained    correct(calc::div, (6, 2))", 1),
+            // One it cannot read, one of no such inputs, one through no tie.
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer where { claim small: b < 1 || q <= a; } fn half(a: integer) -> h: integer; } environment Sun { fn light() -> w: integer; }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n// mitra: implements calc::half\npub fn half(a: u32) -> u32 { a / 2 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: row shop::div 6 2 3\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R001]", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer where { claim small: b < 1 || q <= a; } fn half(a: integer) -> h: integer; } environment Sun { fn light() -> w: integer; }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n// mitra: implements calc::half\npub fn half(a: u32) -> u32 { a / 2 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: row shop::div (6) -> 3\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "evidence: 0 measurements", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer where { claim small: b < 1 || q <= a; } fn half(a: integer) -> h: integer; } environment Sun { fn light() -> w: integer; }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n// mitra: implements calc::half\npub fn half(a: u32) -> u32 { a / 2 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: row shop::mul (6, 2) -> 12\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R007]", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals givens_read_scenarios {
+        live Mitra;
+
+        test givens_read_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // The world of the next row, and of it alone; the last with no row.
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer where { claim small: b < 1 || q <= a; } fn half(a: integer) -> h: integer { a * Sun::light() } where { claim c: true; } } environment Sun { fn light() -> w: integer; }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n// mitra: implements calc::half\npub fn half(a: u32) -> u32 { a / 2 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: given Sun::light () -> 2\nmitra: row shop::half (6) -> 12\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "evidence: 1 measurements", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer where { claim small: b < 1 || q <= a; } fn half(a: integer) -> h: integer { a * Sun::light() } where { claim c: true; } } environment Sun { fn light() -> w: integer; }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n// mitra: implements calc::half\npub fn half(a: u32) -> u32 { a / 2 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: given Sun::light () -> 2\nmitra: row shop::half (6) -> 12\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "R014", 0),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer where { claim small: b < 1 || q <= a; } fn half(a: integer) -> h: integer { a * Sun::light() } where { claim c: true; } } environment Sun { fn light() -> w: integer; }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n// mitra: implements calc::half\npub fn half(a: u32) -> u32 { a / 2 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: given Sun::light () -> 2\nmitra: row shop::half (6) -> 12\nmitra: given Sun::light () -> 3\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R014]", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer where { claim small: b < 1 || q <= a; } fn half(a: integer) -> h: integer { a * Sun::light() } where { claim c: true; } } environment Sun { fn light() -> w: integer; }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n// mitra: implements calc::half\npub fn half(a: u32) -> u32 { a / 2 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: row shop::half (6) -> 12\nmitra: given Sun::light () -> 3\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R014]", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals seeing_scenarios {
+        live Mitra;
+
+        test seeing_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Kept where each passed; not where one failed, was ignored or did not run.
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"), ("s.mitra", "review calc::div holds by \"human:a\" seeing \"test:t\";")], "explain m.mitra --code src --report report.txt --store s.mitra", "evidence: 0 measurements, 1 reviews", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... FAILED\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"), ("s.mitra", "review calc::div holds by \"human:a\" seeing \"test:t\";")], "explain m.mitra --code src --report report.txt --store s.mitra", "finding[R008]: the test `t` failed", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ignored\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"), ("s.mitra", "review calc::div holds by \"human:a\" seeing \"test:t\";")], "explain m.mitra --code src --report report.txt --store s.mitra", "finding[R008]: the test `t` was ignored", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"), ("s.mitra", "review calc::div holds by \"human:a\" seeing \"test:u\";")], "explain m.mitra --code src --report report.txt --store s.mitra", "finding[R008]: the test `u` is not in the report", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"), ("s.mitra", "review calc::div holds by \"human:a\" seeing \"test:t\", \"test:u\";")], "explain m.mitra --code src --report report.txt --store s.mitra", "evidence: 0 measurements, 0 reviews", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals stopped_scenarios {
+        live Mitra;
+
+        test stopped_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Begun, with no result: at the end, or before the next one begins.
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n")], "explain m.mitra --code src --report report.txt", "finding[R009]", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n     Running tests/it.rs (target/debug/deps/it-3c4d)\ntest u ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R009]", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n     Running tests/it.rs (target/debug/deps/it-3c4d)\ntest u ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R009]", 0)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals unread_scenarios {
+        live Mitra;
+
+        test unread_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // A line of no outcome; fewer than are counted; a slow test's notice is no test.
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... odd\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R010]: `test t ... odd`", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "ran 3 tests and Mitra read 1", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t has been running for over 60 seconds\ntest t ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R010]", 0)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals every_test_scenarios {
+        live Mitra;
+
+        test every_test_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // A unit test of its crate and module; one of the same name elsewhere is not its run.
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\nmod m {\n// mitra: measures calc::div (6, 2) -> 3\n#[test]\nfn t() {}\n}\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest m::t ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "evidence: 1 measurements", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\nmod m {\n// mitra: measures calc::div (6, 2) -> 3\n#[test]\nfn t() {}\n}\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest n::t ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "evidence: 0 measurements", 1),
+            // A doc test, and one of tests/, by the names the report gives.
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "   Doc-tests shop\ntest src/lib.rs - div (line 3) ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"), ("s.mitra", "review calc::div holds by \"human:a\" seeing \"test:src/lib.rs - div (line 3)\";")], "explain m.mitra --code src --report report.txt --store s.mitra", "1 reviews", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running tests/it.rs (target/debug/deps/it-3c4d)\ntest u ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"), ("s.mitra", "review calc::div holds by \"human:a\" seeing \"test:tests/it.rs::u\";")], "explain m.mitra --code src --report report.txt --store s.mitra", "1 reviews", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals shapes_scenarios {
+        live Mitra;
+
+        test shapes_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Alike, in any order: nothing to say, and Mitra's own voice reviews the tie.
+            ([("m.mitra", "subject record P { x: integer, on: bool } subject record Q { x: integer, .. } subject enum L { Up, Down(integer) }"), ("src/lib.rs", "// mitra: implements P\nstruct P { x: i64, on: bool }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R01", 0),
+            ([("m.mitra", "subject record P { x: integer, on: bool } subject record Q { x: integer, .. } subject enum L { Up, Down(integer) }"), ("src/lib.rs", "// mitra: implements P\nstruct P { on: bool, x: i64 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "explained    P at src/lib.rs/P", 1),
+            // A field or a variant on one side; past `..`, any.
+            ([("m.mitra", "subject record P { x: integer, on: bool } subject record Q { x: integer, .. } subject enum L { Up, Down(integer) }"), ("src/lib.rs", "// mitra: implements P\nstruct P { x: i64 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R011]", 1),
+            ([("m.mitra", "subject record P { x: integer, on: bool } subject record Q { x: integer, .. } subject enum L { Up, Down(integer) }"), ("src/lib.rs", "// mitra: implements P\nstruct P { x: i64, on: bool, y: u8 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R011]", 1),
+            ([("m.mitra", "subject record P { x: integer, on: bool } subject record Q { x: integer, .. } subject enum L { Up, Down(integer) }"), ("src/lib.rs", "// mitra: implements Q\nstruct Q { x: i64, y: u8 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R011]", 0),
+            ([("m.mitra", "subject record P { x: integer, on: bool } subject record Q { x: integer, .. } subject enum L { Up, Down(integer) }"), ("src/lib.rs", "// mitra: implements L\nenum L { Up, Down(i64), Left }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R011]", 1),
+            // Another value; a form with none in Mitra.
+            ([("m.mitra", "subject record P { x: integer, on: bool } subject record Q { x: integer, .. } subject enum L { Up, Down(integer) }"), ("src/lib.rs", "// mitra: implements P\nstruct P { x: i64, on: i64 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R012]", 1),
+            ([("m.mitra", "subject record P { x: integer, on: bool } subject record Q { x: integer, .. } subject enum L { Up, Down(integer) }"), ("src/lib.rs", "// mitra: implements L\nenum L { Up, Down(bool) }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R012]", 1),
+            ([("m.mitra", "subject record P { x: integer, on: bool } subject record Q { x: integer, .. } subject enum L { Up, Down(integer) }"), ("src/lib.rs", "// mitra: implements P\nstruct P { x: f64, on: bool }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "finding[R013]", 1),
+            ([("m.mitra", "subject record P { x: integer, on: bool } subject record Q { x: integer, .. } subject enum L { Up, Down(integer) }"), ("src/lib.rs", "// mitra: implements P\nstruct P { x: i64 }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "contradicted P at src/lib.rs/P", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
 }

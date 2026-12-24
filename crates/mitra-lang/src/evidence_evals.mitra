@@ -24,4 +24,19 @@ subject evidence {
             then got == want;
         }
     }
+
+    evals no_test_reviews_scenarios {
+        live Mitra;
+
+        test no_test_reviews_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // A test, whatever it reviews; a person, and one seeing the test.
+            ([("m.mitra", "subject A { fn f(x: integer) -> y: integer { x } where { claim c: y == x; } ensure e: \"e\" from (f::c); }"), ("s.mitra", "review A::f::c holds by \"test:it\";")], "explain m.mitra --no-test --store s.mitra", "error[V007]: `test:it` is a test, and a test is no reviewer", 1),
+            ([("m.mitra", "subject A { fn f(x: integer) -> y: integer { x } where { claim c: y == x; } ensure e: \"e\" from (f::c); }"), ("s.mitra", "review A::e from holds by \"test:it\";")], "explain m.mitra --no-test --store s.mitra", "error[V007]", 1),
+            ([("m.mitra", "subject A { fn f(x: integer) -> y: integer { x } where { claim c: y == x; } ensure e: \"e\" from (f::c); }"), ("s.mitra", "review A::f::c holds by \"human:a\";")], "explain m.mitra --no-test --store s.mitra", "error[V007]", 0),
+            ([("m.mitra", "subject A { fn f(x: integer) -> y: integer { x } where { claim c: y == x; } ensure e: \"e\" from (f::c); }"), ("s.mitra", "review A::f::c holds by \"human:a\" seeing \"test:it\";")], "explain m.mitra --no-test --store s.mitra", "error[V007]", 0)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
 }

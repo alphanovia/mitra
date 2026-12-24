@@ -38,7 +38,8 @@
 
 environment num {
     // num-rational's BigRational, which simulation's Rational wraps.
-    ensure exact: "BigRational adds, subtracts, multiplies and divides exactly";
+    ensure exact: "BigRational adds, subtracts, multiplies and divides exactly"
+        from (exact_runs);
 }
 
 subject record Rational;
@@ -107,7 +108,8 @@ subject simulation {
     };
     ensure ranges_sound: "every value Exact gives lies in the bounds Ranges gives"
         from (sound, exact_numbers, trees, ranges_sound_runs);
-    ensure one_value: "Calls::with refuses a function two of whose rows at one point give different values";
+    ensure one_value: "Calls::with refuses a function two of whose rows at one point give different values"
+        from (one_value_runs);
     ensure given_first: "a call reads the body; with none, what the reading was given at its point, else the row there; with neither, it has no value and names the call"
         from (given_first_runs);
     fn budget_defaults() -> b: Budget {

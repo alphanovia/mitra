@@ -2,9 +2,12 @@
 // the dogfood through `use checks from "rust/mitra-rust-test/src"`.
 
 subject checks {
-    ensure prints_rows: "`check_eq!(f(a, b), want)` and `check!(f(a, b))` print `mitra: row f (a, b) -> got` before they assert";
-    ensure prints_givens: "`given!(f(a), v)` prints `mitra: given f (a) -> v` and gives `v` back; `f` is never called";
-    ensure observed: "`Observe` writes a value as Mitra writes it: numbers, truths, chars and texts, sequences, Some and None, Ok and Err, tuples of two and up, records by name and fields, variants by name and values";
+    ensure prints_rows: "`check_eq!(f(a, b), want)` and `check!(f(a, b))` print `mitra: row f (a, b) -> got` before they assert"
+        from (prints_rows_runs);
+    ensure prints_givens: "`given!(f(a), v)` prints `mitra: given f (a) -> v` and gives `v` back; `f` is never called"
+        from (prints_givens_runs);
+    ensure observed: "`Observe` writes a value as Mitra writes it: numbers, truths, chars and texts, sequences, Some and None, Ok and Err, tuples of two and up, records by name and fields, variants by name and values"
+        from (observed_runs);
     // The tests a project already has: one `use` in their module, and no
     // assert to write again.
     ensure asserts_alike: "with `use mitra::{assert, assert_eq};` a test passes, fails and says what it said before, and each call it asserts on is printed, by the path Rust resolved, before it asserts"

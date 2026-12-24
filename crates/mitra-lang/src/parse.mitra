@@ -15,7 +15,8 @@ subject parse {
         from (first_error_runs);
     ensure files: "a part used and not declared is read from every file of the one folder of the project that declares it, Mitra's standard model the folder `std` in the binary; `from` chooses that folder, by the end of its path or of a file's in it, by whole names; one found nowhere is P010, one two folders declare P014, at the use"
         from (files_runs);
-    ensure usable: "a proof's text writes only operations that give an opinion: `state(…)` and `&&` on states are no text";
+    ensure usable: "a proof's text writes only operations that give an opinion: `state(…)` and `&&` on states are no text"
+        from (usable_runs);
     ensure parts: "a part given twice is one part, merged, and P012 when the kinds differ; `x.f(a)` calls the method `f` of x's part, P013 when it has none"
         from (parts_runs);
     // Name lookup (review semantics-in-code, row 10; D2, D3, D4, M028,
@@ -24,7 +25,8 @@ subject parse {
         from (lookup_runs);
     ensure calls: "a call by a name alone is of the part's own function, else of the one function by that name its uses read; with none or several, it names no function"
         from (calls_runs);
-    ensure deep: "a text nested deeper than `parse::Settings::depth` levels is P011, at the place the parser stopped, never a crash";
+    ensure deep: "a text nested deeper than `parse::Settings::depth` levels is P011, at the place the parser stopped, never a crash"
+        from (deep_runs);
     ensure exhaustive: "a match takes the first of its arms whose pattern fits; a pattern may hold patterns, at any depth, as in Rust; a case no arm fits is refused, shown as a pattern, and so is an arm no case reaches (P006); a value whose type nothing around it tells is P009, never a guess"
         from (exhaustive_runs);
     // Rust's rule, with Rust's prelude (the user's, 2026-12-23).

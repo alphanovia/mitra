@@ -243,7 +243,8 @@ macro_rules! __call {
     };
     (@assert (holds) $got:ident $line:ident) => {{
         let holds: bool = $got;
-        ::std::assert!(holds, "{}", $line)
+        // Not the row alone: a line `mitra: row …` would be read a second time.
+        ::std::assert!(holds, "assertion failed: {}", $line)
     }};
 }
 

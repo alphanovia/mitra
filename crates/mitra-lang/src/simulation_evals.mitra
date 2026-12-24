@@ -18,6 +18,29 @@ environment Mitra {
     fn simulation_holds_under(set: [~char], low: integer, high: integer, t: [~char], e: [~char]) -> h: bool;
 }
 
+// The numbers a model computes with are the num crate's: played through
+// an expression, on the real crate.
+environment num {
+    evals exact_scenarios {
+        live Mitra;
+
+        test exact_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // Thirds, tenths and what floats lose.
+            ("", "bool", "1.0 / 3.0 + 1.0 / 3.0 + 1.0 / 3.0 == 1.0", "true"),
+            ("", "bool", "0.1 + 0.2 == 0.3", "true"),
+            ("", "bool", "(1.0 / 3.0) * 3.0 == 1.0", "true"),
+            ("", "bool", "1.0 / 10.0 - 0.1 == 0.0", "true"),
+            // Beyond any machine number, up and down: nothing is dropped, and one that differs by the least is another.
+            ("", "bool", "(100000000000000000000000000000.0 + 0.0000000000000000000000000001) - 100000000000000000000000000000.0 == 0.0000000000000000000000000001", "true"),
+            ("", "bool", "1.0 / 4294967291.0 + 1.0 / 4294967279.0 == 8589934570.0 / (4294967291.0 * 4294967279.0)", "true"),
+            ("", "bool", "1.0 / 4294967291.0 == 1.0 / 4294967292.0", "false")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+}
+
 subject simulation {
     evals exact_right_scenarios {
         live Mitra;
@@ -285,6 +308,20 @@ subject simulation {
             ("subject c { fn f0(x: integer) -> y: integer { x } fn f1(x: integer) -> y: integer { f0(2 * x) + f0(2 * x + 1) } fn f2(x: integer) -> y: integer { f1(2 * x) + f1(2 * x + 1) } fn f3(x: integer) -> y: integer { f2(2 * x) + f2(2 * x + 1) } fn f4(x: integer) -> y: integer { f3(2 * x) + f3(2 * x + 1) } fn f5(x: integer) -> y: integer { f4(2 * x) + f4(2 * x + 1) } fn f6(x: integer) -> y: integer { f5(2 * x) + f5(2 * x + 1) } fn f7(x: integer) -> y: integer { f6(2 * x) + f6(2 * x + 1) } fn f8(x: integer) -> y: integer { f7(2 * x) + f7(2 * x + 1) } fn f9(x: integer) -> y: integer { f8(2 * x) + f8(2 * x + 1) } fn f10(x: integer) -> y: integer { f9(2 * x) + f9(2 * x + 1) } fn f11(x: integer) -> y: integer { f10(2 * x) + f10(2 * x + 1) } fn f12(x: integer) -> y: integer { f11(2 * x) + f11(2 * x + 1) } fn f13(x: integer) -> y: integer { f12(2 * x) + f12(2 * x + 1) } fn f14(x: integer) -> y: integer { f13(2 * x) + f13(2 * x + 1) } fn f15(x: integer) -> y: integer { f14(2 * x) + f14(2 * x + 1) } fn f16(x: integer) -> y: integer { f15(2 * x) + f15(2 * x + 1) } fn f17(x: integer) -> y: integer { f16(2 * x) + f16(2 * x + 1) } fn f18(x: integer) -> y: integer { f17(2 * x) + f17(2 * x + 1) } }", "integer", "if 1 < 2 { 7 } else { c::f18(0) }", "7")
         ] {
             when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+
+    evals one_value_scenarios {
+        live Mitra;
+
+        test one_value_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Two rows of one point that differ; the same twice; two points; a body reads none.
+            ([("m.mitra", "subject A { fn g(a: integer) -> n: integer where { fact (1) -> 2; fact (1) -> 3; } }")], "check m.mitra", "error[M024]", 1),
+            ([("m.mitra", "subject A { fn g(a: integer) -> n: integer where { fact (1) -> 2; fact (1) -> 2; } }")], "check m.mitra", "error[M024]", 0),
+            ([("m.mitra", "subject A { fn g(a: integer) -> n: integer where { fact (1) -> 2; fact (2) -> 3; } }")], "check m.mitra", "error[M024]", 0)
+        ] {
+            when let got = Mitra::says(files, args, what);
             then got == want;
         }
     }
