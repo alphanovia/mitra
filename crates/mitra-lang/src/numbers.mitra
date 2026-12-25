@@ -106,6 +106,9 @@ subject numbers {
                 else { if by == "assumed:link" || by == "assumed:path" || by == "assumed:judge" { link * count } else { count } },
         }
     } where {
+        claim told: match given { Some(x) => w == x * count, None => true };
+        claim unreviewed: given != None || !(by == "assumed:link" || by == "assumed:path" || by == "assumed:judge") || w == link * count;
+        claim trusted: given != None || !(by == "machine:mitra-check" || by == "machine:verus") || w == checker * count;
         fact (1000.0, 1/2, None, "machine:mitra-check", 1.0) -> 1000.0;
         fact (1000.0, 1/2, None, "machine:verus", 1.0) -> 1000.0;
         fact (1000.0, 1/2, None, "assumed:judge", 2.0) -> 1.0;
@@ -114,7 +117,7 @@ subject numbers {
     }
     // Shown by tests/numbers.rs.
     ensure weights: "a count weighs as many runs as the settings give its voice; with none given, Mitra's checker and Verus weigh `checker` runs (1,000), a link, a path or a checker's verdict no one reviewed `link` runs (0.5), any other voice 1 run"
-        from (weights_runs);
+        from (weight::told, weight::unreviewed, weight::trusted, weights_runs);
 
     // What a taking says: its proposition's opinion, all its takings
     // fused, or, taken false, that of its negation.
@@ -128,6 +131,8 @@ subject numbers {
     fn rest(saids: [Belief]) -> strength: rational {
         saids.fold(both: Belief { b: 1.0, d: 0.0, u: 0.0, a: 1.0 }) { x -> times(both, x) }.b
     } where {
+        // Certain truth takes nothing from it.
+        claim alone: saids.len() != 1 || strength == saids[0].b;
         fact ([]) -> 1.0;
         fact ([Belief { b: 1/2, d: 1/4, u: 1/4, a: 1/2 }]) -> 1/2;
     }
@@ -135,6 +140,8 @@ subject numbers {
     fn strongest(strengths: [rational]) -> s: rational {
         strengths.fold(best: 0.0) { x -> if best < x { x } else { best } }
     } where {
+        claim largest: strengths.all { x -> x <= s };
+        claim reached: s == 0.0 || strengths.any { x -> x == s };
         fact ([]) -> 0.0;
         fact ([1/3, 2/3, 1/2]) -> 2/3;
     }
@@ -157,18 +164,21 @@ subject numbers {
     // not independent, so not multiplied).
     fn doubt(doubts: [rational]) -> x: rational {
         doubts.fold(most: 0.0) { d -> if most < d { d } else { most } }
+    } where {
+        claim largest: doubts.all { d -> d <= x };
     }
     // A diagnosis's doubt: the chance every one of its mistakes was made,
     // those that make one same statement, a tie and its review, being one.
     fn diagnosis_doubt(doubts: [rational]) -> x: rational {
         doubts.fold(each: 1.0) { d -> each * d }
     } where {
+        claim alone: doubts.len() != 1 || x == doubts[0];
         fact ([1/3, 1/2]) -> 1/6;
     }
     // Shown by tests/numbers.rs: a test at one point is a third of a
     // belief; blame ranks the most doubtful diagnosis first.
     ensure from_rests: "a proposition's belief is its strongest rest for, its disbelief its strongest rest against, a rest as strong as its takings' opinions multiplied; a suspect is as doubtful as its most doubtful taking, suspects that make one statement as the most doubtful of them, a diagnosis as the product of its mistakes', and blame's diagnoses are ranked most doubtful first"
-        from (from_rests_runs);
+        from (strongest::largest, strongest::reached, rest::alone, doubt::largest, diagnosis_doubt::alone, from_rests_runs);
 
     ensure in_unit: "every number given is between 0 and 1, and belief, disbelief and uncertainty add to 1, up to floating point rounding"
         from (opinion::sums_to_one, opinion::in_unit, fused::clean_rate, times::in_unit, near);

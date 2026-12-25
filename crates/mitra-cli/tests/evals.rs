@@ -907,3 +907,15 @@ fn observed_runs() {
 fn exact_runs() {
     play("num::exact_runs", "simulation_gives", simulation_gives);
 }
+
+// mitra: implements expression::substitution_runs
+#[test]
+fn substitution_runs() {
+    play("expression::substitution_runs", "expression_writes", expression_writes);
+}
+
+// mitra: implements catalogue::documented_runs
+#[test]
+fn documented_runs() {
+    play("catalogue::documented_runs", "codes_of", codes_of);
+}

@@ -402,4 +402,88 @@ mod tests {
         }
         assert!(conflicts > 1000 && unknown > 1000, "{conflicts} {unknown}");
     }
+
+    /// The claims of `weight` in src/numbers.mitra: each kind of voice, with
+    /// a weight of its own in the settings and without.
+    #[test]
+    fn a_voice_weighs_as_the_settings_say() {
+        let kinds = [(CHECK, 700.0), (VERUS, 700.0), (LINK, 0.25), (PATH, 0.25), (SHOWS, 0.25), ("test:t", 1.0), ("human:a", 1.0), ("assumed:else", 1.0)];
+        for (by, unsaid) in kinds {
+            for count in [0u64, 1, 3, 1000] {
+                let t = Taking { prop: Prop::Named("p".into()), value: true, count, by: by.into() };
+                let mut settings = Settings { checker: 700.0, link: 0.25, ..Settings::default() };
+                // weight::trusted, weight::unreviewed
+                assert_eq!(weight(&t, &settings), unsaid * count as f64, "{by}");
+                // weight::told
+                for given in [0.0, 0.5, 9.0] {
+                    settings.voices.insert(by.into(), given);
+                    assert_eq!(weight(&t, &settings), given * count as f64, "{by}");
+                }
+            }
+        }
+    }
+
+    /// The claims of `strongest`, `rest`, `doubt` and `diagnosis_doubt` in
+    /// src/numbers.mitra, at every proposition, taking and diagnosis of
+    /// models with one rest and several, conflicts and none.
+    #[test]
+    fn numbers_are_the_strongest_and_the_most_doubtful() {
+        use crate::{blame::blame, check::check, explain::explain, parse::parse, store};
+        const NEAR: f64 = 1e-12;
+        const DIV: &str = "subject c { fn div(a: 0..=9, b: 0..=9) -> q: 0..=9 { if b == 0 { 0 } else { a / b } } where { claim least: q <= a; claim small: q <= 9; } ensure divides: \"div gives a / b rounded down\" from (div::least, div::small); ensure beside: \"div stays small\" from (div::small) | (divides); }";
+        const TIE: &str = "tie c::div at \"src/lib.rs/div\";";
+        let stores = [
+            String::new(),
+            format!("{TIE} measure c::div (6, 2) -> 3 by \"test:a\";"),
+            format!("{TIE} measure c::div (6, 2) -> 4 by \"test:a\"; measure c::div (6, 2) -> 4 by \"test:c\"; measure c::div (6, 2) -> 3 count 6 by \"test:b\"; review c::div holds by \"human:a\";"),
+            "review c::div::least holds by \"human:a\" seeing \"test:t\"; review c::div::small fails by \"human:b\" seeing \"test:t\"; review c::div::small holds by \"human:c\" seeing \"test:t\"; review c::divides from holds by \"human:a\"; review c::beside holds by \"human:c\" seeing \"test:t\";".to_string(),
+            "review c::divides fails by \"human:a\" seeing \"test:t\"; review c::div::least holds by \"human:b\" seeing \"test:t\"; review c::div::small holds by \"human:b\" seeing \"test:t\"; review c::beside from (c::div::small) holds by \"human:a\";".to_string(),
+            format!("{TIE} measure c::div (6, 2) -> 4 by \"test:a\"; measure c::div (6, 2) -> 3 count 6 by \"test:b\";"),
+        ];
+        let (mut several, mut lone, mut most, mut single) = (0, 0, 0, 0);
+        for written in &stores {
+            let (m, _) = store::tied(&parse(DIV).unwrap(), written).unwrap();
+            assert_eq!(check(&m), vec![]);
+            let (ledger, refused): (_, Vec<_>) = store::read_store("s", written, &m, &m.ties).unwrap();
+            assert!(refused.is_empty(), "{refused:?}");
+            let e = explain(&m, &ledger, &Default::default());
+            let numbers = Numbers::of(&e, &Settings::default());
+            for (p, o) in &e.opinions {
+                for (rests, says) in [(o.rests_for(), numbers.prop(p).b), (o.rests_against(), numbers.prop(p).d)] {
+                    // A conflict past 1 in all is read in proportion.
+                    let sum: f64 = [o.rests_for(), o.rests_against()].map(|r| numbers.strongest(r).map_or(0.0, |(_, s)| s)).iter().sum();
+                    let s = says * sum.max(1.0);
+                    let strengths: Vec<f64> = rests.iter().map(|r| numbers.rest(r)).collect();
+                    // strongest::largest, strongest::reached
+                    assert!(strengths.iter().all(|x| *x <= s + NEAR), "{p:?}: {strengths:?}, {s}");
+                    assert!(s == 0.0 || strengths.iter().any(|x| (x - s).abs() < NEAR), "{p:?}: {strengths:?}, {s}");
+                    several += usize::from(strengths.len() > 1);
+                    for r in rests.iter().filter(|r| r.len() == 1) {
+                        // rest::alone
+                        assert!((numbers.rest(r) - numbers.said(r.first().unwrap()).b).abs() < NEAR, "{r:?}");
+                        lone += 1;
+                    }
+                }
+            }
+            for (d, doubt) in numbers.rank(&blame(&m, &e, &Default::default())) {
+                for s in &d.suspects {
+                    let of = |t: &&Taking| match s {
+                        Suspect::Taking(one) => *t == one,
+                        Suspect::Measurement(i) => e.sources[*t] == Source::Measurement(*i),
+                        Suspect::Review(i) => e.sources[*t] == Source::Review(*i),
+                    };
+                    let doubts: Vec<f64> = e.sources.keys().filter(of).map(|t| numbers.taking_doubt(t)).collect();
+                    // doubt::largest
+                    assert!(!doubts.is_empty() && doubts.iter().all(|x| *x <= numbers.doubt(s)), "{s:?}: {doubts:?}");
+                    most += usize::from(doubts.len() > 1);
+                }
+                if let [one] = d.suspects.iter().collect::<Vec<_>>()[..] {
+                    // diagnosis_doubt::alone
+                    assert!((doubt - numbers.doubt(one)).abs() < NEAR, "{d:?}");
+                    single += 1;
+                }
+            }
+        }
+        assert!(several > 3 && lone > 3 && most > 3 && single > 3, "{several} {lone} {most} {single}");
+    }
 }

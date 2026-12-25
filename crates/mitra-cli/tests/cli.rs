@@ -320,7 +320,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     let (code, out) = mitra(&["check", "crates/mitra-cli/src/main.mitra"]);
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.contains("check: not well formed, 7 promises rest on nothing (M043), the model says nothing of 8 functions (M044); agree: 258 comparisons, 221 hold, 37 findings"),
+        out.contains("check: not well formed, 6 promises rest on nothing (M043), the model says nothing of 8 functions (M044); agree: 293 comparisons, 248 hold, 45 findings"),
         "{out}"
     );
     // Its ties (`src/simulation.rs/…`) are read from the root, not from
@@ -345,7 +345,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     // functions it says nothing (M044).
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 311 ties")),
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 315 ties")),
         "{out}"
     );
 }
@@ -873,7 +873,8 @@ fn a_capture_bug_in_substitute_is_refuted() {
     // The file alone: without the evals tests its sibling holds.
     let source = include_str!("../../mitra-lang/src/expression.mitra")
         .replace("\n        from (determinism_runs);", ";")
-        .replace("\n        from (sharing_runs);", ";");
+        .replace("\n        from (sharing_runs);", ";")
+        .replace(", substitution_runs", "");
     assert!(source.contains("let zs = renames(l, a);"));
     std::fs::write(dir.join("mitra.toml"), "").unwrap();
     let model = dir.join("expression.mitra");

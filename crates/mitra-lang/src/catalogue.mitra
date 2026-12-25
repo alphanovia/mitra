@@ -11,5 +11,6 @@ subject record Entry { code: Code, title: [~char], retired: bool }
 
 subject catalogue {
     ensure never_reused: "a code is given to one meaning, never reused: a code no longer given is kept, retired";
-    ensure documented: "every code has an entry and a page in docs/reference/codes";
+    ensure documented: "every code has an entry and a page in docs/reference/codes"
+        from (documented_runs);
 }

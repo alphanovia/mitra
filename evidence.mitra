@@ -375,3 +375,16 @@ review blame::kind::in_order holds by "agent:anthropic/opus-5.6/sweep" seeing "t
 // review that said `reader::nothing_dropped` fails is gone with its two
 // causes. Bounds and values, generated together, on the claim itself.
 review simulation::sound holds by "agent:anthropic/opus-5.6/sweep" seeing "test:exact_lies_in_ranges", "test:each_operation_covers", "test:all_covers" at "1d90ac";
+
+// Sweep 5: the numbers' weights and rests, and substitution.
+review numbers::weight::told holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::a_voice_weighs_as_the_settings_say" at "914ca9";
+review numbers::weight::unreviewed holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::a_voice_weighs_as_the_settings_say" at "ed5b8d";
+review numbers::weight::trusted holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::a_voice_weighs_as_the_settings_say" at "fb8cb8";
+review numbers::strongest::largest holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::numbers_are_the_strongest_and_the_most_doubtful" at "426094";
+review numbers::strongest::reached holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::numbers_are_the_strongest_and_the_most_doubtful" at "b99a73";
+review numbers::rest::alone holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::numbers_are_the_strongest_and_the_most_doubtful" at "674163";
+review numbers::doubt::largest holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::numbers_are_the_strongest_and_the_most_doubtful" at "6be008";
+review numbers::diagnosis_doubt::alone holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::numbers_are_the_strongest_and_the_most_doubtful" at "267ff9";
+review numbers::weights from (numbers::weight::told, numbers::weight::unreviewed, numbers::weight::trusted, numbers::weights_runs) holds by "agent:anthropic/opus-5.6/sweep" at "6e93df";
+review numbers::from_rests from (numbers::strongest::largest, numbers::strongest::reached, numbers::rest::alone, numbers::doubt::largest, numbers::diagnosis_doubt::alone, numbers::from_rests_runs) holds by "agent:anthropic/opus-5.6/sweep" at "2fabe8";
+review expression::substitution from (expression::substitute::untouched, expression::substitute::gone, expression::substitute::free_names, expression::eval::substituted, expression::substitution_runs) holds by "agent:anthropic/opus-5.6/sweep" at "6aa04a";

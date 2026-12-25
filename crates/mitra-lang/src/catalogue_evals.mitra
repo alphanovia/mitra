@@ -1,0 +1,34 @@
+// Evals of the part `catalogue`: the codes as the repository has them.
+// Played on the code by crates/mitra-cli/tests/evals.rs.
+
+environment Mitra {
+    // The codes of one kind, by its letter: the first its catalogue has,
+    // or `none`, and what is missing of any that the catalogue or the
+    // source names: `M005 no entry`, `M005 no page` when no page of
+    // docs/reference/codes begins with it and its title, or
+    // `M005 not in the index` when their README does not list it.
+    fn codes_of(kind: [~char]) -> c: ([~char], [[~char]]);
+}
+
+subject catalogue {
+    evals documented_scenarios {
+        live Mitra;
+
+        test documented_runs for (kind: [~char], want: ([~char], [[~char]])) in [
+            // The model, agree, evidence, explain, blame, the parser, the reader, generate.
+            ("M", ("M001", [])),
+            ("A", ("A001", [])),
+            ("V", ("V001", [])),
+            ("X", ("X001", [])),
+            ("B", ("B001", [])),
+            ("P", ("P001", [])),
+            ("R", ("R001", [])),
+            ("G", ("G001", [])),
+            // Expressions have a letter, and no code so far.
+            ("E", ("none", []))
+        ] {
+            when let got = Mitra::codes_of(kind);
+            then got == want;
+        }
+    }
+}

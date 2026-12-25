@@ -3,17 +3,18 @@
 
 use mitra_lang::agree::{self, agree, Agreement};
 use mitra_lang::blame::{blame, Diagnosis, Suspect};
+use mitra_lang::catalogue::CATALOGUE;
 use mitra_lang::check::check;
 use mitra_lang::evidence::Ledger;
 use mitra_lang::explain::{explain, Explanation, Settings, Verdict};
-use mitra_lang::expression::{eval, Fault};
+use mitra_lang::expression::{self, eval, substitute, Fault};
 use mitra_lang::judgement;
 use mitra_lang::linear;
 use mitra_lang::model::{self, Model};
 use mitra_lang::numbers;
 use mitra_lang::parse::{parse, parse_prop};
 use mitra_lang::print;
-use mitra_lang::simulation::{self, lies_in, Arithmetic, Bounds, Budget, Calls, Division, Exact, Numbers, Overflow, Ranges, Rational, Span, Type, Undefined, Value};
+use mitra_lang::simulation::{self, lies_in, Arithmetic, Bounds, Budget, Calls, Division, Exact, Numbers, Overflow, Ranges, Rational, Simulation, Span, Type, Undefined, Value};
 use mitra_lang::store;
 use mitra_lang::structure::{dangling, unsaid};
 use std::collections::BTreeSet;
@@ -225,6 +226,54 @@ pub fn simulation_holds(a: &[Value]) -> Value {
 /// The same, under a setting.
 pub fn simulation_holds_under(a: &[Value]) -> Value {
     bounded(running("", "n: integer", text(&a[3]), text(&a[4]), text(&a[0])), number(&a[1]), number(&a[2]))
+}
+
+// mitra: implements Mitra::expression_writes
+/// An expression written in place of a name of another: the text, its
+/// type, and what it gives at x = 5 and y = 7.
+pub fn expression_writes(a: &[Value]) -> Value {
+    let body = |t: &str, e: &str| {
+        let m = good(&format!("subject run {{ fn it(x: integer, y: integer) -> r: {t} {{ {e} }} }}"));
+        let run = m.parts.iter().find(|p| p.name == "run").unwrap();
+        run.functions[0].body.clone().unwrap()
+    };
+    let s = substitute(&body(text(&a[0]), text(&a[1])), text(&a[2]), &body("integer", text(&a[3])));
+    let types = ["x", "y"].map(|n| (n.to_string(), Type::Int)).into();
+    let t = expression::check(&Simulation::default(), &types, &s);
+    let values = [("x".to_string(), Value::Int(5.into())), ("y".to_string(), Value::Int(7.into()))].into();
+    let gives = match eval(&Exact::default(), &values, &s) {
+        Ok(v) => print::value(&v),
+        Err(fault) => format!("none: {}", why(&fault)),
+    };
+    let Type::Record(three) = simulation::tuple(vec![Type::Encoded(Box::new(Type::Char)); 3]) else { unreachable!() };
+    Value::Record(three, vec![written(print::sim(&s)), written(t.map_or("none".to_string(), |t| print::type_(&t))), written(gives)])
+}
+
+// mitra: implements Mitra::codes_of
+/// The codes of one kind: the first of the catalogue, and what is missing
+/// of each it has or `catalogue.rs` names.
+pub fn codes_of(a: &[Value]) -> Value {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |file: String| std::fs::read_to_string(root.join(file)).unwrap_or_default();
+    let of_kind = |code: &String| code.starts_with(text(&a[0]));
+    let listed: Vec<(String, &str)> = CATALOGUE.iter().map(|e| (e.code.to_string(), e.title)).filter(|(c, _)| of_kind(c)).collect();
+    let source = read("crates/mitra-lang/src/catalogue.rs".to_string());
+    let named = source.lines().filter_map(|l| l.trim().strip_prefix("pub const ")?.split_once(": Code").map(|(c, _)| c.to_string()));
+    let mut missing: Vec<String> = named.filter(of_kind).filter(|c| listed.iter().all(|(l, _)| l != c)).map(|c| format!("{c} no entry")).collect();
+    let index = read("docs/reference/codes/README.md".to_string());
+    for (code, title) in &listed {
+        if read(format!("docs/reference/codes/{code}.md")).lines().next() != Some(&format!("# {code}: {title}")) {
+            missing.push(format!("{code} no page"));
+        }
+        if !index.contains(&format!("- [{code}]({code}.md): {title}")) {
+            missing.push(format!("{code} not in the index"));
+        }
+    }
+    let first = listed.first().map_or("none", |(c, _)| c);
+    let missing = texts(missing);
+    let word = Type::Encoded(Box::new(Type::Char));
+    let Type::Record(two) = simulation::tuple(vec![word.clone(), Type::Seq(Box::new(word))]) else { unreachable!() };
+    Value::Record(two, vec![written(first), missing])
 }
 
 /// What `explain` says of a model, given a store.
