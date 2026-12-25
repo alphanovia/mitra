@@ -37,9 +37,25 @@
 // `Exact`, are in words below.
 
 environment num {
-    // num-rational's BigRational, which simulation's Rational wraps.
+    // num-rational's BigRational, which simulation's Rational wraps. A
+    // ratio is written here as its two whole numbers, above and below,
+    // so that each claim says what is right in whole numbers alone, by
+    // cross-multiplying. The crate takes none below that is zero, and
+    // divides by none that is zero: there, nothing is claimed.
+    fn plus(x: (integer, integer), y: (integer, integer)) -> z: (integer, integer) where {
+        claim exact: x.1 == 0 || y.1 == 0 || (z.1 > 0 && z.0 * (x.1 * y.1) == (x.0 * y.1 + y.0 * x.1) * z.1);
+    }
+    fn minus(x: (integer, integer), y: (integer, integer)) -> z: (integer, integer) where {
+        claim exact: x.1 == 0 || y.1 == 0 || (z.1 > 0 && z.0 * (x.1 * y.1) == (x.0 * y.1 - y.0 * x.1) * z.1);
+    }
+    fn times(x: (integer, integer), y: (integer, integer)) -> z: (integer, integer) where {
+        claim exact: x.1 == 0 || y.1 == 0 || (z.1 > 0 && z.0 * (x.1 * y.1) == (x.0 * y.0) * z.1);
+    }
+    fn over(x: (integer, integer), y: (integer, integer)) -> z: (integer, integer) where {
+        claim exact: x.1 == 0 || y.1 == 0 || y.0 == 0 || (z.1 > 0 && z.0 * (x.1 * y.0) == (x.0 * y.1) * z.1);
+    }
     ensure exact: "BigRational adds, subtracts, multiplies and divides exactly"
-        from (exact_runs);
+        from (plus::exact, minus::exact, times::exact, over::exact, plus_runs, minus_runs, times_runs, over_runs, exact_runs);
 }
 
 subject record Rational;
@@ -125,7 +141,23 @@ subject simulation {
         from (indexed_runs);
     ensure variants: "a match computes the arm of its value's variant only; by bounds, it joins the arms of each variant that may be"
         from (variants_runs);
-    ensure kept_sound: "a value at which the comparisons an expression joins by && all hold lies in the bounds Ranges::kept gives, and Ranges::kept gives none only when no value does";
+    ensure kept_sound: "a value at which the comparisons an expression joins by && all hold lies in the bounds Ranges::kept gives, and Ranges::kept gives none only when no value does"
+        from (kept_in, kept_sound_runs);
+    // `Ranges::kept`: the bounds left to each name where `e` is true, none
+    // when it is true nowhere in `bs`. Tied to the code's.
+    fn cut(b: Ranges, bs: [([~char], Result<simulation::Bounds, Fault<simulation::Undefined>>)], e: Expression<simulation::Op>) -> k: Option<[([~char], Result<simulation::Bounds, Fault<simulation::Undefined>>)]> where {
+        claim all_named: match k { Some(ks) => ks.len() == bs.len(), None => true };
+    }
+    // Whether an outcome is the value `true`: opaque as `Value` is, read
+    // by the model alone.
+    fn is_true(v: Result<Value, Fault<simulation::Undefined>>) -> t: bool where {
+        claim no_fault: match v { Ok(_v) => true, Err(_f) => !t };
+    }
+    // For every expression true at values in the bounds given, those
+    // values are in the bounds it keeps.
+    claim kept_in: all x: Exact, b: Ranges, e: Expression<simulation::Op>, vs: [([~char], Result<Value, Fault<simulation::Undefined>>)], bs: [([~char], Result<simulation::Bounds, Fault<simulation::Undefined>>)] {
+        !within(vs, bs) || !is_true(expression::eval(x, e, vs)) || match cut(b, bs, e) { Some(ks) => within(vs, ks), None => false }
+    };
     ensure known_in_part: "what Exact gives of a record known in part, it gives of every record that fills in the fields not known; else Undefined::Unknown; its bounds hold every such record";
     ensure named_values: "a value a row names, #a, equals itself and differs from every other name, so a row's given answers only the value it names; nothing else of it is known"
         from (named_values_runs);
@@ -188,7 +220,8 @@ subject simulation {
         from (faults_named_runs);
     ensure ranges_checked: "a call with a value outside the range type of what it takes, or a body giving one outside the range of what it gives, has no value; by bounds, such a call may fault"
         from (ranges_checked_runs);
-    ensure promised: "where the claims of a function with no body hold, a call of it lies in the bounds Ranges reads from them; inside its own claims, a call of it is only its type" from (kept_sound);
+    ensure promised: "where the claims of a function with no body hold, a call of it lies in the bounds Ranges reads from them; inside its own claims, a call of it is only its type"
+        from (kept_sound, promised_runs);
     ensure folds: "a fold carries its values through each value of the sequence in order, and always ends"
         from (folds_runs);
     // Shown by tests/loops.rs and tests/endless.rs: the block is not run

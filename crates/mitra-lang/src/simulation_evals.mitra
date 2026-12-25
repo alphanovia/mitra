@@ -15,12 +15,67 @@ environment Mitra {
     // `clamp` for overflow, or `floor` for division.
     fn simulation_under(set: [~char], t: [~char], e: [~char]) -> v: [~char];
     // Whether `simulation_holds` holds of `e` under those settings.
+    // The bounds left to `n` and to `m`, two whole numbers from `low` to
+    // `high`, where `e` is true: `none` when it is true nowhere.
+    fn simulation_keeps(low: integer, high: integer, e: [~char]) -> k: [~char];
+    // The bounds of what `e`, a number, may give for a whole number `n`
+    // from `low` to `high`, beside the parts `with`.
+    fn simulation_spans(with: [~char], low: integer, high: integer, e: [~char]) -> s: [~char];
     fn simulation_holds_under(set: [~char], low: integer, high: integer, t: [~char], e: [~char]) -> h: bool;
 }
 
-// The numbers a model computes with are the num crate's: played through
-// an expression, on the real crate.
+// The numbers a model computes with are the num crate's: played on the
+// crate itself, then through an expression.
 environment num {
+    evals exact_ratios {
+        live num;
+
+        test plus_runs for (x: (integer, integer), y: (integer, integer), want: (integer, integer)) in [
+            // Thirds, tenths and what floats lose, in lowest terms.
+            ((1, 3), (1, 3), (2, 3)),
+            ((1, 10), (2, 10), (3, 10)),
+            ((1, 6), (1, 3), (1, 2)),
+            ((-1, 2), (1, 2), (0, 1)),
+            // Beyond any machine number: the least is not dropped.
+            ((100000000000000000000000000000, 1), (1, 100000000000000000000000000000), (10000000000000000000000000000000000000000000000000000000001, 100000000000000000000000000000))
+        ] {
+            when let z = num::plus(x, y);
+            then z == want;
+        }
+
+        test minus_runs for (x: (integer, integer), y: (integer, integer), want: (integer, integer)) in [
+            ((1, 2), (1, 3), (1, 6)),
+            ((1, 3), (1, 2), (-1, 6)),
+            // Two that differ by the least.
+            ((1, 4294967291), (1, 4294967292), (1, 18446744035054845972)),
+            // A sign below goes above.
+            ((1, -2), (1, 2), (-1, 1))
+        ] {
+            when let z = num::minus(x, y);
+            then z == want;
+        }
+
+        test times_runs for (x: (integer, integer), y: (integer, integer), want: (integer, integer)) in [
+            ((2, 3), (3, 4), (1, 2)),
+            ((-2, 3), (-3, 2), (1, 1)),
+            ((0, 5), (7, 3), (0, 1)),
+            ((18446744073709551616, 3), (3, 36893488147419103232), (1, 2))
+        ] {
+            when let z = num::times(x, y);
+            then z == want;
+        }
+
+        test over_runs for (x: (integer, integer), y: (integer, integer), want: (integer, integer)) in [
+            ((1, 2), (1, 4), (2, 1)),
+            ((1, 2), (-1, 3), (-3, 2)),
+            ((0, 1), (5, 7), (0, 1)),
+            ((1, 3), (18446744073709551616, 1), (1, 55340232221128654848))
+        ] {
+            when let z = num::over(x, y);
+            then z == want;
+        }
+    }
+
     evals exact_scenarios {
         live Mitra;
 
@@ -52,7 +107,15 @@ subject simulation {
             ("", "bool", "1/3 * 3.0 == 1.0", "true"),
             ("", "integer", "if 2 < 1 { 1 / 0 } else { 7 }", "7"),
             // A name stands for the nearest `let`.
-            ("", "integer", "let x = 1; let y = { let x = 2; x + 1 }; x + y", "4")
+            ("", "integer", "let x = 1; let y = { let x = 2; x + 1 }; x + y", "4"),
+            // The arm of the value's variant; a turn for each value, in order; a call.
+            ("subject m { fn half(a: integer) -> h: Option<integer> { if a % 2 == 0 { Some(a / 2) } else { None } } }", "integer", "match m::half(8) { Some(k) => k + 1, None => 1 / 0 }", "5"),
+            ("", "integer", "[3, 1, 2].fold(n: 0) { k -> n * 10 + k }", "312"),
+            ("subject m { fn half(a: integer) -> h: Option<integer> { if a % 2 == 0 { Some(a / 2) } else { None } } }", "Option<integer>", "m::half(6)", "Some(3)"),
+            ("subject m { fn half(a: integer) -> h: Option<integer> { if a % 2 == 0 { Some(a / 2) } else { None } } }", "Option<integer>", "m::half(7)", "None"),
+            // A fault, said.
+            ("", "integer", "1 + 7 / 0", "none: division by zero"),
+            ("", "integer", "[5, 6][2]", "none: no such place")
         ] {
             when let got = Mitra::simulation_gives(with, t, e);
             then got == want;
@@ -322,6 +385,51 @@ subject simulation {
             ([("m.mitra", "subject A { fn g(a: integer) -> n: integer where { fact (1) -> 2; fact (2) -> 3; } }")], "check m.mitra", "error[M024]", 0)
         ] {
             when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals kept_sound_scenarios {
+        live Mitra;
+
+        test kept_sound_runs for (low: integer, high: integer, e: [~char], want: [~char]) in [
+            // A comparison cuts the name on either side of it; the end stays in for `<=`.
+            (0, 9, "n < 4", "n in 0..=3, m in 0..=9"),
+            (0, 9, "4 <= n", "n in 4..=9, m in 0..=9"),
+            (0, 9, "n < m", "n in 0..=8, m in 1..=9"),
+            // Each joined by &&.
+            (0, 9, "n <= m && m < 3", "n in 0..=2, m in 0..=2"),
+            (0, 9, "n == m + 7", "n in 7..=9, m in 0..=9"),
+            // Nothing joined by || or behind ! cuts: a value on either side is kept.
+            (0, 9, "n < 2 || 7 < n", "n in 0..=9, m in 0..=9"),
+            (0, 9, "!(n < 4)", "n in 0..=9, m in 0..=9"),
+            // True nowhere.
+            (0, 9, "n < 3 && 3 <= n", "none"),
+            (0, 9, "9 < n", "none"),
+            // True somewhere: at 3 alone.
+            (0, 9, "n <= 3 && 3 <= n", "n in 3..=3, m in 0..=9"),
+            // A side that may fault is true where it does not.
+            (0, 9, "n <= 9 / m", "n in 0..=9, m in 0..=9")
+        ] {
+            when let got = Mitra::simulation_keeps(low, high, e);
+            then got == want;
+        }
+    }
+
+    evals promised_scenarios {
+        live Mitra;
+
+        test promised_runs for (with: [~char], low: integer, high: integer, e: [~char], want: [~char]) in [
+            // No claim: any number. Claims: what they leave, read at what the call is given.
+            ("subject m { fn f(a: integer) -> b: integer; }", 0, 3, "m::f(n)", "..="),
+            ("subject m { fn f(a: integer) -> b: integer where { claim c: a <= b && b <= a + 2; } }", 0, 3, "m::f(n)", "0..=5"),
+            ("subject m { fn f(a: integer) -> b: integer where { claim c: a <= b; claim d: b <= 2 * a; } }", 1, 3, "m::f(n) + 10", "11..=16"),
+            // A claim that cuts nothing.
+            ("subject m { fn f(a: integer) -> b: integer where { claim c: b < 0 || 5 < b; } }", 0, 3, "m::f(n)", "..="),
+            // A call of it inside its own claim is any number: `b` has no high end from `f(0)`.
+            ("subject m { fn f(a: integer) -> b: integer where { claim c: 5 <= b && b <= f(0) + 5; } }", 0, 3, "m::f(n)", "5..=")
+        ] {
+            when let got = Mitra::simulation_spans(with, low, high, e);
             then got == want;
         }
     }

@@ -1091,6 +1091,52 @@ proptest! {
         prop_assert!(covers(&t, &b, &x), "{:?} on {:?}\nbounds {:?}\nexact {:?}", op, takes, b, x);
     }
 
+    /// `simulation::kept_in` of the model: values in their bounds, at
+    /// which an expression is true, lie in the bounds `kept` gives, and it
+    /// gives some. The expression joins comparisons of the names with
+    /// random others, some of them made true by the values at hand.
+    #[test]
+    fn kept_keeps_what_is_true(seed in any::<u64>(), joined in 1usize..5) {
+        let mut g = Gen::new(seed);
+        for (name, t) in [("n", Type::Int), ("m", Type::Int), ("r", Type::Real), ("s", Type::Real)] {
+            g.inputs.insert(name.to_string(), t);
+        }
+        let (bounds, exact) = g.bounded();
+        let mut e = Expression::Apply(Op::Truth(true), vec![]);
+        for _ in 0..joined {
+            let (name, t) = *g.rng.pick(&[("n", Type::Int), ("m", Type::Int), ("r", Type::Real), ("s", Type::Real)].each_ref());
+            let depth = g.rng.below(3) as u32;
+            let other = g.expr(t, depth);
+            let op = g.rng.pick(&[Op::Less, Op::AtMost, Op::Equal]).clone();
+            let (a, b) = if g.rng.coin() { (input(name), other) } else { (other, input(name)) };
+            let mut one = apply(op, vec![a, b]);
+            // Beside another by `||`, or behind `!`: neither says it is true.
+            match g.rng.below(6) {
+                0 => one = apply(Op::Or, vec![one, apply(Op::Truth(true), vec![])]),
+                1 => one = apply(Op::Not, vec![one]),
+                _ => {}
+            }
+            // A comparison false here is most often left out, so that the
+            // whole is true often enough.
+            if eval(&g.exact(), &exact, &one) != Ok(Value::Truth(true)) && g.rng.below(8) > 0 {
+                continue;
+            }
+            e = if g.rng.coin() { apply(Op::And, vec![e, one]) } else { apply(Op::And, vec![one, e]) };
+        }
+        let is_true = eval(&g.exact(), &exact, &e) == Ok(Value::Truth(true));
+        let over: Vec<(String, Type)> = g.inputs.clone().into_iter().collect();
+        let kept = g.ranges().kept(&over, &bounds, &e);
+        // simulation::cut::all_named
+        prop_assert!(kept.as_ref().is_none_or(|k| k.keys().eq(bounds.keys())));
+        if is_true {
+            let Some(kept) = kept else { panic!("nothing kept of {e:?} at {exact:?} in {bounds:?}") };
+            for (name, value) in &exact {
+                let (b, x) = (Ok(kept[name].clone()), Ok(value.clone()));
+                prop_assert!(covers(&g.inputs[name], &b, &x), "{name} at {x:?}, kept in {b:?}, by {e:?} in {bounds:?}");
+            }
+        }
+    }
+
     /// S5 on points: when every input's bounds are its exact value, the
     /// bounds of the outcome are the exact outcome, or its fault. Bounds
     /// that said "anything, may fault" everywhere would cover, and fail

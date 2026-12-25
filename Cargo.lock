@@ -188,6 +188,7 @@ dependencies = [
  "mitra-lang",
  "mitra-rust-reader",
  "mitra-store",
+ "num-rational",
  "serde_json",
 ]
 

@@ -19,9 +19,9 @@ subject Dogfood {
         live Repository;
         test holds {
             when let p = Repository::project("mitra");
-            // 7 promises that rest on nothing, and 8 functions the model
+            // 6 promises that rest on nothing, and 8 functions the model
             // says nothing of. Down to 0, never up.
-            then Dogfood::errors(p) == 15;
+            then Dogfood::errors(p) == 14;
             then Dogfood::contradicted(p) == 0;
             then Dogfood::contradicted_in_model(p) == 0;
         }

@@ -6,16 +6,17 @@ use mitra_lang::blame::{blame, Diagnosis, Suspect};
 use mitra_lang::check::check;
 use mitra_lang::evidence::Ledger;
 use mitra_lang::explain::{explain, Explanation, Settings, Verdict};
-use mitra_lang::expression::{eval, Fault};
+use mitra_lang::expression::{self, eval, substitute, Fault};
 use mitra_lang::judgement;
 use mitra_lang::linear;
 use mitra_lang::model::{self, Model};
 use mitra_lang::numbers;
 use mitra_lang::parse::{parse, parse_prop};
 use mitra_lang::print;
-use mitra_lang::simulation::{self, lies_in, Arithmetic, Bounds, Budget, Calls, Division, Exact, Numbers, Overflow, Ranges, Rational, Span, Type, Undefined, Value};
+use mitra_lang::simulation::{self, lies_in, Arithmetic, Bounds, Budget, Calls, Division, Exact, Numbers, Overflow, Ranges, Rational, Simulation, Span, Type, Undefined, Value};
 use mitra_lang::store;
 use mitra_lang::structure::{dangling, unsaid};
+use num_rational::BigRational;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -225,6 +226,96 @@ pub fn simulation_holds(a: &[Value]) -> Value {
 /// The same, under a setting.
 pub fn simulation_holds_under(a: &[Value]) -> Value {
     bounded(running("", "n: integer", text(&a[3]), text(&a[4]), text(&a[0])), number(&a[1]), number(&a[2]))
+}
+
+/// The bounds of a whole number, as a range writes them.
+fn ends(b: &Bounds) -> String {
+    let Span::Number(_, low, high) = &b.span else { panic!("no bounds of a number: {b:?}") };
+    let end = |e: &Option<Rational>| e.as_ref().map_or(String::new(), |r| r.numer().to_string());
+    format!("{}..={}{}", end(low), end(high), if b.may_fault { " or a fault" } else { "" })
+}
+/// A whole number from `low` to `high`, by bounds.
+fn from_to(low: i64, high: i64) -> Bounds {
+    Bounds { span: Span::Number(Numbers::Int, Some(Rational::integer(low)), Some(Rational::integer(high))), may_fault: false }
+}
+
+// mitra: implements Mitra::simulation_keeps
+/// The bounds of `n` and of `m` an expression keeps.
+pub fn simulation_keeps(a: &[Value]) -> Value {
+    let m = good(&format!("subject run {{ fn it(n: integer, m: integer) -> r: bool {{ {} }} }}", text(&a[2])));
+    let e = m.parts.iter().find(|p| p.name == "run").unwrap().functions[0].body.clone().unwrap();
+    let over = ["n", "m"].map(|x| (x.to_string(), Type::Int));
+    let bounds = ["n", "m"].map(|x| (x.to_string(), from_to(number(&a[0]), number(&a[1])))).into();
+    let kept = Ranges::default().kept(&over, &bounds, &e);
+    written(kept.map_or("none".to_string(), |k| format!("n in {}, m in {}", ends(&k["n"]), ends(&k["m"]))))
+}
+
+// mitra: implements Mitra::simulation_spans
+/// The bounds of what an expression gives.
+pub fn simulation_spans(a: &[Value]) -> Value {
+    let calls = running(text(&a[0]), "n: integer", "integer", text(&a[3]), "");
+    let (call, values) = simulation::call_at("run::it", &[Value::Int(0.into())]);
+    let name = values.into_keys().next().unwrap();
+    let bounds = eval(&Ranges { calls }, &[(name, from_to(number(&a[1]), number(&a[2])))].into(), &call);
+    written(bounds.map_or_else(|fault| format!("none: {}", why(&fault)), |b| ends(&b)))
+}
+
+/// A pair of whole numbers, as the crate's ratio of them.
+fn ratio(v: &Value) -> BigRational {
+    match v {
+        Value::Record(_, of) => match &of[..] {
+            [Value::Int(above), Value::Int(below)] => BigRational::new(above.clone(), below.clone()),
+            _ => panic!("no pair: {}", print::value(v)),
+        },
+        _ => panic!("no pair: {}", print::value(v)),
+    }
+}
+/// What the crate's operation gives of two ratios, as a pair.
+fn of_ratios(a: &[Value], op: impl Fn(BigRational, BigRational) -> BigRational) -> Value {
+    let z = op(ratio(&a[0]), ratio(&a[1]));
+    let Type::Record(pair) = simulation::tuple(vec![Type::Int, Type::Int]) else { unreachable!() };
+    Value::Record(pair, vec![Value::Int(z.numer().clone()), Value::Int(z.denom().clone())])
+}
+
+// mitra: implements num::plus
+pub fn num_plus(a: &[Value]) -> Value {
+    of_ratios(a, |x, y| x + y)
+}
+
+// mitra: implements num::minus
+pub fn num_minus(a: &[Value]) -> Value {
+    of_ratios(a, |x, y| x - y)
+}
+
+// mitra: implements num::times
+pub fn num_times(a: &[Value]) -> Value {
+    of_ratios(a, |x, y| x * y)
+}
+
+// mitra: implements num::over
+pub fn num_over(a: &[Value]) -> Value {
+    of_ratios(a, |x, y| x / y)
+}
+
+// mitra: implements Mitra::expression_writes
+/// An expression written in place of a name of another: the text, its
+/// type, and what it gives at x = 5 and y = 7.
+pub fn expression_writes(a: &[Value]) -> Value {
+    let body = |t: &str, e: &str| {
+        let m = good(&format!("subject run {{ fn it(x: integer, y: integer) -> r: {t} {{ {e} }} }}"));
+        let run = m.parts.iter().find(|p| p.name == "run").unwrap();
+        run.functions[0].body.clone().unwrap()
+    };
+    let s = substitute(&body(text(&a[0]), text(&a[1])), text(&a[2]), &body("integer", text(&a[3])));
+    let types = ["x", "y"].map(|n| (n.to_string(), Type::Int)).into();
+    let t = expression::check(&Simulation::default(), &types, &s);
+    let values = [("x".to_string(), Value::Int(5.into())), ("y".to_string(), Value::Int(7.into()))].into();
+    let gives = match eval(&Exact::default(), &values, &s) {
+        Ok(v) => print::value(&v),
+        Err(fault) => format!("none: {}", why(&fault)),
+    };
+    let Type::Record(three) = simulation::tuple(vec![Type::Encoded(Box::new(Type::Char)); 3]) else { unreachable!() };
+    Value::Record(three, vec![written(print::sim(&s)), written(t.map_or("none".to_string(), |t| print::type_(&t))), written(gives)])
 }
 
 /// What `explain` says of a model, given a store.

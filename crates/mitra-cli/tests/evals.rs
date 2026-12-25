@@ -907,3 +907,69 @@ fn observed_runs() {
 fn exact_runs() {
     play("num::exact_runs", "simulation_gives", simulation_gives);
 }
+
+// mitra: implements num::plus_runs
+#[test]
+fn num_plus_runs() {
+    play("num::plus_runs", "num_plus", num_plus);
+}
+
+// mitra: implements num::minus_runs
+#[test]
+fn num_minus_runs() {
+    play("num::minus_runs", "num_minus", num_minus);
+}
+
+// mitra: implements num::times_runs
+#[test]
+fn num_times_runs() {
+    play("num::times_runs", "num_times", num_times);
+}
+
+// mitra: implements num::over_runs
+#[test]
+fn num_over_runs() {
+    play("num::over_runs", "num_over", num_over);
+}
+
+// mitra: implements expression::scoping_runs
+#[test]
+fn scoping_runs() {
+    play("expression::scoping_runs", "simulation_gives", simulation_gives);
+}
+
+// mitra: implements expression::binding_runs
+#[test]
+fn binding_runs() {
+    play("expression::binding_runs", "simulation_gives", simulation_gives);
+}
+
+// mitra: implements expression::bound_once_runs
+#[test]
+fn bound_once_runs() {
+    play("expression::bound_once_runs", "check_found", check_found);
+}
+
+// mitra: implements expression::substitution_runs
+#[test]
+fn substitution_runs() {
+    play("expression::substitution_runs", "expression_writes", expression_writes);
+}
+
+// mitra: implements judgement::sound_runs
+#[test]
+fn judgement_sound_runs() {
+    play("judgement::sound_runs", "explain_says", explain_says);
+}
+
+// mitra: implements simulation::kept_sound_runs
+#[test]
+fn kept_sound_runs() {
+    play("simulation::kept_sound_runs", "simulation_keeps", simulation_keeps);
+}
+
+// mitra: implements simulation::promised_runs
+#[test]
+fn promised_runs() {
+    play("simulation::promised_runs", "simulation_spans", simulation_spans);
+}

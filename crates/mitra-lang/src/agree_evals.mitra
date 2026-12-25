@@ -98,7 +98,20 @@ subject agree {
             ("subject a { fn f(xs: [integer]) -> s: integer { xs.fold(s: 0) { x -> s + x * x } } where { claim c: 0 <= s by invariant; } }", []),
             // The count of turns; one too many at the start.
             ("subject a { fn f(xs: [integer]) -> c: integer { xs.fold(c: 0) { _x -> c + 1 } } where { claim k: c == n by invariant n; } }", []),
-            ("subject a { fn f(xs: [integer]) -> c: integer { xs.fold(c: 1) { _x -> c + 1 } } where { claim k: c == n by invariant n; } }", ["A001 a::f"])
+            ("subject a { fn f(xs: [integer]) -> c: integer { xs.fold(c: 1) { _x -> c + 1 } } where { claim k: c == n by invariant n; } }", ["A001 a::f"]),
+            // Two more each turn: at the end `n` is the length, and it is not.
+            ("subject a { fn f(xs: [integer]) -> c: integer { xs.fold(c: 0) { _x -> c + 2 } } where { claim k: c == n by invariant n; } }", ["A001 a::f"]),
+            // As linear facts: each turn adds the same to both, or not.
+            ("subject a { fn f(xs: [integer]) -> r: (p: integer, q: integer) { xs.fold((p: 0, q: 0)) { x -> (p + x, q + x) } } where { claim k: r.p == r.q by invariant; } }", []),
+            ("subject a { fn f(xs: [integer]) -> r: (p: integer, q: integer) { xs.fold((p: 0, q: 0)) { x -> (p + x, q + x + x) } } where { claim k: r.p == r.q by invariant; } }", ["A001 a::f"]),
+            // Another start.
+            ("subject a { fn f(xs: [integer]) -> c: integer { xs.fold(c: 5) { _x -> c + 1 } } where { claim k: c == n + 5 by invariant n; } }", []),
+            // True at every turn, and no turn keeps it by itself: not said to hold, until it says enough.
+            ("subject a { fn f(xs: [integer]) -> r: (p: integer, q: integer) { xs.fold((p: 0, q: 0)) { _x -> (p + q, q) } } where { claim k: r.p == 0 by invariant; } }", ["A007 a::f"]),
+            ("subject a { fn f(xs: [integer]) -> r: (p: integer, q: integer) { xs.fold((p: 0, q: 0)) { _x -> (p + q, q) } } where { claim k: r.p == 0 && r.q == 0 by invariant; } }", []),
+            // False only past every length tried: never said to hold.
+            ("subject a { fn f(xs: [integer]) -> r: (p: integer, q: integer) { xs.fold((p: 0, q: 0)) { _x -> (p + 1, q + p) } } where { claim k: r.p < 20 by invariant; } }", ["A007 a::f"]),
+            ("subject a { fn f(xs: [integer]) -> c: integer { xs.fold(c: 0) { _x -> c + 1 } } where { claim k: 3 * n <= c + 30 by invariant n; } }", ["A007 a::f"])
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;
@@ -124,7 +137,15 @@ subject agree {
         test induction_runs for (m: [~char], want: [[~char]]) in [
             ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, r) => size(l) + 1 + size(r) } } where { claim c: 0 <= n by induction t; } }", []),
             // The step does not keep it: small trees show it.
-            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, r) => size(l) - 1 + size(r) } } where { claim c: 0 <= n by induction t; } }", ["A001 a::size"])
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, r) => size(l) - 1 + size(r) } } where { claim c: 0 <= n by induction t; } }", ["A001 a::size"]),
+            // What the claim says of each part, added up.
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree) -> n: integer { match t { Tree::Leaf => 1, Tree::Node(l, _, r) => size(l) + size(r) } } where { claim c: 1 <= n by induction t; } }", []),
+            // False only past every height tried: never said to hold.
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn deep(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, _r) => deep(l) + 1 } } where { claim c: n < 9 by induction t; } }", ["A007 a::deep"]),
+            // True, and what it says of the parts is not enough.
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn size(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, r) => size(l) + 1 + size(r) } } where { claim c: n != 0 - 1 by induction t; } }", ["A007 a::size"]),
+            // A part is any tree, a leaf or not.
+            ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn deep(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, _r) => match l { Tree::Leaf => 5, Tree::Node(_a, _, _b) => 0 - 1 } } } where { claim c: 0 <= n by induction t; } }", ["A001 a::deep"])
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;

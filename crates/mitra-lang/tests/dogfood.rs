@@ -4,6 +4,8 @@
 //! of the model; the test checks every value of it. Rows are exact, the
 //! code's f64 is compared within `NEAR`.
 
+mod common;
+
 use mitra_lang::judgement::{Prop, State, Taking};
 use mitra_lang::numbers::{fused, Belief, Settings};
 use mitra_lang::simulation::Rational;
@@ -55,6 +57,47 @@ fn dogfood_abs() {
     assert_eq!(q(-3, 2).abs(), q(3, 2));
     assert_eq!(q(3, 2).abs(), q(3, 2));
     assert_eq!(q(0, 1).abs(), q(0, 1));
+}
+
+/// The claims of `num`'s operations in src/simulation.mitra, on the crate
+/// itself: ratios of whole numbers of up to 160 bits, either sign, small
+/// ones often, read in whole numbers alone.
+#[test]
+fn dogfood_ratios_are_exact() {
+    use num_bigint::BigInt;
+    use num_rational::BigRational;
+    use num_traits::{Signed, Zero};
+    let mut rng = common::Rng::new(41);
+    let mut whole = |zero: bool| loop {
+        let mut n = BigInt::from(rng.below(4));
+        for _ in 0..rng.below(11) {
+            n = n * 65536 + rng.below(65536);
+        }
+        if rng.below(2) == 0 {
+            n = -n;
+        }
+        if zero || !n.is_zero() {
+            return n;
+        }
+    };
+    let mut divided = 0;
+    for _ in 0..20_000 {
+        let (a, b, c, d) = (whole(true), whole(false), whole(true), whole(false));
+        let (x, y) = (BigRational::new(a.clone(), b.clone()), BigRational::new(c.clone(), d.clone()));
+        // z.0 / z.1 is above / below: plus::exact, minus::exact, times::exact, over::exact
+        let is = |z: BigRational, above: BigInt, below: BigInt| {
+            assert!(z.denom().is_positive(), "{z}");
+            assert_eq!(z.numer() * below, above * z.denom(), "{a}/{b} and {c}/{d}: {z}");
+        };
+        is(&x + &y, &a * &d + &c * &b, &b * &d);
+        is(&x - &y, &a * &d - &c * &b, &b * &d);
+        is(&x * &y, &a * &c, &b * &d);
+        if !c.is_zero() {
+            is(&x / &y, &a * &d, &b * &c);
+            divided += 1;
+        }
+    }
+    assert!(divided > 10_000, "{divided}");
 }
 
 // --------------------------------------------------------------- location

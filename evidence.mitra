@@ -174,6 +174,7 @@ review explain::worlds holds by "agent:anthropic/opus-5.5/dogfood" seeing "test:
 
 // crates/mitra-lang/src/agree.mitra
 tie simulation::lies at "crates/mitra-lang/src/simulation.rs/lies_in";
+tie simulation::cut at "crates/mitra-lang/src/simulation.rs/Ranges/kept";
 tie agree::Settings::Settings at "crates/mitra-lang/src/agree.rs/Settings";
 tie agree::agree_defaults at "crates/mitra-lang/src/agree.rs/Settings/default";
 
@@ -375,3 +376,25 @@ review blame::kind::in_order holds by "agent:anthropic/opus-5.6/sweep" seeing "t
 // review that said `reader::nothing_dropped` fails is gone with its two
 // causes. Bounds and values, generated together, on the claim itself.
 review simulation::sound holds by "agent:anthropic/opus-5.6/sweep" seeing "test:exact_lies_in_ranges", "test:each_operation_covers", "test:all_covers" at "1d90ac";
+
+// Sweep 4: what the closest promises waited on. The numbers' library is
+// asked in whole numbers alone; `Ranges::kept` keeps every value at which
+// what it reads is true. Then the lists the promises rest on, each read
+// against its sentence by the agent that wrote their evals.
+review num::plus::exact holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_ratios_are_exact" at "c76650";
+review num::minus::exact holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_ratios_are_exact" at "473c0a";
+review num::times::exact holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_ratios_are_exact" at "0b1613";
+review num::over::exact holds by "agent:anthropic/opus-5.6/sweep" seeing "test:dogfood_ratios_are_exact" at "bffdb7";
+review simulation::kept_in holds by "agent:anthropic/opus-5.6/sweep" seeing "test:kept_keeps_what_is_true" at "9b8f6a";
+review simulation::cut::all_named holds by "agent:anthropic/opus-5.6/sweep" seeing "test:kept_keeps_what_is_true" at "1c9e5a";
+review num::exact from (num::plus::exact, num::minus::exact, num::times::exact, num::over::exact, num::plus_runs, num::minus_runs, num::times_runs, num::over_runs, num::exact_runs) holds by "agent:anthropic/opus-5.6/sweep" at "0b50c6";
+review expression::scoping from (expression::is_free::bound_not_free, expression::nearest::last_wins, expression::nearest::unbound, expression::read::last_wins, expression::read::unbound, expression::scoping_runs) holds by "agent:anthropic/opus-5.6/sweep" at "e18b33";
+review expression::binding from (expression::scoping, expression::binding_runs, expression::bound_once_runs) holds by "agent:anthropic/opus-5.6/sweep" at "65cb88";
+review expression::substitution from (expression::substitute::untouched, expression::substitute::gone, expression::substitute::free_names, expression::eval::substituted, expression::substitution_runs) holds by "agent:anthropic/opus-5.6/sweep" at "6aa04a";
+review simulation::exact_right from (simulation::exact_numbers, simulation::trees, simulation::exact_right_runs) holds by "agent:anthropic/opus-5.6/sweep" at "b72f6b";
+review simulation::ranges_sound from (simulation::sound, simulation::exact_numbers, simulation::trees, simulation::ranges_sound_runs) holds by "agent:anthropic/opus-5.6/sweep" at "a3a35f";
+review simulation::kept_sound from (simulation::kept_in, simulation::kept_sound_runs) holds by "agent:anthropic/opus-5.6/sweep" at "09622b";
+review simulation::promised from (simulation::kept_sound, simulation::promised_runs) holds by "agent:anthropic/opus-5.6/sweep" at "13f505";
+review judgement::sound from (judgement::holds, judgement::rules, judgement::sound_runs) holds by "agent:anthropic/opus-5.6/sweep" at "2257de";
+review agree::invariant from (agree::ranges, agree::promised, agree::invariant_runs) holds by "agent:anthropic/opus-5.6/sweep" at "6e2c7a";
+review agree::induction from (agree::ranges, agree::promised, agree::induction_runs) holds by "agent:anthropic/opus-5.6/sweep" at "7e1b41";

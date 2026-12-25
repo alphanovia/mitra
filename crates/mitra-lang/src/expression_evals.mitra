@@ -1,7 +1,85 @@
 // Evals of the part `expression`: what a test gives Mitra, and what Mitra must
 // say of it. Played on the code by crates/mitra-cli/tests/evals.rs.
 
+environment Mitra {
+    // `w` written in place of the name `x` in the expression `e`, of type
+    // `t`, by the code's `substitute`: what it writes, the type its check
+    // gives, and what it gives at x = 5, y = 7. `e` and `w` read `x` and
+    // `y`, whole numbers; `w` is one.
+    fn expression_writes(t: [~char], e: [~char], x: [~char], w: [~char]) -> s: ([~char], [~char], [~char]);
+}
+
 subject expression {
+    evals scoping_scenarios {
+        live Mitra;
+
+        test scoping_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // The nearest one around it.
+            ("", "integer", "let x = 1; let x = 2; x", "2"),
+            ("", "integer", "let x = 1; let y = { let x = 2; x + 1 }; x * 10 + y", "13"),
+            ("", "integer", "let x = 1; [5, 6].fold(n: 0) { x -> n + x } * 10 + x", "111"),
+            ("subject m { fn half(a: integer) -> h: Option<integer> { if a % 2 == 0 { Some(a / 2) } else { None } } }", "integer", "let k = 1; match m::half(8) { Some(k) => k, None => k } * 10 + match m::half(7) { Some(k) => k, None => k }", "41"),
+            // What a name is given is read outside it: this one is the name before.
+            ("", "integer", "let x = 1; let x = x + 1; x * 10", "20"),
+            // None around it: the input, and a name of the caller is not seen.
+            ("subject m { fn f(x: integer) -> r: integer { let y = 1; x + y } }", "integer", "let y = 50; let x = 60; m::f(4) + y", "55")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+    }
+
+    evals binding_scenarios {
+        live Mitra;
+
+        test binding_runs for (with: [~char], t: [~char], e: [~char], want: [~char]) in [
+            // A fault nothing reads is none; one read is.
+            ("", "integer", "let x = 1 / 0; 3", "3"),
+            ("", "integer", "if true { 3 } else { 1 / 0 }", "3"),
+            ("", "bool", "false && 1 / 0 == 1", "false"),
+            ("", "integer", "let x = 1 / 0; 3 + x", "none: division by zero"),
+            ("", "integer", "let x = 1 / 0; let y = x; 3", "3"),
+            // An argument read once, however many read its name: twice over at each, a million million million reads.
+            ("", "integer", "let x0 = 1; let x1 = x0 + x0; let x2 = x1 + x1; let x3 = x2 + x2; let x4 = x3 + x3; let x5 = x4 + x4; let x6 = x5 + x5; let x7 = x6 + x6; let x8 = x7 + x7; let x9 = x8 + x8; let x10 = x9 + x9; let x11 = x10 + x10; let x12 = x11 + x11; let x13 = x12 + x12; let x14 = x13 + x13; let x15 = x14 + x14; let x16 = x15 + x15; let x17 = x16 + x16; let x18 = x17 + x17; let x19 = x18 + x18; let x20 = x19 + x19; let x21 = x20 + x20; let x22 = x21 + x21; let x23 = x22 + x22; let x24 = x23 + x23; let x25 = x24 + x24; let x26 = x25 + x25; let x27 = x26 + x26; let x28 = x27 + x27; let x29 = x28 + x28; let x30 = x29 + x29; let x31 = x30 + x30; let x32 = x31 + x31; let x33 = x32 + x32; let x34 = x33 + x33; let x35 = x34 + x34; let x36 = x35 + x35; let x37 = x36 + x36; let x38 = x37 + x37; let x39 = x38 + x38; let x40 = x39 + x39; let x41 = x40 + x40; let x42 = x41 + x41; let x43 = x42 + x42; let x44 = x43 + x43; let x45 = x44 + x44; let x46 = x45 + x45; let x47 = x46 + x46; let x48 = x47 + x47; let x49 = x48 + x48; let x50 = x49 + x49; let x51 = x50 + x50; let x52 = x51 + x51; let x53 = x52 + x52; let x54 = x53 + x53; let x55 = x54 + x54; let x56 = x55 + x55; let x57 = x56 + x56; let x58 = x57 + x57; let x59 = x58 + x58; let x60 = x59 + x59; x60", "1152921504606846976"),
+            // Two bindings of one name are two: neither changes the other.
+            ("", "integer", "let a = { let x = 3; x }; let b = { let x = 4; x }; a * 10 + b", "34")
+        ] {
+            when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+
+        // Two inputs of one name are refused.
+        test bound_once_runs for (m: [~char], want: [[~char]]) in [
+            ("subject m { fn f(x: integer, y: integer) -> r: integer { x } }", []),
+            ("subject m { fn f(x: integer, x: integer) -> r: integer { x } }", ["M002 m::f::x"])
+        ] {
+            when let got = Mitra::check_found(m);
+            then got == want;
+        }
+    }
+
+    evals substitution_scenarios {
+        live Mitra;
+
+        test substitution_runs for (t: [~char], e: [~char], x: [~char], w: [~char], want: ([~char], [~char], [~char])) in [
+            ("integer", "x * x + y", "x", "y + 1", ("(y + 1) * (y + 1) + y", "integer", "71")),
+            ("bool", "x < y", "x", "y", ("y < y", "bool", "false")),
+            // Not free: nothing written.
+            ("integer", "let x = 2; x + y", "x", "y", ("{ let x = 2; x + y }", "integer", "9")),
+            // A `let` of `y` would catch the `y` written: it is renamed.
+            ("integer", "let y = 2; x + y", "x", "y", ("{ let y' = 2; y + y' }", "integer", "9")),
+            ("integer", "[1, 2].fold(n: 0) { y -> n + x * y }", "x", "y", ("[1, 2].fold(n: 0) { y' -> n + y * y' }", "integer", "21")),
+            // What `let` gives its name is outside it: that `x` is written over, the one in its scope is not.
+            ("integer", "let x = x + 1; x * y", "x", "y", ("{ let x = y + 1; x * y }", "integer", "56")),
+            // What is written may fault, where it is read.
+            ("integer", "if y == 7 { y } else { x }", "x", "1 / 0", ("if y == 7 { y } else { 1 / 0 }", "integer", "7")),
+            ("integer", "x + y", "x", "1 / 0", ("1 / 0 + y", "integer", "none: division by zero"))
+        ] {
+            when let got = Mitra::expression_writes(t, e, x, w);
+            then got == want;
+        }
+    }
+
     evals sharing_scenarios {
         live Mitra;
 
