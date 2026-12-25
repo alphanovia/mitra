@@ -388,3 +388,21 @@ review numbers::diagnosis_doubt::alone holds by "agent:anthropic/opus-5.6/sweep"
 review numbers::weights from (numbers::weight::told, numbers::weight::unreviewed, numbers::weight::trusted, numbers::weights_runs) holds by "agent:anthropic/opus-5.6/sweep" at "6e93df";
 review numbers::from_rests from (numbers::strongest::largest, numbers::strongest::reached, numbers::rest::alone, numbers::doubt::largest, numbers::diagnosis_doubt::alone, numbers::from_rests_runs) holds by "agent:anthropic/opus-5.6/sweep" at "2fabe8";
 review expression::substitution from (expression::substitute::untouched, expression::substitute::gone, expression::substitute::free_names, expression::eval::substituted, expression::substitution_runs) holds by "agent:anthropic/opus-5.6/sweep" at "6aa04a";
+
+// Sweep 6: strength, the ladder, holding on every path, who may review.
+review explain::strength_of::no_stronger holds by "agent:anthropic/opus-5.6/sweep" seeing "test:strength_keeps_its_claims" at "02883a";
+review explain::strength_of::words_fragile holds by "agent:anthropic/opus-5.6/sweep" seeing "test:strength_keeps_its_claims" at "c30b97";
+review explain::strength_of::strong_needs holds by "agent:anthropic/opus-5.6/sweep" seeing "test:strength_keeps_its_claims" at "6fd541";
+review explain::strength_of::firm_needs holds by "agent:anthropic/opus-5.6/sweep" seeing "test:strength_keeps_its_claims" at "d9a451";
+review explain::strength_of::enough holds by "agent:anthropic/opus-5.6/sweep" seeing "test:strength_keeps_its_claims" at "4de107";
+review explain::stands::nothing_below holds by "agent:anthropic/opus-5.6/sweep" seeing "test:the_ladder_stands_up_to_the_first_gap" at "000ce3";
+review explain::stands::to_the_top holds by "agent:anthropic/opus-5.6/sweep" seeing "test:the_ladder_stands_up_to_the_first_gap" at "b308d5";
+review search::outcome::all_read holds by "agent:anthropic/opus-5.6/sweep" seeing "test:holding_on_every_path_takes_every_path" at "27dd6a";
+review search::outcome::none_against holds by "agent:anthropic/opus-5.6/sweep" seeing "test:holding_on_every_path_takes_every_path" at "0c43a5";
+review search::outcome::broken_said holds by "agent:anthropic/opus-5.6/sweep" seeing "test:holding_on_every_path_takes_every_path" at "03584f";
+review evidence::may_review::no_test holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_test_and_a_checker_review_nothing" at "275bdb";
+review evidence::may_review::no_checker holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_test_and_a_checker_review_nothing" at "8d401a";
+review explain::strength from (explain::strength_of::no_stronger, explain::strength_of::words_fragile, explain::strength_of::strong_needs, explain::strength_of::firm_needs, explain::strength_of::enough, explain::strength_runs) holds by "agent:anthropic/opus-5.6/sweep" at "4926f7";
+review explain::ladder from (explain::stands::nothing_below, explain::stands::to_the_top, explain::ladder_runs) holds by "agent:anthropic/opus-5.6/sweep" at "2a6a2c";
+review search::never_all_from_samples from (search::outcome::all_read, search::outcome::none_against, search::outcome::broken_said, search::never_all_from_samples_runs) holds by "agent:anthropic/opus-5.6/sweep" at "a66a79";
+review evidence::no_test_reviews from (evidence::may_review::no_test, evidence::may_review::no_checker, evidence::no_test_reviews_runs) holds by "agent:anthropic/opus-5.6/sweep" at "974ef0";

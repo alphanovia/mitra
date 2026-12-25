@@ -104,6 +104,40 @@ subject explain {
     ensure verdict_rule: "a proposition with any rest against is contradicted; else explained when one rest holds only evidence and checks; else assumed from the rest with the fewest links no one reviewed, then requires in words, paths and tests, when one holds no leaf only the model says; else unsupported"
         from (verdict::contradiction_wins, verdict::nothing_known, verdict_rule_runs);
 
+    // How many rungs it stands on: those complete, from the first, up to
+    // the first that is not.
+    fn stands(complete: [bool]) -> n: integer {
+        complete.fold(at: (0, true)) { done -> if at.1 && done { (at.0 + 1, true) } else { (at.0, false) } }.0
+    } where {
+        claim nothing_below: complete.len() == 0 || complete[0] || n == 0;
+        claim to_the_top: (n == complete.len()) == complete.all { done -> done };
+        fact ([]) -> 0;
+        // A rung complete above one that is not counts for nothing.
+        fact ([true, false, true]) -> 1;
+        fact ([true, true]) -> 2;
+    }
+
+    // How firmly a promise stands, from the weakest up.
+    subject enum Strength { Fragile, Firm, Strong }
+    fn rank(s: Strength) -> r: 0..=2 {
+        match s { Strength::Fragile => 0, Strength::Firm => 1, Strength::Strong => 2 }
+    }
+    // The kinds of evidence under one `from` list, how many voices reviewed
+    // it, whether a require it holds is said in words, and the weakest
+    // promise it holds, `Strong` when it holds none.
+    fn strength_of(proof: bool, measure: bool, scenario: bool, voices: integer, in_words: bool, weakest: Strength) -> s: Strength {
+        let kinds = (if proof { 1 } else { 0 }) + (if measure { 1 } else { 0 }) + (if scenario { 1 } else { 0 });
+        let own = if kinds == 3 && 2 <= voices { Strength::Strong }
+            else { if 2 <= kinds && 1 <= voices { Strength::Firm } else { Strength::Fragile } };
+        if in_words { Strength::Fragile } else { if rank(weakest) < rank(own) { weakest } else { own } }
+    } where {
+        claim no_stronger: rank(s) <= rank(weakest);
+        claim words_fragile: !in_words || s == Strength::Fragile;
+        claim strong_needs: s != Strength::Strong || (proof && measure && scenario && 2 <= voices);
+        claim firm_needs: s == Strength::Fragile || (1 <= voices && ((proof && measure) || (proof && scenario) || (measure && scenario)));
+        claim enough: in_words || weakest != Strength::Strong || !(proof && measure && scenario && 2 <= voices) || s == Strength::Strong;
+    }
+
     // What the model gives at a measured point, against what the
     // measurement says (review semantics-in-code, row 7).
     // `Same`: the model's value is the one measured; `Other`: another;
@@ -160,10 +194,10 @@ subject explain {
     ensure end_to_end: "a test of an evals block runs on the system when a test of the code tied to it measured each call of its whens in its world, its thens read on what the system gave, or printed its own rows; each test no such run took is asked for, first of all, and blocks when the project says so"
         from (end_to_end_runs);
     ensure ladder: "explain ends with how far the evidence climbs, rung by rung, each counted only once those below are complete: clean, tested, consistent, cases, reviewed, strong"
-        from (ladder_runs);
+        from (stands::nothing_below, stands::to_the_top, ladder_runs);
     // Shown by tests/strength.rs (settled with the user, 2026-12-22).
     ensure strength: "a promise explained or assumed is fragile, firm or strong by the kinds of evidence under it (proof, measure, its own scenario run on the system) and the distinct voices that reviewed its from, never stronger than what it rests on; X023 says what would make it stronger, and a promise with no evals of its own measured on the system is never strong"
-        from (strength_runs);
+        from (strength_of::no_stronger, strength_of::words_fragile, strength_of::strong_needs, strength_of::firm_needs, strength_of::enough, strength_runs);
     // Shown by tests/cli.rs.
     ensure all_asks: "`mitra asks` lists every ask explain makes, by kind, none left out"
         from (all_asks_runs);

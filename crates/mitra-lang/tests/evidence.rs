@@ -240,3 +240,21 @@ fn a_measured_value_outside_its_range() {
     };
     assert_eq!(check(&model, &ledger), vec![]);
 }
+
+/// The claims of `may_review` in src/evidence.mitra, of every kind of
+/// voice, whatever it reviews: only a test and a checker are refused.
+#[test]
+fn a_test_and_a_checker_review_nothing() {
+    let m = parse("subject A { fn f(x: integer) -> y: integer { x } where { claim c: y == x; } ensure e: \"e\" from (f::c); }").unwrap();
+    for by in ["test:it", "test:human:a", "checker:c", "human:a", "human:test:a", "agent:a", "machine:m"] {
+        for from in [None, Some(vec![path("A::f::c")])] {
+            let prop = if from.is_some() { "A::e" } else { "A::f::c" };
+            let review = Review { from, ..review(prop, by) };
+            let errors = check(&m, &Ledger { ties: vec![], measurements: vec![], reviews: vec![review], rulings: vec![] });
+            let may = errors.is_empty();
+            // may_review::no_test, may_review::no_checker
+            assert_eq!(may, !by.starts_with("test:") && !by.starts_with("checker:"), "{by}: {errors:?}");
+            assert!(errors.iter().all(|e| e.code.to_string() == "V007"), "{by}: {errors:?}");
+        }
+    }
+}

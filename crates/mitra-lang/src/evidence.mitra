@@ -23,12 +23,23 @@ subject record Ruling { prop: Path, by: [~char], passed: bool }
 subject evidence {
     require checked: check::sound;
 
+    // Whether a voice, one the store may write, may review: a test and a
+    // checker measure.
+    fn may_review(by: [~char]) -> may: bool {
+        !by.starts_with("test:") && !by.starts_with("checker:")
+    } where {
+        claim no_test: !by.starts_with("test:") || !may;
+        claim no_checker: !by.starts_with("checker:") || !may;
+        fact ("test:it") -> false;
+        fact ("human:test:a") -> true;
+    }
+
     ensure fits: "a ledger evidence accepts measures only tied functions of the model, with every input and an output, and reviews only what a review can name"
         from (checked);
     ensure links: "a review of a link names one of its piece's links, an ensure's from list or a require's ensure, and each voice reviews a piece or a link once"
         from (checked);
     ensure no_test_reviews: "a review by a test's voice is refused, V007: a test measures, someone reviews seeing it"
-        from (no_test_reviews_runs);
+        from (may_review::no_test, may_review::no_checker, no_test_reviews_runs);
     // The user's choice, 2026-12-22: src/pin.rs.
     ensure pinned: "a review counts only while its pin is that of what it read: the sentence, its from list, and what each piece listed says; one with no pin counts whatever changed since, and is said to"
         from (pinned_runs);

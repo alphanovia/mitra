@@ -678,3 +678,50 @@ fn whole_numbers_alone_in_a_comparison_take_the_machine_type() {
     let past = parse(&text.replace("1 + 1", "300 - 299")).unwrap();
     assert!(check(&past).iter().any(|e| e.message.contains("`300` is past `u8`")), "{:?}", check(&past));
 }
+
+/// The claims of `outcome` in src/search.mitra, on functions that take a
+/// sample or none, whose paths are all read or cut, all allowed or none,
+/// and whose claim breaks, has no value, or does neither.
+#[test]
+fn holding_on_every_path_takes_every_path() {
+    let bodies = [
+        ("b: bool", "if b { 1 } else { 2 }"),
+        ("n: integer", "if n < 0 { 0 - n } else { n }"),
+        ("n: integer", "n * n + 1"),
+        ("xs: [integer]", "xs.fold(k: 0) { x -> if x > 0 { k + 1 } else { k } }"),
+        ("a: bool, b: bool, c: bool", "if a { if b { if c { 1 } else { 2 } } else { 3 } } else { 4 }"),
+        ("a: 0..=9, b: 0..=9", "a / b"),
+        ("b: bool", "if b { held(1) } else { 1 }"),
+        ("b: bool", "held(2)"),
+    ];
+    let mut met = std::collections::BTreeMap::new();
+    for (takes, body) in bodies {
+        for claim in ["r >= 0", "r > 1", "r / (r - 1) >= 0", "true"] {
+            for runs in [1, 2, 512] {
+                let text = format!("subject S {{ fn held(n: integer) -> h: integer where {{ claim least: h >= n; claim most: n != 2 || h < n; }} fn f({takes}) -> r: integer {{ {body} }} where {{ claim c: {claim}; }} }}");
+                let mut settings = search::Settings::default();
+                settings.symbolic.runs = runs;
+                let report = search::mc(&parse(&text).unwrap(), &settings, Some("S::f"));
+                let o = report.outcomes.iter().find(|o| o.claim == "c").unwrap_or_else(|| panic!("{text}"));
+                let (whole, sampled) = report.whole.iter().find(|(p, _)| p.to_string() == "S::f").unwrap().1;
+                let broken = report.findings.iter().any(|f| f.code.to_string() == "A024" && f.message.starts_with("claim `c`"));
+                // outcome::all_read, outcome::none_against
+                if o.verdict == Verdict::Holds {
+                    assert!(*whole && !(*sampled && o.excluded == 0), "{text}: {o:?}");
+                    assert!(!broken && o.paths > 0, "{text}: {o:?}");
+                }
+                // outcome::broken_said
+                assert_eq!(o.verdict == Verdict::Fails, broken, "{text}: {o:?}");
+                if let Verdict::HoldsOnRead { why, .. } | Verdict::Unknown { why } = &o.verdict {
+                    assert!(!why.is_empty(), "{text}: {o:?}");
+                }
+                let kind = format!("{:?}", o.verdict).split([' ', '{']).next().unwrap().to_string();
+                *met.entry((kind, *whole, *sampled)).or_insert(0) += 1;
+            }
+        }
+    }
+    let kinds: std::collections::BTreeSet<&str> = met.keys().map(|(k, ..)| k.as_str()).collect();
+    assert_eq!(kinds.len(), 4, "{met:?}");
+    // What only a cut run, or only a sampled one, keeps from holding.
+    assert!(met.contains_key(&("HoldsOnRead".to_string(), false, false)) && met.contains_key(&("HoldsOnRead".to_string(), true, true)), "{met:?}");
+}

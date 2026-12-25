@@ -246,3 +246,94 @@ subject Timer {",
     let s = of(&e, "Lamp::lit");
     assert_eq!((s.strength, s.kinds), (Strength::Fragile, [Kind::Proof].into_iter().collect()));
 }
+
+/// The claims of `strength_of` in src/explain.mitra, of every promise of a
+/// model at every choice of measures, runs, reviews and one weak ground.
+#[test]
+fn strength_keeps_its_claims() {
+    let live = TIMER.replace("ensure lasts: \"a timer runs out\" from (clock, five);", "ensure lasts: \"a timer runs out\" from (clock, twice::even, five);").replace("stub Clock;", "live Clock;");
+    let m = model(&live);
+    let lasts = ["Timer::clock", "Timer::twice::even", "Timer::five"];
+    let wakes = ["Timer::steady", "Timer::twice::even", "Timer::five"];
+    let mut met = std::collections::BTreeSet::new();
+    let (mut lowered, mut unsaid) = (0, 0);
+    for bits in 0..32u32 {
+        for (promises, grounds) in [(0, 0), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2)] {
+            let on = |k: u32| bits >> k & 1 == 1;
+            let mut measured = vec![];
+            for (k, line) in [doubled(2), ran("five", true), ran("read", true)].into_iter().enumerate() {
+                if on(k as u32) {
+                    measured.push(line);
+                }
+            }
+            let mut reviews = vec!["review Timer::steady holds by \"human:ann\";".to_string()];
+            if on(3) {
+                reviews.push("review Timer::twice::even holds by \"human:ann\";".to_string());
+            }
+            if on(4) {
+                reviews.push("review Clock::ticks holds by \"human:ann\";".to_string());
+            }
+            for by in ["human:ann", "human:bo"].iter().take(promises) {
+                reviews.push(reviewed("Timer::counts", &COUNTS, by));
+                reviews.push(reviewed("Timer::lasts", &lasts, by));
+                reviews.push(reviewed("Timer::wakes", &wakes, by));
+            }
+            for by in ["human:ann", "human:bo"].iter().take(grounds) {
+                reviews.push(reviewed("Clock::ticks", &["Clock::read"], by));
+            }
+            let e = explain(&m, &ledger_of(&m, measured, reviews), &Settings::default());
+            for s in &e.strengths {
+                let has = |k: Kind| s.kinds.contains(&k);
+                let (proof, measure, scenario) = (has(Kind::Proof), has(Kind::Measure), has(Kind::Scenario));
+                // The weakest it rests on, read from the promise itself.
+                let ground = |g: &str| e.strengths.iter().find(|o| o.at == path(g)).map(|o| o.strength);
+                let weakest = match s.at.to_string().as_str() {
+                    "Timer::lasts" => ground("Clock::ticks").unwrap_or(Strength::Fragile),
+                    _ => Strength::Strong,
+                };
+                let in_words = s.at == path("Timer::wakes");
+                assert_eq!(in_words, !s.words.is_empty());
+                // strength_of::no_stronger, words_fragile
+                assert!(s.strength <= weakest, "{s:?}");
+                assert!(!in_words || s.strength == Strength::Fragile, "{s:?}");
+                // strength_of::strong_needs, firm_needs
+                let whole = proof && measure && scenario && s.voices.len() >= 2;
+                assert!(s.strength != Strength::Strong || whole, "{s:?}");
+                let two = (proof && measure) || (proof && scenario) || (measure && scenario);
+                assert!(s.strength == Strength::Fragile || (!s.voices.is_empty() && two), "{s:?}");
+                // strength_of::enough
+                assert!(in_words || weakest != Strength::Strong || !whole || s.strength == Strength::Strong, "{s:?}");
+                met.insert(s.strength);
+                lowered += usize::from(whole && weakest < Strength::Strong);
+                unsaid += usize::from(whole && in_words);
+            }
+        }
+    }
+    assert_eq!(met.len(), 3, "{met:?}");
+    assert!(lowered > 0 && unsaid > 0, "{lowered} {unsaid}");
+}
+
+/// The claims of `stands` in src/explain.mitra, at every ladder: each
+/// rung complete or not, whatever the others are.
+#[test]
+fn the_ladder_stands_up_to_the_first_gap() {
+    for bits in 0..64u32 {
+        let part = |k: u32| if bits >> k & 1 == 1 { (2, 2) } else { (1, 2) };
+        let bad = |k: u32| usize::from(bits >> k & 1 == 0);
+        let l = Ladder { refused: bad(0), tests: Some((3, bad(1))), ignored: 0, unproved: Some(0), contradicted: (bad(2), 0), cases: part(3), reviewed: part(4), strong: part(5) };
+        let names: Vec<String> = l.rungs().iter().map(|(s, _)| s.split([':', ' ']).next().unwrap().to_string()).collect();
+        let complete: Vec<bool> = l.rungs().iter().map(|(_, done)| *done).collect();
+        assert_eq!(complete, (0..6).map(|k| bits >> k & 1 == 1).collect::<Vec<_>>());
+        let said = l.to_string();
+        let n = match said.split_once("(stands on ").unwrap().1.split([';', ')']).next().unwrap() {
+            "nothing yet" => 0,
+            name => 1 + names.iter().position(|x| x == name).unwrap(),
+        };
+        // stands::nothing_below
+        assert!(complete[0] || n == 0, "{said}");
+        // stands::to_the_top
+        assert_eq!(n == complete.len(), complete.iter().all(|c| *c), "{said}");
+        // And the next rung is the first that is not complete.
+        assert_eq!(names.get(n).map(|x| said.ends_with(&format!("; next: {x})"))), complete.iter().any(|c| !c).then_some(true), "{said}");
+    }
+}
