@@ -23,6 +23,17 @@ subject evidence {
             when let got = Mitra::explain_says(m, store, of);
             then got == want;
         }
+
+        // One with no pin is said to have none; one with its pin is not.
+        test pinned_said_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            ([("m.mitra", "subject w { fn f(n: integer) -> k: integer { n } ensure said: \"a promise in words\"; }"), ("s.mitra", "review w::said holds by \"human:ana\";")], "explain m.mitra --no-test --store s.mitra", "1 review has no pin: it counts whatever changed since it was written", 1),
+            ([("m.mitra", "subject w { fn f(n: integer) -> k: integer { n } ensure said: \"a promise in words\"; }"), ("s.mitra", "review w::said holds by \"human:ana\" at \"a451dd\";")], "explain m.mitra --no-test --store s.mitra", "no pin", 0),
+            ([("m.mitra", "subject w { fn f(n: integer) -> k: integer { n } ensure said: \"a promise in words\"; }"), ("s.mitra", "review w::said holds by \"human:ana\" at \"a451dd\";")], "explain m.mitra --no-test --store s.mitra", "is not what `human:ana` reviewed", 0),
+            ([("m.mitra", "subject w { fn f(n: integer) -> k: integer { n } ensure said: \"another promise in words\"; }"), ("s.mitra", "review w::said holds by \"human:ana\" at \"a451dd\";")], "explain m.mitra --no-test --store s.mitra", "`w::said` is not what `human:ana` reviewed", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
     }
 
     evals no_test_reviews_scenarios {

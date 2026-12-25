@@ -406,3 +406,26 @@ review explain::strength from (explain::strength_of::no_stronger, explain::stren
 review explain::ladder from (explain::stands::nothing_below, explain::stands::to_the_top, explain::ladder_runs) holds by "agent:anthropic/opus-5.6/sweep" at "2a6a2c";
 review search::never_all_from_samples from (search::outcome::all_read, search::outcome::none_against, search::outcome::broken_said, search::never_all_from_samples_runs) holds by "agent:anthropic/opus-5.6/sweep" at "a66a79";
 review evidence::no_test_reviews from (evidence::may_review::no_test, evidence::may_review::no_checker, evidence::no_test_reviews_runs) holds by "agent:anthropic/opus-5.6/sweep" at "974ef0";
+
+// Sweep 7: ranges, pins, what stands on a promise, runs read as one.
+review check::holds::ends holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_row_is_in_its_range_or_refused" at "f76a0e";
+review check::holds::backwards holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_row_is_in_its_range_or_refused" at "d94036";
+review check::holds::outside holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_row_is_in_its_range_or_refused" at "f85998";
+review check::meant::holds_a_point holds by "agent:anthropic/opus-5.6/sweep" seeing "test:an_empty_range_says_one_that_holds_a_point" at "d2dba4";
+review check::meant::kept holds by "agent:anthropic/opus-5.6/sweep" seeing "test:an_empty_range_says_one_that_holds_a_point" at "91b752";
+review check::meant::starts_low holds by "agent:anthropic/opus-5.6/sweep" seeing "test:an_empty_range_says_one_that_holds_a_point" at "0720ed";
+review evidence::counts::unpinned holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_review_counts_while_its_pin_is_what_it_read" at "ea1c84";
+review evidence::counts::changed holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_review_counts_while_its_pin_is_what_it_read" at "00af70";
+review evidence::counts::unchanged holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_review_counts_while_its_pin_is_what_it_read" at "f36c9a";
+review structure::standing::itself holds by "agent:anthropic/opus-5.6/sweep" seeing "test:what_stands_on_a_promise_is_counted_once" at "756d1f";
+review structure::standing::through holds by "agent:anthropic/opus-5.6/sweep" seeing "test:what_stands_on_a_promise_is_counted_once" at "83c98d";
+review structure::standing::only holds by "agent:anthropic/opus-5.6/sweep" seeing "test:what_stands_on_a_promise_is_counted_once" at "3f785b";
+review structure::standing::once holds by "agent:anthropic/opus-5.6/sweep" seeing "test:what_stands_on_a_promise_is_counted_once" at "a6f173";
+review explain::read_once::each_read holds by "agent:anthropic/opus-5.6/sweep" seeing "test:runs_alike_are_read_as_one" at "159980";
+review explain::read_once::apart holds by "agent:anthropic/opus-5.6/sweep" seeing "test:runs_alike_are_read_as_one" at "104313";
+review explain::read_once::added holds by "agent:anthropic/opus-5.6/sweep" seeing "test:runs_alike_are_read_as_one" at "fb7415";
+review check::in_ranges from (check::holds::ends, check::holds::backwards, check::holds::outside, check::in_ranges_runs) holds by "agent:anthropic/opus-5.6/sweep" at "89b9b6";
+review check::empty_sets from (check::meant::holds_a_point, check::meant::kept, check::meant::starts_low, check::empty_sets_runs) holds by "agent:anthropic/opus-5.6/sweep" at "3d16f5";
+review evidence::pinned from (evidence::counts::unpinned, evidence::counts::changed, evidence::counts::unchanged, evidence::pinned_runs, evidence::pinned_said_runs) holds by "agent:anthropic/opus-5.6/sweep" at "6ddd23";
+review structure::carried from (structure::standing::itself, structure::standing::through, structure::standing::only, structure::standing::once, structure::carried_runs) holds by "agent:anthropic/opus-5.6/sweep" at "8cc12d";
+review explain::same_runs from (explain::read_once::each_read, explain::read_once::apart, explain::read_once::added, explain::same_runs_runs) holds by "agent:anthropic/opus-5.6/sweep" at "c91d05";

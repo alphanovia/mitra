@@ -178,9 +178,28 @@ subject explain {
         from (correct::failed_where_model_gives, correct::unmade_against, measured_runs);
     ensure by_ties: "a measurement holds a function correct at its point only through the ties of every function its run went through, so a missing tie weakens it; a claim at the point the same, through the ties of what the claim reads"
         from (by_ties_runs);
+
+    // Runs read as one when they say the same, `says`, by one voice, their
+    // counts added, each at the place of its first.
+    subject record Run { says: integer, by: integer, count: integer }
+    fn alike(a: Run, b: Run) -> same: bool { a.says == b.says && a.by == b.by }
+    fn read_once(runs: [Run]) -> read: [Run] {
+        runs.fold(out: []) { r ->
+            if out.any { o -> alike(o, r) } {
+                out.fold(new: []) { o -> new ++ [if alike(o, r) { Run { says: o.says, by: o.by, count: o.count + r.count } } else { o }] }
+            } else { out ++ [r] }
+        }
+    } where {
+        claim each_read: runs.all { r -> read.any { o -> alike(o, r) } };
+        claim apart: read.all { a -> read.fold(n: 0) { b -> if alike(a, b) { n + 1 } else { n } } == 1 };
+        claim added: read.fold(n: 0) { o -> n + o.count } == runs.fold(n: 0) { r -> n + r.count };
+        fact ([Run { says: 1, by: 1, count: 1 }, Run { says: 1, by: 2, count: 1 }, Run { says: 1, by: 1, count: 2 }])
+            -> [Run { says: 1, by: 1, count: 3 }, Run { says: 1, by: 2, count: 1 }];
+    }
+
     // Shown by tests/redteam8.rs (finding B1).
     ensure same_runs: "measurements alike, by one voice, with the same inputs, outputs and calls, are read as one, their counts added"
-        from (same_runs_runs);
+        from (read_once::each_read, read_once::apart, read_once::added, same_runs_runs);
     // Shown by tests/links.rs.
     ensure leaves_taken: "what only the model says is taken true once with no weight; a rule its proof shows, and a require that names an ensure, by Mitra's checker; an ensure's link by `assumed:link` until a review answers it"
         from (leaves_taken_runs);

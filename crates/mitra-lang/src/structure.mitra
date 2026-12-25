@@ -17,8 +17,26 @@
 subject structure {
     ensure grounded: "each promise that rests on nothing is an error, an environment's like any other, whatever is built on it, and no other promise is"
         from (grounded_runs);
+
+    // What stands on the piece `at`, itself first, through any number of
+    // links, each `(a, b)`: `a` rests on `b`. One turn over the links for
+    // each link: a chain is no longer than that.
+    fn standing(links: [(integer, integer)], at: integer) -> up: [integer] {
+        links.fold(found: [at]) { _turn ->
+            links.fold(more: found) { l ->
+                if more.any { p -> p == l.1 } && !more.any { p -> p == l.0 } { more ++ [l.0] } else { more }
+            }
+        }
+    } where {
+        claim itself: up.any { p -> p == at };
+        claim through: links.all { l -> !up.any { p -> p == l.1 } || up.any { p -> p == l.0 } };
+        claim only: up.all { p -> p == at || links.any { l -> l.0 == p && up.any { q -> q == l.1 } } };
+        claim once: up.len() <= links.len() + 1;
+        fact ([(2, 1), (3, 2), (4, 0)], 1) -> [1, 2, 3];
+    }
+
     ensure carried: "the error says how many promises stand on it, through any number of links"
-        from (carried_runs);
+        from (standing::itself, standing::through, standing::only, standing::once, carried_runs);
     ensure said: "each function of a subject with neither a body nor a `where` body is an error, a test that calls it is not enough, and no other function is"
         from (said_runs);
 

@@ -919,3 +919,9 @@ fn substitution_runs() {
 fn documented_runs() {
     play("catalogue::documented_runs", "codes_of", codes_of);
 }
+
+// mitra: implements evidence::pinned_said_runs
+#[test]
+fn pinned_said_runs() {
+    play("evidence::pinned_said_runs", "says", says);
+}

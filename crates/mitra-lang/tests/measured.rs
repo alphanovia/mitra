@@ -226,3 +226,49 @@ fn a_claim_undecided_still_takes_what_the_run_gave() {
     let gave = Prop::Named("a run gave s::f at (1)".to_string());
     assert!(e.sources.keys().any(|t| t.prop == gave && t.by == "test:t"));
 }
+
+/// The claims of `read_once` in src/explain.mitra, at four runs in a row
+/// of two inputs, two results, two voices and two counts: what explain takes
+/// of the function at a point is one taking for each voice and result, the
+/// counts of its runs added.
+#[test]
+fn runs_alike_are_read_as_one() {
+    use mitra_lang::explain::Source;
+    let m = mitra_lang::parse::parse("subject a { fn f(x: integer) -> y: integer { x } }").unwrap();
+    let m = mitra_lang::store::tied(&m, "tie a::f at \"src/lib.rs/f\";").unwrap().0;
+    type Run = (i64, i64, usize);
+    let line = |(says, by, count): &Run| {
+        let (x, off) = (says % 2, says / 2);
+        format!("measure when a::f({x}) then {} count {count} by \"human:v{by}\";", x + off)
+    };
+    let of = |k: usize| -> Run { ((k % 4) as i64, (k / 4 % 2) as i64, 1 + 2 * (k / 8 % 2)) };
+    for k in 0..16usize.pow(4) {
+        // One in 53 of the 65,536, which leaves no kind of run out.
+        if k % 53 != 0 {
+            continue;
+        }
+        let runs: Vec<Run> = (0..4).map(|i| of(k / 16usize.pow(i) % 16)).collect();
+        let text: Vec<String> = runs.iter().map(line).collect();
+        let (ledger, findings) = mitra_lang::store::read_store("s", &text.join("\n"), &m, &m.ties).unwrap();
+        assert!(findings.is_empty(), "{findings:?}");
+        let e = mitra_lang::explain::explain(&m, &ledger, &Default::default());
+        // Each run read: the place of the measurement it was read at.
+        let mut read: std::collections::BTreeMap<usize, u64> = Default::default();
+        for (t, s) in &e.sources {
+            if let Source::Measurement(i) = s {
+                assert_eq!(read.insert(*i, t.count).unwrap_or(t.count), t.count, "{text:?}");
+            }
+        }
+        let alike = |a: &Run, b: &Run| a.0 == b.0 && a.1 == b.1;
+        // read_once::each_read, read_once::apart
+        for r in &runs {
+            assert_eq!(read.keys().filter(|i| alike(&runs[**i], r)).count(), 1, "{text:?}: {read:?}");
+        }
+        // read_once::added, of each and so of all
+        for (i, count) in &read {
+            let sum: usize = runs.iter().filter(|r| alike(r, &runs[*i])).map(|r| r.2).sum();
+            assert_eq!(*count, sum as u64, "{text:?}: {read:?}");
+        }
+        assert_eq!(read.values().sum::<u64>(), runs.iter().map(|r| r.2 as u64).sum::<u64>());
+    }
+}

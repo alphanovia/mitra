@@ -97,3 +97,49 @@ proptest! {
         prop_assert!(!explained);
     }
 }
+
+/// The claims of `meant` in src/check.mitra, at every range of small ends:
+/// one that holds no point is M034, and the range it says was likely meant
+/// holds one.
+#[test]
+fn an_empty_range_says_one_that_holds_a_point() {
+    for low in -3..=3i64 {
+        for high in -3..=3i64 {
+            let text = format!("subject a {{ fn f(x: integer) -> y: integer where {{ claim c: y == x; rule r: f::c |- all p in (x: {low}..{high}): correct(f, p); }} }}");
+            let errors = mitra_lang::check::check(&mitra_lang::parse::parse(&text).unwrap());
+            // meant::kept
+            assert_eq!(errors.is_empty(), low < high, "{text}: {errors:?}");
+            let Some(e) = errors.first() else { continue };
+            assert_eq!((errors.len(), e.code.to_string().as_str()), (1, "M034"), "{errors:?}");
+            let meant = e.message.split_once("did you mean `x: ").unwrap().1.split('`').next().unwrap();
+            let (l, h) = meant.split_once("..").unwrap();
+            let (l, h): (i64, i64) = (l.parse().unwrap(), h.parse().unwrap());
+            // meant::holds_a_point, meant::starts_low
+            assert!(l < h && l <= low && l <= high, "{}", e.message);
+            assert_eq!((l, h), if low == high { (low, low + 1) } else { (high, low) }, "{}", e.message);
+        }
+    }
+}
+
+/// The claims of `holds` in src/check.mitra, at every range of small ends
+/// and every row in it or out: of what a function takes, and gives.
+#[test]
+fn a_row_is_in_its_range_or_refused() {
+    for low in 0..=4i64 {
+        for high in 0..=4i64 {
+            for n in -1..=5i64 {
+                for (takes, gives, fact) in [(format!("{low}..={high}"), "integer".to_string(), format!("({n}) -> 0")), ("integer".to_string(), format!("{low}..={high}"), format!("(0) -> {n}"))] {
+                    let text = format!("subject a {{ fn f(x: {takes}) -> y: {gives} where {{ fact {fact}; }} }}");
+                    let codes: Vec<String> = mitra_lang::check::check(&mitra_lang::parse::parse(&text).unwrap()).iter().map(|e| e.code.to_string()).collect();
+                    let held = !codes.contains(&"M026".to_string());
+                    // holds::ends, holds::outside, holds::backwards
+                    assert!(low > high || n != low && n != high || held, "{text}: {codes:?}");
+                    assert!(!(n < low || high < n) || !held, "{text}: {codes:?}");
+                    assert!(low <= high || !held, "{text}: {codes:?}");
+                    // And a range that holds no number is said for itself.
+                    assert_eq!(codes.contains(&"M025".to_string()), low > high, "{text}: {codes:?}");
+                }
+            }
+        }
+    }
+}

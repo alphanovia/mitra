@@ -396,3 +396,37 @@ fn a_claim_of_a_part_is_reviewed_and_pinned() {
     let (_, findings) = read(&part("twice(n) == n"), &pin);
     assert!(findings.len() == 1 && findings[0].contains("R018"), "{findings:?}");
 }
+
+/// The claims of `counts` in src/evidence.mitra: a review of a claim, of a
+/// promise and of a link, with no pin, with its pin, and with others, some
+/// one letter away.
+#[test]
+fn a_review_counts_while_its_pin_is_what_it_read() {
+    let now = |line: &str| {
+        let (ledger, _) = store(&format!("{line};"));
+        let m = model();
+        let pin = mitra_lang::pin::Pins::of(&m).pin(&ledger.reviews[0]);
+        pin
+    };
+    for line in ["review calc::half::small holds by \"human:ana\"", "review calc::halves from holds by \"human:ana\"", "review sun::shines holds by \"human:ana\""] {
+        let right = now(line);
+        let near = format!("{}{}", &right[..5], if right.ends_with('0') { '1' } else { '0' });
+        for pin in [None, Some(right.as_str()), Some(near.as_str()), Some("000000"), Some(&right[..5])] {
+            let text = match pin {
+                None => format!("{line};"),
+                Some(p) => format!("{line} at \"{p}\";"),
+            };
+            let (ledger, findings) = store(&text);
+            let counts = ledger.reviews.len() == 1;
+            match pin {
+                // counts::unpinned
+                None => assert!(counts, "{text}"),
+                // counts::unchanged, counts::changed: and it is said.
+                Some(p) => {
+                    assert_eq!(counts, p == right, "{text}: {findings:?}");
+                    assert_eq!(findings.iter().any(|f| f.contains("R018") && f.contains(&right)), p != right, "{text}: {findings:?}");
+                }
+            }
+        }
+    }
+}

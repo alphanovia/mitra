@@ -12,10 +12,34 @@ subject check {
     ensure sound: "a model check gives no error for has every path resolved, every type agreed, no support cycle, every proof checked by type and by one run, and one value for each function at each point of its facts"
         from (codes, one_value);
     ensure one_value: "two facts of a function at one point that give different values are the error M024" from (one_value_runs);
+
+    // What `low..=high` holds, both ends in.
+    fn holds(low: integer, high: integer, n: integer) -> h: bool {
+        low <= n && n <= high
+    } where {
+        claim ends: !(low <= high) || n != low && n != high || h;
+        claim backwards: low <= high || !h;
+        claim outside: !(n < low || high < n) || !h;
+        fact (0, 9, 10) -> false;
+    }
+
     ensure in_ranges: "a range type that holds no number is the error M025, a row outside one M026"
-        from (in_ranges_runs);
+        from (holds::ends, holds::backwards, holds::outside, in_ranges_runs);
+
+    // The range likely meant by `low..high`, the high end left out: itself
+    // when it holds a point, else its one point, or its ends turned round.
+    fn meant(low: integer, high: integer) -> r: (integer, integer) {
+        if low < high { (low, high) } else { if low == high { (low, low + 1) } else { (high, low) } }
+    } where {
+        claim holds_a_point: r.0 < r.1;
+        claim kept: low >= high || r == (low, high);
+        claim starts_low: r.0 <= low && r.0 <= high;
+        fact (3, 3) -> (3, 4);
+        fact (1, 0) -> (0, 1);
+    }
+
     ensure empty_sets: "a range of a rule's set whose low end is at or above its high end holds no point and is the error M034, with the range it likely meant"
-        from (empty_sets_runs);
+        from (meant::holds_a_point, meant::kept, meant::starts_low, empty_sets_runs);
     ensure declared: "an enum with no variant, a type parameter nothing it holds uses, an enum that holds itself in every variant, or a record that holds itself, is the error M027"
         from (declared_runs);
     ensure recursion: "a function calls itself only on parts of one of its inputs a `match` takes apart, the same for every call (M019 otherwise); a claim `by induction t` names such an input that is a tree (M031 otherwise)"

@@ -40,7 +40,18 @@ subject evidence {
         from (checked);
     ensure no_test_reviews: "a review by a test's voice is refused, V007: a test measures, someone reviews seeing it"
         from (may_review::no_test, may_review::no_checker, no_test_reviews_runs);
+
+    // Whether a review counts: its pin, when it has one, against the pin of
+    // what it read as the model says it now.
+    fn counts(pin: Option<[~char]>, now: [~char]) -> c: bool {
+        match pin { Some(p) => p == now, None => true }
+    } where {
+        claim unpinned: match pin { Some(_) => true, None => c };
+        claim changed: match pin { Some(p) => p == now || !c, None => true };
+        claim unchanged: match pin { Some(p) => p != now || c, None => true };
+    }
+
     // The user's choice, 2026-12-22: src/pin.rs.
     ensure pinned: "a review counts only while its pin is that of what it read: the sentence, its from list, and what each piece listed says; one with no pin counts whatever changed since, and is said to"
-        from (pinned_runs);
+        from (counts::unpinned, counts::changed, counts::unchanged, pinned_runs, pinned_said_runs);
 }
