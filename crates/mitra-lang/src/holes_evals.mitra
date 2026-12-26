@@ -24,7 +24,9 @@ subject holes {
             // A given the partial body cannot give.
             ("subject enum Role { Owner, Guest, Stranger } subject record Person { role: Role } subject Identity { record { } fn who(recognised: bool, n: integer) -> p: Person { if recognised { Person { role: _ } } else { Person { role: Role::Stranger } } } where { claim unvouched: recognised || p.role == Role::Stranger; fact (true, 1) -> Person { role: Role::Owner }; fact (false, 1) -> Person { role: Role::Stranger }; } fn opens(recognised: bool) -> o: bool { who(recognised, 1).role == Role::Owner } where { claim stranger_shut: recognised || !o; fact given Identity::who(false, 1) -> Person { role: Role::Owner } when (false) then true; } }", ["A003 Identity::opens", "A018 Identity::opens", "A027 Identity::opens"]),
             // `if _` gives `Ok(1)` or an error, never `Ok(2)`.
-            ("subject S { record { } fn g(_b: bool) -> r: Result<integer, bool> { if _ { Ok(1) } else { Err(_) } } where { fact (true) -> Ok(1); fact (false) -> Ok(2); } }", ["A002 S::g"])
+            ("subject S { record { } fn g(_b: bool) -> r: Result<integer, bool> { if _ { Ok(1) } else { Err(_) } } where { fact (true) -> Ok(1); fact (false) -> Ok(2); } }", ["A002 S::g"]),
+            // No sample of the hole gives it, and another number may: unknown.
+            ("subject S { record { } fn g(n: integer) -> r: integer { n + _ } where { fact (1) -> 1000; } }", ["A007 S::g"])
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;

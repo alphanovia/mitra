@@ -76,6 +76,15 @@ subject agree {
             when let got = Mitra::agree_found(m);
             then got == want;
         }
+
+        // Broken by a sequence of five alone: tried once the setting says five, unless the points run out before it.
+        test lengths_points_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            ([("m.mitra", "subject a { fn f(xs: [integer]) -> n: integer { xs.fold(n: 0) { x -> if x == 0 { n + 1 } else { n } } } where { claim c: n < 5; } }"), ("mitra.toml", "[agree]\nlength = 5\npoints = 1000\n")], "check m.mitra", "finding[A001]: the body breaks claim `c` at xs = [0, 0, 0, 0, 0]", 1),
+            ([("m.mitra", "subject a { fn f(xs: [integer]) -> n: integer { xs.fold(n: 0) { x -> if x == 0 { n + 1 } else { n } } } where { claim c: n < 5; } }"), ("mitra.toml", "[agree]\nlength = 5\npoints = 10\n")], "check m.mitra", "finding[A007]: claim `c`: unknown", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
     }
 
     evals heights_scenarios {
@@ -87,6 +96,15 @@ subject agree {
             ("subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn deep(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, _) => 1 + deep(l) } } where { claim c: n < 4; } }", ["A007 a::deep"])
         ] {
             when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+
+        // Broken by a tree of four levels alone: tried once the setting says four, unless the points run out before it.
+        test heights_points_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            ([("m.mitra", "subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn deep(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, _) => 1 + deep(l) } } where { claim c: n < 4; } }"), ("mitra.toml", "[agree]\nheight = 4\npoints = 64\n")], "check m.mitra", "finding[A001]: the body breaks claim `c` at t = ", 1),
+            ([("m.mitra", "subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn deep(t: Tree) -> n: integer { match t { Tree::Leaf => 0, Tree::Node(l, _, _) => 1 + deep(l) } } where { claim c: n < 4; } }"), ("mitra.toml", "[agree]\nheight = 4\npoints = 3\n")], "check m.mitra", "finding[A007]: claim `c`: unknown", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
             then got == want;
         }
     }

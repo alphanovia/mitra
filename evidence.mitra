@@ -429,3 +429,37 @@ review check::empty_sets from (check::meant::holds_a_point, check::meant::kept, 
 review evidence::pinned from (evidence::counts::unpinned, evidence::counts::changed, evidence::counts::unchanged, evidence::pinned_runs, evidence::pinned_said_runs) holds by "agent:anthropic/opus-5.6/sweep" at "6ddd23";
 review structure::carried from (structure::standing::itself, structure::standing::through, structure::standing::only, structure::standing::once, structure::carried_runs) holds by "agent:anthropic/opus-5.6/sweep" at "8cc12d";
 review explain::same_runs from (explain::read_once::each_read, explain::read_once::apart, explain::read_once::added, explain::same_runs_runs) holds by "agent:anthropic/opus-5.6/sweep" at "c91d05";
+
+// Sweep 8: what agree tries, what rests on nothing or says nothing, sets
+// with no point, rows of partial bodies.
+review agree::sequences::no_more holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::sequences_are_tried_from_empty_to_the_longest" at "01fcc4";
+review agree::sequences::from_empty holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::sequences_are_tried_from_empty_to_the_longest" at "2793d5";
+review agree::sequences::no_longer holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::sequences_are_tried_from_empty_to_the_longest" at "bcc91b";
+review agree::sequences::as_long holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::sequences_are_tried_from_empty_to_the_longest" at "87c7c0";
+review agree::sequences::each_length holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::sequences_are_tried_from_empty_to_the_longest" at "189888";
+review agree::sequences::each_alone holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::sequences_are_tried_from_empty_to_the_longest" at "7bf211";
+review agree::sequences::of_these holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::sequences_are_tried_from_empty_to_the_longest" at "01fa31";
+review agree::trees::few holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::trees_are_tried_from_a_leaf_to_the_tallest" at "f12e64";
+review agree::trees::no_taller holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::trees_are_tried_from_a_leaf_to_the_tallest" at "b6eb74";
+review agree::trees::as_tall holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::trees_are_tried_from_a_leaf_to_the_tallest" at "6e3b6d";
+review agree::trees::each_height holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::trees_are_tried_from_a_leaf_to_the_tallest" at "7f62cf";
+review agree::trees::from_leaf holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::trees_are_tried_from_a_leaf_to_the_tallest" at "3b8988";
+review agree::trees::of_these holds by "agent:anthropic/opus-5.6/sweep" seeing "test:agree::tests::trees_are_tried_from_a_leaf_to_the_tallest" at "f5514d";
+review structure::dangling::each_said holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_promise_on_nothing_is_said_and_no_other" at "7edea3";
+review structure::dangling::no_other holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_promise_on_nothing_is_said_and_no_other" at "1fc494";
+review structure::unsaid::any_word holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_function_nothing_is_said_of_is_an_error" at "ce62b9";
+review structure::unsaid::world_bare holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_function_nothing_is_said_of_is_an_error" at "c7e8d3";
+review structure::unsaid::bare holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_function_nothing_is_said_of_is_an_error" at "c24dbc";
+review explain::from_points::nothing_from_none holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_set_gives_only_what_its_points_give" at "8e600c";
+review explain::from_points::from_inside holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_set_gives_only_what_its_points_give" at "896470";
+review explain::from_points::one_wrong holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_set_gives_only_what_its_points_give" at "92582d";
+review holes::found::some_give holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_row_of_a_partial_body_is_against_it_only_when_no_hole_can_give_it" at "a3b60d";
+review holes::found::holds_shown holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_row_of_a_partial_body_is_against_it_only_when_no_hole_can_give_it" at "f12497";
+review holes::found::sampled_not_against holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_row_of_a_partial_body_is_against_it_only_when_no_hole_can_give_it" at "478cd0";
+review holes::found::none_can holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_row_of_a_partial_body_is_against_it_only_when_no_hole_can_give_it" at "a9c356";
+review agree::lengths from (agree::sequences::no_more, agree::sequences::from_empty, agree::sequences::no_longer, agree::sequences::as_long, agree::sequences::each_length, agree::sequences::each_alone, agree::sequences::of_these, agree::lengths_runs, agree::lengths_points_runs) holds by "agent:anthropic/opus-5.6/sweep" at "6a3fb0";
+review agree::heights from (agree::trees::few, agree::trees::no_taller, agree::trees::as_tall, agree::trees::each_height, agree::trees::from_leaf, agree::trees::of_these, agree::heights_runs, agree::heights_points_runs) holds by "agent:anthropic/opus-5.6/sweep" at "77c9a8";
+review structure::grounded from (structure::dangling::each_said, structure::dangling::no_other, structure::grounded_runs) holds by "agent:anthropic/opus-5.6/sweep" at "41928c";
+review structure::said from (structure::unsaid::any_word, structure::unsaid::world_bare, structure::unsaid::bare, structure::said_runs) holds by "agent:anthropic/opus-5.6/sweep" at "4fab68";
+review explain::no_points from (explain::from_points::nothing_from_none, explain::from_points::from_inside, explain::from_points::one_wrong, explain::no_points_runs) holds by "agent:anthropic/opus-5.6/sweep" at "30316b";
+review holes::rows_for_some from (holes::found::some_give, holes::found::holds_shown, holes::found::sampled_not_against, holes::found::none_can, holes::rows_for_some_runs) holds by "agent:anthropic/opus-5.6/sweep" at "f21264";

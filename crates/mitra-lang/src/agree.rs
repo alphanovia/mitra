@@ -4101,3 +4101,90 @@ fn reads(e: &Expression<Op>, x: &str) -> usize {
         Expression::Apply(_, args) => args.iter().map(|a| reads(&a.body, x)).sum(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TREE: &str = "subject enum Tree { Leaf, Node(Tree, integer, Tree) } subject a { fn f(xs: [integer], t: Tree) -> n: integer { 0 } }";
+
+    /// The values tried of what `TREE`'s function takes, the sequences then
+    /// the trees, and the numbers tried of an integer, under `settings`.
+    fn tried(settings: Settings, numbers: &[i64]) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
+        let model = crate::parse::parse(TREE).unwrap();
+        let index = Index::of(&model);
+        let reading = Reading::new(&index, Arc::new(calls(&model).unwrap()), settings);
+        let constants = Constants { numbers: numbers.iter().map(|n| Rational::new(*n, 1).unwrap()).collect(), texts: vec![], chars: vec![] };
+        let of = |t: &Type| reading.values_of(t, &constants);
+        let takes = &index.functions["a::f"].takes;
+        (of(&takes[0].1), of(&takes[1].1), of(&Type::Int))
+    }
+
+    /// The claims of `sequences` in src/agree.mitra, at each longest length,
+    /// with more numbers or fewer to try, and few points or many.
+    #[test]
+    fn sequences_are_tried_from_empty_to_the_longest() {
+        let (mut cut, mut whole) = (0, 0);
+        for numbers in [vec![], vec![7], vec![7, 100, -30]] {
+            for (length, points) in (0..=5).flat_map(|l| [1, 10, 64, 1000].map(|p| (l, p))) {
+                let (tried, _, each) = tried(Settings { length, points, ..Settings::default() }, &numbers);
+                let tried: Vec<Vec<Value>> = tried.into_iter().map(|v| if let Value::Seq(_, xs) = v { xs } else { panic!("{v:?}") }).collect();
+                let long = |n: usize| tried.iter().any(|xs| xs.len() == n);
+                // sequences::no_more, from_empty, no_longer, each_length
+                assert!(tried.len() <= points && long(0));
+                assert!(tried.iter().all(|xs| xs.len() <= length && (xs.is_empty() || long(xs.len() - 1))));
+                // The shortest first.
+                assert!(tried.windows(2).all(|two| two[0].len() <= two[1].len()));
+                // sequences::of_these
+                assert!(tried.iter().flatten().all(|x| each.contains(x)));
+                if tried.len() == points {
+                    cut += 1;
+                    continue;
+                }
+                whole += 1;
+                // sequences::as_long, each_alone
+                assert!(long(length));
+                assert!(length == 0 || each.iter().all(|x| tried.contains(&vec![x.clone()])));
+                assert!(points < 64 || numbers.iter().all(|n| each.contains(&Value::Int((*n).into()))), "{each:?}");
+            }
+        }
+        assert!(cut > 5 && whole > 5, "{cut} {whole}");
+    }
+
+    /// The claims of `trees` in src/agree.mitra, at each tallest height, and
+    /// few points or many.
+    #[test]
+    fn trees_are_tried_from_a_leaf_to_the_tallest() {
+        fn levels(t: &Value, numbers: &mut Vec<Value>) -> usize {
+            let Value::Variant(_, i, held) = t else { panic!("{t:?}") };
+            match (i, held.as_slice()) {
+                (0, []) => 0,
+                (1, [l, n, r]) => {
+                    numbers.push(n.clone());
+                    1 + levels(l, numbers).max(levels(r, numbers))
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        let (mut cut, mut whole) = (0, 0);
+        for numbers in [vec![], vec![7, 100]] {
+            for (height, points) in (0..=4).flat_map(|h| [1, 3, 10, 64, 1000].map(|p| (h, p))) {
+                let (_, tried, each) = tried(Settings { height, points, ..Settings::default() }, &numbers);
+                let mut held = vec![];
+                let tall: BTreeSet<usize> = tried.iter().map(|t| levels(t, &mut held)).collect();
+                // trees::few, from_leaf, no_taller, each_height
+                assert!(tried.len() <= points && tall.contains(&0));
+                assert!(tall.iter().all(|n| *n <= height && (*n == 0 || tall.contains(&(n - 1)))), "{tall:?}, {height} {points}");
+                // trees::of_these
+                assert!(held.iter().all(|n| each.contains(n)));
+                // trees::as_tall
+                assert!(tried.len() == points || tall.contains(&height), "{tall:?}, {height} {points}");
+                match tried.len() == points {
+                    true => cut += 1,
+                    false => whole += 1,
+                }
+            }
+        }
+        assert!(cut > 3 && whole > 3, "{cut} {whole}");
+    }
+}

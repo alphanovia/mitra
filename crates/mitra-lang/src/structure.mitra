@@ -15,8 +15,18 @@
 // value, or runs them live.
 
 subject structure {
+    // The promises that rest on nothing, each known by its number: `from`
+    // is how many pieces its lists name.
+    subject record Promise { at: integer, of_environment: bool, from: integer }
+    fn dangling(promises: [Promise]) -> errors: [integer] {
+        promises.fold(es: []) { p -> if p.from == 0 { es ++ [p.at] } else { es } }
+    } where {
+        claim each_said: promises.all { p -> p.from != 0 || errors.any { e -> e == p.at } };
+        claim no_other: errors.all { e -> promises.any { p -> p.at == e && p.from == 0 } };
+    }
+
     ensure grounded: "each promise that rests on nothing is an error, an environment's like any other, whatever is built on it, and no other promise is"
-        from (grounded_runs);
+        from (dangling::each_said, dangling::no_other, grounded_runs);
 
     // What stands on the piece `at`, itself first, through any number of
     // links, each `(a, b)`: `a` rests on `b`. One turn over the links for
@@ -37,8 +47,20 @@ subject structure {
 
     ensure carried: "the error says how many promises stand on it, through any number of links"
         from (standing::itself, standing::through, standing::only, standing::once, carried_runs);
+
+    // Whether nothing is said of a function: `items` is how many claims,
+    // facts and rules its `where` body holds, `called` whether a test calls
+    // it.
+    fn unsaid(of_environment: bool, body: bool, items: integer, _called: bool) -> error: bool {
+        !of_environment && !body && items == 0
+    } where {
+        claim any_word: !(body || items != 0) || !error;
+        claim world_bare: !of_environment || !error;
+        claim bare: of_environment || body || items != 0 || error;
+    }
+
     ensure said: "each function of a subject with neither a body nor a `where` body is an error, a test that calls it is not enough, and no other function is"
-        from (said_runs);
+        from (unsaid::any_word, unsaid::world_bare, unsaid::bare, said_runs);
 
     evals grounded_scenarios {
         live Mitra;

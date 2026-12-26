@@ -18,8 +18,22 @@ subject holes {
         from (same_inputs_runs);
     ensure claims_for_every: "a claim of a partial body holds only when it holds whatever its holes give, and one that rests on a hole names it"
         from (claims_for_every_runs);
+
+    // What a row is found to be: `gives` is, for each value tried of the
+    // holes, whether the body gives the row's value there; `sampled` when a
+    // hole has values not tried.
+    subject enum Found { Holds, Against, Unknown }
+    fn found(gives: [bool], sampled: bool) -> f: Found {
+        if gives.any { g -> g } { Found::Holds } else { if sampled { Found::Unknown } else { Found::Against } }
+    } where {
+        claim some_give: !gives.any { g -> g } || f == Found::Holds;
+        claim holds_shown: f != Found::Holds || gives.any { g -> g };
+        claim sampled_not_against: !sampled || f != Found::Against;
+        claim none_can: sampled || gives.any { g -> g } || f == Found::Against;
+    }
+
     ensure rows_for_some: "a row of a partial body, or a given of it in a caller's row, holds when some values of its holes give it, and is against the function when none can (A027); where a value was only sampled, it is unknown, never against"
-        from (rows_for_some_runs);
+        from (found::some_give, found::holds_shown, found::sampled_not_against, found::none_can, rows_for_some_runs);
     ensure typed: "a hole whose type nothing around it tells is refused"
         from (typed_runs);
 }

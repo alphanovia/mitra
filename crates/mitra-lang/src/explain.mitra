@@ -20,8 +20,22 @@ subject explain {
         Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64, runs: true, asks: 20, agree: agree::agree_defaults(), e2e_blocking: false, strength_blocking: false }
     }
     ensure drift: "a value measured outside the range of its type is a taking against the function at that point, by its ties, and X011 says which value; a failed test there takes nothing" from (fits, drift_runs);
+
+    // What the points of a set, each in it or not, and with the function
+    // correct there or not, give an all over it, or an any.
+    subject record Point { inside: bool, correct: bool }
+    fn from_points(points: [Point], all_of: bool) -> said: Option<bool> {
+        if points.all { p -> !p.inside } { None }
+        else { if all_of { Some(points.all { p -> !p.inside || p.correct }) }
+        else { Some(points.any { p -> p.inside && p.correct }) } }
+    } where {
+        claim nothing_from_none: points.any { p -> p.inside } || said == None;
+        claim from_inside: match said { Some(b) => points.any { p -> p.inside && p.correct == b }, None => true };
+        claim one_wrong: !all_of || !points.any { p -> p.inside && !p.correct } || said == Some(false);
+    }
+
     ensure no_points: "an all or an any over a set its condition leaves with no point is given nothing from its points, and X013 says so: never explained by no evidence"
-        from (no_points_runs);
+        from (from_points::nothing_from_none, from_points::from_inside, from_points::one_wrong, no_points_runs);
     ensure worlds: "what the environment gave a run is part of the point it is judged at: two worlds are two points, and a point in a world is an instance or a witness of an all, never one of its cases"
         from (worlds_runs);
     ensure only_known: "a measurement known in part is a taking only where what it knows decides; elsewhere X010 says which field" from (in_part);

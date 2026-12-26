@@ -103,3 +103,40 @@ fn a_hole_whose_type_nothing_tells_is_refused() {
     let said = refused("subject S { record { } fn f(n: integer) -> b: bool { _ == _ } }");
     assert!(said.contains("P009") && said.contains("`_`"), "{said}");
 }
+
+/// The claims of `found` in src/holes.mitra, of a row and of a given in a
+/// caller's row, on bodies whose holes have few values, each tried, or
+/// more than are tried.
+#[test]
+fn a_row_of_a_partial_body_is_against_it_only_when_no_hole_can_give_it() {
+    // The body, whether a hole of it is only sampled, and the values it can
+    // give among those asked for.
+    let bodies: [(&str, bool, fn(i64) -> bool); 5] = [
+        ("if _ { 1 } else { 2 }", false, |r| r == 1 || r == 2),
+        ("if _ { 1 } else { if _ { 2 } else { 3 } }", false, |r| (1..=3).contains(&r)),
+        ("if n == 0 { 5 } else { if _ { 1 } else { 2 } }", false, |r| r == 5),
+        ("n + _", true, |_| true),
+        ("n + 2 * _", true, |r| r % 2 == 0),
+    ];
+    let mut met = std::collections::BTreeSet::new();
+    for (body, sampled, can) in bodies {
+        for r in [-3, 0, 1, 2, 3, 5, 6, 1000, 1001] {
+            let row = findings(&format!("subject S {{ fn g(n: integer) -> r: integer {{ {body} }} where {{ fact (0) -> {r}; }} }}"));
+            let given = findings(&format!("subject S {{ fn g(n: integer) -> r: integer {{ {body} }} fn h(n: integer) -> r: integer {{ g(n) }} where {{ fact given S::g(0) -> {r} when (0) then {r}; }} }}"));
+            for (found, against) in [(&row, "A002"), (&given, "A027")] {
+                let wrong = found.iter().any(|f| f.contains(against));
+                let unknown = found.iter().any(|f| f.contains("A007"));
+                let holds = !wrong && !unknown;
+                // found::holds_shown, found::some_give (when no hole is sampled)
+                assert!(!holds || can(r), "{body} -> {r}: {found:?}");
+                assert!(sampled || !can(r) || holds, "{body} -> {r}: {found:?}");
+                // found::sampled_not_against, found::none_can
+                assert!(!sampled || !wrong, "{body} -> {r}: {found:?}");
+                assert!(sampled || can(r) || wrong, "{body} -> {r}: {found:?}");
+                met.insert((against, holds, wrong));
+            }
+        }
+    }
+    // Each held, against and unknown, of a row and of a given.
+    assert_eq!(met.len(), 6, "{met:?}");
+}

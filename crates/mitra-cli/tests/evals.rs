@@ -925,3 +925,15 @@ fn documented_runs() {
 fn pinned_said_runs() {
     play("evidence::pinned_said_runs", "says", says);
 }
+
+// mitra: implements agree::lengths_points_runs
+#[test]
+fn lengths_points_runs() {
+    play("agree::lengths_points_runs", "says", says);
+}
+
+// mitra: implements agree::heights_points_runs
+#[test]
+fn heights_points_runs() {
+    play("agree::heights_points_runs", "says", says);
+}

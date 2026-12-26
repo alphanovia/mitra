@@ -143,3 +143,42 @@ fn a_row_is_in_its_range_or_refused() {
         }
     }
 }
+
+/// The claims of `from_points` in src/explain.mitra, of an all and of an
+/// any over three points, each in the set or not, and the function
+/// measured right there or wrong.
+#[test]
+fn a_set_gives_only_what_its_points_give() {
+    let mut met = std::collections::BTreeSet::new();
+    for quantifier in ["all", "any"] {
+        for cut in 0..=3i64 {
+            for bits in 0..8u32 {
+                let right = |a: i64| bits >> a & 1 == 1;
+                let text = format!("subject s {{ fn f(a: integer) -> b: integer {{ a }} where {{ claim c: b == a; rule r: |- {quantifier} x in (a: 0..3) where a >= {cut}: correct(f, x); }} }}");
+                let m = parse(&text).unwrap();
+                assert_eq!(check(&m), vec![], "{text}");
+                let m = mitra_lang::store::tied(&m, "tie s::f at \"src/lib.rs/f\";").unwrap().0;
+                let runs: Vec<String> = (0..3).map(|a| format!("measure s::f ({a}) -> {} by \"test:t\";", if right(a) { a } else { a + 7 })).collect();
+                let (ledger, refused) = mitra_lang::store::read_store("s", &runs.join(" "), &m, &m.ties).unwrap();
+                assert!(refused.is_empty(), "{refused:?}");
+                let e = explain(&m, &ledger, &Settings::default());
+                let v = e.verdicts.iter().find(|v| matches!(v.prop, Prop::All { .. } | Prop::Any { .. })).unwrap();
+                let said = match &v.verdict {
+                    Verdict::Explained | Verdict::Assumed { .. } => Some(true),
+                    Verdict::Contradicted { .. } => Some(false),
+                    Verdict::Unsupported => None,
+                };
+                let inside: Vec<i64> = (0..3).filter(|a| *a >= cut).collect();
+                // from_points::nothing_from_none, and X013 says so.
+                assert_eq!(e.findings.iter().any(|f| f.code.to_string() == "X013"), inside.is_empty(), "{text}");
+                assert!(!inside.is_empty() || said.is_none(), "{text}: {v:?}");
+                // from_points::from_inside
+                assert!(said.is_none_or(|b| inside.iter().any(|a| right(*a) == b)), "{text} {runs:?}: {v:?}");
+                // from_points::one_wrong
+                assert!(quantifier == "any" || inside.iter().all(|a| right(*a)) || said == Some(false), "{text} {runs:?}: {v:?}");
+                met.insert((quantifier, said));
+            }
+        }
+    }
+    assert_eq!(met.len(), 6, "{met:?}");
+}
