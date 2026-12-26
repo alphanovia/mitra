@@ -160,9 +160,24 @@ subject simulation {
             ("environment D { fn big(n: integer) -> r: integer; }", "integer", "D::big(3)", "none: no value for D::big"),
             ("", "integer", "[1, 2][2]", "none: no such place"),
             ("", "integer", "until(k: 4, k <= 1) { k }", "none: never ends"),
-            ("", "u8", "u8::narrow(256)", "none: overflow")
+            ("", "u8", "u8::narrow(256)", "none: overflow"),
+            // Past the budget; outside the range a function takes, and at its end.
+            ("", "integer", "until((k: 5, s: 0), k <= 1) { (k, s + 1) }.s", "none: budget"),
+            ("subject D { fn cap(n: 0..=9) -> r: integer { n } }", "integer", "D::cap(12)", "none: outside its range"),
+            ("subject D { fn cap(n: 0..=9) -> r: integer { n } }", "integer", "D::cap(9)", "9")
         ] {
             when let got = Mitra::simulation_gives(with, t, e);
+            then got == want;
+        }
+
+        test faults_found_runs for (m: [~char], want: [[~char]]) in [
+            // Two givens fit one call: two values, then the same one.
+            ("environment S { fn price(i: integer, s: integer) -> p: integer; } subject a { fn total(a: integer) -> t: integer { S::price(a, a) } where { fact given S::price(1, _) -> 3, S::price(_, 1) -> 2 when (1) then 3; } }", ["A026 a::total"]),
+            ("environment S { fn price(i: integer, s: integer) -> p: integer; } subject a { fn total(a: integer) -> t: integer { S::price(a, a) } where { fact given S::price(1, _) -> 3, S::price(_, 1) -> 3 when (1) then 3; } }", []),
+            // Each step splits on its event: no fault is shown.
+            ("subject Counter { fn start() -> s: integer { 0 } fn step(s: integer, up: bool) -> t: integer { if up && s < 3 { s + 1 } else { s } } where { steps from start; claim capped: t <= 3; } }", [])
+        ] {
+            when let got = Mitra::agree_found(m);
             then got == want;
         }
     }

@@ -185,7 +185,7 @@ subject simulation {
     // Finding: Undefined had cases the model never named (review
     // semantics-in-code, row 6).
     ensure faults_named: "every run with no value says why: division by zero, a call with no value (naming it), a budget, a value outside its range type, an index outside its sequence, an until that comes back, a machine integer past its range, or two `_` givens giving two values at one call (A026); a symbolic run's split into cases is never shown as a fault"
-        from (faults_named_runs);
+        from (faults_named_runs, faults_found_runs);
     ensure ranges_checked: "a call with a value outside the range type of what it takes, or a body giving one outside the range of what it gives, has no value; by bounds, such a call may fault"
         from (ranges_checked_runs);
     ensure promised: "where the claims of a function with no body hold, a call of it lies in the bounds Ranges reads from them; inside its own claims, a call of it is only its type" from (kept_sound);

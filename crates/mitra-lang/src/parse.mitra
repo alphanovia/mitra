@@ -22,7 +22,7 @@ subject parse {
     // Name lookup (review semantics-in-code, row 10; D2, D3, D4, M028,
     // provisional). Shown by tests/paths.rs.
     ensure lookup: "a name alone is looked up in the part where it is written, then in each part around it, out to the model; found at two of them it is P017, as nothing hides another; `crate::` reads from the model; outside the model, in a store or a tie, a path is always whole"
-        from (lookup_runs);
+        from (lookup_runs, lookup_whole_runs);
     ensure calls: "a call by a name alone is of the part's own function, else of the one function by that name its uses read; with none or several, it names no function"
         from (calls_runs);
     ensure deep: "a text nested deeper than `parse::Settings::depth` levels is P011, at the place the parser stopped, never a crash"
@@ -31,7 +31,7 @@ subject parse {
         from (exhaustive_runs);
     // Rust's rule, with Rust's prelude (the user's, 2026-12-23).
     ensure variants: "a variant is written after its enum, `Light::Red`, in a value and in a pattern; only `Some`, `None`, `Ok` and `Err` may stand alone; any other alone is P007, which says what to write"
-        from (variants_named_runs);
+        from (variants_named_runs, variants_said_runs);
     ensure rest: "a record that ends with `..` has fields the model does not state: a whole value of it written is P004, one known in part is read; what the code printed of it is read known in its stated fields"
         from (rest_runs);
 }

@@ -13,6 +13,14 @@ subject holes {
             when let got = Mitra::agree_found(m);
             then got == want;
         }
+
+        test hole_named_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // The hole it rests on is named, with what it may give.
+            ([("main.mitra", "subject enum Role { Owner, Guest } subject Identity { record { } fn who(k: bool, n: integer) -> r: Role { if k { _ } else { Role::Guest } } where { claim owner: !k || r == Role::Owner; fact (true, 1) -> Role::Owner; fact (false, 1) -> Role::Guest; } }")], "check main.mitra", "it rests on what the body's `_` gives: false where `Identity::who._1(true, _)` gives Role::Guest", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
     }
 
     evals rows_for_some_scenarios {

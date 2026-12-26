@@ -1269,7 +1269,14 @@ pub fn ledger(
     }
     // A tie the store writes at a place of Rust code: there in the code read.
     if let Some((file, _)) = store {
-        findings.extend(placed(file, &written, files, &places));
+        for (nowhere, said) in placed(file, &written, files, &places) {
+            // Not read. No comment or model writes one there: no item is.
+            // With no code at all, nothing shows it is wrong: it stands.
+            if !files.is_empty() {
+                ties.retain(|t| *t != nowhere);
+            }
+            findings.push(said);
+        }
     }
     let mut ledger = Ledger::default();
     // Each tied record or enum, against its struct or enum.
@@ -1317,8 +1324,8 @@ pub fn ledger(
     Ok((ties, ledger, findings))
 }
 
-/// R015 for each tie of `ties` at a place of a Rust file that the code
-/// read does not hold: a file not read, or no item of that name in it.
+/// Each tie of `ties` at a place of a Rust file that the code read does
+/// not hold, with the R015 that says so: a file not read, or no item of that name in it.
 /// A place that is no Rust file (`lab/tower/stone`) is not code: an
 /// actor checks it.
 pub fn placed(
@@ -1326,7 +1333,7 @@ pub fn placed(
     ties: &[(Tie, usize)],
     files: &[(String, String)],
     places: &BTreeSet<Location>,
-) -> Vec<ReaderFinding> {
+) -> Vec<(Tie, ReaderFinding)> {
     let mut findings = vec![];
     for (tie, line) in ties {
         let Some(k) = tie.at.path.iter().position(|p| p.ends_with(".rs")) else {
@@ -1345,7 +1352,7 @@ pub fn placed(
             ),
             true => continue,
         };
-        findings.push(finding(R015, store, *line, message));
+        findings.push((tie.clone(), finding(R015, store, *line, message)));
     }
     findings
 }

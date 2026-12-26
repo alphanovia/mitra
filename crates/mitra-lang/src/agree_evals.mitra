@@ -28,7 +28,19 @@ subject agree {
             // Claims no value keeps together.
             ("subject a { fn f(on: bool) -> off: bool where { claim a: off; claim b: !off; } }", ["A004 a::f"]),
             // All of it agrees.
-            ("subject a { fn f(x: 0..=8) -> y: 0..=9 { x + 1 } where { claim c: x < y; fact (5) -> 6; } }", [])
+            ("subject a { fn f(x: 0..=8) -> y: 0..=9 { x + 1 } where { claim c: x < y; fact (5) -> 6; } }", []),
+            // A claim by invariant broken at the start, and at a turn.
+            ("subject a { fn f(xs: [bool]) -> c: integer { xs.fold(c: 1) { _x -> c + 1 } } where { claim k: c == n by invariant n; } }", ["A001 a::f"]),
+            ("subject a { fn f(xs: [bool]) -> c: integer { xs.fold(c: 0) { _x -> c + 2 } } where { claim k: c == n by invariant n; } }", ["A001 a::f"]),
+            // A route claim, with the calls the run makes.
+            ("subject a { fn g(n: bool) -> x: bool { !n } fn f(n: bool) -> r: bool { g(n) == g(!n) } where { claim k: calls(a::g).len() == 1; } }", ["A001 a::f"]),
+            ("subject a { fn g(n: bool) -> x: bool { !n } fn f(n: bool) -> r: bool { g(n) == g(!n) } where { claim k: calls(a::g).len() == 2; } }", []),
+            // A record's claims: where a body makes one, where a given brings one, and kept.
+            ("subject record P { x: integer } where { claim pos: self.x > 0; } subject a { fn f(n: integer) -> p: P { P { x: n } } }", ["A001 a::f"]),
+            ("subject record P { x: integer } where { claim pos: self.x > 0; } environment D { fn g(n: integer) -> p: P; } subject a { fn f(n: integer) -> m: integer { D::g(n).x } where { fact given D::g(1) -> P { x: -1 } when (1) then -1; } }", ["A012 a::f"]),
+            ("subject record P { x: integer } where { claim pos: self.x > 0; } subject a { fn f(p: P) -> n: integer { p.x } where { claim c: n > 0; } }", []),
+            // A contract's claim, at the function that breaks it and not at the one that keeps it.
+            ("contract Turn { fn f(x: bool) -> y: bool; claim turned(a: bool): f(a) != a; } subject s { fn keep(h: bool) -> d: bool { h } impl Turn for keep; fn flip(h: bool) -> d: bool { !h } impl Turn for flip; }", ["A005 s::keep::Turn::turned"])
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;
@@ -116,7 +128,10 @@ subject agree {
             ("subject a { fn f(xs: [integer]) -> s: integer { xs.fold(s: 0) { x -> s + x * x } } where { claim c: 0 <= s by invariant; } }", []),
             // The count of turns; one too many at the start.
             ("subject a { fn f(xs: [integer]) -> c: integer { xs.fold(c: 0) { _x -> c + 1 } } where { claim k: c == n by invariant n; } }", []),
-            ("subject a { fn f(xs: [integer]) -> c: integer { xs.fold(c: 1) { _x -> c + 1 } } where { claim k: c == n by invariant n; } }", ["A001 a::f"])
+            ("subject a { fn f(xs: [integer]) -> c: integer { xs.fold(c: 1) { _x -> c + 1 } } where { claim k: c == n by invariant n; } }", ["A001 a::f"]),
+            // The start keeps it, and a turn breaks it.
+            ("subject a { fn f(xs: [bool]) -> s: integer { xs.fold(s: 0) { _x -> s - 1 } } where { claim k: 0 <= s by invariant; } }", ["A001 a::f"]),
+            ("subject a { fn f(xs: [bool]) -> c: integer { xs.fold(c: 0) { _x -> c + 2 } } where { claim k: c == n by invariant n; } }", ["A001 a::f"])
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;
@@ -129,7 +144,10 @@ subject agree {
         test invariant_reads_runs for (m: [~char], want: [[~char]]) in [
             // The turn calls a function; the sequence holds texts.
             ("subject a { fn next(c: integer) -> d: integer { c + 1 } fn f(xs: [[~char]]) -> c: integer { xs.fold(c: 0) { _x -> next(c) } } where { claim k: c == n by invariant n; } }", []),
-            ("subject a { fn next(c: integer) -> d: integer { c + 1 } fn f(xs: [bool]) -> c: integer { xs.fold(c: 0) { _x -> next(c) } } where { claim k: c == n by invariant n; } }", [])
+            ("subject a { fn next(c: integer) -> d: integer { c + 1 } fn f(xs: [bool]) -> c: integer { xs.fold(c: 0) { _x -> next(c) } } where { claim k: c == n by invariant n; } }", []),
+            // Broken through the function called, whatever the sequence holds.
+            ("subject a { fn next(c: integer) -> d: integer { c + 2 } fn f(xs: [[~char]]) -> c: integer { xs.fold(c: 0) { _x -> next(c) } } where { claim k: c == n by invariant n; } }", ["A001 a::f"]),
+            ("subject a { fn next(c: integer) -> d: integer { c + 2 } fn f(xs: [bool]) -> c: integer { xs.fold(c: 0) { _x -> next(c) } } where { claim k: c == n by invariant n; } }", ["A001 a::f"])
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;
@@ -197,6 +215,17 @@ subject agree {
             when let got = Mitra::agree_found(m);
             then got == want;
         }
+
+        test givens_said_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Of two claims, the one it breaks is named, and not the one it keeps.
+            ([("main.mitra", "environment S { fn price(n: integer) -> r: integer where { claim positive: r > 0; claim small: r < 100; } } subject a { fn f(n: integer) -> t: integer { S::price(n) * 2 } where { fact given S::price(3) -> -5 when (3) then -10; } }")], "check main.mitra", "breaks claim `S::price::positive`", 1),
+            ([("main.mitra", "environment S { fn price(n: integer) -> r: integer where { claim positive: r > 0; claim small: r < 100; } } subject a { fn f(n: integer) -> t: integer { S::price(n) * 2 } where { fact given S::price(3) -> -5 when (3) then -10; } }")], "check main.mitra", "S::price::small", 0),
+            ([("main.mitra", "environment S { fn price(n: integer) -> r: integer where { claim positive: r > 0; claim small: r < 100; } } subject a { fn f(n: integer) -> t: integer { S::price(n) * 2 } where { fact given S::price(3) -> 100 when (3) then 200; } }")], "check main.mitra", "breaks claim `S::price::small`", 1),
+            ([("main.mitra", "environment S { fn price(n: integer) -> r: integer where { claim positive: r > 0; claim small: r < 100; } } subject a { fn f(n: integer) -> t: integer { S::price(n) * 2 } where { fact given S::price(3) -> 100 when (3) then 200; } }")], "check main.mitra", "S::price::positive", 0)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
     }
 
     evals steps_read_scenarios {
@@ -212,6 +241,14 @@ subject agree {
             when let got = Mitra::agree_found(m);
             then got == want;
         }
+
+        test steps_said_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // The events that lead there: three ups, no fewer.
+            ([("main.mitra", "subject Counter { fn start() -> s: integer { 0 } fn step(s: integer, up: bool) -> t: integer { if up && s < 3 { s + 1 } else { s } } where { steps from start; claim capped: t <= 2; } }")], "check main.mitra", "the steps: up1 = true, up2 = true, up3 = true", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
     }
 
     evals inlining_scenarios {
@@ -220,7 +257,16 @@ subject agree {
         test inlining_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
             // Each call doubles what it is given, sixteen deep: read to its end, whatever the budget of nodes.
             ([("main.mitra", "subject s { fn one(n: integer) -> a: integer { n + n } fn two(n: integer) -> b: integer { one(one(n)) } fn four(n: integer) -> c: integer { two(two(n)) } fn eight(n: integer) -> d: integer { four(four(n)) } where { claim big: n < 0 || eight(eight(n)) >= n; } }")], "check main.mitra", "check: well formed", 1),
-            ([("main.mitra", "subject s { fn one(n: integer) -> a: integer { n + n } fn two(n: integer) -> b: integer { one(one(n)) } fn four(n: integer) -> c: integer { two(two(n)) } fn eight(n: integer) -> d: integer { four(four(n)) } where { claim big: n < 0 || eight(eight(n)) >= n; } }"), ("mitra.toml", "[agree]\ninlined = 10\n")], "check main.mitra", "check: well formed", 1)
+            ([("main.mitra", "subject s { fn one(n: integer) -> a: integer { n + n } fn two(n: integer) -> b: integer { one(one(n)) } fn four(n: integer) -> c: integer { two(two(n)) } fn eight(n: integer) -> d: integer { four(four(n)) } where { claim big: n < 0 || eight(eight(n)) >= n; } }"), ("mitra.toml", "[agree]\ninlined = 10\n")], "check main.mitra", "check: well formed", 1),
+            // Decided only with the body in place of the call; kept as a call, it is not known.
+            ([("main.mitra", "subject a { fn twice(n: integer) -> t: integer { n + n } fn f(n: integer) -> r: integer { n + n } where { claim z: r == twice(n); } }"), ("mitra.toml", "[agree]\ninlined = 5\n")], "check main.mitra", "2 hold, 0 findings", 1),
+            ([("main.mitra", "subject a { fn twice(n: integer) -> t: integer { n + n } fn f(n: integer) -> r: integer { n + n } where { claim z: r == twice(n); } }"), ("mitra.toml", "[agree]\ninlined = 1\n")], "check main.mitra", "finding[A007]", 1),
+            // Four deep, an argument each reads twice: written once, it fits; the limit still holds.
+            ([("main.mitra", "subject a { fn twice(n: integer) -> t: integer { n + n } fn f(n: integer) -> r: integer { n * 16 + 16 } where { claim z: r == twice(twice(twice(twice(n + 1)))); } }"), ("mitra.toml", "[agree]\ninlined = 30\n")], "check main.mitra", "2 hold, 0 findings", 1),
+            ([("main.mitra", "subject a { fn twice(n: integer) -> t: integer { n + n } fn f(n: integer) -> r: integer { n * 16 + 16 } where { claim z: r == twice(twice(twice(twice(n + 1)))); } }"), ("mitra.toml", "[agree]\ninlined = 12\n")], "check main.mitra", "finding[A007]", 1),
+            // A body that fits, and not once the calls it makes are written in.
+            ([("main.mitra", "subject a { fn twice(n: integer) -> t: integer { n + n } fn thrice(n: integer) -> t: integer { twice(n) + twice(n) + twice(n) } fn f(n: integer) -> r: integer { n * 6 } where { claim z: r == thrice(n); } }"), ("mitra.toml", "[agree]\ninlined = 40\n")], "check main.mitra", "2 hold, 0 findings", 1),
+            ([("main.mitra", "subject a { fn twice(n: integer) -> t: integer { n + n } fn thrice(n: integer) -> t: integer { twice(n) + twice(n) + twice(n) } fn f(n: integer) -> r: integer { n * 6 } where { claim z: r == thrice(n); } }"), ("mitra.toml", "[agree]\ninlined = 9\n")], "check main.mitra", "finding[A007]", 1)
         ] {
             when let got = Mitra::says(files, args, what);
             then got == want;

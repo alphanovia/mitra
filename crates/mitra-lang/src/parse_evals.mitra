@@ -49,6 +49,22 @@ subject parse {
             when let got = Mitra::parse_refuses(t);
             then got == want;
         }
+
+        test lookup_whole_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // `crate::` is the one of the model, not the one beside.
+            ([("main.mitra", "subject record S { d: integer }\nsubject a {\n subject record S { p: integer }\n fn f() -> s: crate::S { crate::S { d: 1 } }\n}")], "check main.mitra", "well formed; agree", 1),
+            ([("main.mitra", "subject record S { d: integer }\nsubject a {\n subject record S { p: integer }\n fn f() -> s: crate::S { crate::S { p: 1 } }\n}")], "check main.mitra", "error[M004]", 1),
+            // In a store and in a tie, only the whole path.
+            ([("main.mitra", "subject a { fn f(n: integer) -> r: integer { n } where { claim c: r == n; } }"), ("s.mitra", "tie f at \"lab\";")], "explain main.mitra --no-test --store s.mitra", "finding[R015]", 1),
+            ([("main.mitra", "subject a { fn f(n: integer) -> r: integer { n } where { claim c: r == n; } }"), ("s.mitra", "review f::c holds by \"human:a\";")], "explain main.mitra --no-test --store s.mitra", "finding[R006]", 1),
+            ([("main.mitra", "subject a { fn f(n: integer) -> r: integer { n } where { claim c: r == n; } }"), ("s.mitra", "tie a::f at \"lab\"; measure a::f (1) -> 1 by \"human:a\"; review a::f::c holds by \"human:a\";")], "explain main.mitra --no-test --store s.mitra", "evidence: 1 measurements, 1 reviews, 1 ties", 1),
+            // A name alone: in the part around the one around, not in a part beside.
+            ([("main.mitra", "subject a {\n subject record S { p: integer }\n subject b { subject c { fn f() -> s: S { S { p: 1 } } } }\n}")], "check main.mitra", "well formed; agree", 1),
+            ([("main.mitra", "subject a { subject record S { p: integer } }\nsubject b { fn f(s: S) -> t: S { s } }")], "check main.mitra", "error[M003]", 2)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
     }
 
     evals exhaustive_scenarios {
@@ -81,6 +97,15 @@ subject parse {
             ("subject a { fn f() -> e: Exit {\n Success } }", "P007 2:2")
         ] {
             when let got = Mitra::parse_refuses(t);
+            then got == want;
+        }
+
+        test variants_said_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // What to write, in a value and in a pattern.
+            ([("main.mitra", "subject enum L { Red, Amber }\nsubject a { fn f() -> l: L { Red } }")], "check main.mitra", "error[P007]: `Red` is a variant of `L`: write `L::Red`", 1),
+            ([("main.mitra", "subject enum L { Red, Amber }\nsubject a { fn f(l: L) -> b: bool { match l { Red => true, _ => false } } }")], "check main.mitra", "write `L::Red`", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
             then got == want;
         }
     }

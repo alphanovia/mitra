@@ -17,7 +17,7 @@ subject holes {
     ensure same_inputs: "each `_` gives one value for the same inputs of its function"
         from (same_inputs_runs);
     ensure claims_for_every: "a claim of a partial body holds only when it holds whatever its holes give, and one that rests on a hole names it"
-        from (claims_for_every_runs);
+        from (claims_for_every_runs, hole_named_runs);
 
     // What a row is found to be: `gives` is, for each value tried of the
     // holes, whether the body gives the row's value there; `sampled` when a

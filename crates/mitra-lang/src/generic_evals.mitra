@@ -37,7 +37,9 @@ subject generic {
             ("subject S { fn pick<A>(a: A, b: A) -> c: A { a } where { claim second: c == b; } }", ["A001 S::pick", "A021 S::pick"]),
             ("subject S { fn pick<A>(a: A, b: A, l: bool) -> c: A { if l { a } else { b } } where { claim from: c == a || c == b; } }", []),
             // A claim true of whole numbers alone: not decided there (A007), and false at a half.
-            ("subject S { fn same<T: Number>(x: T) -> y: T { x } where { claim whole: x * x >= x; } }", ["A007 S::same", "A001 S::same<rational>"])
+            ("subject S { fn same<T: Number>(x: T) -> y: T { x } where { claim whole: x * x >= x; } }", ["A007 S::same", "A001 S::same<rational>"]),
+            // True of any two values, and false of three.
+            ("subject S { fn pick<A>(a: A, b: A, c: A) -> d: bool { a == b || b == c || a == c } where { claim two: d; } }", ["A001 S::pick"])
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;

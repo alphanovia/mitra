@@ -211,6 +211,12 @@ fn givens_kept_runs() {
     play("agree::givens_kept_runs", "agree_found", agree_found);
 }
 
+// mitra: implements agree::givens_said_runs
+#[test]
+fn givens_said_runs() {
+    play("agree::givens_said_runs", "says", says);
+}
+
 // mitra: implements simulation::exact_right_runs
 #[test]
 fn exact_right_runs() {
@@ -263,6 +269,12 @@ fn whole_division_bounds_runs() {
 #[test]
 fn faults_named_runs() {
     play("simulation::faults_named_runs", "simulation_gives", simulation_gives);
+}
+
+// mitra: implements simulation::faults_found_runs
+#[test]
+fn faults_found_runs() {
+    play("simulation::faults_found_runs", "agree_found", agree_found);
 }
 
 // mitra: implements simulation::given_first_runs
@@ -331,6 +343,12 @@ fn lookup_runs() {
     play("parse::lookup_runs", "parse_refuses", parse_refuses);
 }
 
+// mitra: implements parse::lookup_whole_runs
+#[test]
+fn lookup_whole_runs() {
+    play("parse::lookup_whole_runs", "says", says);
+}
+
 // mitra: implements parse::exhaustive_runs
 #[test]
 fn exhaustive_runs() {
@@ -341,6 +359,12 @@ fn exhaustive_runs() {
 #[test]
 fn variants_named_runs() {
     play("parse::variants_named_runs", "parse_refuses", parse_refuses);
+}
+
+// mitra: implements parse::variants_said_runs
+#[test]
+fn variants_said_runs() {
+    play("parse::variants_said_runs", "says", says);
 }
 
 // mitra: implements parse::rest_runs
@@ -413,6 +437,12 @@ fn inputs_read_runs() {
 #[test]
 fn steps_read_runs() {
     play("agree::steps_read_runs", "agree_found", agree_found);
+}
+
+// mitra: implements agree::steps_said_runs
+#[test]
+fn steps_said_runs() {
+    play("agree::steps_said_runs", "says", says);
 }
 
 // mitra: implements agree::inlining_runs
@@ -497,6 +527,12 @@ fn only_called_runs() {
 #[test]
 fn claims_for_every_runs() {
     play("holes::claims_for_every_runs", "agree_found", agree_found);
+}
+
+// mitra: implements holes::hole_named_runs
+#[test]
+fn hole_named_runs() {
+    play("holes::hole_named_runs", "says", says);
 }
 
 // mitra: implements holes::rows_for_some_runs

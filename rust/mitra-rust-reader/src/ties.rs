@@ -9,7 +9,7 @@
 //! `#[cfg(test)]`, is not counted.
 
 use crate::reader::{read_rust, CodeItem};
-use mitra_lang::catalogue::{R001, R002, R015};
+use mitra_lang::catalogue::{R001, R002};
 use mitra_lang::location::within;
 use mitra_lang::model::{Model, Path, Tie};
 use mitra_lang::parse::ParseError;
@@ -78,21 +78,14 @@ pub fn ties(
             .into_iter()
             .filter(|(t, _)| !view.ties.contains(t))
             .collect();
-        view.findings
-            .extend(crate::reader::placed(file, &written, files, &places));
-        let bad: Vec<String> = view
-            .findings
-            .iter()
-            .filter(|f| f.code == R015)
-            .map(|f| f.message.clone())
-            .collect();
+        let nowhere = crate::reader::placed(file, &written, files, &places);
         for (t, _) in written {
-            let shown = format!("`{}` is tied to `{}`", t.item, t.at.path.join("/"));
-            if !bad.iter().any(|m| m.starts_with(&shown)) {
+            if !nowhere.iter().any(|(n, _)| *n == t) {
                 view.ties.push(t);
                 view.from_store += 1;
             }
         }
+        view.findings.extend(nowhere.into_iter().map(|(_, said)| said));
     }
     view.model = model_items(model, &view.ties);
     view.code = items
