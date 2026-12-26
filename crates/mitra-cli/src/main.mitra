@@ -99,14 +99,14 @@ subject cli {
     require needs: search::needed;
     // The dry run's commands (review semantics-in-code, row 12).
     ensure dry_runs: "`mc` reads each claim on every path of a symbolic run and writes a path that breaks one as a row, `search` says the conditions on opaque results the rows' claims need, and `trace` prints each row's run as a tree of its calls; none of them reads evidence"
-        from (cases, counterexamples, needs);
+        from (cases, counterexamples, needs, dry_runs_runs);
     // Shown by crates/mitra-store/tests (review semantics-in-code, row 13).
-    ensure root: "the project's root is the nearest folder up from the model that holds `mitra.toml`, else the root of its git work tree, else the model's folder: its `.mitra` files, but those `.gitignore` leaves out and hidden folders, are what `use … from` reads, and its `mitra.toml` the settings"
+    ensure root: "the project's root is the nearest folder up from the model that holds `mitra.toml`, else the root of its git work tree, else the model's folder: its `.mitra` files, but those `.gitignore` or `[project] exclude` leaves out, hidden folders and another project's folder, are what `use … from` reads, and its `mitra.toml` the settings"
         from (root_runs);
     // The command is the toolchain's `system` in mitra.toml, cargo's by default;
     // `--report` gives what tests printed instead, `--no-test` runs none.
     ensure runs_tests: "unless told not to, explain and blame run the project's test command at the root of a Rust project, and say how many tests ran, passed, failed and were ignored"
-        from (ran, tested);
+        from (ran, tested, runs_tests_runs);
 
     evals answers_scenarios {
         live Mitra;
@@ -132,6 +132,41 @@ subject cli {
         }
     }
 
+    evals dry_runs_scenarios {
+        live Mitra;
+
+        test dry_runs_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // A path that breaks the claim, as a row; the condition on the opaque result; the run as a tree of its calls.
+            ([("main.mitra", "environment D { fn big(n: integer) -> r: integer; } subject a { fn f(x: integer) -> y: integer { if x > 5 { D::big(x) } else { x } } where { claim c: y <= 5; fact given D::big(7) -> 1 when (7) then 1; } }")], "mc main.mitra", "the first: given D::big(6) -> 6 when a::f(6) then 6", 1),
+            ([("main.mitra", "environment D { fn big(n: integer) -> r: integer; } subject a { fn f(x: integer) -> y: integer { if x > 5 { D::big(x) } else { x } } where { claim c: y <= 5; fact given D::big(7) -> 1 when (7) then 1; } }")], "search main.mitra", "needs `D::big(7)` to give at most 5", 1),
+            ([("main.mitra", "environment D { fn big(n: integer) -> r: integer; } subject a { fn f(x: integer) -> y: integer { if x > 5 { D::big(x) } else { x } } where { claim c: y <= 5; fact given D::big(7) -> 1 when (7) then 1; } }")], "trace main.mitra", "  #0 a::f(x: 7) -> y: 1", 1),
+            ([("main.mitra", "environment D { fn big(n: integer) -> r: integer; } subject a { fn f(x: integer) -> y: integer { if x > 5 { D::big(x) } else { x } } where { claim c: y <= 5; fact given D::big(7) -> 1 when (7) then 1; } }")], "trace main.mitra", "    #1 D::big(n: 7) -> r: 1  (given)", 1),
+            // Evidence that says otherwise changes nothing of it.
+            ([("main.mitra", "environment D { fn big(n: integer) -> r: integer; } subject a { fn f(x: integer) -> y: integer { if x > 5 { D::big(x) } else { x } } where { claim c: y <= 5; fact given D::big(7) -> 1 when (7) then 1; } }"), ("s.mitra", "tie D::big at \"lab\"; measure D::big (6) -> 1 by \"test:t\"; review a::f::c fails by \"human:a\";")], "mc main.mitra --store s.mitra", "the first: given D::big(6) -> 6 when a::f(6) then 6", 1),
+            ([("main.mitra", "environment D { fn big(n: integer) -> r: integer; } subject a { fn f(x: integer) -> y: integer { if x > 5 { D::big(x) } else { x } } where { claim c: y <= 5; fact given D::big(7) -> 1 when (7) then 1; } }"), ("s.mitra", "tie D::big at \"lab\"; measure D::big (6) -> 1 by \"test:t\"; review a::f::c fails by \"human:a\";")], "search main.mitra --store s.mitra", "needs `D::big(7)` to give at most 5", 1),
+            ([("main.mitra", "environment D { fn big(n: integer) -> r: integer; } subject a { fn f(x: integer) -> y: integer { if x > 5 { D::big(x) } else { x } } where { claim c: y <= 5; fact given D::big(7) -> 1 when (7) then 1; } }"), ("s.mitra", "tie D::big at \"lab\"; measure D::big (6) -> 1 by \"test:t\"; review a::f::c fails by \"human:a\";")], "trace main.mitra --store s.mitra", "  #0 a::f(x: 7) -> y: 1", 1),
+            ([("main.mitra", "environment D { fn big(n: integer) -> r: integer; } subject a { fn f(x: integer) -> y: integer { if x > 5 { D::big(x) } else { x } } where { claim c: y <= 5; fact given D::big(7) -> 1 when (7) then 1; } }"), ("s.mitra", "tie D::big at \"lab\"; measure D::big (6) -> 1 by \"test:t\"; review a::f::c fails by \"human:a\";")], "trace main.mitra --store s.mitra", "evidence", 0)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
+    evals runs_tests_scenarios {
+        live Mitra;
+
+        test runs_tests_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // At the root, above the model; by explain and by blame; not when told not to.
+            ([("Cargo.toml", "[package]\nname = \"one\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n"), ("mitra.toml", ""), ("a/main.mitra", "subject s { fn f(a: integer) -> b: integer { a } }"), ("src/lib.rs", "#[test]\nfn good() {}\n#[test]\nfn bad() { panic!() }\n#[test]\n#[ignore]\nfn later() {}\n")], "explain a/main.mitra", "3 tests, 1 passed, 1 failed, 1 ignored", 1),
+            ([("Cargo.toml", "[package]\nname = \"one\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n"), ("mitra.toml", ""), ("a/main.mitra", "subject s { fn f(a: integer) -> b: integer { a } }"), ("src/lib.rs", "#[test]\nfn good() {}\n#[test]\nfn bad() { panic!() }\n#[test]\n#[ignore]\nfn later() {}\n")], "blame a/main.mitra", "3 tests, 1 passed, 1 failed, 1 ignored", 1),
+            ([("Cargo.toml", "[package]\nname = \"one\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n"), ("mitra.toml", ""), ("a/main.mitra", "subject s { fn f(a: integer) -> b: integer { a } }"), ("src/lib.rs", "#[test]\nfn good() {}\n#[test]\nfn bad() { panic!() }\n#[test]\n#[ignore]\nfn later() {}\n")], "explain a/main.mitra --no-test", "3 tests", 0),
+            ([("Cargo.toml", "[package]\nname = \"one\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n"), ("mitra.toml", ""), ("a/main.mitra", "subject s { fn f(a: integer) -> b: integer { a } }"), ("src/lib.rs", "#[test]\nfn good() {}\n#[test]\nfn bad() { panic!() }\n#[test]\n#[ignore]\nfn later() {}\n")], "blame a/main.mitra --no-test", "3 tests", 0)
+        ] {
+            when let got = Mitra::says(files, args, what);
+            then got == want;
+        }
+    }
+
     evals root_scenarios {
         live Mitra;
 
@@ -141,7 +176,18 @@ subject cli {
             ([("a/b/main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), ("a/lib/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check a/b/main.mitra", "check: well formed", 0),
             ([("mitra.toml", ""), ("a/mitra.toml", ""), ("a/b/main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), ("lib/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check a/b/main.mitra", "check: well formed", 0),
             // A hidden folder is left out.
-            ([("mitra.toml", ""), ("main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), (".old/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check main.mitra", "check: well formed", 0)
+            ([("mitra.toml", ""), ("main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), (".old/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check main.mitra", "check: well formed", 0),
+            // With no `mitra.toml`, the root of the git work tree.
+            ([(".git/HEAD", "ref: refs/heads/main\n"), ("a/b/main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), ("lib/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check a/b/main.mitra", "check: well formed", 1),
+            ([("a/b/main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), ("lib/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check a/b/main.mitra", "check: well formed", 0),
+            // What `.gitignore` or the settings leave out, and another project's folder, are not read.
+            ([("mitra.toml", ""), (".gitignore", "skip/\n"), ("main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), ("skip/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check main.mitra", "check: well formed", 0),
+            ([("mitra.toml", "[project]\nexclude = [\"skip\"]\n"), ("main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), ("skip/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check main.mitra", "check: well formed", 0),
+            ([("mitra.toml", ""), (".gitignore", "skip/\n"), ("main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), ("kept/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check main.mitra", "check: well formed", 1),
+            ([("mitra.toml", ""), ("main.mitra", "subject shop { fn sell() -> n: integer { stock::two() } }"), ("lib/mitra.toml", ""), ("lib/stock.mitra", "subject stock { fn two() -> n: integer { 2 } }")], "check main.mitra", "check: well formed", 0),
+            // Its `mitra.toml` holds the settings, and not one above it.
+            ([("mitra.toml", "[agree]\ninlined = 1\n"), ("a/main.mitra", "subject a { fn twice(n: integer) -> t: integer { n + n } fn f(n: integer) -> r: integer { n + n } where { claim z: r == twice(n); } }")], "check a/main.mitra", "finding[A007]", 1),
+            ([("mitra.toml", "[agree]\ninlined = 1\n"), ("a/mitra.toml", ""), ("a/main.mitra", "subject a { fn twice(n: integer) -> t: integer { n + n } fn f(n: integer) -> r: integer { n + n } where { claim z: r == twice(n); } }")], "check a/main.mitra", "finding[A007]", 0)
         ] {
             when let got = Mitra::says(files, args, what);
             then got == want;

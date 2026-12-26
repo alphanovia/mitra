@@ -55,9 +55,29 @@ subject model {
 
         test rules_runs for (m: [~char], want: [[~char]]) in [
             // A rule, and each term it writes.
-            ("subject s { fn f(a: 0..=9) -> b: 0..=9 { a } where { claim big: b >= a; claim small: b <= a; rule same: f::big, { b <= a } |- { b == a }; } }", ["s::f::big = s::f::big", "s::f::same = s::f::same::1", "s::f::same = s::f::same::then", "s::f::same = s::f::same", "s::f::small = s::f::small"])
+            ("subject s { fn f(a: 0..=9) -> b: 0..=9 { a } where { claim big: b >= a; claim small: b <= a; rule same: f::big, { b <= a } |- { b == a }; } }", ["s::f::big = s::f::big", "s::f::same = s::f::same::1", "s::f::same = s::f::same::then", "s::f::same = s::f::same", "s::f::small = s::f::small"]),
+            // A term that says where a function is correct is itself, whatever rule writes it.
+            ("subject a { fn half(n: 0..=9) -> h: 0..=9 { n / 2 } where { rule up: correct(half, (4)) |- correct(half, (5)); rule five: half::up, correct(half, (4)) |- correct(half, (5)) by ponens; } }", ["a::half::five = correct(a::half, (4))", "a::half::five = correct(a::half, (5))", "a::half::five = a::half::five", "a::half::up = correct(a::half, (4))", "a::half::up = correct(a::half, (5))", "a::half::up = a::half::up"])
         ] {
             when let got = Mitra::model_props(m);
+            then got == want;
+        }
+
+        test proved_rule_runs for (m: [~char], store: [~char], want: [[~char]]) in [
+            // Neither rule is concluded by another: the one with a proof is a leaf as the one without.
+            ("subject a { fn half(n: 0..=9) -> h: 0..=9 { n / 2 } where { rule up: correct(half, (4)) |- correct(half, (5)); rule five: half::up, correct(half, (4)) |- correct(half, (5)) by ponens; } }", "", ["a::half::five = correct(a::half, (4))", "a::half::five = a::half::five", "a::half::up = correct(a::half, (4))", "a::half::up = a::half::up"])
+        ] {
+            when let got = Mitra::model_leaves(m, store);
+            then got == want;
+        }
+
+        test taken_rule_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // Mitra's checker takes the rule its proof shows, and not the other.
+            ([("main.mitra", "subject a { fn half(n: 0..=9) -> h: 0..=9 { n / 2 } where { rule up: correct(half, (4)) |- correct(half, (5)); rule five: half::up, correct(half, (4)) |- correct(half, (5)) by ponens; } }")], "explain main.mitra --no-test", "explained strong a::half::five", 1),
+            ([("main.mitra", "subject a { fn half(n: 0..=9) -> h: 0..=9 { n / 2 } where { rule up: correct(half, (4)) |- correct(half, (5)); rule five: half::up, correct(half, (4)) |- correct(half, (5)) by ponens; } }")], "explain main.mitra --no-test", "for, 0 against, machine:mitra-check)", 1),
+            ([("main.mitra", "subject a { fn half(n: 0..=9) -> h: 0..=9 { n / 2 } where { rule up: correct(half, (4)) |- correct(half, (5)); rule five: half::up, correct(half, (4)) |- correct(half, (5)) by ponens; } }")], "explain main.mitra --no-test", "unsupported  a::half::up", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
             then got == want;
         }
     }

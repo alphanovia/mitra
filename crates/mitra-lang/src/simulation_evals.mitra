@@ -305,7 +305,11 @@ subject simulation {
             ("environment record Tree; environment Coder { fn code() -> t: Tree; fn fix(t: Tree) -> f: Tree; fn score(t: Tree) -> n: integer; } subject Factory { fn run() -> n: integer { Coder::score(Coder::fix(Coder::code())) } where { fact given Coder::code() -> #before, Coder::fix(#before) -> #before, Coder::score(#after) -> 3 when () then 3; } }", ["A014 Factory::run", "A015 Factory::run"]),
             // Itself, and no other.
             ("environment record Tree; environment Coder { fn code() -> t: Tree; fn fix(t: Tree) -> f: Tree; fn score(t: Tree) -> n: integer; } subject s { fn same(a: Tree, b: Tree) -> s: bool { a == b } where { fact (#a, #a) -> true; fact (#a, #b) -> false; } }", []),
-            ("environment record Tree; environment Coder { fn code() -> t: Tree; fn fix(t: Tree) -> f: Tree; fn score(t: Tree) -> n: integer; } subject s { fn keep(a: Tree, _b: Tree) -> t: Tree { a } where { fact (#a, #b) -> #b; } }", ["A002 s::keep"])
+            ("environment record Tree; environment Coder { fn code() -> t: Tree; fn fix(t: Tree) -> f: Tree; fn score(t: Tree) -> n: integer; } subject s { fn keep(a: Tree, _b: Tree) -> t: Tree { a } where { fact (#a, #b) -> #b; } }", ["A002 s::keep"]),
+            // Nothing else of it is known: not a field, nor whether it is a value that is written.
+            ("environment record Tree { size: integer, .. } environment Coder { fn code() -> t: Tree; } subject s { fn f(a: Tree) -> n: integer { a.size } where { fact (#a) -> 3; } }", ["A007 s::f"]),
+            ("environment record Tree { size: integer, .. } environment Coder { fn code() -> t: Tree; } subject s { fn f(a: Tree, b: Tree) -> n: bool { a == b } where { fact (#a, Tree { size: 3, .. }) -> true; } }", ["A007 s::f"]),
+            ("environment record Tree { size: integer, .. } environment Coder { fn code() -> t: Tree; } subject s { fn f(a: Tree, b: Tree) -> n: bool { a == b } where { fact (#a, Tree { size: 3, .. }) -> false; } }", ["A007 s::f"])
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;

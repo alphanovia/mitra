@@ -34,7 +34,10 @@ subject higher {
         test generic_inputs_runs for (m: [~char], want: [[~char]]) in [
             // Made at its types, then at the function its fact names.
             ("contract Pred<T> { fn holds(x: T) -> b: bool; } subject S { record { } fn is_pos(x: integer) -> b: bool { x > 0 } fn id(x: bool) -> b: bool { x } impl Pred<integer> for is_pos; fn count<T>(xs: [T], p: fn(T) -> bool) -> n: integer { xs.fold(n: 0) { x -> if p(x) { n + 1 } else { n } } } where { fact ([1, -2, 3], S::is_pos) -> 2; fact ([true, false], S::id) -> 1; } fn kept<T, F: Pred<T>>(xs: [T], f: F) -> n: integer { count(xs, f) } where { fact ([1, -2, 3], S::is_pos) -> 2; } }", []),
-            ("contract Pred<T> { fn holds(x: T) -> b: bool; } subject S { record { } fn is_pos(x: integer) -> b: bool { x > 0 } fn id(x: bool) -> b: bool { x } impl Pred<integer> for is_pos; fn count<T>(xs: [T], p: fn(T) -> bool) -> n: integer { xs.fold(n: 0) { x -> if p(x) { n + 1 } else { n } } } where { fact ([1, -2, 3], S::is_pos) -> 2; fact ([true, false], S::id) -> 2; } fn kept<T, F: Pred<T>>(xs: [T], f: F) -> n: integer { count(xs, f) } where { fact ([1, -2, 3], S::is_pos) -> 2; } }", ["A002 S::count<bool><S.id>"])
+            ("contract Pred<T> { fn holds(x: T) -> b: bool; } subject S { record { } fn is_pos(x: integer) -> b: bool { x > 0 } fn id(x: bool) -> b: bool { x } impl Pred<integer> for is_pos; fn count<T>(xs: [T], p: fn(T) -> bool) -> n: integer { xs.fold(n: 0) { x -> if p(x) { n + 1 } else { n } } } where { fact ([1, -2, 3], S::is_pos) -> 2; fact ([true, false], S::id) -> 2; } fn kept<T, F: Pred<T>>(xs: [T], f: F) -> n: integer { count(xs, f) } where { fact ([1, -2, 3], S::is_pos) -> 2; } }", ["A002 S::count<bool><S.id>"]),
+            // No value tells `T`: the function does, by its type or by the contract it fulfils.
+            ("subject S { fn id(x: integer) -> y: integer { x } fn f<T>(k: integer, g: fn(T) -> integer) -> n: integer { k } where { fact (1, S::id) -> 2; } }", ["A002 S::f<integer><S.id>"]),
+            ("contract Pred<T> { fn holds(x: T) -> b: bool; } subject S { fn no(x: bool) -> b: bool { !x } impl Pred<bool> for no; fn f<T, F: Pred<T>>(k: integer, g: F) -> n: integer { k } where { fact (1, S::no) -> 2; } }", ["A002 S::f<bool><S.no>"])
         ] {
             when let got = Mitra::agree_found(m);
             then got == want;

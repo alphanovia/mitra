@@ -94,6 +94,14 @@ subject reader {
             when let got = Mitra::says(files, args, what);
             then got == want;
         }
+
+        test failures_order_runs for (files: [([~char], [~char])], args: [~char], want: [[~char]]) in [
+            // Before a tie to nothing, and a test that measures nothing.
+            ([("m.mitra", "subject Shop { fn shipping(cents: integer) -> fee: integer { if cents >= 5000 { 0 } else { 499 } } fn total(cents: integer) -> t: integer { cents + shipping(cents) } }"), ("src/lib.rs", "// mitra: implements Shop::shipping\npub fn shipping(cents: u32) -> u32 { if cents > 5000 { 0 } else { 499 } }\npub mod cart {\n    // mitra: implements Shop::total\n    pub fn total(cents: u32) -> u32 { cents + crate::shipping(cents) }\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn big_orders_ship_free() { assert_eq!(super::shipping(5000), 0); }\n}\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest tests::other ... ok\ntest tests::big_orders_ship_free ... FAILED\n\n---- tests::big_orders_ship_free stdout ----\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n"), ("s.mitra", "tie Shop::nothing at \"lab\";")], "explain m.mitra --code src --report report.txt --store s.mitra", ["R020", "R015", "R004"])
+        ] {
+            when let got = Mitra::findings(files, args);
+            then got == want;
+        }
     }
 }
 
@@ -176,7 +184,14 @@ subject reader {
             // A comment in a string is none.
             ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "const DOC: &str = \"\n// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n\";\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "evidence: 0 measurements, 0 reviews, 0 ties", 1),
             // A type.
-            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "mod a {\n    // mitra: implements Point\n    pub struct Point { x: i64 }\n}\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", ", 1 ties", 1)
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "mod a {\n    // mitra: implements Point\n    pub struct Point { x: i64 }\n}\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", ", 1 ties", 1),
+            // Named by its file too: of two of one name, the one below the comment.
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "pub mod other;\npub fn div(a: u32, b: u32) -> u32 { a * b }\n"), ("src/other.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: call shop::other::div (6, 2) -> 3\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "evidence: 1 measurements", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "pub mod other;\npub fn div(a: u32, b: u32) -> u32 { a * b }\n"), ("src/other.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\nmitra: call shop::div (6, 2) -> 3\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "evidence: 1 measurements", 0),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "pub mod other;\npub fn div(a: u32, b: u32) -> u32 { a * b }\n"), ("src/other.rs", "// mitra: implements calc::div\npub fn div(a: u32, b: u32) -> u32 { a / b }\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "at src/other.rs/div", 1),
+            // A part; and a claim of a function, which no part holds directly.
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc\npub struct Calc;\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "calc at src/lib.rs/Calc", 1),
+            ([("m.mitra", "subject calc { fn div(a: integer, b: integer) -> q: integer; } subject record Point { x: integer }"), ("src/lib.rs", "// mitra: implements calc::div::q\npub struct Calc;\n"), ("report.txt", "     Running unittests src/lib.rs (target/debug/deps/shop-1a2b)\ntest t ... ok\n\n---- t stdout ----\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")], "explain m.mitra --code src --report report.txt", "0 ties", 1)
         ] {
             when let got = Mitra::says(files, args, what);
             then got == want;

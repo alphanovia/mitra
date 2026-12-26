@@ -16,6 +16,8 @@ environment Mitra {
     // `mitra` run on its command line in a folder of these files, each a
     // place and a text: how many of the lines it prints hold `what`.
     fn says(files: [([~char], [~char])], args: [~char], what: [~char]) -> n: integer;
+    // The same: the code of each finding it prints, the first first.
+    fn findings(files: [([~char], [~char])], args: [~char]) -> cs: [[~char]];
     // The same: what it exits with.
     fn exits(files: [([~char], [~char])], args: [~char]) -> code: integer;
 }

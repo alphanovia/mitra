@@ -199,6 +199,12 @@ fn rows_runs() {
     play("agree::rows_runs", "agree_found", agree_found);
 }
 
+// mitra: implements agree::rows_measured_runs
+#[test]
+fn rows_measured_runs() {
+    play("agree::rows_measured_runs", "says", says);
+}
+
 // mitra: implements agree::opaque_read_runs
 #[test]
 fn opaque_read_runs() {
@@ -457,6 +463,18 @@ fn answers_runs() {
     play("cli::answers_runs", "exits", exits);
 }
 
+// mitra: implements cli::dry_runs_runs
+#[test]
+fn dry_runs_runs() {
+    play("cli::dry_runs_runs", "says", says);
+}
+
+// mitra: implements cli::runs_tests_runs
+#[test]
+fn runs_tests_runs() {
+    play("cli::runs_tests_runs", "says", says);
+}
+
 // mitra: implements cli::root_runs
 #[test]
 fn root_runs() {
@@ -467,6 +485,12 @@ fn root_runs() {
 #[test]
 fn made_at_types_runs() {
     play("generic::made_at_types_runs", "parse_makes", parse_makes);
+}
+
+// mitra: implements generic::made_claims_runs
+#[test]
+fn made_claims_runs() {
+    play("generic::made_claims_runs", "agree_found", agree_found);
 }
 
 // mitra: implements generic::made_at_types_refused_runs
@@ -581,6 +605,18 @@ fn once_runs() {
 #[test]
 fn rules_runs() {
     play("model::rules_runs", "model_props", model_props);
+}
+
+// mitra: implements model::proved_rule_runs
+#[test]
+fn proved_rule_runs() {
+    play("model::proved_rule_runs", "model_leaves", model_leaves);
+}
+
+// mitra: implements model::taken_rule_runs
+#[test]
+fn taken_rule_runs() {
+    play("model::taken_rule_runs", "says", says);
 }
 
 // mitra: implements model::links_runs
@@ -780,6 +816,12 @@ fn store_ties_runs() {
 #[test]
 fn calls_read_runs() {
     play("reader::calls_read_runs", "says", says);
+}
+
+// mitra: implements reader::failures_order_runs
+#[test]
+fn failures_order_runs() {
+    play("reader::failures_order_runs", "findings", findings);
 }
 
 // mitra: implements reader::failures_first_runs

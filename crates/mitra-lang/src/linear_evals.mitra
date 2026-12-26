@@ -40,7 +40,15 @@ subject linear {
             (["a == b * c"], "a == c * b", false),
             // `!` and `&&` are.
             (["!(a <= b)"], "b < a", true),
-            (["a == b && b <= c"], "a <= c", true)
+            (["a == b && b <= c"], "a <= c", true),
+            // Sums of names times numbers, and lengths.
+            (["a == 2 * b + 3 * c - 1", "b == c"], "a == 5 * c - 1", true),
+            (["a <= xs.len()", "xs.len() < b"], "a < b", true),
+            // `||`, asked for and given; a place of a sequence is not read.
+            (["!(a < b || c < a)"], "b <= a", true),
+            (["a == 1 || a == 2"], "a <= 1", false),
+            (["a <= b"], "c <= b || a <= b", true),
+            (["a == xs[0]"], "xs[0] == a", false)
         ] {
             when let got = Mitra::linear_follows(hs, e);
             then got == want;

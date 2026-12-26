@@ -33,8 +33,8 @@ subject reader {
     // by the whole path Rust resolved, never by its last name.
     ensure calls_read: "a call a test asserts on is a measurement when the function it calls is tied to the model, and never when it only bears the same name; the calls of the project's other functions are said once, together"
         from (calls_read_runs);
-    ensure failures_first: "a failed test that nothing in the model explains is said before anything else, with where it is and what to write for Mitra to read it"
-        from (failures_first_runs);
+    ensure failures_first: "a failed test that nothing in the model explains is said before any other finding, with where it is and what to write for Mitra to read it"
+        from (failures_first_runs, failures_order_runs);
     require given_printed: checks::prints_givens;
     ensure givens_read: "the `mitra: given` lines a test printed since its last row are the world of its next row, `measure given … when f(a) then v`; a given no row of its test follows is R014"
         from (given_printed, rows_read, givens_read_runs);

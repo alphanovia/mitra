@@ -178,9 +178,22 @@ subject agree {
             ("subject a { fn f(n: integer) -> k: integer { until(k: n, k <= 1) { k } } where { fact (4) -> 1; } }", ["A013 a::f"]),
             ("subject a { fn f(n: integer) -> c: integer { until((k: n, s: 0), k <= 1) { (k, s + 1) }.s } where { fact (4) -> 2; } }", ["A016 a::f"]),
             ("environment D { fn big(n: integer) -> r: integer where { claim below: r < 0; } } subject a { fn f(x: integer) -> y: integer { D::big(x) } where { fact (3) -> 30; } }", ["A017 a::f"]),
-            ("environment D { fn big(n: integer) -> r: integer; } subject a { fn f(x: integer) -> y: integer { D::big(x) } where { fact given D::big(3) -> 30 when (3) then 30; } }", [])
+            ("environment D { fn big(n: integer) -> r: integer; } subject a { fn f(x: integer) -> y: integer { D::big(x) } where { fact given D::big(3) -> 30 when (3) then 30; } }", []),
+            // A row of an evals test, as a fact is.
+            ("subject a { fn f(x: integer) -> y: integer { x + 1 } evals e { test t { when let r = a::f(1); then r == 3; } } }", ["A002 a::t"]),
+            ("subject a { fn f(x: integer) -> y: integer { x + 1 } evals e { test t { when let r = a::f(1); then r == 2; } } }", [])
         ] {
             when let got = Mitra::agree_found(m);
+            then got == want;
+        }
+
+        test rows_measured_runs for (files: [([~char], [~char])], args: [~char], what: [~char], want: integer) in [
+            // With no body, agree holds it to the claims alone; the code measured there decides, for it or against it.
+            ([("main.mitra", "subject a { fn f(x: integer) -> y: integer where { claim c: y > x; fact (1) -> 3; } }")], "check main.mitra", "0 findings", 1),
+            ([("main.mitra", "subject a { fn f(x: integer) -> y: integer where { claim c: y > x; fact (1) -> 3; } }"), ("s.mitra", "tie a::f at \"lab\"; measure a::f (1) -> 3 by \"test:t\";")], "explain main.mitra --no-test --store s.mitra", "explained fragile correct(a::f, (1))", 1),
+            ([("main.mitra", "subject a { fn f(x: integer) -> y: integer where { claim c: y > x; fact (1) -> 3; } }"), ("s.mitra", "tie a::f at \"lab\"; measure a::f (1) -> 4 by \"test:t\";")], "explain main.mitra --no-test --store s.mitra", "contradicted correct(a::f, (1))", 1)
+        ] {
+            when let got = Mitra::says(files, args, what);
             then got == want;
         }
     }
