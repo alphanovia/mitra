@@ -1810,3 +1810,40 @@ fn rules_write_where_functions_are_correct() {
         "{round:?}"
     );
 }
+
+/// The claims of `level` in src/model.mitra: a function with a body or
+/// none, whole or in part, and each kind of word on it; a record with
+/// fields or none, and a claim or none; and one that fulfils a contract.
+#[test]
+fn a_level_is_what_is_written() {
+    let read = |text: &str, of: &str| {
+        let m = mitra_lang::parse::parse(text).unwrap_or_else(|e| panic!("{text}: {e:?}"));
+        let all = levels(&m);
+        let found: Vec<Level> = all.iter().filter(|(p, _)| p.to_string() == of || p.names[..p.names.len() - 1] == [of.to_string()] && of.ends_with("::R")).map(|(_, l)| *l).collect();
+        assert_eq!(found.len(), 1, "{text}: {all:?}");
+        found[0]
+    };
+    let expected = |whole: bool, said: bool| match (whole, said) {
+        // level::body_wins, level::words_count, level::name_alone
+        (true, _) => Level::Total,
+        (false, true) => Level::Partial,
+        (false, false) => Level::Opaque,
+    };
+    for body in ["", "{ n }", "{ if n > 0 { 1 } else { _ } }"] {
+        for word in ["", "claim c: m == n;", "fact (1) -> 1;", "rule r: |- all x in (n: 0..2): correct(f, x);"] {
+            let end = match (body.is_empty(), word.is_empty()) {
+                (true, true) => ";".to_string(),
+                (_, true) => String::new(),
+                _ => format!(" where {{ {word} }}"),
+            };
+            let text = format!("subject p {{ fn f(n: integer) -> m: integer {body}{end} }}");
+            assert_eq!(read(&text, "p::f"), expected(!body.is_empty(), !word.is_empty()), "{text}");
+        }
+    }
+    for (whole, fields) in [(false, ";"), (true, " { n: integer }")] {
+        let text = format!("subject p {{ subject record R{fields} fn f(n: integer) -> m: integer {{ n }} }}");
+        assert_eq!(read(&text, "p::R"), expected(whole, false), "{text}");
+    }
+    let law = "contract Positive { fn f(x: integer) -> y: integer; claim above(x: integer): f(x) >= 1; } subject S { fn fee(n: integer) -> c: integer; impl Positive for fee; }";
+    assert_eq!(read(law, "S::fee"), Level::Partial);
+}

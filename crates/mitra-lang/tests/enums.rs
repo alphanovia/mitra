@@ -293,3 +293,44 @@ impl Ends for String {
         self.ends_with(s)
     }
 }
+
+/// The claims of `wrong` in src/check.mitra: every enum of up to three
+/// variants, each holding a number, the enum, a record that holds it, or a
+/// sequence of it, with a parameter nothing uses or none; and records.
+#[test]
+fn a_type_with_no_value_or_an_idle_parameter_is_refused() {
+    let codes = |text: &str| -> Vec<String> {
+        let m = mitra_lang::parse::parse(text).unwrap_or_else(|e| panic!("{text}: {e:?}"));
+        mitra_lang::check::check(&m).iter().map(|e| e.to_string()).filter(|e| e.contains("M027")).collect()
+    };
+    // What a variant holds, and whether that is the enum itself.
+    let held = [("integer", false), ("E", true), ("R", true), ("[E]", false), ("integer, E", true)];
+    let mut lists: Vec<Vec<usize>> = vec![vec![]];
+    for _ in 0..3 {
+        let longer: Vec<Vec<usize>> = lists.iter().flat_map(|l| (0..held.len()).map(|k| l.iter().copied().chain([k]).collect())).collect();
+        lists.extend(longer);
+        lists.sort();
+        lists.dedup();
+    }
+    for list in &lists {
+        let variants: Vec<String> = list.iter().enumerate().map(|(i, k)| format!("V{i}({})", held[*k].0)).collect();
+        let text = format!("subject enum E {{ {} }} subject record R {{ e: E }}", variants.join(", "));
+        let said = codes(&text);
+        // wrong::no_variant, wrong::no_way_out, wrong::ends
+        assert_eq!(said.iter().any(|e| e.contains("E::E")), list.iter().all(|k| held[*k].1), "{text}: {said:?}");
+    }
+    for (holds, itself) in [("n: integer", false), ("n: integer, r: P", true), ("rs: [P]", false), ("q: Q", true)] {
+        let text = format!("subject record P {{ {holds} }} subject record Q {{ p: P }}");
+        assert_eq!(codes(&text).iter().any(|e| e.contains("P::P")), itself, "{text}");
+    }
+    for (text, unused) in [
+        ("subject enum E<T> { A(T), B }", false),
+        ("subject enum E<T> { A([T]), B }", false),
+        ("subject enum E<T, U> { A(T), B }", true),
+        ("subject record E<T> { t: T }", false),
+        ("subject record E<T> { n: integer }", true),
+    ] {
+        // wrong::unused_said, wrong::ends
+        assert_eq!(!codes(text).is_empty(), unused, "{text}");
+    }
+}

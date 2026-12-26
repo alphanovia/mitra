@@ -463,3 +463,32 @@ review structure::grounded from (structure::dangling::each_said, structure::dang
 review structure::said from (structure::unsaid::any_word, structure::unsaid::world_bare, structure::unsaid::bare, structure::said_runs) holds by "agent:anthropic/opus-5.6/sweep" at "4fab68";
 review explain::no_points from (explain::from_points::nothing_from_none, explain::from_points::from_inside, explain::from_points::one_wrong, explain::no_points_runs) holds by "agent:anthropic/opus-5.6/sweep" at "30316b";
 review holes::rows_for_some from (holes::found::some_give, holes::found::holds_shown, holes::found::sampled_not_against, holes::found::none_can, holes::rows_for_some_runs) holds by "agent:anthropic/opus-5.6/sweep" at "f21264";
+
+// Sweep 9: declarations, cases nothing makes, failures lost, inputs unread,
+// what a model names and how far it goes.
+review check::wrong::no_variant holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_type_with_no_value_or_an_idle_parameter_is_refused" at "3422b1";
+review check::wrong::no_way_out holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_type_with_no_value_or_an_idle_parameter_is_refused" at "6146dc";
+review check::wrong::unused_said holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_type_with_no_value_or_an_idle_parameter_is_refused" at "7c0fed";
+review check::wrong::ends holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_type_with_no_value_or_an_idle_parameter_is_refused" at "aae759";
+review check::unmade::each_said holds by "agent:anthropic/opus-5.6/sweep" seeing "test:each_case_nothing_makes_is_said_and_no_other" at "00afeb";
+review check::unmade::no_other holds by "agent:anthropic/opus-5.6/sweep" seeing "test:each_case_nothing_makes_is_said_and_no_other" at "5cb156";
+review check::unmade::none_aside holds by "agent:anthropic/opus-5.6/sweep" seeing "test:each_case_nothing_makes_is_said_and_no_other" at "72fbe6";
+review check::lost::said holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_failure_lost_is_said_unless_something_says_so" at "aa7947";
+review check::lost::carried holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_failure_lost_is_said_unless_something_says_so" at "3d92ad";
+review check::lost::handled holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_failure_lost_is_said_unless_something_says_so" at "500df9";
+review check::lost::none_dropped holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_failure_lost_is_said_unless_something_says_so" at "f15ba4";
+review check::unread::said holds by "agent:anthropic/opus-5.6/sweep" seeing "test:an_input_unread_is_said_unless_it_is_meant" at "956396";
+review check::unread::read_well holds by "agent:anthropic/opus-5.6/sweep" seeing "test:an_input_unread_is_said_unless_it_is_meant" at "5ae239";
+review check::unread::meant_so holds by "agent:anthropic/opus-5.6/sweep" seeing "test:an_input_unread_is_said_unless_it_is_meant" at "70ac81";
+review model::props::each_once holds by "agent:anthropic/opus-5.6/sweep" seeing "test:what_a_model_names_is_named_once" at "0fff14";
+review model::leaves::of_props holds by "agent:anthropic/opus-5.6/sweep" seeing "test:what_a_model_names_is_named_once" at "9232b1";
+review model::levels::one_each holds by "agent:anthropic/opus-5.6/sweep" seeing "test:what_a_model_names_is_named_once" at "25d222";
+review model::level::body_wins holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_level_is_what_is_written" at "de72cf";
+review model::level::words_count holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_level_is_what_is_written" at "2af483";
+review model::level::name_alone holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_level_is_what_is_written" at "dc00cb";
+review check::declared from (check::wrong::no_variant, check::wrong::no_way_out, check::wrong::unused_said, check::wrong::ends, check::declared_runs) holds by "agent:anthropic/opus-5.6/sweep" at "c833a9";
+review check::cases_made from (check::unmade::each_said, check::unmade::no_other, check::unmade::none_aside, check::cases_made_runs) holds by "agent:anthropic/opus-5.6/sweep" at "00aa5a";
+review check::failures_carried from (check::lost::said, check::lost::carried, check::lost::handled, check::lost::none_dropped, check::failures_carried_runs) holds by "agent:anthropic/opus-5.6/sweep" at "c15a6b";
+review check::inputs_read from (check::unread::said, check::unread::read_well, check::unread::meant_so, check::inputs_read_runs) holds by "agent:anthropic/opus-5.6/sweep" at "ac5408";
+review model::once from (model::props::each_once, model::once_runs) holds by "agent:anthropic/opus-5.6/sweep" at "5ee305";
+review model::read_levels from (model::levels::one_each, model::level::body_wins, model::level::words_count, model::level::name_alone, model::read_levels_runs) holds by "agent:anthropic/opus-5.6/sweep" at "8d974c";

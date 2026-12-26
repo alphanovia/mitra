@@ -937,3 +937,32 @@ fn lengths_points_runs() {
 fn heights_points_runs() {
     play("agree::heights_points_runs", "says", says);
 }
+
+/// The claims of `props`, `leaves` and `levels` in
+/// crates/mitra-lang/src/model.mitra, of Mitra's own model, and of a small
+/// one that says a list twice.
+#[test]
+fn what_a_model_names_is_named_once() {
+    use mitra_lang::model::{leaves, levels, props};
+    use std::collections::BTreeSet;
+    let twice = mitra_lang::parse::parse(
+        "subject a { fn f(n: integer) -> m: integer { n } where { claim c: m == n; claim d: m >= n; rule r: f::c |- f::d; rule s: f::c |- f::d; } require q: \"q\"; ensure e: \"e\" from (f::c) | (f::c); ensure g: \"g\" from (f::c, f::d) | (q); }",
+    )
+    .unwrap();
+    for (model, least) in [(dogfood(), 500), (&twice, 9)] {
+        // props::each_once
+        let named = props(model);
+        let once: BTreeSet<_> = named.iter().collect();
+        assert_eq!(once.len(), named.len());
+        assert!(named.len() >= least, "{}", named.len());
+        // leaves::of_props
+        let leaves = leaves(model);
+        assert!(!leaves.is_empty() && leaves.len() < named.len());
+        assert!(leaves.iter().all(|l| once.contains(l)));
+        // levels::one_each
+        let levels = levels(model);
+        let paths: BTreeSet<_> = levels.iter().map(|(at, _)| at).collect();
+        assert!(!levels.is_empty());
+        assert_eq!(paths.len(), levels.len());
+    }
+}

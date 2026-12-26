@@ -55,14 +55,30 @@ subject model {
     }
     claim itself: all a: Location { within(a, a) };
 
-    fn props(m: Model) -> ps: [(Path, Prop)];
-    fn leaves(m: Model) -> ls: [(Path, Prop)];
-    fn levels(m: Model) -> ls: [(Path, Level)];
+    fn props(m: Model) -> ps: [(Path, Prop)] where {
+        claim each_once: ps.all { p -> ps.fold(n: 0) { q -> if q == p { n + 1 } else { n } } == 1 };
+    }
+    fn leaves(m: Model) -> ls: [(Path, Prop)] where {
+        claim of_props: ls.all { l -> props(m).any { p -> p == l } };
+    }
+    fn levels(m: Model) -> ls: [(Path, Level)] where {
+        claim one_each: ls.all { l -> ls.fold(n: 0) { k -> if k.0 == l.0 { n + 1 } else { n } } == 1 };
+    }
+    // How far one is specified: `whole` when it has a body, or fields;
+    // `said` when a claim, a rule or a fact speaks of it, or a contract's
+    // claims do.
+    fn level(whole: bool, said: bool) -> l: Level {
+        if whole { Level::Total } else { if said { Level::Partial } else { Level::Opaque } }
+    } where {
+        claim body_wins: !whole || l == Level::Total;
+        claim words_count: whole || !said || l == Level::Partial;
+        claim name_alone: whole || said || l == Level::Opaque;
+    }
 
     ensure named: "props gives every proposition the model names, and only those"
         from (named_runs);
     ensure once: "props gives each proposition once, with the path of what it is about"
-        from (once_runs);
+        from (props::each_once, once_runs);
     ensure leaf: "a leaf is a proposition nothing in the model concludes, so only a taking holds it"
         from (leaf_runs);
     ensure held: "on a model that check accepts, taking every leaf as true holds every proposition"
@@ -70,7 +86,7 @@ subject model {
     ensure tied: "a tie is one belief, that the item at its path is what is at its location, and it is always a leaf"
         from (tied_runs);
     ensure read_levels: "how far a record or function is specified is read from what is written, never declared"
-        from (read_levels_runs);
+        from (levels::one_each, level::body_wins, level::words_count, level::name_alone, read_levels_runs);
     // How the model's text becomes propositions (review
     // semantics-in-code, row 2). Shown by tests/links.rs and
     // tests/model.rs.

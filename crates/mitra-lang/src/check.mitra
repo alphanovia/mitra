@@ -40,8 +40,22 @@ subject check {
 
     ensure empty_sets: "a range of a rule's set whose low end is at or above its high end holds no point and is the error M034, with the range it likely meant"
         from (meant::holds_a_point, meant::kept, meant::starts_low, empty_sets_runs);
-    ensure declared: "an enum with no variant, a type parameter nothing it holds uses, an enum that holds itself in every variant, or a record that holds itself, is the error M027"
-        from (declared_runs);
+
+    // Whether what is declared can have no value, or says a parameter for
+    // nothing: `variants` says of each variant whether it holds the enum
+    // itself, however deep, but in a sequence, which may be empty. A record
+    // is as an enum of one variant.
+    fn wrong(variants: [bool], unused: integer) -> w: bool {
+        variants.all { itself -> itself } || unused != 0
+    } where {
+        claim no_variant: variants.len() != 0 || w;
+        claim no_way_out: !variants.all { itself -> itself } || w;
+        claim unused_said: unused == 0 || w;
+        claim ends: !variants.any { itself -> !itself } || unused != 0 || !w;
+    }
+
+    ensure declared: "an enum with no variant, a type parameter nothing it holds uses, an enum that holds itself in every variant, or a record that holds itself, but in a sequence, is the error M027"
+        from (wrong::no_variant, wrong::no_way_out, wrong::unused_said, wrong::ends, declared_runs);
     ensure recursion: "a function calls itself only on parts of one of its inputs a `match` takes apart, the same for every call (M019 otherwise); a claim `by induction t` names such an input that is a tree (M031 otherwise)"
         from (recursion_runs);
     ensure short_proofs: "a rule's proof written as its step alone, `by tollens`, shows the rule only when exactly one proof of that step from the rule's premises, each as it is or negated, shows it; none, or two listed as they are written in full, is M032"
@@ -50,14 +64,52 @@ subject check {
         from (invariants_runs);
     ensure nested: "a part holding parts that holds more than parts, requires, ensures and evals is M028, one of its ensures resting on more than its inner parts' ensures and its own requires M029, a `self` not first or in a part with no record M030"
         from (nested_runs);
+
+    // The cases of an enum said to be made by nothing: `made` those some
+    // body makes, `aside` when the enum is the world's or generic, or a
+    // function with no body gives it.
+    fn unmade(cases: [integer], made: [integer], aside: bool) -> never: [integer] {
+        if aside || made.len() == 0 { [] }
+        else { cases.fold(n: []) { c -> if made.any { m -> m == c } { n } else { n ++ [c] } } }
+    } where {
+        claim each_said: aside || made.len() == 0 || cases.all { c -> made.any { m -> m == c } || never.any { n -> n == c } };
+        claim no_other: never.all { n -> cases.any { c -> c == n } && !made.any { m -> m == n } };
+        claim none_aside: !(aside || made.len() == 0) || never.len() == 0;
+    }
+
     // Finding 45 J6, shown by tests/static_gaps.rs: warnings that refuse
     // nothing (A019, A020, A021).
-    ensure cases_made: "every case of an enum the model makes is made by some body, or the model says which case nothing makes"
-        from (cases_made_runs);
-    ensure failures_carried: "a function that calls something that can fail either carries the failure in what it gives or says how it is handled"
-        from (failures_carried_runs);
-    ensure inputs_read: "every input of a function with a body is read by that body"
-        from (inputs_read_runs);
+    ensure cases_made: "once a body makes a case of a subject's enum, each case no body makes is A019, unless the enum is generic or a function with no body gives it"
+        from (unmade::each_said, unmade::no_other, unmade::none_aside, cases_made_runs);
+
+    // Whether a body that takes the failure of a call apart is said to lose
+    // it: `gives_failure` when the function's result can hold one, `tried`
+    // when a fact makes that call fail or a claim calls it.
+    fn lost(arm_drops: bool, gives_failure: bool, tried: bool) -> l: bool {
+        arm_drops && !gives_failure && !tried
+    } where {
+        claim said: !arm_drops || gives_failure || tried || l;
+        claim carried: !gives_failure || !l;
+        claim handled: !tried || !l;
+        claim none_dropped: arm_drops || !l;
+    }
+
+    ensure failures_carried: "a body that matches on a call that can fail and gives an ordinary value where it fails is A020, unless what the function gives can hold a failure, a fact makes that call fail, or a claim calls it"
+        from (lost::said, lost::carried, lost::handled, lost::none_dropped, failures_carried_runs);
+
+    // Whether an input of a function with a body is said to be unread:
+    // `meant` when its name begins with `_`, or it is the `self` a contract
+    // asks for.
+    fn unread(read: bool, meant: bool) -> u: bool {
+        !read && !meant
+    } where {
+        claim said: read || meant || u;
+        claim read_well: !read || !u;
+        claim meant_so: !meant || !u;
+    }
+
+    ensure inputs_read: "an input of a function with a body that the body does not read is A021, unless its name begins with `_`, or it is the `self` a contract asks for"
+        from (unread::said, unread::read_well, unread::meant_so, inputs_read_runs);
     ensure type_explained: "a type error (M005, M006) shows the expression, underlines its innermost part with no type and the type of each argument, says what that operation takes, and converts no number"
         from (type_explained_runs);
 }

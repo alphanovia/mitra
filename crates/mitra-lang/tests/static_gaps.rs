@@ -109,3 +109,91 @@ fn an_input_never_read_is_said() {
     // A function with no body takes what it takes.
     assert_eq!(findings("subject S {\n    fn f(a: integer) -> b: integer;\n}"), Vec::<String>::new());
 }
+
+/// The claims of `unmade` in src/check.mitra: an enum of three cases, each
+/// made or not, the system's or the world's, generic or not, given by a
+/// function with no body or not.
+#[test]
+fn each_case_nothing_makes_is_said_and_no_other() {
+    for bits in 0..64u32 {
+        let on = |k: u32| bits >> k & 1 == 1;
+        let (world, generic, given) = (on(3), on(4), on(5));
+        let made: Vec<usize> = (0..3).filter(|k| on(*k as u32)).collect();
+        let kind = if world { "environment" } else { "subject" };
+        let (params, held, of) = if generic { ("<T>", "(T)", "<integer>") } else { ("", "", "") };
+        let value = |k: &usize| if generic { format!("E::C{k}(1)") } else { format!("E::C{k}") };
+        let bodies: String = made.iter().map(|k| format!("fn f{k}(n: integer) -> e: E{of} {{ if n > 0 {{ {} }} else {{ {} }} }} ", value(k), value(k))).collect();
+        let net = if given { format!("environment Net {{ fn ack(n: integer) -> e: [E{of}]; }}") } else { String::new() };
+        let text = format!("{kind} enum E{params} {{ C0{held}, C1{held}, C2{held} }} {net} subject S {{ {bodies} fn id(n: integer) -> m: integer {{ n }} }}");
+        let mut said: Vec<String> = findings(&text).iter().map(|f| f.split('`').nth(1).unwrap().to_string()).collect();
+        said.sort();
+        // unmade::each_said, unmade::no_other, unmade::none_aside
+        let never: Vec<String> = match world || generic || given || made.is_empty() {
+            true => vec![],
+            false => (0..3).filter(|k| !made.contains(k)).map(|k| format!("E::C{k}")).collect(),
+        };
+        assert_eq!(said, never, "{text}");
+    }
+}
+
+/// The claims of `lost` in src/check.mitra: a body that matches on a call
+/// that can fail or on one that cannot, directly or through a `let`; what
+/// it gives holds a failure or not; and nothing said of it, a row where the
+/// call fails or one where it does not, or a claim.
+#[test]
+fn a_failure_lost_is_said_unless_something_says_so() {
+    for (fails, call) in [(true, "Net::ask(t)"), (true, "let-ask"), (false, "Some(t)")] {
+        for (carries, gives, good, bad) in [(false, "integer", "b", "0"), (true, "Result<integer, integer>", "Ok(b)", "Err(0)"), (true, "[Result<integer, integer>]", "[Ok(b)]", "[Err(0)]")] {
+            for (tried, word) in [
+                (false, ""),
+                (true, "fact given Net::ask(1) -> Err(5) when (1) then BAD;"),
+                (false, "fact given Net::ask(1) -> Ok(5) when (1) then GOOD;"),
+                (true, "claim said: Net::ask(t) == Ok(1) || t == t;"),
+            ] {
+                let word = word.replace("BAD", bad).replace("GOOD", &good.replace('b', "5"));
+                let word = if fails { word } else { String::new() };
+                let other = if fails { "Err(_)" } else { "None" };
+                let some = if fails { "Ok(b)" } else { "Some(b)" };
+                let body = match call {
+                    "let-ask" => format!("let r = Net::ask(t); match r {{ {some} => {good}, {other} => {bad} }}"),
+                    c => format!("match {c} {{ {some} => {good}, {other} => {bad} }}"),
+                };
+                let text = format!("environment Net {{ use Result from \"std\"; fn ask(t: integer) -> r: Result<integer, integer>; }} subject S {{ use Result from \"std\"; use Option from \"std\"; fn f(t: integer) -> k: {gives} {{ {body} }} where {{ {word} }} }}");
+                let lost = findings(&text).iter().any(|f| f.starts_with("finding[A020]"));
+                // lost::said, lost::carried, lost::handled, lost::none_dropped
+                assert_eq!(lost, fails && !carries && !(fails && tried), "{text}");
+            }
+        }
+    }
+}
+
+/// The claims of `unread` in src/check.mitra: an input read by its body, in
+/// a block, hidden by a `let` or an arm of its name, or not at all; named
+/// with `_` or not; and a `self` a contract asks for.
+#[test]
+fn an_input_unread_is_said_unless_it_is_meant() {
+    for (read, body) in [
+        (true, "X + n"),
+        (true, "let k = X; k + n"),
+        (true, "if n > 0 { n } else { X }"),
+        (true, "let X = X + n; X"),
+        (false, "n + 1"),
+        (false, "let X = 2; X + n"),
+        (false, "match Some(n) { Some(X) => X, None => 0 }"),
+        (false, "[n].fold(s: 0) { X -> s + X }"),
+    ] {
+        for (meant, x) in [(false, "x"), (true, "_x"), (false, "x_")] {
+            let text = format!("subject S {{ use Option from \"std\"; fn f({x}: integer, n: integer) -> k: integer {{ {} }} }}", body.replace('X', x));
+            let said = findings(&text);
+            // unread::said, unread::read_well, unread::meant_so
+            assert_eq!(said.len(), usize::from(!read && !meant), "{text}: {said:?}");
+            assert!(said.iter().all(|f| f.starts_with(&format!("finding[A021]: `{x}` is taken"))), "{said:?}");
+        }
+    }
+    for (asked, head) in [(true, "impl Named { fn id(self) -> k: integer { BODY } }"), (false, "fn id(self) -> k: integer { BODY }")] {
+        for (read, body) in [(false, "1"), (true, "self.n")] {
+            let text = format!("contract Named {{ fn id(self) -> k: integer; }} subject S {{ record {{ n: integer }} {} }}", head.replace("BODY", body));
+            assert_eq!(findings(&text).len(), usize::from(!read && !asked), "{text}");
+        }
+    }
+}
