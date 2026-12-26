@@ -166,14 +166,15 @@ fn is(o: Belief, b: f64, d: f64, u: f64, a: f64, expected: f64) {
 // mitra: measures numbers::fused (97.0, 3.0, 2.0, 1/2) -> Belief { b: 97/102, d: 1/34, u: 1/51, a: 1/2 }
 #[test]
 fn dogfood_fused() {
-    let b = fused(&[taking(true, 97), taking(false, 3)], &Settings::default());
+    let two = Settings { prior_weight: 2.0, ..Settings::default() };
+    let b = fused(&[taking(true, 97), taking(false, 3)], &two);
     is(b, 97.0 / 102.0, 1.0 / 34.0, 1.0 / 51.0, 0.5, 49.0 / 51.0);
 }
 
 // mitra: measures numbers::fused (0.0, 0.0, 2.0, 1/2) -> Belief { b: 0.0, d: 0.0, u: 1.0, a: 1/2 }
 #[test]
 fn dogfood_fused_nothing() {
-    is(fused(&[], &Settings::default()), 0.0, 0.0, 1.0, 0.5, 0.5);
+    is(fused(&[], &Settings { prior_weight: 2.0, ..Settings::default() }), 0.0, 0.0, 1.0, 0.5, 0.5);
 }
 
 // mitra: measures numbers::fused (1.0, 1.0, 0.0, 1/4) -> Belief { b: 1/2, d: 1/2, u: 0.0, a: 1/4 }
@@ -236,7 +237,7 @@ fn dogfood_parse_defaults() {
     assert_eq!(mitra_lang::parse::Settings::default().depth, 2000);
 }
 
-// mitra: measures explain::explain_defaults () -> explain::Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64, runs: true, asks: 20, agree: agree::Settings { points: 64, splits: 4, budget: Budget { steps: 100000, depth: 1000 }, length: 3, height: 3, .. }, e2e_blocking: false, strength_blocking: false }
+// mitra: measures explain::explain_defaults () -> explain::Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64, runs: true, asks: 20, agree: agree::Settings { points: 64, splits: 4, budget: Budget { steps: 100000, depth: 1000 }, length: 3, height: 3, .. }, e2e_blocking: false, strength_blocking: false, .. }
 #[test]
 fn dogfood_explain_defaults() {
     let s = mitra_lang::explain::Settings::default();
@@ -370,6 +371,8 @@ subject c {
 // mitra: measures blame::kind (blame::Source::Shows) -> 0
 // mitra: measures blame::kind (blame::Source::Lent) -> 0
 // mitra: measures blame::kind (blame::Source::Prover(0)) -> 4
+// mitra: measures blame::kind (blame::Source::Compiler(0)) -> 4
+// mitra: measures blame::kind (blame::Source::World) -> 0
 #[test]
 fn dogfood_kind() {
     use mitra_lang::blame::{kind, Suspect};
@@ -387,9 +390,57 @@ fn dogfood_kind() {
         (Source::Shows, 0),
         (Source::Lent, 0),
         (Source::Prover(0), 4),
+        (Source::Compiler(0), 4),
+        (Source::World, 0),
     ] {
         let mut e = Explanation::default();
         e.sources.insert(taking(true, 1), source);
         assert_eq!(kind(&e, &Suspect::Taking(taking(true, 1))), want);
     }
+}
+
+// ------------------------------------------------------- trust, its steps
+
+// mitra: measures trust::added (0.0, 1.0, 2.0) -> 1/3
+// mitra: measures trust::added (1.0, 1.0, 2.0) -> 1/4
+// mitra: measures trust::added (0.0, 10.0, 2.0) -> 5/6
+// mitra: measures trust::added (0.0, 0.0, 2.0) -> 0.0
+#[test]
+fn dogfood_added() {
+    use mitra_lang::trust::added;
+    for (before, weight, want) in [(0.0, 1.0, 1.0 / 3.0), (1.0, 1.0, 0.25), (0.0, 10.0, 5.0 / 6.0), (0.0, 0.0, 0.0)] {
+        assert!((added(before, weight, 2.0) - want).abs() < NEAR, "{before} {weight}");
+    }
+}
+
+// mitra: measures trust::split (1/3, 1.0, 1/4) -> 1/2
+// mitra: measures trust::split (1/3, 1/3, 0.0) -> 1/9
+#[test]
+fn dogfood_split() {
+    use mitra_lang::trust::split;
+    for (w, good, wrong, want) in [(1.0 / 3.0, 1.0, 0.25, 0.5), (1.0 / 3.0, 1.0 / 3.0, 0.0, 1.0 / 9.0)] {
+        assert!((split(w, good, wrong) - want).abs() < NEAR, "{w} {good} {wrong}");
+    }
+}
+
+// mitra: measures trust::word (2/3, 7/10, 17/20) -> trust::Word::Fragile
+// mitra: measures trust::word (3/4, 7/10, 17/20) -> trust::Word::Firm
+// mitra: measures trust::word (11/12, 7/10, 17/20) -> trust::Word::Strong
+#[test]
+fn dogfood_word() {
+    use mitra_lang::strength::Strength;
+    let s = Settings::default();
+    assert_eq!((s.firm, s.strong), (0.7, 0.85));
+    for (number, want) in [(2.0 / 3.0, Strength::Fragile), (0.75, Strength::Firm), (11.0 / 12.0, Strength::Strong)] {
+        assert_eq!(s.word(number), want, "{number}");
+    }
+}
+
+// mitra: measures Weights::of (Weights { test: 1.0, review: 1.0, eval: 2.0, proof: 10.0, compiler: 10.0 }, Evidence::Eval) -> 2.0
+#[test]
+fn dogfood_weights() {
+    use mitra_lang::numbers::Evidence;
+    let w = Settings::default().weights;
+    let of = [Evidence::Test, Evidence::Review, Evidence::Eval, Evidence::Proof].map(|k| w.of(k));
+    assert_eq!(of, [1.0, 1.0, 2.0, 10.0]);
 }

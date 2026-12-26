@@ -9,7 +9,7 @@ use mitra_lang::agree::{agree, Agreement, Settings as AgreeSettings};
 use mitra_lang::check::check;
 use mitra_lang::columns::Said;
 use mitra_lang::evidence::{Ledger, Measurement, Review};
-use mitra_lang::explain::{explain, Explanation, Settings, Verdict};
+use mitra_lang::explain::{explain, Explanation, Settings, Source, Verdict, PATH};
 use mitra_lang::judgement::Prop;
 use mitra_lang::model::{Model, Path};
 use mitra_lang::parse::parse;
@@ -97,13 +97,16 @@ fn a_proof_lends_to_the_system_once_each_case_is_measured_agreeing() {
     let c = column(&e, "Sign::sign::bounded");
     assert_eq!(c.cases.as_ref().map(|c| c.measured), Some(2));
     assert!(!c.lent);
-    assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Unsupported);
+    // The claim stands on the two runs alone.
+    assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Explained);
+    assert!(!e.sources.keys().any(|t| t.by == PATH), "{:?}", e.sources);
     assert_eq!(asked(&e, "X017"), 1);
-    // All three: lent, by `assumed:path`, never explained by it alone.
+    // All three: lent too, its proof.
     let e = explain(&m, &ledger(vec![signed(-5, -1), signed(0, 0), signed(7, 1)], vec![]), &Settings::default());
     let c = column(&e, "Sign::sign::bounded");
     assert!(c.lent, "{c:?}");
-    assert!(matches!(system(&e, "Sign::sign::bounded"), Verdict::Assumed { paths, .. } if !paths.is_empty()), "{:?}", system(&e, "Sign::sign::bounded"));
+    assert!(e.sources.values().any(|s| *s == Source::Lent), "{:?}", e.sources);
+    assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Explained);
     assert_eq!(asked(&e, "X017"), 0);
     // A run the system got wrong lends nothing at its case.
     let e = explain(&m, &ledger(vec![signed(-5, -1), signed(0, 1), signed(7, 1)], vec![]), &Settings::default());
@@ -112,7 +115,7 @@ fn a_proof_lends_to_the_system_once_each_case_is_measured_agreeing() {
     let off = Settings { runs: false, ..Settings::default() };
     let e = explain(&m, &ledger(vec![signed(-5, -1), signed(0, 0), signed(7, 1)], vec![]), &off);
     assert!(e.model.columns.is_empty());
-    assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Unsupported);
+    assert!(!e.sources.keys().any(|t| t.by == PATH), "{:?}", e.sources);
 }
 
 fn sign_reviewed() -> Review {
@@ -126,8 +129,9 @@ fn sign_reviewed() -> Review {
     }
 }
 
-/// Finding 45 Y5: the model's proof needs no review of a tie; the
-/// system's verdict needs every case measured and the tie reviewed.
+/// Finding 45 Y5: the model's proof needs no review of a tie, and nor
+/// does the system's verdict once a run agrees; a review of the tie with
+/// no run says nothing of the claim.
 #[test]
 fn a_tie_review_is_for_the_system_only() {
     let m = model(SIGN);
@@ -138,11 +142,10 @@ fn a_tie_review_is_for_the_system_only() {
         assert_eq!(column(&e, "Sign::sign::bounded").said, Said::Proved);
         system(&e, "Sign::sign::bounded").clone()
     };
-    // The tie alone reviewed, or a case not measured: not of the system.
+    // The tie alone reviewed: not of the system.
     assert_eq!(of(vec![], vec![sign_reviewed()]), Verdict::Unsupported);
-    assert_eq!(of(vec![signed(-5, -1), signed(7, 1)], vec![sign_reviewed()]), Verdict::Unsupported);
-    // Each case measured: assumed, then explained once the tie is reviewed.
-    assert!(matches!(of(all(), vec![]), Verdict::Assumed { .. }));
+    // Measured, the tie reviewed or not: explained.
+    assert_eq!(of(all(), vec![]), Verdict::Explained);
     assert_eq!(of(all(), vec![sign_reviewed()]), Verdict::Explained);
     // A review that says the tie does not hold lifts nothing.
     let not = Review { holds: false, ..sign_reviewed() };
@@ -158,21 +161,22 @@ fn a_tie_review_is_for_the_system_only() {
         let c = column(&e, "Sign::sign::bounded");
         assert!(!c.lent, "{seen}: {c:?}");
         assert_eq!(c.cases.as_ref().map(|c| c.measured), Some(2));
-        assert_ne!(system(&e, "Sign::sign::bounded"), &Verdict::Explained);
+        // Not lent; the claim is not broken by what was seen all the same.
+        assert!(!e.sources.values().any(|s| *s == Source::Lent), "{seen}");
     }
 }
 
-/// What a claim's function calls is tied too: each of those ties is
-/// reviewed before the claim is explained.
+/// What a claim's function calls is tied too: with their ties reviewed or
+/// not, runs that agree hold the claim.
 #[test]
-fn a_lent_claim_waits_for_the_ties_of_what_its_function_calls() {
+fn a_lent_claim_stands_with_the_ties_of_what_its_function_calls() {
     let m = model(&SIGN.replace("subject Sign {", "subject Sign {
     fn neg(n: integer) -> m: integer { 0 - n }").replace("{ 0 - 1 }", "{ Sign::neg(1) }"));
     let m = mitra_lang::store::tied(&m, "tie Sign::neg at \"src/lib.rs/neg\";").unwrap().0;
     let all = vec![signed(-5, -1), signed(0, 0), signed(7, 1)];
     let neg = Review { prop: path("Sign::neg"), ..sign_reviewed() };
     let e = explain(&m, &ledger(all.clone(), vec![sign_reviewed()]), &Settings::default());
-    assert!(matches!(system(&e, "Sign::sign::bounded"), Verdict::Assumed { .. }));
+    assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Explained);
     let e = explain(&m, &ledger(all, vec![sign_reviewed(), neg]), &Settings::default());
     assert_eq!(system(&e, "Sign::sign::bounded"), &Verdict::Explained);
 }

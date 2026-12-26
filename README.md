@@ -18,17 +18,18 @@ three questions:
 | `mitra explain` | Does the model explain what the tests saw? |
 | `mitra blame` | When it does not, where should you look? |
 
-A proof is the strongest evidence Mitra knows, but it is never
-required. A claim with one passing test is weakly supported; with a
-hundred, strongly; with a proof, surely. Mitra says which, with a
+A proof is one piece of evidence, and it is never required: it is a
+checker's word, as a review is its reader's and a measurement its
+test's. What raises trust is evidence that does not share its source: a
+test and a proof and a reader who agree. Mitra says how much, with a
 number.
 
-A promise is only as strong as the mix of evidence under it. Mitra
-calls it **strong** once a proof, a measure on the code and a scenario
-of its own (an `evals` test run on the real system) all carry it, and
-two people read that what it rests on covers its sentence. No evals,
-no trust: unit tests alone leave a promise fragile, and `mitra asks`
-writes the first scenario to add.
+A promise is as weak as the one piece all its evidence needs: someone
+must have read that what it rests on covers its sentence, or it does
+not stand at all. Then each other way to show it, a proof, a unit test,
+a scenario of its own (an `evals` test run on the real system), a second
+reader, takes it from **fragile** to **firm** to **strong**, and `mitra
+asks` writes the next piece to add.
 
 ## The loop
 

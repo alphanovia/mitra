@@ -49,27 +49,37 @@ pub const MODEL: &str = "model";
 /// explain writes to link a measurement to the model.
 pub const CHECK: &str = "machine:mitra-check";
 /// The voice of a link no one reviewed: an ensure's `from` list, taken
-/// as written. It weighs little (`numbers::Settings::link`), and what
-/// rests on it is assumed, not explained, until a review answers it.
+/// as written. It is our own reasoning, so it is no evidence: what rests
+/// on it is unsupported until a review answers it (the user's choice,
+/// 2026-12-24).
 pub const LINK: &str = "assumed:link";
 /// The voice of a claim of a function a measured run went through, read
 /// at the point the model's run called it: the test saw only the caller,
 /// so that the code went that way, as the model does, is assumed
 /// (finding 14, the user's choice of the reading by the model).
 pub const PATH: &str = "assumed:path";
+/// The voice of a boundary: what the world is claimed to do, which no
+/// one can change, only see again. It starts assumed, with no weight;
+/// runs of the world and reviews give it some (the user's foundations,
+/// 2026-12-24).
+pub const WORLD: &str = "assumed:world";
 /// The voice of Verus, which proved a claim on the Rust `mitra generate`
 /// wrote: what it was asked is Mitra's own text, so no one reviews it.
 pub const VERUS: &str = "machine:verus";
+/// The voice of Mitra's compiler, on the code `mitra generate` compiled
+/// from a body: that it does what the body does (the user's choice,
+/// 2026-12-25). Code anyone else wrote has it on no tie.
+pub const COMPILER: &str = "machine:mitra-compile";
 
 /// The voice of a run that judged an ensure (`evidence::Ruling`) and no
 /// one reviewed: the ensure is said in words, so nothing checks that the
 /// run shows it;
-/// that it does is assumed (finding 1, the user's decision), until a
-/// review of the ensure, seeing the run, answers it.
+/// that it does is, as a link, our own word (finding 1), until a review
+/// of the ensure, seeing the run, answers it.
 pub const SHOWS: &str = "assumed:judge";
 
 /// How far explain goes.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     /// Rounds of judging, at most: each applies every rule once.
     /// Default 64. A finding says when judging stopped there.
@@ -104,6 +114,9 @@ pub struct Settings {
     /// A promise that is not strong blocks (`[explain] strength =
     /// "blocking"`), or is advice (the default): X023.
     pub strength_blocking: bool,
+    /// What evidence weighs, and the numbers the words of strength
+    /// start at: `[numbers]`.
+    pub numbers: crate::numbers::Settings,
 }
 
 impl Default for Settings {
@@ -119,32 +132,22 @@ impl Default for Settings {
             agree: crate::agree::Settings::default(),
             e2e_blocking: false,
             strength_blocking: false,
+            numbers: crate::numbers::Settings::default(),
         }
     }
 }
 
-/// What the evidence says of a proposition.
+/// What the evidence says of a proposition: logic, on two families of
+/// pieces (the user's foundations, 2026-12-24). A boundary speaks of what
+/// we can't change, only see again: it is assumed, or contradicted. Any
+/// other is ours to show: unsupported, explained, or contradicted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
-    /// It follows true from some set of takings with none by `model`:
-    /// evidence and checks alone.
+    /// It follows true from evidence, checks and what is assumed of the
+    /// world: explained given those.
     Explained,
-    /// It follows true from some set of takings that holds, besides
-    /// evidence and checks, only assumptions: links no one reviewed
-    /// (`links`, which a review lifts) and requires said in words
-    /// (`requires`, what the world must give). Of the sets it follows
-    /// from, the one with the fewest links, then the fewest requires.
-    Assumed {
-        links: Vec<Prop>,
-        requires: Vec<Prop>,
-        /// What it reads of a function a measured run went through, at
-        /// the point the model's run called it (`PATH`): the way the
-        /// code went is assumed to be the model's (finding 14).
-        paths: Vec<Prop>,
-        /// That a checker shows the ensure it judged (`SHOWS`): the
-        /// sentence is words, so it is assumed until reviewed (finding 1).
-        tests: Vec<Prop>,
-    },
+    /// A boundary: what the world is claimed to do.
+    Assumed,
     /// It follows false from these sets of takings.
     Contradicted { against: Rests },
     /// Only what the model alone says holds it, or nothing does.
@@ -174,6 +177,8 @@ pub enum Source {
     Written,
     /// A link no one reviewed, taken as written (`LINK`).
     Link,
+    /// What the world is claimed to do, assumed (`WORLD`).
+    World,
     /// A require that names an ensure: that ensure by another name, so
     /// the checker takes the link (`CHECK`).
     Named,
@@ -186,6 +191,8 @@ pub enum Source {
     /// A claim a prover showed on the code written, for every input,
     /// ruling `usize` of the ledger.
     Prover(usize),
+    /// The tie of code Mitra compiled, `usize` of the ledger's.
+    Compiler(usize),
     /// That a run shows the ensure it judged, no one reviewed
     /// (`SHOWS`).
     Shows,
@@ -229,8 +236,13 @@ pub struct Explanation {
     /// The reviews the model needs: those answered, and all of them
     /// (answered and asked, X012).
     pub reviewed: (usize, usize),
-    /// How strong each promise explained or assumed is
-    /// (`src/strength.rs`).
+    /// What holds each piece of the model: where its number comes from
+    /// (`src/trust.rs`).
+    pub trust: crate::trust::Trust,
+    /// Each piece only unreviewed links keep from being explained, with
+    /// those links.
+    pub waiting: BTreeMap<Prop, Vec<Prop>>,
+    /// How strong each promise that stands is (`src/strength.rs`).
     pub strengths: Vec<crate::strength::Strengthened>,
     /// The promises of the model, but std's: how many.
     pub promises: usize,
@@ -273,6 +285,9 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         doubting: Vec::new(),
         forward: BTreeSet::new(),
         answered: BTreeSet::new(),
+        held: BTreeMap::new(),
+        seen_by: BTreeMap::new(),
+        compiled: BTreeMap::new(),
     };
     given.pieces();
     // The links a review answers: those are not taken as written.
@@ -286,7 +301,14 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     // What the model alone says: each leaf, taken true once. A proof the
     // checker shows, and a require naming an ensure, the checker takes;
     // a link no one reviewed, `LINK` takes.
+    let world = of_the_world(model, &index);
+    for prop in &world {
+        given.take(prop.clone(), true, 0, WORLD, Source::World);
+    }
     for (at, prop) in model::leaves(model) {
+        if world.contains(&prop) {
+            continue;
+        }
         let links = evidence::links(&index, &at);
         let link = links
             .iter()
@@ -420,10 +442,21 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     // Each test of an `evals` block: true when every row of it was
     // measured true, false when one was measured false.
     given.tests(&index);
+    given.claims_held(ledger);
+    let seen_by = std::mem::take(&mut given.seen_by);
+    given.ties_held();
+    // Code compiled from a body does what the body does, says Mitra's
+    // compiler: evidence of the tie, whatever ran.
+    for (i, t) in ledger.compiled.iter().enumerate() {
+        if !refused.contains(&Path::to(&["compiled", &i.to_string()])) {
+            given.take(t.prop(), true, 1, COMPILER, Source::Compiler(i));
+            given.compiled.entry(t.item.to_string()).or_default().push(t.prop());
+        }
+    }
     // The model column, and what it lends the system: a claim the model
     // proves on every case, each case measured agreeing.
     let mut side = match settings.runs {
-        true => crate::columns::side(model, &index, ledger, &model_reviews, &given.ways, settings),
+        true => crate::columns::side(model, &index, ledger, &model_reviews, &given.ways, &given.whole(), settings),
         false => crate::columns::Side::default(),
     };
     side.shown = settings.asks;
@@ -458,8 +491,11 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     }
     side.asks.splice(0..0, tests_never);
     for c in side.columns.iter().filter(|c| c.lent) {
-        given.take(Prop::Named(c.at.to_string()), true, 1, PATH, Source::Lent);
-        given.lent(c);
+        given.lent(c, &world);
+    }
+    let mut carried = BTreeMap::new();
+    for c in side.columns.iter().filter(|c| c.compiled) {
+        given.carried(c, &world, &mut carried);
     }
     let Given {
         takings,
@@ -595,14 +631,18 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         });
     }
     // Verdicts.
-    let said = said_in_words(&index);
+    let mut waiting = BTreeMap::new();
     let mut verdicts = Vec::new();
     let mut seen = BTreeSet::new();
     for (at, prop) in props.into_iter().chain(written) {
         if !seen.insert(prop.clone()) {
             continue;
         }
-        let verdict = verdict(judge.opinion(&prop).as_ref(), &said);
+        let opinion = judge.opinion(&prop);
+        let verdict = verdict(opinion.as_ref(), world.contains(&prop));
+        if let (Verdict::Unsupported, Some(links)) = (&verdict, opinion.as_ref().and_then(left_to_review)) {
+            waiting.insert(prop.clone(), links);
+        }
         verdicts.push(Verdicted { at, prop, verdict });
     }
     let held_back = held_back(&index, &verdicts);
@@ -611,14 +651,7 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
     // The links to review first are those the most verdicts assume.
     let (mut asks, answered) = asked(model, ledger, &refused);
     let reviewed = (answered, answered + asks.len());
-    let assuming = |link: &Prop| {
-        verdicts
-            .iter()
-            .filter(
-                |v| matches!(&v.verdict, Verdict::Assumed { links, .. } if links.contains(link)),
-            )
-            .count()
-    };
+    let assuming = |link: &Prop| waiting.values().filter(|links| links.contains(link)).count();
     asks.sort_by_key(|a| {
         let link = a
             .from
@@ -635,13 +668,26 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         .map(|c| c.at.clone())
         .collect();
     let judged = crate::strength::Judged { verdicts: &verdicts, opinions: &judge.opinions, sources: &sources };
-    let strengths = crate::strength::strengths(model, &index, ledger, &refused, &judged, &proved);
+    let trust = crate::trust::Trust::of(crate::trust::Read {
+        model,
+        index: &index,
+        ledger,
+        refused: &refused,
+        verdicts: &verdicts,
+        opinions: &judge.opinions,
+        sources: &sources,
+        world: &world,
+        numbers: &settings.numbers,
+        kept: &seen_by,
+        carried: &carried,
+    });
+    let strengths = crate::strength::strengths(model, &index, ledger, &refused, &judged, &proved, &trust, &settings.numbers);
     let promises = crate::strength::promises(model, &index).len();
     let stronger: Vec<Ask> = crate::strength::promises(model, &index)
         .iter()
         .filter_map(|at| {
             let s = strengths.iter().find(|s| &s.at == at);
-            stronger(model, &index, at, s, &verdicts, settings.strength_blocking)
+            stronger(model, &index, at, s, &verdicts, &waiting, settings.strength_blocking)
         })
         .collect();
     let never = side.asks.iter().take_while(|a| a.code == X021).count();
@@ -659,6 +705,8 @@ pub fn explain(model: &Model, ledger: &Ledger, settings: &Settings) -> Explanati
         model_reviews,
         e2e,
         reviewed,
+        trust,
+        waiting,
         strengths,
         promises,
         held_back,
@@ -689,6 +737,38 @@ fn held_back(index: &Index, verdicts: &[Verdicted]) -> BTreeMap<Path, (Path, boo
     out
 }
 
+/// What the promise at `at` waits for when links no one reviewed are all
+/// that keeps it from standing: the review of its own link, or of the
+/// first below it.
+fn waits(model: &Model, index: &Index, at: &Path, links: &[Prop], blocking: bool) -> Ask {
+    let lists = |of: &Path| evidence::links(index, of);
+    let of = |p: &Prop| match p {
+        Prop::Implies { subject, .. } => Some(Path::to(&subject.split("::").collect::<Vec<_>>())),
+        _ => None,
+    };
+    let own = links.iter().find(|p| of(p).as_ref() == Some(at)).or(links.first());
+    let to = own.and_then(of).unwrap_or_else(|| at.clone());
+    let from = lists(&to).into_iter().find(|list| model::link(index, &to, list).as_ref() == own).unwrap_or_default();
+    let whole: Vec<String> = from.iter().map(|p| p.to_string()).collect();
+    let mut why = match &to == at {
+        true if from.is_empty() => "what shows it waits for a review".to_string(),
+        true => "no one reviewed that its `from` covers its sentence".to_string(),
+        false => format!("no one reviewed that the `from` of `{to}`, which it rests on, covers its sentence"),
+    };
+    if links.len() > 1 {
+        why.push_str(&format!(", and {} more links wait below it", links.len() - 1));
+    }
+    let line = match from.is_empty() {
+        true => format!("review that `{to}` is shown, as X012 writes it"),
+        false => format!(
+            "once you read that its `from` covers its sentence, write in the store `review {to} from ({}) holds by \"human:<name>\" at {:?};`",
+            whole.join(", "),
+            crate::pin::Pins::of(model).pin_of(&to, Some(&from))
+        ),
+    };
+    Ask { code: X023, at: at.clone(), from: Some(from), message: format!("the promise `{at}` is unsupported: {why}"), line, blocking }
+}
+
 /// What would make the promise at `at` stronger (X023), the next piece
 /// first: none when it is strong. A promise no evidence holds is asked
 /// for its evals as one that is fragile.
@@ -698,6 +778,7 @@ fn stronger(
     at: &Path,
     s: Option<&crate::strength::Strengthened>,
     verdicts: &[Verdicted],
+    waiting: &BTreeMap<Prop, Vec<Prop>>,
     blocking: bool,
 ) -> Option<Ask> {
     use crate::strength::{Kind as Of, Strength};
@@ -720,6 +801,10 @@ fn stronger(
             (why.to_string(), missing, BTreeSet::new(), vec![], from, functions)
         }
     };
+    if let Some(links) = waiting.get(&Prop::Named(at.to_string())).filter(|_| s.is_none()) {
+        return Some(waits(model, index, at, links, blocking));
+    }
+    let of_its_link = s.and_then(|s| s.weakest.as_ref()).is_some_and(|(name, _)| name.starts_with(&format!("the from of {at}")));
     let name = at.names.last().cloned().unwrap_or_default();
     let part = Path { names: at.names[..at.names.len().saturating_sub(1)].to_vec() };
     let short = |p: &Path| -> String {
@@ -765,8 +850,9 @@ fn stronger(
         "measure what it rests on: a test of the code tied to a function a claim of it is of (`// mitra: implements …`)".to_string()
     } else if !kinds.contains(&Of::Proof) {
         "prove what it rests on: a claim of a function with a body that `mitra check` holds on every path, in its `from`".to_string()
-    } else if voices.len() == 1 && !from.is_empty() {
-        format!("a second voice reads its `from`: `review {at} from ({}) holds by \"human:<another>\" at {:?};`", whole.join(", "), crate::pin::Pins::of(model).pin_of(at, Some(&from)))
+    } else if !from.is_empty() && (voices.len() == 1 || of_its_link) {
+        let nth = if voices.len() == 1 { "a second voice" } else { "another voice" };
+        format!("{nth} reads its `from`: `review {at} from ({}) holds by \"human:<another>\" at {:?};`", whole.join(", "), crate::pin::Pins::of(model).pin_of(at, Some(&from)))
     } else {
         "strengthen first what it rests on, above".to_string()
     };
@@ -812,7 +898,8 @@ impl Ladder {
         let system = e.verdicts.iter().filter(|v| matches!(v.verdict, Verdict::Contradicted { .. })).count();
         let model = e.model.columns.iter().filter(|c| matches!(c.said, crate::columns::Said::Contradicted { .. })).count();
         let mut cases: BTreeMap<Path, (usize, usize)> = BTreeMap::new();
-        for c in e.model.columns.iter().filter(|c| c.said == crate::columns::Said::Proved) {
+        // Of a function compiled, no case is left to measure.
+        for c in e.model.columns.iter().filter(|c| c.said == crate::columns::Said::Proved && !c.compiled) {
             if let Some(k) = &c.cases {
                 let owner = Path { names: c.at.names[..c.at.names.len() - 1].to_vec() };
                 cases.insert(owner, (k.measured, k.read));
@@ -958,7 +1045,7 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
                 code: X012,
                 at: at.clone(),
                 from,
-                message: format!("Mitra takes {what} as written, with no review: what rests on it is assumed; review the link"),
+                message: format!("Mitra takes {what} as written, with no review: what rests on it is unsupported; review the link"),
                 line: format!("review {at} {written} holds by \"human:<name>\" at {:?};", pins.pin_of(at, Some(list))),
                 blocking: false,
             });
@@ -986,7 +1073,7 @@ fn asked(model: &Model, ledger: &Ledger, refused: &BTreeSet<Path>) -> (Vec<Ask>,
                 at: at.clone(),
                 from: None,
                 message: format!(
-                    "Mitra assumes {who} shows `{at}`, {why}, with no review: what rests on it is assumed; review that it does"
+                    "Mitra assumes {who} shows `{at}`, {why}, with no review: what rests on it is unsupported; review that it does"
                 ),
                 line: format!("review {at} holds by \"human:<name>\" seeing \"{}\" at {:?};", s.by, pins.pin_of(at, None)),
                 blocking: false,
@@ -1017,77 +1104,133 @@ fn as_reviewed(at: &Path) -> Prop {
     Prop::Named(format!("{at}, as reviewed"))
 }
 
-/// The requires said in words: what the world must give, which the
-/// model assumes.
-fn said_in_words(index: &Index) -> BTreeSet<Prop> {
-    index
+/// The functions an expression calls, and those they call in turn, and
+/// the names it reads itself.
+pub(crate) fn reached(index: &Index, e: &Expression<Op>) -> (BTreeSet<String>, BTreeSet<String>) {
+    let (mut calls, mut names) = (BTreeSet::new(), BTreeSet::new());
+    let mut todo = vec![(e, true)];
+    while let Some((e, own)) = todo.pop() {
+        match e {
+            Expression::Name(n) if own => {
+                names.insert(n.clone());
+            }
+            Expression::Name(_) => {}
+            Expression::Apply(op, args) => {
+                if let Op::Call(f, _) = op {
+                    if calls.insert(f.clone()) {
+                        if let Some(b) = index.functions.get(f).and_then(|g| g.body.as_ref()) {
+                            todo.push((b, false));
+                        }
+                    }
+                }
+                todo.extend(args.iter().map(|a| (&a.body, own)));
+            }
+        }
+    }
+    (calls, names)
+}
+
+/// The boundaries of the model: what it claims of what we can't change.
+/// Each require said in words, and each claim that speaks of what a
+/// function of an environment with no body gives: its own, one of its
+/// part, a law of a contract it implements, or one of a record it gives.
+/// A claim on its input alone is what our calls owe it, and one that
+/// also reads code of ours no one wrote is ours: neither is one.
+fn of_the_world(model: &Model, index: &Index) -> BTreeSet<Prop> {
+    let environments: BTreeSet<&str> = model.parts.iter().filter(|p| p.kind == Kind::Environment).map(|p| p.name.as_str()).collect();
+    let of_env = |f: &str| f.rsplit_once("::").is_some_and(|(p, _)| environments.contains(p));
+    let opaque = |f: &str| index.functions.get(f).is_some_and(|f| f.body.is_none());
+    let speaks = |holds: &Expression<Op>, own: Option<&str>| {
+        let (calls, names) = reached(index, holds);
+        let world = calls.iter().any(|f| of_env(f) && opaque(f)) || own.is_some_and(|n| names.contains(n));
+        world && !calls.iter().any(|f| !of_env(f) && opaque(f))
+    };
+    let mut out: BTreeSet<Prop> = index
         .items
         .iter()
         .filter(|(_, item)| matches!(item, Item::Require(r) if matches!(r.from, model::Source::Prose(_))))
         .map(|(at, _)| Prop::Named(at.to_string()))
-        .collect()
-}
-
-/// The verdict an opinion gives, `requires` the requires said in words.
-fn verdict(opinion: Option<&Opinion>, requires: &BTreeSet<Prop>) -> Verdict {
-    let Some(o) = opinion else {
-        return Verdict::Unsupported;
+        .collect();
+    let mut take = |p: Path| {
+        out.insert(Prop::Named(p.to_string()));
     };
-    if !o.rests_against().is_empty() {
-        return Verdict::Contradicted {
-            against: o.rests_against().clone(),
-        };
-    }
-    let evidenced = |rest: &BTreeSet<Taking>| {
-        rest.iter()
-            .all(|t| ![MODEL, LINK, PATH, SHOWS].contains(&t.by.as_str()))
-    };
-    if o.rests_for().iter().any(evidenced) {
-        return Verdict::Explained;
-    }
-    // A set that holds only evidence, checks and assumptions: its links
-    // and its requires said in words.
-    let assumed = |rest: &BTreeSet<Taking>| {
-        let mut links = Vec::new();
-        let mut said = Vec::new();
-        let mut paths = Vec::new();
-        let mut tests = Vec::new();
-        for t in rest {
-            match t.by.as_str() {
-                LINK => links.push(t.prop.clone()),
-                PATH => paths.push(t.prop.clone()),
-                SHOWS => tests.push(t.prop.clone()),
-                MODEL if requires.contains(&t.prop) => said.push(t.prop.clone()),
-                MODEL => return None,
-                _ => {}
+    for part in model.parts.iter().filter(|p| p.kind == Kind::Environment) {
+        let at = Path::to(&[&part.name]);
+        for f in part.functions.iter().filter(|f| f.body.is_none() && !part.tests.contains(&f.name)) {
+            for c in f.claims.iter().filter(|c| speaks(&c.holds, Some(&f.gives.0))) {
+                take(at.then(&f.name).then(&c.name));
             }
         }
-        Some((links, said, paths, tests))
-    };
-    let fewest = o
-        .rests_for()
+        for c in part.claims.iter().filter(|c| speaks(&c.holds, None)) {
+            take(at.then(&c.name));
+        }
+        for i in &part.implements {
+            let (Some(c), Some(first)) = (index.contracts.get(i.contract.as_str()), i.functions.first()) else { continue };
+            if i.functions.iter().all(|f| opaque(&at.then(f).to_string())) {
+                for law in &c.claims {
+                    take(at.then(first).then(&i.contract).then(&law.name));
+                }
+            }
+        }
+        for r in &part.records {
+            let given = part.functions.iter().any(|f| f.body.is_none() && crate::trust::names(&f.gives.1, &r.name));
+            for c in r.claims.iter().filter(|_| given) {
+                take(at.then(model::own(&r.name)).then(&c.name));
+            }
+        }
+    }
+    out
+}
+
+/// What a taking says is false: a tie a review denies, among others.
+fn denied(takings: &[Taking]) -> BTreeSet<Prop> {
+    takings.iter().filter(|t| !t.value).map(|t| t.prop.clone()).collect()
+}
+
+/// What the proof of a claim of a compiled function takes of the code.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Through {
+    /// The functions compiled, it and those it reaches.
+    pub compiled: BTreeSet<String>,
+    /// Those it reaches that the model gives no body, written by someone.
+    pub written: BTreeSet<String>,
+    /// The claims of those: what the proof reads of them.
+    pub claims: Vec<Path>,
+}
+
+/// That the code decides a claim's function as the model does, each case
+/// of it measured: what lends a proof of the claim to the system.
+pub(crate) fn as_the_model(at: &Path) -> Prop {
+    Prop::Named(format!("{at}, the code decides as the model"))
+}
+
+/// Whether a taking is more than the model's own word: evidence, a
+/// check, or what is assumed of the world.
+pub(crate) fn evidenced(t: &Taking) -> bool {
+    ![MODEL, LINK, SHOWS].contains(&t.by.as_str())
+}
+
+/// The links no one reviewed that alone keep an unsupported proposition
+/// from being explained, the fewest: `None` when more is missing.
+fn left_to_review(o: &Opinion) -> Option<Vec<Prop>> {
+    o.rests_for()
         .iter()
-        .filter_map(assumed)
-        .min_by(|(l, r, p, t), (m, s, q, u)| {
-            (l.len(), r.len(), p.len(), t.len(), l, r, p, t).cmp(&(
-                m.len(),
-                s.len(),
-                q.len(),
-                u.len(),
-                m,
-                s,
-                q,
-                u,
-            ))
-        });
-    match fewest {
-        Some((links, requires, paths, tests)) => Verdict::Assumed {
-            links,
-            requires,
-            paths,
-            tests,
-        },
-        None => Verdict::Unsupported,
+        .filter(|rest| rest.iter().all(|t| t.by != MODEL))
+        .map(|rest| rest.iter().filter(|t| !evidenced(t)).map(|t| t.prop.clone()).collect::<Vec<_>>())
+        .min_by(|a, b| (a.len(), a).cmp(&(b.len(), b)))
+}
+
+/// The verdict an opinion gives of a piece, a boundary or one of ours.
+fn verdict(opinion: Option<&Opinion>, boundary: bool) -> Verdict {
+    if let Some(o) = opinion.filter(|o| !o.rests_against().is_empty()) {
+        return Verdict::Contradicted { against: o.rests_against().clone() };
+    }
+    if boundary {
+        return Verdict::Assumed;
+    }
+    match opinion.is_some_and(|o| o.rests_for().iter().any(|rest| rest.iter().all(evidenced))) {
+        true => Verdict::Explained,
+        false => Verdict::Unsupported,
     }
 }
 
@@ -1173,6 +1316,14 @@ struct Given<'a, 'm> {
     /// The links no one reviewed of a promise someone did: read back
     /// only.
     answered: BTreeSet<Prop>,
+    /// What each measured run says of each claim it read: whether it held,
+    /// the measurement, its voice and its count.
+    held: BTreeMap<Path, Vec<(bool, usize, String, u64)>>,
+    /// The claims of those seen kept, and at no point broken: who saw
+    /// each run, be it one that called their function through another.
+    seen_by: BTreeMap<Prop, BTreeSet<String>>,
+    /// The ties to code Mitra compiled, by function.
+    compiled: BTreeMap<String, Vec<Prop>>,
 }
 
 /// What the system gave for a function at a point, in a world: the
@@ -1464,6 +1615,17 @@ impl Given<'_, '_> {
         });
     }
 
+    /// Whether `by` measured `f`, a function of the world, on a stub: a
+    /// test tied to one of an `evals` block that stubs its environment.
+    fn on_stub(&self, f: &str, by: &str) -> bool {
+        let Some((env, _)) = f.rsplit_once("::") else { return false };
+        let test = by.strip_prefix("test:").and_then(|t| t.rsplit("::").next());
+        self.model.ties.iter().filter(|t| t.at.path.last().map(String::as_str) == test).any(|t| {
+            let [part, name] = t.item.names.as_slice() else { return false };
+            self.model.parts.iter().filter(|p| &p.name == part).any(|p| p.worlds.iter().any(|(t, e, w)| t == name && e == env && *w == crate::model::World::Stub))
+        })
+    }
+
     /// Whether `g` is a function of the world, whose value a measurement
     /// can give as an input.
     fn of_world(&self, g: &str) -> bool {
@@ -1623,6 +1785,7 @@ impl Given<'_, '_> {
             for (claim, instance, b) in said {
                 let Value::Truth(b) = b else { continue };
                 let instance = Prop::Named(format!("{instance}{way}"));
+                self.held.entry(self.index.path_of(&claim)).or_default().push((b, i, PATH.to_string(), 1));
                 self.take(instance.clone(), b, 1, PATH, Source::Path(i));
                 let mut through = BTreeSet::from([g.clone(), path.to_string()]);
                 through.extend(self.reach([call]));
@@ -1641,22 +1804,156 @@ impl Given<'_, '_> {
         }
     }
 
-    /// What lifts the assumption a lent claim rests on (`PATH`): the
-    /// runs that took each case, with the ties of its function and of
-    /// what that calls, give it. While no one reviewed one of those ties
-    /// only the model says it, and the claim stays assumed. A tie of the
-    /// function itself is needed: one of its part says how the type is
-    /// laid out, not how the function decides.
-    fn lent(&mut self, c: &crate::columns::Column) {
+    /// A claim the model proves, each case of its function measured: the
+    /// proof holds of the system as far as the code decides as the model,
+    /// which those runs show (`PATH`), or the ties of the function and of
+    /// what it calls once reviewed, given what it reads of the world.
+    fn lent(&mut self, c: &crate::columns::Column, world: &BTreeSet<Prop>) {
         let Some((_, owner)) = c.at.names.split_last() else { return };
         let owner = owner.join("::");
+        let mut through = self.reach(self.index.functions.get(&owner).and_then(|f| f.body.as_ref()));
+        let of_world: Vec<Prop> = world
+            .iter()
+            .filter(|p| matches!(p, Prop::Named(n) if through.iter().any(|f| n.strip_prefix(f.as_str()).is_some_and(|r| r.starts_with("::")))))
+            .cloned()
+            .collect();
+        // An item a review says is not the function decides nothing.
+        let denied = denied(&self.takings);
+        if self.model.ties.iter().any(|t| {
+            let item = t.item.to_string();
+            (item == owner || through.contains(&item)) && denied.contains(&t.prop())
+        }) {
+            return;
+        }
+        let whole = Prop::Named(c.at.to_string());
+        let way = as_the_model(&c.at);
+        self.take(way.clone(), true, 1, PATH, Source::Lent);
+        self.write(format!("{}, as proved in the model", c.at), [vec![way], of_world.clone()].concat(), whole.clone());
         if !self.model.ties.iter().any(|t| t.item.to_string() == owner) {
             return;
         }
-        let mut through = self.reach(self.index.functions.get(&owner).and_then(|f| f.body.as_ref()));
+        // Compiled with all it reaches, the proof is of the code as it is
+        // (`carried`): its cases say nothing more of it.
+        if c.compiled && self.through(&owner).is_some_and(|t| t.written.is_empty()) {
+            return;
+        }
         through.insert(owner);
-        let pre = [c.runs.clone(), self.ties(&through)].concat();
-        self.write(format!("{}, each case measured, by its ties", c.at), pre, Prop::Named(c.at.to_string()));
+        let pre = [c.runs.clone(), self.ties(&through), of_world].concat();
+        self.write(format!("{}, each case measured, by its ties", c.at), pre, whole);
+    }
+
+    /// The functions Mitra compiled with every function of ours they
+    /// reach: those with a body compiled too, the others tied. What the
+    /// model proves of one, the code written keeps, if the compiler is
+    /// right and those others are as the model says.
+    fn whole(&self) -> BTreeMap<String, Through> {
+        self.compiled.keys().filter_map(|f| Some((f.clone(), self.through(f)?))).collect()
+    }
+
+    fn through(&self, owner: &str) -> Option<Through> {
+        let mut all = self.reach(self.index.functions.get(owner).and_then(|f| f.body.as_ref()));
+        all.insert(owner.to_string());
+        let mut out = Through::default();
+        for f in all {
+            let part = f.rsplit_once("::").and_then(|(p, _)| self.model.parts.iter().find(|q| q.name == p))?;
+            // std is Mitra's own, built with what it compiles; what the
+            // world does is assumed, by its claims.
+            if part.file.as_deref().is_some_and(|f| f.starts_with("std/")) || self.of_world(&f) {
+                continue;
+            }
+            let function = self.index.functions.get(&f)?;
+            let generic = crate::generic::generic_of(&self.index.path_of(&f)).map_or(f.clone(), |g| g.to_string());
+            match &function.body {
+                Some(_) => {
+                    self.compiled.get(&generic)?;
+                    out.compiled.insert(generic);
+                }
+                None => {
+                    if self.ties(&BTreeSet::from([f.clone()])).is_empty() {
+                        return None;
+                    }
+                    let at = self.index.path_of(&f);
+                    out.claims.extend(function.claims.iter().map(|c| at.then(&c.name)));
+                    out.written.insert(f);
+                }
+            }
+        }
+        Some(out)
+    }
+
+    /// A claim the model proves of a function Mitra compiled: it holds of
+    /// the code, for every input, as far as the compiler is right, given
+    /// what the model says of the code it reaches that Mitra did not
+    /// compile, and of the world.
+    fn carried(&mut self, c: &crate::columns::Column, world: &BTreeSet<Prop>, carried: &mut BTreeMap<Prop, Through>) {
+        let Some((_, owner)) = c.at.names.split_last() else { return };
+        let owner = owner.join("::");
+        let Some(through) = self.through(&owner) else { return };
+        let denied = denied(&self.takings);
+        let compiled: Vec<Prop> = through.compiled.iter().filter_map(|f| self.compiled.get(f)).flatten().cloned().collect();
+        let ties = [compiled, self.ties(&through.written)].concat();
+        if ties.iter().any(|t| denied.contains(t)) {
+            return;
+        }
+        let reached = self.reach(self.index.functions.get(&owner).and_then(|f| f.body.as_ref()));
+        let of_world = world
+            .iter()
+            .filter(|p| matches!(p, Prop::Named(n) if reached.iter().any(|f| n.strip_prefix(f.as_str()).is_some_and(|r| r.starts_with("::")))))
+            .cloned();
+        let claims = through.claims.iter().filter_map(|c| self.index.prop_at(c));
+        let pre: BTreeSet<Prop> = ties.into_iter().chain(claims).chain(of_world).collect();
+        let whole = Prop::Named(c.at.to_string());
+        self.write(format!("{}, proved in the model, its code compiled", c.at), pre.into_iter().collect(), whole.clone());
+        carried.insert(whole, through);
+    }
+
+    /// Each claim the system was measured to hold, and at no point to
+    /// break: held by the first test that saw it, its runs counted. Runs
+    /// of an item a review says is not the function show nothing of it.
+    fn claims_held(&mut self, ledger: &Ledger) {
+        let denied = denied(&self.takings);
+        for (claim, seen) in std::mem::take(&mut self.held) {
+            let Some(prop) = self.index.prop_at(&claim) else { continue };
+            let owner = claim.names[..claim.names.len().saturating_sub(1)].join("::");
+            if self.model.ties.iter().any(|t| t.item.to_string() == owner && denied.contains(&t.prop())) {
+                continue;
+            }
+            // What a test saw itself, before what it saw through a caller.
+            let first = seen.iter().find(|(_, _, by, _)| by != PATH).or(seen.first());
+            let Some((_, i, by, _)) = first.filter(|_| seen.iter().all(|(value, ..)| *value)).cloned() else { continue };
+            let count = seen.iter().filter(|(_, _, b, _)| *b == by).fold(0u64, |n, (.., c)| n.saturating_add(*c));
+            let source = if by == PATH { Source::Path(i) } else { Source::Measurement(i) };
+            // A run that went through it saw it as the run it is.
+            let who = |(_, i, by, _): &(bool, usize, String, u64)| match ledger.measurements.get(*i) {
+                Some(m) if by == PATH => m.by.clone(),
+                _ => by.clone(),
+            };
+            self.seen_by.insert(prop.clone(), seen.iter().map(who).collect());
+            self.take(prop, true, count, &by, source);
+        }
+    }
+
+    /// Each tie of a function a run of the system was seen to agree with
+    /// the model at, and at no point to disagree: held by the first such
+    /// run, those of its voice counted. No run of an item a review says is
+    /// not the function holds it.
+    fn ties_held(&mut self) {
+        let denied = denied(&self.takings);
+        for tie in &self.model.ties {
+            let item = tie.item.to_string();
+            let of = |t: &&Taking| matches!(&t.prop, Prop::Correct { function, .. } if *function == item);
+            if denied.contains(&tie.prop()) || self.takings.iter().filter(of).any(|t| !t.value) {
+                continue;
+            }
+            let ran = |t: &Taking| match self.sources.get(t) {
+                Some(Source::Measurement(i)) => Some((*i, t.by.clone(), t.count)),
+                _ => None,
+            };
+            let runs: Vec<(usize, String, u64)> = self.takings.iter().filter(of).filter_map(ran).collect();
+            let Some((i, by, _)) = runs.iter().min().cloned() else { continue };
+            let count = runs.iter().filter(|(_, b, _)| *b == by).fold(0u64, |n, (.., c)| n.saturating_add(*c));
+            self.take(tie.prop(), true, count, &by, Source::Measurement(i));
+        }
     }
 
     /// Each value the measurement gives or saw, against the claims of
@@ -2093,6 +2390,11 @@ impl Given<'_, '_> {
             for (c, value, on) in held {
                 let claim = f.then(&c.name);
                 let instance = Prop::Named(format!("{claim} at {point}"));
+                // A run on a stub says what the stub answers, nothing of the
+                // world it plays.
+                if !value || !self.on_stub(&path, &m.by) {
+                    self.held.entry(claim.clone()).or_default().push((value, i, m.by.clone(), m.count));
+                }
                 self.take(
                     instance.clone(),
                     value,
@@ -2635,60 +2937,53 @@ mod tests {
     // mitra: implements explain::verdict_rule_runs
     #[test]
     fn verdict_rule_runs() {
-        let rows: &[(&[&[&str]], &[&[&str]], &str)] = &[
-            (&[], &[], "explain::Verdict::Unsupported"),
-            (&[&[]], &[], "explain::Verdict::Explained"),
-            (&[&["Model"]], &[], "explain::Verdict::Unsupported"),
-            (&[&["Said"]], &[], "explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
-            (&[&["Model"], &["Model"]], &[], "explain::Verdict::Unsupported"),
-            (&[&["Model"], &["Said"]], &[], "explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
-            (&[&["Said"], &["Model"]], &[], "explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
-            (&[&["Said"], &["Said"]], &[], "explain::Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 }"),
-            (&[&["Said"], &["Path"]], &[], "explain::Verdict::Assumed { links: 0, requires: 0, paths: 1, tests: 0 }"),
-            // One against wins over evidence; evidence over an assumption;
-            // the fewest links win, whatever else the rest holds.
-            (&[&["Evidence"]], &[&["Model"]], "explain::Verdict::Contradicted"),
-            (&[&["Link"], &["Evidence"]], &[], "explain::Verdict::Explained"),
-            (&[&["Link"], &["Said", "Path", "Test"]], &[], "explain::Verdict::Assumed { links: 0, requires: 1, paths: 1, tests: 1 }"),
+        type Row<'a> = (&'a [&'a [&'a str]], &'a [&'a [&'a str]], bool, &'a str);
+        let rows: &[Row] = &[
+            // One of ours: explained by one rest with nothing only we say.
+            (&[], &[], false, "explain::Verdict::Unsupported"),
+            (&[&[]], &[], false, "explain::Verdict::Explained"),
+            (&[&["Model"]], &[], false, "explain::Verdict::Unsupported"),
+            (&[&["World"]], &[], false, "explain::Verdict::Explained"),
+            (&[&["Link"]], &[], false, "explain::Verdict::Unsupported"),
+            (&[&["Model"], &["World"]], &[], false, "explain::Verdict::Explained"),
+            (&[&["Link", "Evidence"], &["World", "Evidence"]], &[], false, "explain::Verdict::Explained"),
+            (&[&["Link", "World"], &["Model", "Evidence"]], &[], false, "explain::Verdict::Unsupported"),
+            // A boundary: assumed, whatever evidence it has, never explained.
+            (&[&["World"]], &[], true, "explain::Verdict::Assumed"),
+            (&[&["World"], &["Evidence"]], &[], true, "explain::Verdict::Assumed"),
+            (&[], &[], true, "explain::Verdict::Assumed"),
+            // One against wins over evidence, of either family.
+            (&[&["Evidence"]], &[&["Model"]], false, "explain::Verdict::Contradicted"),
+            (&[&["Evidence"]], &[&["Evidence"]], true, "explain::Verdict::Contradicted"),
         ];
-        for (fors, againsts, want) in rows {
-            let mut requires = BTreeSet::new();
+        for (fors, againsts, boundary, want) in rows {
             let mut n = 0;
             // Each taking is of a proposition of its own.
             let mut takings = |voices: &[&str]| -> BTreeSet<Taking> {
-                voices
-                    .iter()
-                    .map(|v| {
-                        n += 1;
-                        let prop = Prop::Named(format!("p{n}"));
-                        let by = match *v {
-                            "Evidence" => "test:t",
-                            "Model" | "Said" => MODEL,
-                            "Link" => LINK,
-                            "Path" => PATH,
-                            _ => SHOWS,
-                        };
-                        if *v == "Said" {
-                            requires.insert(prop.clone());
-                        }
-                        Taking { prop, value: true, count: 1, by: by.to_string() }
-                    })
-                    .collect()
+                let mut take = |v: &&str| {
+                    n += 1;
+                    let by = match *v {
+                        "Evidence" => "test:t",
+                        "World" => WORLD,
+                        "Model" => MODEL,
+                        _ => LINK,
+                    };
+                    Taking { prop: Prop::Named(format!("p{n}")), value: true, count: 1, by: by.to_string() }
+                };
+                voices.iter().map(&mut take).collect()
             };
             let opinion = Opinion::resting(fors.iter().map(|r| takings(r)).collect(), againsts.iter().map(|r| takings(r)).collect());
-            let got = match verdict(Some(&opinion), &requires) {
-                Verdict::Explained => "explain::Verdict::Explained".to_string(),
-                Verdict::Contradicted { .. } => "explain::Verdict::Contradicted".to_string(),
-                Verdict::Unsupported => "explain::Verdict::Unsupported".to_string(),
-                Verdict::Assumed { links, requires, paths, tests } => {
-                    format!("explain::Verdict::Assumed {{ links: {}, requires: {}, paths: {}, tests: {} }}", links.len(), requires.len(), paths.len(), tests.len())
-                }
+            let got = match verdict(Some(&opinion), *boundary) {
+                Verdict::Explained => "explain::Verdict::Explained",
+                Verdict::Assumed => "explain::Verdict::Assumed",
+                Verdict::Contradicted { .. } => "explain::Verdict::Contradicted",
+                Verdict::Unsupported => "explain::Verdict::Unsupported",
             };
             let voices = |rs: &[&[&str]]| {
                 let rests: Vec<String> = rs.iter().map(|r| format!("[{}]", r.iter().map(|v| format!("explain::Voice::{v}")).collect::<Vec<_>>().join(", "))).collect();
                 format!("[{}]", rests.join(", "))
             };
-            println!("mitra: row verdict ({}, {}) -> {got}", voices(fors), voices(againsts));
+            println!("mitra: row verdict ({}, {}, {boundary}) -> {got}", voices(fors), voices(againsts));
             assert_eq!(&got, want, "{fors:?} {againsts:?}");
         }
     }

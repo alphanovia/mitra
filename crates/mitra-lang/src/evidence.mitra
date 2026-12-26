@@ -2,8 +2,9 @@
 // language, beside the code it models (the parts it uses are read by
 // `use … from`). The whole model: `mitra check src/bin/mitra.mitra`.
 
+// `compiled`: the ties to code Mitra compiled from a body, as it wrote it.
 subject record Ledger {
-    measurements: [Measurement], reviews: [Review], rulings: [Ruling], ties: [Tie]
+    measurements: [Measurement], reviews: [Review], rulings: [Ruling], ties: [Tie], compiled: [Tie]
 }
 
 // `by` and `from` are names like any (finding 12c). What the system

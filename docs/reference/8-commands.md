@@ -52,7 +52,7 @@ are read over its steps, as `mc` reads them.
 
 ```text
 check: well formed; agree: 9 comparisons, 9 hold, 0 findings
-1 of 1 promises rest on no evals, so none of them can be strong: `mitra asks` writes a first scenario for each
+1 of 1 promises rest on no evals of their own: `mitra asks` writes a first scenario for each
 ```
 
 With either error, the line says so instead:
@@ -70,7 +70,7 @@ exit code 1. `generate` refuses the model. The other commands say how
 many there are, and answer their question.
 
 The closing line counts the promises (ensures) that rest on no evals
-test at all: without one, no unit test makes a promise strong
+test at all, the evidence closest to what a promise says
 ([chapter 5](5-ties-and-evidence.md#strength-fragile-firm-strong)).
 
 ## explain
@@ -79,23 +79,32 @@ Reads the evidence and gives each statement of the model a verdict,
 with its numbers ([chapter 1](1-ideas.md#verdicts)), then a summary:
 
 ```text
-explain: 20 propositions, 10 explained, 2 assumed (1 waiting on a review), 7 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked
+explain: 20 propositions, 11 explained, 1 assumed, 7 contradicted, 1 unsupported (1 waiting on a review); 0 findings, 0 hints, 1 reviews asked
 ```
 
-A promise that is explained or assumed also shows its strength, and
-the first thing it lacks. Here `divides` without Ana's wrong run, which
-contradicts `spec` and so the promise:
+A promise that is explained also shows its strength, and its weakest
+piece. Here `divides` without Ana's wrong run, which contradicts `spec`
+and so the promise, and its link reviewed:
 
 ```text
-assumed fragile calc::divides 0.54 (b 0.09, d 0.00, u 0.91: 1 for, 0 against, assuming 1 link to review and 1 require the world gives, human:bo, fragile: no evals of its own measured on the system)
+explained fragile calc::divides 0.50 (b 0.00, d 0.00, u 1.00: 2 for, 0 against, given `calc::inputs`, test:tests::div_by_two, human:bo, fragile: its weakest piece is `calc::inputs`, 0.50)
 ```
 
-"Waiting on a review" counts the assumed statements that rest on a
-link no one reviewed: reviewing the links asked for turns them into
-explained. The others assume only requires said in words.
+"Waiting on a review" counts the unsupported statements that lack only
+the review of a link: reviewing the links asked for turns them into
+explained.
+
+After the verdicts, **the world**: each claim of an environment and each
+require in words that a promise stands on, the least shown first, with
+how many promises that is.
+
+```text
+the world: what promises stand on, the least shown first
+  `calc::inputs` 0.50, under 1 promise
+```
 
 Before the summary, the reviews the model asks for, the links that the
-most assumed statements rest on first ([chapter 5](5-ties-and-evidence.md#what-explain-asks-you-to-review)).
+most statements wait on first ([chapter 5](5-ties-and-evidence.md#what-explain-asks-you-to-review)).
 
 Then the **model column**: what `check` and `mc`, run by explain each
 time, and the reviews of the model say of each claim, rule and ensure,
@@ -119,7 +128,7 @@ verdict, and counts the findings, which `mitra explain` shows.
 mitra asks model.mitra --code src --store evidence.mitra
 == X012: a link, or what a checker says, no voice reviewed (1)
 
-ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides` as written, with no review: what rests on it is assumed; review the link
+ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides` as written, with no review: what rests on it is unsupported; review the link
  --> calc::divides
   = help: once reviewed, write in the store `review calc::divides from holds by "human:<name>" at "ada2ee";`
 
@@ -155,9 +164,9 @@ diagnosis 1 (doubt 0.33): drop measurements::3 (human:ana, saw calc::div::q = 4)
 ```
 
 - **Doubt** is the chance that what is dropped is wrong, `1 −` its
-  [expected value](1-ideas.md#trust-numbers): 0.50 for what only the model
-  says, such as a tie no one reviewed, 0.40 for a link no one reviewed,
-  0.33 for one run or one review.
+  [confidence](1-ideas.md#trust-numbers): 0.50 for what only the model
+  says, such as a link no one reviewed, 0.33 for one run, one review, or a
+  tie one other run agrees with.
 - Several mistakes in one diagnosis multiply. A statement and the review of
   it are one mistake, counted once.
 - Of two as doubtful, the one with the link nearest the promise that
@@ -826,6 +835,13 @@ every input`.
   [chapter 5](5-ties-and-evidence.md#proofs-of-the-code).
   `DIR/generate.lock` keeps what Verus was asked.
 
+What Mitra compiles is evidence too: once every function is written and
+its tests pass, `DIR/generate.lock` keeps each function compiled
+(`compiled PATH HASH` lines, under the version of Mitra and the hash of
+`src/lib.rs`), and explain takes the compiler's word that the code does
+what the body does: see
+[chapter 5](5-ties-and-evidence.md#code-mitra-compiled).
+
 - Every run lists the functions compiled from their body, and the
   command that overrides each, in `.mitra/generate/compiled.md`.
 - `--override PATH` overrides one (`--override Store::*` every one of
@@ -882,10 +898,16 @@ stores = []            # the stores read when no `--store` is given, from the ro
 strength = "advice"    # a promise that is not strong (X023): "advice", or "blocking" (exit code 3)
 [numbers]
 base_rate = 0.5        # what a statement is expected to be with no evidence
-prior_weight = 2.0     # how many runs uncertainty weighs as
-checker = 1000.0       # how many runs one check by Mitra, or proof by Verus, is
-link = 0.5             # how many runs a link no one reviewed is (`assumed:link`), and a way the code went as the model reads it (`assumed:path`)
-[numbers.voices]       # how many runs one count of a voice is (1.0 when not said)
+prior_weight = 2.0     # what uncertainty weighs: evidence of the weight w is believed w / (w + prior_weight)
+firm = 0.7             # a piece whose number is above is firm, and fragile up to it
+strong = 0.85          # above, strong
+[numbers.weights]      # what a piece of evidence weighs, by its kind
+test = 1.0             # the tests that saw a claim kept, however many
+review = 1.0           # one voice's review
+eval = 2.0             # the evals run on the system, however many
+proof = 10.0           # a checker's proof
+compiler = 10.0        # Mitra's compiler, that the code it wrote does what the body does
+[numbers.voices]       # what one voice weighs, whatever the kind (its kind's weight when not said; not `assumed:…`)
 "human:ana" = 2.0
 [blame]
 diagnoses = 10         # the most diagnoses given
@@ -960,8 +982,8 @@ does not read (exit code 1). Of `mitra explain`:
 | `ladder` | `stands_on` and `next` (a rung's name, or `null`), `refused`, `tests` (`ran`, `failed`, `ignored`; `null` when none ran), `unproved` (functions Verus did not prove; `null` when it did not run), `contradicted` (`system`, `model`), and `cases`, `reviewed`, `strong`, each `done` of `all` |
 | `counts` | `propositions`, `explained`, `assumed`, `waiting_on_review`, `contradicted`, `unsupported` |
 | `statements` | what each piece of the model says: `at` (its path), `says` (its text) |
-| `propositions` | each one's `at` (its path), `says` (as printed), `verdict`, `strength` and what it is `missing` (a promise's; else `null` and none), `expected`, `belief`, `disbelief`, `uncertainty` |
-| `model_statements` | the model column: `at`, `verdict` (`proved`, `read`, `contradicted`, `reviewed`, `unknown`), `why`, `by`, `cases` (`done` of `all`, or `null`), `lent` |
+| `propositions` | each one's `at` (its path), `says` (as printed), `verdict`, `strength` (`null` when not explained), what it is `missing` (a promise's; else none), `confidence` in the verdict, `belief`, `disbelief`, `uncertainty` |
+| `model_statements` | the model column: `at`, `verdict` (`proved`, `read`, `contradicted`, `reviewed`, `unknown`), `why`, `by`, `cases` (`done` of `all`, or `null`), `lent`, `compiled` |
 | `errors` | `code`, `at`, `message` |
 | `findings` | `code`, `message`, and `at` in the model or `file` and `line` |
 | `hints` | `code`, `at`, `message` |

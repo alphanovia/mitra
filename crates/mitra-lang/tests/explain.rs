@@ -104,12 +104,12 @@ fn a_hundred_tests_explain_div_everywhere() {
         of(&e, &named("calc::div::spec at (6, 2)")),
         Verdict::Explained
     );
-    for p in [
-        "calc::div::spec",
-        TIE,
-        "calc::div::everywhere",
-        "calc::divides",
-    ] {
+    // Seen to hold at each run, the claim holds; the tie, as each run
+    // agrees; the rule and the promise are only the model's to say.
+    for p in ["calc::div::spec", TIE] {
+        assert_eq!(of(&e, &named(p)), Verdict::Explained, "{p}");
+    }
+    for p in ["calc::div::everywhere", "calc::divides"] {
         assert_eq!(of(&e, &named(p)), Verdict::Unsupported, "{p}");
     }
     // The all rests on the hundred tests, and nothing else.
@@ -130,6 +130,7 @@ fn a_hundred_tests_explain_div_everywhere() {
 fn a_failed_test_contradicts_what_it_went_through() {
     let model = read("div");
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(7, 2, 4, true), divided(6, 2, 3, true)],
         reviews: vec![],
@@ -190,6 +191,7 @@ fn a_failed_test_contradicts_what_it_went_through() {
 fn a_test_that_failed_where_the_model_gives_its_value() {
     let model = read("div");
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(7, 2, 3, false)],
         reviews: vec![],
@@ -220,6 +222,7 @@ fn reviews_are_takings() {
         by: "human:ana".to_string(),
     };
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![],
         reviews: vec![review("calc::div::spec", true), review("calc::div", false)],
@@ -229,21 +232,16 @@ fn reviews_are_takings() {
     assert_eq!(of(&e, &named("calc::div::spec")), Verdict::Explained);
     assert!(matches!(of(&e, &named(TIE)), Verdict::Contradicted { .. }));
     // The ensure follows from the spec and a require in words, by a
-    // link no one reviewed: assumed, both named.
+    // link no one reviewed: unsupported, that link waiting. What the
+    // world must give is assumed.
     let link = Prop::Implies {
         pre: vec![named("calc::div::spec"), named("calc::inputs")],
         subject: "calc::divides".to_string(),
         post: vec![named("calc::divides")],
     };
-    assert_eq!(
-        of(&e, &named("calc::divides")),
-        Verdict::Assumed {
-            links: vec![link],
-            requires: vec![named("calc::inputs")],
-            paths: vec![],
-            tests: vec![],
-        }
-    );
+    assert_eq!(of(&e, &named("calc::divides")), Verdict::Unsupported);
+    assert_eq!(e.waiting.get(&named("calc::divides")), Some(&vec![link]));
+    assert_eq!(of(&e, &named("calc::inputs")), Verdict::Assumed);
 }
 
 /// The ties of `WORLD`, as its store writes them.
@@ -369,6 +367,7 @@ fn each_finding_is_given() {
     let mut given = std::collections::BTreeSet::new();
     for (measurements, expected) in cases {
         let ledger = Ledger {
+            compiled: vec![],
             ties: vec![],
             measurements,
             reviews: vec![],
@@ -403,6 +402,7 @@ fn each_finding_is_given() {
         ..Settings::default()
     };
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![measured(
             &[("stone::square::h", five.clone())],
@@ -524,6 +524,7 @@ subject location {
     };
     let bad = Value::Record(r.clone(), vec![int(3), int(1)]);
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![tie("S", "src/s.rs")],
         measurements: vec![measured(
             &[("S::lo::s", bad)],
@@ -545,6 +546,7 @@ subject location {
     // X016: a measured point at which a loop never ends (tests/endless.rs).
     let halve = parse("subject S {\n    fn halve(n: integer) -> k: integer { until(k: n, k <= 1) { k } }\n}").unwrap();
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![tie("S", "src/s.rs")],
         measurements: vec![measured(&[("S::halve::n", int(4))], &[("S::halve::k", int(1))], true)],
         reviews: vec![],
@@ -592,7 +594,7 @@ fn what_the_model_alone_says() {
         .flatten()
         .map(|t| (t.by.as_str(), t.count))
         .collect();
-    assert_eq!(by, vec![(MODEL, 0)]);
+    assert_eq!(by, vec![(mitra_lang::explain::WORLD, 0)]);
     // A proved rule is a check, not evidence of the system: what it
     // gives rests on the model's own leaves too. A require naming an
     // ensure is that ensure: the checker takes the link.

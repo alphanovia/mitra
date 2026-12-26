@@ -91,19 +91,19 @@ pub fn suspect(explanation: &Explanation, t: &Taking) -> Suspect {
 }
 
 /// The kind of a suspect, in the order blame doubts them: what only the
-/// model says first, and the links no one reviewed, then measurements, reviews, the rules explain
-/// wrote, and the proofs the checker took or Verus gave last. A diagnosis is ranked by
+/// model says first, with what is assumed of the world and the links no one reviewed, then measurements, reviews, the rules explain
+/// wrote, and the proofs the checker took or Verus gave, and what Mitra compiled, last. A diagnosis is ranked by
 /// the most trusted kind it drops, then the next.
 pub fn kind(explanation: &Explanation, s: &Suspect) -> u8 {
     match s {
         Suspect::Measurement(_) => 1,
         Suspect::Review(_) => 2,
         Suspect::Taking(t) => match explanation.sources.get(t) {
-            Some(Source::Model | Source::Link | Source::Path(_) | Source::Shows | Source::Lent) | None => 0,
+            Some(Source::Model | Source::World | Source::Link | Source::Path(_) | Source::Shows | Source::Lent) | None => 0,
             Some(Source::Measurement(_) | Source::Ruling(_)) => 1,
             Some(Source::Review(_)) => 2,
             Some(Source::Written) => 3,
-            Some(Source::Proof | Source::Named | Source::Prover(_)) => 4,
+            Some(Source::Proof | Source::Named | Source::Prover(_) | Source::Compiler(_)) => 4,
         },
     }
 }
@@ -216,7 +216,7 @@ pub fn blame(model: &Model, explanation: &Explanation, settings: &Settings) -> B
             }
         }
     }
-    let conflicts = smallest(found);
+    let conflicts = restated(&index, explanation, smallest(found));
     let far = away(&index, explanation, &links);
     // The nearest link `d` drops; past every one when it drops none.
     let nearest = |d: &BTreeSet<Suspect>| d.iter().flat_map(|s| said(explanation, s)).filter_map(|(p, _)| far.get(p)).min().copied();
@@ -293,6 +293,19 @@ pub fn blame(model: &Model, explanation: &Explanation, settings: &Settings) -> B
 /// `name` is the path of a claim.
 fn is_claim(index: &Index, name: &str) -> bool {
     matches!(index.items.get(&index.path_of(name)), Some(Item::Claim))
+}
+
+/// These conflicts without those a test of an `evals` block says twice.
+/// The model runs the test, so that it holds is no more than that the code
+/// does what the model does. A run that says it fails is already against
+/// the ties: the test's own statement is no second mistake.
+fn restated(index: &Index, explanation: &Explanation, conflicts: Vec<BTreeSet<Suspect>>) -> Vec<BTreeSet<Suspect>> {
+    let test = |s: &Suspect| matches!(s, Suspect::Taking(t) if explanation.sources.get(t) == Some(&Source::Model)
+        && matches!(&t.prop, Prop::Named(n) if matches!(index.items.get(&index.path_of(n)), Some(Item::Test))));
+    let runs = |c: &BTreeSet<Suspect>| c.iter().filter(|s| matches!(s, Suspect::Measurement(_))).cloned().collect::<BTreeSet<_>>();
+    let of_ties: BTreeSet<Suspect> = conflicts.iter().filter(|c| !c.iter().any(test)).flat_map(runs).collect();
+    let twice = |c: &BTreeSet<Suspect>| c.iter().any(test) && !runs(c).is_empty() && runs(c).is_subset(&of_ties);
+    conflicts.into_iter().filter(|c| !twice(c)).collect()
 }
 
 /// Only the smallest: every set that holds another goes.

@@ -148,6 +148,15 @@ fn mc_holds_on_every_path_and_finds_a_counterexample_row() {
     );
 }
 
+/// A claim that gives an input itself is read at each value of it.
+#[test]
+fn a_claim_that_gives_an_input_is_read() {
+    let text = "subject N {\n    fn same(b: bool) -> v: bool { b } where {\n        claim yes: if b { v } else { true };\n        claim no: if b { true } else { v };\n    }\n}";
+    let report = search::mc(&model(text), &search::Settings::default(), None);
+    assert_eq!(verdict(&report, "yes"), Verdict::Holds, "{report:?}");
+    assert_eq!(verdict(&report, "no"), Verdict::Fails, "{report:?}");
+}
+
 #[test]
 fn a_promise_rules_paths_out() {
     let promised = DISK.replace(

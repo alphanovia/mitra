@@ -62,15 +62,15 @@ fn judged(passed: bool, reviews: Vec<Review>) -> Explanation {
     explain(&model(), &l, &Settings::default())
 }
 
-/// A checker that says it holds takes the ensure to assumed, and Mitra
-/// asks for the review that would lift it.
+/// That a checker shows an ensure is a link: with no review of it the
+/// ensure is unsupported, and Mitra asks for the review that would lift it.
 #[test]
-fn a_checker_that_holds_assumes_the_ensure() {
+fn a_checker_that_holds_waits_for_a_review() {
     let e = judged(true, vec![]);
     let shows = Prop::Named("the checker `pages` shows codes::documented".to_string());
     assert_eq!(
         verdict(&e, "codes::documented"),
-        Some(Verdict::Assumed { links: vec![], requires: vec![], paths: vec![], tests: vec![shows.clone()] })
+        Some(Verdict::Unsupported)
     );
     assert!(e.sources.keys().any(|t| t.prop == shows && t.by == SHOWS));
     let asks: Vec<_> = e.asks.iter().filter(|a| a.code == X012).collect();
@@ -78,7 +78,7 @@ fn a_checker_that_holds_assumes_the_ensure() {
     assert_eq!(asks[0].line, "review codes::documented holds by \"human:<name>\" seeing \"checker:pages\" at \"2c48f1\";");
 }
 
-/// A review of the ensure seeing the checker lifts the assumption; one
+/// A review of the ensure seeing the checker lifts it; one
 /// that does not see it reviews the sentence, and leaves it.
 #[test]
 fn a_review_seeing_the_checker_explains_it() {
@@ -120,8 +120,7 @@ fn a_verdict_out_of_place_is_said() {
 fn the_voice_is_mitras_own_and_weighs_as_a_link() {
     let e = judged(true, vec![]);
     let (t, _) = e.sources.iter().find(|(t, _)| t.by == SHOWS).unwrap();
-    let none = mitra_lang::numbers::Settings { link: 0.0, ..Default::default() };
-    assert_eq!(mitra_lang::numbers::fused([t], &none).b, 0.0);
+    assert_eq!(mitra_lang::numbers::fused([t], &Default::default()).b, 0.0);
     assert_eq!(mitra_lang::blame::kind(&e, &mitra_lang::blame::Suspect::Taking(t.clone())), 0);
     let errors = evidence::check(&model(), &Ledger { reviews: vec![review(SHOWS, &[])], ..Default::default() });
     assert!(errors.iter().any(|e| e.message.contains("`assumed:judge` is Mitra's own voice")), "{errors:?}");

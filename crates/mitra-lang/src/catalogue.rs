@@ -579,7 +579,7 @@ pub const CATALOGUE: &[Entry] = &[
     entry(R018, "a review of what the model no longer says"),
     entry(R019, "a call a test recorded with a value it cannot write"),
     entry(R020, "a failed test the model does not explain"),
-    entry(R021, "a proof of code or of a claim that changed since"),
+    entry(R021, "compiled code, or a proof of it, that changed since"),
     entry(G001, "a body to compile that holds a form that only judges"),
     entry(G002, "a function to generate that nothing says what it gives"),
     entry(G003, "a body to compile that breaks its claim"),

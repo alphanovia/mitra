@@ -48,6 +48,7 @@ fn measured(f: &str, x: i64, y: i64, seen: bool) -> Measurement {
 }
 fn ledger(ms: Vec<Measurement>) -> Ledger {
     Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: ms,
         reviews: vec![],
@@ -107,9 +108,9 @@ fn a_callee_claim_the_run_breaks_is_contradicted() {
     assert!(!ways.is_empty(), "{:?}", b.diagnoses);
 }
 
-/// Where the claims hold, each instance is assumed: on the way only.
+/// Where the claims hold, each instance is explained: a run took it, through its caller.
 #[test]
-fn a_callee_claim_the_run_keeps_is_assumed() {
+fn a_callee_claim_the_run_keeps_is_explained() {
     let m = model(QUARTER);
     let e = explain(
         &m,
@@ -119,15 +120,10 @@ fn a_callee_claim_the_run_keeps_is_assumed() {
     let at = "s::half::smaller at (8.0) on the way of s::quarter at (8.0)";
     assert_eq!(
         of(&e, at),
-        Some(Verdict::Assumed {
-            links: vec![],
-            requires: vec![],
-            paths: vec![Prop::Named(at.to_string())],
-            tests: vec![],
-        })
+        Some(Verdict::Explained)
     );
-    // The claim itself is not lifted by one way.
-    assert_eq!(of(&e, "s::half::smaller"), Some(Verdict::Unsupported));
+    // And the claim, seen to hold there and nowhere to break.
+    assert_eq!(of(&e, "s::half::smaller"), Some(Verdict::Explained));
 }
 
 /// A point a test saw itself is read from what it saw, not the way.
@@ -208,6 +204,7 @@ fn a_callee_record_is_read_on_the_way() {
 fn the_path_voice_is_mitras_own() {
     let m = model(QUARTER);
     let l = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![],
         reviews: vec![Review {
@@ -250,11 +247,7 @@ fn a_function_calling_itself_is_read_below_its_top() {
     let e = explain(&m, &l, &Settings::default());
     let way = " on the way of s::size at (s::Tree::Node(s::Tree::Node(s::Tree::Leaf, 1, s::Tree::Leaf), 2, s::Tree::Leaf))";
     let below = format!("s::size::small at (s::Tree::Node(s::Tree::Leaf, 1, s::Tree::Leaf)){way}");
-    assert!(
-        matches!(of(&e, &below), Some(Verdict::Assumed { .. })),
-        "{below}: {:?}",
-        e.verdicts
-    );
+    assert_eq!(of(&e, &below), Some(Verdict::Explained), "{below}: {:?}", e.verdicts);
     let top = format!("s::size::small at (s::Tree::Node(s::Tree::Node(s::Tree::Leaf, 1, s::Tree::Leaf), 2, s::Tree::Leaf)){way}");
     assert_eq!(of(&e, &top), None);
 }
@@ -280,9 +273,9 @@ fn the_way_rests_on_the_run() {
     );
 }
 
-/// A way weighs as a link no one reviewed, and blame doubts it first.
+/// A way is a run, and weighs as one; blame doubts it first.
 #[test]
-fn a_way_weighs_as_a_link() {
+fn a_way_weighs_as_a_run() {
     let m = model(QUARTER);
     let e = explain(
         &m,
@@ -290,12 +283,9 @@ fn a_way_weighs_as_a_link() {
         &Settings::default(),
     );
     let (t, _) = e.sources.iter().find(|(t, _)| t.by == PATH).unwrap();
-    let none = mitra_lang::numbers::Settings {
-        link: 0.0,
-        ..Default::default()
-    };
-    assert_eq!(mitra_lang::numbers::fused([t], &none).b, 0.0);
-    let half = mitra_lang::numbers::fused([t], &Default::default()).b;
-    assert!((half - 0.2).abs() < 1e-9, "{half}");
+    let one = mitra_lang::numbers::fused([t], &Default::default()).b;
+    // Two calls on the way.
+    assert_eq!(t.count, 2);
+    assert!((one - 2.0 / 4.0).abs() < 1e-9, "{one}");
     assert_eq!(mitra_lang::blame::kind(&e, &Suspect::Taking(t.clone())), 0);
 }

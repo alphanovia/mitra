@@ -1299,8 +1299,8 @@ fn your_crate_is_built_on_the_one_written() {
     assert!(text.contains(", generated: 7 tests, 7 passed, 0 failed"), "{text}");
     assert!(text.contains("0 contradicted"), "{text}");
     assert!(text.contains("; 0 findings"), "{text}");
-    assert!(text.contains("Access::opens::owner (system: unsupported; check, mc; 3 of 3 cases measured on the system)"), "{text}");
-    assert!(text.contains("Access::share::shown (system: unsupported; check, mc; 2 of 2 cases measured on the system)"), "{text}");
+    assert!(text.contains("Access::opens::owner (system: explained; check, mc; 3 of 3 cases measured on the system)"), "{text}");
+    assert!(text.contains("Access::share::shown (system: explained; check, mc; 2 of 2 cases measured on the system)"), "{text}");
 }
 
 /// `[generate.crates.KEY]`: one command writes the default crate and
@@ -1632,7 +1632,7 @@ subject Lists {
         let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(["explain", "m.mitra", "--code", "gen"]).args(more).output().unwrap();
         String::from_utf8(o.stdout).unwrap()
     };
-    let proved = |text: &str| -> Vec<String> { text.lines().filter(|l| l.starts_with("explained ") && l.contains("machine:verus")).map(|l| l.split_whitespace().nth(1).unwrap().to_string()).collect() };
+    let proved = |text: &str| -> Vec<String> { text.lines().filter(|l| l.starts_with("explained ") && l.contains("machine:verus")).map(|l| l.split_whitespace().find(|w| w.contains("::")).unwrap().to_string()).collect() };
     let text = explain(&[]);
     assert_eq!(proved(&text), ["Lists::last::end", "Lists::last::one", "Lists::size::exact", "Lists::up::grows"], "{text}");
     for said in [
@@ -1666,6 +1666,80 @@ subject Lists {
     toml(vstd, "[\"no-such-prover\"]");
     let text = explain(&[]);
     assert!(proved(&text).is_empty() && text.contains("finding[G017]: no proof counts: cannot run `no-such-prover`") && text.contains("tested: the prover did not run, "), "{text}");
+}
+
+/// What Mitra compiles is evidence of its tie: explain takes the
+/// compiler's word, with no test run, until the code or the body changes.
+/// A body an agent wrote for an open function is not the model's, and code
+/// written instead of compiled has no such word.
+#[test]
+fn compiled_code_is_evidence_until_it_changes() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("compiled-evidence");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("mitra.toml"), "").unwrap();
+    let model = "subject enum Who { Owner, Guest, Stranger }
+
+subject Door {
+    fn pick<T>(a: T, b: T, first: bool) -> r: T { if first { a } else { b } } where {
+        claim one_of: r == a || r == b;
+    }
+    fn known(w: Who) -> k: bool where {
+        claim owner: w != Who::Owner || k;
+    }
+    fn opens(w: Who) -> o: bool { pick(true, false, w != Who::Stranger) } where {
+        claim stranger: w != Who::Stranger || !o;
+    }
+}
+";
+    std::fs::write(project.join("m.mitra"), model).unwrap();
+    let mitra = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_mitra")).current_dir(&project).args(args).output().unwrap();
+        String::from_utf8(o.stdout).unwrap()
+    };
+    let lock = || std::fs::read_to_string(project.join("gen/generate.lock")).unwrap();
+    let compiled = || lock().lines().filter_map(|l| Some(l.strip_prefix("compiled ")?.split(' ').next()?.to_string())).collect::<Vec<_>>();
+    let explain = || mitra(&["explain", "m.mitra", "--code", "gen", "--no-test"]);
+    let line = |text: &str, at: &str| text.lines().find(|l| l.contains(&format!(" {at} "))).unwrap_or_else(|| panic!("{at}: {text}")).to_string();
+
+    // A function is left to write: nothing is said yet.
+    mitra(&["generate", "m.mitra", "--out", "gen"]);
+    assert!(compiled().is_empty(), "{}", lock());
+    let body = project.join(".mitra/generate/bodies/door__known.mitra");
+    let task = std::fs::read_to_string(&body).unwrap();
+    std::fs::write(&body, task.replace("\n    _\n", "\n    w == Who::Owner\n")).unwrap();
+    let text = mitra(&["generate", "m.mitra", "--out", "gen", "--continue"]);
+    assert_eq!(compiled(), ["Door::opens", "Door::pick"], "{text}");
+
+    let text = explain();
+    assert!(text.contains("compiled by Mitra 0.0.0 in gen: 2 functions, their code as it wrote it\n"), "{text}");
+    for at in ["Door::opens::stranger", "Door::pick::one_of"] {
+        assert!(line(&text, at).starts_with("explained firm ") && line(&text, at).contains("machine:mitra-compile"), "{text}");
+    }
+    assert!(line(&text, "Door::known::owner").starts_with("unsupported "), "{text}");
+    assert!(!text.contains("X017") && !text.contains("error["), "{text}");
+
+    // The body changed in the model, then the code by hand.
+    std::fs::write(project.join("m.mitra"), model.replace("w != Who::Stranger) }", "w == Who::Owner) }")).unwrap();
+    let text = explain();
+    assert!(text.contains("finding[R021]: Mitra compiled `Door::opens` as the model was then"), "{text}");
+    assert!(line(&text, "Door::opens::stranger").starts_with("unsupported ") && line(&text, "Door::pick::one_of").starts_with("explained "), "{text}");
+    std::fs::write(project.join("m.mitra"), model).unwrap();
+    let file = project.join("gen/src/lib.rs");
+    let lib = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, format!("{lib}\n// mine\n")).unwrap();
+    let text = explain();
+    assert!(text.contains("finding[R021]: the code changed since Mitra compiled it"), "{text}");
+    assert!(!text.contains("machine:mitra-compile"), "{text}");
+    std::fs::write(&file, &lib).unwrap();
+
+    // Overridden and written by someone: its own evidence only.
+    mitra(&["generate", "m.mitra", "--out", "gen", "--override", "Door::opens"]);
+    let file = project.join(".mitra/generate/crate/src/generated/door__opens.rs");
+    std::fs::write(&file, "// why: a match reads better\nuse crate::*;\n\npub fn opens(w: Who) -> bool {\n    matches!(w, Who::Owner | Who::Guest)\n}\n").unwrap();
+    let text = mitra(&["generate", "m.mitra", "--out", "gen", "--continue"]);
+    assert_eq!(compiled(), ["Door::pick"], "{text}\n{}", std::fs::read_to_string(&file).unwrap());
+    assert!(line(&explain(), "Door::opens::stranger").starts_with("unsupported "));
 }
 
 /// `[generate] derives` puts its macros on every type written, the

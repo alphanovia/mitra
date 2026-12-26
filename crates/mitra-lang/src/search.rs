@@ -164,10 +164,18 @@ fn claim_of(f: &Function, body: &Expression<Op>, holds: &Expression<Op>) -> Expr
             },
             Arg {
                 binds: vec![f.gives.0.clone()],
-                body: holds.clone(),
+                body: decided(holds),
             },
         ],
     )
+}
+
+/// `holds`, decided: `if holds { true } else { false }`, so that a claim
+/// that gives one of the inputs itself (`if b { v } else { true }`) is
+/// read at each value of it, not taken for no truth.
+fn decided(holds: &Expression<Op>) -> Expression<Op> {
+    let truth = |t: bool| Arg { binds: vec![], body: Expression::Apply(Op::Truth(t), vec![]) };
+    Expression::Apply(Op::If, vec![Arg { binds: vec![], body: holds.clone() }, truth(true), truth(false)])
 }
 
 /// What a claim gave on one path.

@@ -66,6 +66,7 @@ fn review(p: &str, by: &str) -> Review {
 /// require and of the tie.
 fn ledger() -> Ledger {
     Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(6, 2, 3), divided(7, 0, 0)],
         reviews: vec![
@@ -167,6 +168,7 @@ fn a_measurement_is_through_a_tie() {
             world: Default::default(),
         };
         let ledger = Ledger {
+            compiled: vec![],
             ties: vec![],
             measurements: vec![m],
             reviews: vec![],
@@ -201,6 +203,7 @@ fn a_measurement_is_through_a_tie() {
         world: Default::default(),
     };
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![drop],
         reviews: vec![
@@ -233,6 +236,7 @@ fn a_measured_value_outside_its_range() {
     .unwrap();
     let model = mitra_lang::store::tied(&model, TIES).unwrap().0;
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(12, 2, 6), divided(6, 2, 3)],
         reviews: vec![],
@@ -250,7 +254,7 @@ fn a_test_and_a_checker_review_nothing() {
         for from in [None, Some(vec![path("A::f::c")])] {
             let prop = if from.is_some() { "A::e" } else { "A::f::c" };
             let review = Review { from, ..review(prop, by) };
-            let errors = check(&m, &Ledger { ties: vec![], measurements: vec![], reviews: vec![review], rulings: vec![] });
+            let errors = check(&m, &Ledger { ties: vec![], measurements: vec![], reviews: vec![review], rulings: vec![], compiled: vec![] });
             let may = errors.is_empty();
             // may_review::no_test, may_review::no_checker
             assert_eq!(may, !by.starts_with("test:") && !by.starts_with("checker:"), "{by}: {errors:?}");

@@ -271,6 +271,7 @@ fn d9_a_voice_of_mitra_is_no_voice_of_evidence() {
     let spec = Prop::Named("calc::div::spec".to_string());
     let verdict = |by: &str| {
         let ledger = Ledger {
+            compiled: vec![],
             ties: vec![],
             measurements: vec![],
             reviews: vec![Review {
@@ -315,6 +316,7 @@ fn d9_a_voice_of_mitra_is_no_voice_of_evidence() {
 fn n2_a_port_is_an_input_or_an_output() {
     let model = div();
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![Measurement {
             inputs: ports(&[
@@ -353,6 +355,7 @@ subject s {
         fields: vec![].into(),
     };
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![Measurement {
             inputs: ports(&[("s::mk::n", int(1))]),
@@ -559,11 +562,13 @@ fn after_a_voice_is_of_a_kind() {
         ("robot:r2", true),
         ("human:ana", false),
         ("agent:claude", false),
+        ("machine:mitra-compile", true),
         ("machine:verus", true),
         ("machine:lean", false),
         ("test:tests::div_by_two", true),
     ] {
         let ledger = Ledger {
+            compiled: vec![],
             ties: vec![],
             measurements: vec![],
             reviews: vec![Review {

@@ -257,6 +257,10 @@ tie numbers::opinion at "crates/mitra-lang/src/numbers.rs/Belief/of";
 tie numbers::fused at "crates/mitra-lang/src/numbers.rs/fused";
 tie numbers::times at "crates/mitra-lang/src/numbers.rs/times";
 tie numbers::weight at "crates/mitra-lang/src/numbers.rs/weight";
+tie Evidence::Evidence at "crates/mitra-lang/src/numbers.rs/Evidence";
+tie Weights::Weights at "crates/mitra-lang/src/numbers.rs/Weights";
+tie Weights::of at "crates/mitra-lang/src/numbers.rs/Weights/of";
+tie numbers::confidence at "crates/mitra-lang/src/numbers.rs/Numbers/confidence";
 tie numbers::said at "crates/mitra-lang/src/numbers.rs/Numbers/said";
 tie numbers::rest at "crates/mitra-lang/src/numbers.rs/Numbers/rest";
 tie numbers::strongest at "crates/mitra-lang/src/numbers.rs/Numbers/strongest";
@@ -312,6 +316,11 @@ tie settings::Search::Search at "crates/mitra-lang/src/search.rs/Settings";
 tie settings::Toolchain::Toolchain at "crates/mitra-store/src/settings.rs/Toolchain";
 tie settings::read at "crates/mitra-store/src/settings.rs/read";
 
+// crates/mitra-lang/src/trust.mitra
+tie trust::added at "crates/mitra-lang/src/trust.rs/added";
+tie trust::split at "crates/mitra-lang/src/trust.rs/split";
+tie trust::word at "crates/mitra-lang/src/numbers.rs/Settings/word";
+
 // crates/mitra-lang/src/generic.mitra
 tie generic::stand_ins at "crates/mitra-lang/src/generic.rs/STAND_INS";
 
@@ -336,8 +345,6 @@ review simulation::whole_division from (simulation::divide::back, simulation::di
 review simulation::arithmetic from (simulation::kept::inside, simulation::kept::unchanged, simulation::kept::fails_only_when_told, simulation::arithmetic_runs, simulation::arithmetic_set_runs, simulation::arithmetic_bounds_runs) holds by "agent:anthropic/opus-5.6/evals" at "9cea62";
 review judgement::rules from (judgement::ponens::nothing_from_nothing, judgement::tollens::nothing_from_nothing, judgement::smallest::fewer, judgement::smallest_runs, judgement::all_of_runs, judgement::quantified_runs, judgement::ponens_runs, judgement::tollens_runs, judgement::reductio_runs) holds by "agent:anthropic/opus-5.6/evals" at "d22a99";
 review explain::verdict::contradiction_wins holds by "agent:anthropic/opus-5.6/evals" seeing "test:explain::tests::verdict_rule_runs" at "abf443";
-review explain::verdict::nothing_known holds by "agent:anthropic/opus-5.6/evals" seeing "test:explain::tests::verdict_rule_runs" at "cfa3ca";
-review explain::verdict_rule from (explain::verdict::contradiction_wins, explain::verdict::nothing_known, explain::verdict_rule_runs) holds by "agent:anthropic/opus-5.6/evals" at "8727bc";
 review explain::correct::failed_where_model_gives holds by "agent:anthropic/opus-5.6/evals" seeing "test:measured_runs";
 review explain::correct::unmade_against holds by "agent:anthropic/opus-5.6/evals" seeing "test:measured_runs";
 review explain::measured from (explain::correct::failed_where_model_gives, explain::correct::unmade_against, explain::measured_runs) holds by "agent:anthropic/opus-5.6/evals" at "909b08";
@@ -376,25 +383,85 @@ review blame::kind::in_order holds by "agent:anthropic/opus-5.6/sweep" seeing "t
 // causes. Bounds and values, generated together, on the claim itself.
 review simulation::sound holds by "agent:anthropic/opus-5.6/sweep" seeing "test:exact_lies_in_ranges", "test:each_operation_covers", "test:all_covers" at "1d90ac";
 
+// Links read by a red-team agent, 2026-12-24
+//
+// Fresh agents were given each link no one had reviewed and asked to break
+// it: were each piece in the list true, could the sentence still be false?
+// These cover their sentence.
+review explain::leaves_taken from holds by "agent:anthropic/opus-5.6/redteam" at "7b2e6c";
+review explain::lent from holds by "agent:anthropic/opus-5.6/redteam" at "879608";
+review explain::model_column from holds by "agent:anthropic/opus-5.6/redteam" at "60ecad";
+review explain::pieces from holds by "agent:anthropic/opus-5.6/redteam" at "c3ae91";
+review explain::same_runs from holds by "agent:anthropic/opus-5.6/redteam" at "775c58";
+review explain::strength from holds by "agent:anthropic/opus-5.6/redteam" at "abb5b2";
+review explain::verdict_rule from holds by "agent:anthropic/opus-5.6/redteam" at "f18b9a";
+review explain::verdicts from holds by "agent:anthropic/opus-5.6/redteam" at "d92731";
+review model::generic_claims from holds by "agent:anthropic/opus-5.6/redteam" at "cd768c";
+review model::held from holds by "agent:anthropic/opus-5.6/redteam" at "d5236a";
+review model::leaf from holds by "agent:anthropic/opus-5.6/redteam" at "81c28a";
+review model::links from holds by "agent:anthropic/opus-5.6/redteam" at "a02d80";
+review model::named from holds by "agent:anthropic/opus-5.6/redteam" at "bdc4fa";
+review model::once from holds by "agent:anthropic/opus-5.6/redteam" at "20eddf";
+review model::tied from holds by "agent:anthropic/opus-5.6/redteam" at "f4c7e4";
+review parse::calls from holds by "agent:anthropic/opus-5.6/redteam" at "788e4c";
+review parse::files from holds by "agent:anthropic/opus-5.6/redteam" at "3e002c";
+review parse::first_error from holds by "agent:anthropic/opus-5.6/redteam" at "116c50";
+review parse::parts from holds by "agent:anthropic/opus-5.6/redteam" at "d43ce3";
+review search::exact_cases from holds by "agent:anthropic/opus-5.6/redteam" at "99e7ff";
+review search::mc from holds by "agent:anthropic/opus-5.6/redteam" at "f8eef6";
+review search::needed from holds by "agent:anthropic/opus-5.6/redteam" at "e9802c";
+review search::steps from holds by "agent:anthropic/opus-5.6/redteam" at "341853";
+review search::together from holds by "agent:anthropic/opus-5.6/redteam" at "77df3e";
+review structure::carried from holds by "agent:anthropic/opus-5.6/redteam" at "0bd048";
+review structure::grounded from holds by "agent:anthropic/opus-5.6/redteam" at "304b67";
+review structure::said from holds by "agent:anthropic/opus-5.6/redteam" at "42c1ba";
+review linear::sound from holds by "agent:anthropic/opus-5.6/redteam" at "3edcd2";
+review agree::induction from holds by "agent:anthropic/opus-5.6/redteam" at "9be6df";
+review agree::lengths from holds by "agent:anthropic/opus-5.6/redteam" at "c4cb9a";
+review agree::no_false_none from holds by "agent:anthropic/opus-5.6/redteam" at "5714df";
+review agree::opaque_read from holds by "agent:anthropic/opus-5.6/redteam" at "243183";
+review reader::calls_read from holds by "agent:anthropic/opus-5.6/redteam" at "9df2ad";
+review reader::nothing_dropped from holds by "agent:anthropic/opus-5.6/redteam" at "605223";
+review expression::determinism from holds by "agent:anthropic/opus-5.6/redteam" at "ac9535";
+review expression::preservation from holds by "agent:anthropic/opus-5.6/redteam" at "f91c9c";
+review expression::progress from holds by "agent:anthropic/opus-5.6/redteam" at "a8c54a";
+review expression::sharing from holds by "agent:anthropic/opus-5.6/redteam" at "d7c745";
+review holes::same_inputs from holds by "agent:anthropic/opus-5.6/redteam" at "4b4d5b";
+review holes::typed from holds by "agent:anthropic/opus-5.6/redteam" at "a58921";
+review cargo::kinds from holds by "agent:anthropic/opus-5.6/redteam" at "99b311";
+review cargo::reports from holds by "agent:anthropic/opus-5.6/redteam" at "a83400";
+review Generate::proved from holds by "agent:anthropic/opus-5.6/redteam" at "8e8faf";
+review simulation::folds from holds by "agent:anthropic/opus-5.6/redteam" at "ad41b4";
+review simulation::ranges_sound from holds by "agent:anthropic/opus-5.6/redteam" at "a3a35f";
+review simulation::untils from holds by "agent:anthropic/opus-5.6/redteam" at "e473f7";
+review check::declared from holds by "agent:anthropic/opus-5.6/redteam" at "7ce310";
+review check::failures_carried from holds by "agent:anthropic/opus-5.6/redteam" at "bcb171";
+review check::in_ranges from holds by "agent:anthropic/opus-5.6/redteam" at "eec7ff";
+review check::inputs_read from holds by "agent:anthropic/opus-5.6/redteam" at "87657b";
+review check::one_value from holds by "agent:anthropic/opus-5.6/redteam" at "e5de95";
+review cli::exits from holds by "agent:anthropic/opus-5.6/redteam" at "e2a643";
+review cli::goes_on from holds by "agent:anthropic/opus-5.6/redteam" at "bbb1e6";
+review higher::checked_opaque from holds by "agent:anthropic/opus-5.6/redteam" at "488d17";
+review higher::made_at_functions from holds by "agent:anthropic/opus-5.6/redteam" at "859e9e";
+review higher::only_called from holds by "agent:anthropic/opus-5.6/redteam" at "61fef7";
+review blame::likeliest from holds by "agent:anthropic/opus-5.6/redteam" at "88345e";
+review generic::bounds from holds by "agent:anthropic/opus-5.6/redteam" at "11fa29";
+review trust::routes from holds by "agent:anthropic/opus-5.6/redteam" at "b0568a";
+review trust::voices from holds by "agent:anthropic/opus-5.6/redteam" at "408de0";
+review trust::words from holds by "agent:anthropic/opus-5.6/redteam" at "909265";
+
+// 86 more do not cover theirs, by the same reading: their promises have no
+// review and stay unsupported until their list or sentence changes.
+
 // Sweep 5: the numbers' weights and rests, and substitution.
-review numbers::weight::told holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::a_voice_weighs_as_the_settings_say" at "914ca9";
-review numbers::weight::unreviewed holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::a_voice_weighs_as_the_settings_say" at "ed5b8d";
-review numbers::weight::trusted holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::a_voice_weighs_as_the_settings_say" at "fb8cb8";
 review numbers::strongest::largest holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::numbers_are_the_strongest_and_the_most_doubtful" at "426094";
 review numbers::strongest::reached holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::numbers_are_the_strongest_and_the_most_doubtful" at "b99a73";
 review numbers::rest::alone holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::numbers_are_the_strongest_and_the_most_doubtful" at "674163";
 review numbers::doubt::largest holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::numbers_are_the_strongest_and_the_most_doubtful" at "6be008";
 review numbers::diagnosis_doubt::alone holds by "agent:anthropic/opus-5.6/sweep" seeing "test:numbers::tests::numbers_are_the_strongest_and_the_most_doubtful" at "267ff9";
-review numbers::weights from (numbers::weight::told, numbers::weight::unreviewed, numbers::weight::trusted, numbers::weights_runs) holds by "agent:anthropic/opus-5.6/sweep" at "6e93df";
-review numbers::from_rests from (numbers::strongest::largest, numbers::strongest::reached, numbers::rest::alone, numbers::doubt::largest, numbers::diagnosis_doubt::alone, numbers::from_rests_runs) holds by "agent:anthropic/opus-5.6/sweep" at "2fabe8";
 review expression::substitution from (expression::substitute::untouched, expression::substitute::gone, expression::substitute::free_names, expression::eval::substituted, expression::substitution_runs) holds by "agent:anthropic/opus-5.6/sweep" at "6aa04a";
 
 // Sweep 6: strength, the ladder, holding on every path, who may review.
-review explain::strength_of::no_stronger holds by "agent:anthropic/opus-5.6/sweep" seeing "test:strength_keeps_its_claims" at "02883a";
-review explain::strength_of::words_fragile holds by "agent:anthropic/opus-5.6/sweep" seeing "test:strength_keeps_its_claims" at "c30b97";
-review explain::strength_of::strong_needs holds by "agent:anthropic/opus-5.6/sweep" seeing "test:strength_keeps_its_claims" at "6fd541";
-review explain::strength_of::firm_needs holds by "agent:anthropic/opus-5.6/sweep" seeing "test:strength_keeps_its_claims" at "d9a451";
-review explain::strength_of::enough holds by "agent:anthropic/opus-5.6/sweep" seeing "test:strength_keeps_its_claims" at "4de107";
 review explain::stands::nothing_below holds by "agent:anthropic/opus-5.6/sweep" seeing "test:the_ladder_stands_up_to_the_first_gap" at "000ce3";
 review explain::stands::to_the_top holds by "agent:anthropic/opus-5.6/sweep" seeing "test:the_ladder_stands_up_to_the_first_gap" at "b308d5";
 review search::outcome::all_read holds by "agent:anthropic/opus-5.6/sweep" seeing "test:holding_on_every_path_takes_every_path" at "27dd6a";
@@ -402,7 +469,6 @@ review search::outcome::none_against holds by "agent:anthropic/opus-5.6/sweep" s
 review search::outcome::broken_said holds by "agent:anthropic/opus-5.6/sweep" seeing "test:holding_on_every_path_takes_every_path" at "03584f";
 review evidence::may_review::no_test holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_test_and_a_checker_review_nothing" at "275bdb";
 review evidence::may_review::no_checker holds by "agent:anthropic/opus-5.6/sweep" seeing "test:a_test_and_a_checker_review_nothing" at "8d401a";
-review explain::strength from (explain::strength_of::no_stronger, explain::strength_of::words_fragile, explain::strength_of::strong_needs, explain::strength_of::firm_needs, explain::strength_of::enough, explain::strength_runs) holds by "agent:anthropic/opus-5.6/sweep" at "4926f7";
 review explain::ladder from (explain::stands::nothing_below, explain::stands::to_the_top, explain::ladder_runs) holds by "agent:anthropic/opus-5.6/sweep" at "2a6a2c";
 review search::never_all_from_samples from (search::outcome::all_read, search::outcome::none_against, search::outcome::broken_said, search::never_all_from_samples_runs) holds by "agent:anthropic/opus-5.6/sweep" at "a66a79";
 review evidence::no_test_reviews from (evidence::may_review::no_test, evidence::may_review::no_checker, evidence::no_test_reviews_runs) holds by "agent:anthropic/opus-5.6/sweep" at "974ef0";

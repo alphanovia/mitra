@@ -63,11 +63,11 @@ fn explain_asks_for_each_link_no_voice_reviewed() {
     let first = e.asks[0].to_string();
     assert_eq!(
         first,
-        "ask[X012]: Mitra takes that `calc::half::small` gives `calc::halves` as written, with no review: what rests on it is assumed; review the link\n --> calc::halves\n  = help: once reviewed, write in the store `review calc::halves from holds by \"human:<name>\" at \"793849\";`"
+        "ask[X012]: Mitra takes that `calc::half::small` gives `calc::halves` as written, with no review: what rests on it is unsupported; review the link\n --> calc::halves\n  = help: once reviewed, write in the store `review calc::halves from holds by \"human:<name>\" at \"793849\";`"
     );
     assert_eq!(
         e.asks[1].message,
-        "Mitra takes that `calc::half::small` gives `calc::twice` as written, with no review: what rests on it is assumed; review the link"
+        "Mitra takes that `calc::half::small` gives `calc::twice` as written, with no review: what rests on it is unsupported; review the link"
     );
 }
 
@@ -240,6 +240,7 @@ fn the_evidence_checks_links() {
         pin: None,
     };
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![],
         reviews: vec![

@@ -75,6 +75,7 @@ fn sound(conflicts: &[BTreeSet<Suspect>], diagnoses: &[BTreeSet<Suspect>]) {
 fn a_failed_test_is_blamed_first() {
     let model = div();
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(7, 2, 4), divided(6, 2, 3)],
         reviews: vec![],
@@ -108,7 +109,7 @@ fn a_failed_test_is_blamed_first() {
     // one, after those; nothing contradicts `bounded`: it is held.
     let first = |claim: &str| {
         let claim = Prop::Named(claim.to_string());
-        b.diagnoses.iter().position(|d| d.drop.iter().any(|t| t.prop == claim))
+        b.diagnoses.iter().position(|d| d.drop.iter().any(|t| t.prop == claim && t.by == MODEL))
     };
     assert!(first("calc::div::spec") > Some(1));
     assert_eq!(first("calc::div::bounded"), None);
@@ -119,6 +120,7 @@ fn a_failed_test_is_blamed_first() {
 fn where_nothing_conflicts_nothing_is_blamed() {
     let model = div();
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(7, 2, 3), divided(6, 2, 3)],
         reviews: vec![],
@@ -137,6 +139,7 @@ fn where_nothing_conflicts_nothing_is_blamed() {
 fn a_review_against_a_claim() {
     let model = div();
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![],
         reviews: vec![Review {
@@ -166,6 +169,7 @@ fn each_finding_is_given() {
     let mut given = BTreeSet::new();
     // More than the budget: the first only, and said so.
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(7, 2, 4), divided(9, 3, 4)],
         reviews: vec![],
@@ -220,6 +224,7 @@ subject calc {
     let mut again = divided(0, 1, 0);
     again.by = "test:again".to_string();
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(0, 1, 0), divided(1, 1, 1), again],
         reviews: vec![Review {

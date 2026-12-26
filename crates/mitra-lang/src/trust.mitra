@@ -1,0 +1,59 @@
+// Trust: how much the evidence holds each piece of the model, beside its
+// verdict. The verdict is logic; the trust is a calculus on the same
+// network of pieces (`src/trust.rs`).
+//
+// A piece of evidence is a voice and what it says: a review and who wrote
+// it, a proof and the checker that ran, a measurement and the test that
+// took it. Each kind of evidence has its weight, a setting of the project
+// (`[numbers.weights]`): one test or one review leaves a piece fragile, both
+// make it firm, a proof, or an eval beside them, makes it strong. A piece of
+// the model is held by routes, each a set of pieces that, all good, give it. Its belief
+// is the chance that at least one route is good, a piece two routes share
+// counted once: so a promise is as weak as what all its routes need, and
+// stronger than what only one of them needs.
+
+subject trust {
+    // What one more piece of evidence adds to a statement that `before`
+    // pieces hold, `prior` the weight of uncertainty: the chance it holds
+    // it where they do not.
+    fn added(before: rational, weight: rational, prior: rational) -> p: rational {
+        if weight <= 0.0 || before + weight + prior <= 0.0 { 0.0 } else { weight / (before + weight + prior) }
+    } where {
+        claim in_unit: before < 0.0 || prior < 0.0 || (0.0 <= p && p <= 1.0);
+        fact (0.0, 1.0, 2.0) -> 1/3;
+        fact (1.0, 1.0, 2.0) -> 1/4;
+        fact (0.0, 10.0, 2.0) -> 5/6;
+        fact (0.0, 0.0, 2.0) -> 0.0;
+    }
+    // The chance a network holds, split on one of its pieces: good with
+    // the chance `w`, it holds with the chance `good`, else `wrong`. A
+    // piece is split on once however many routes need it: so it is
+    // counted once.
+    fn split(w: rational, good: rational, wrong: rational) -> c: rational { w * good + (1.0 - w) * wrong } where {
+        // Never less than with the piece wrong: more evidence never lowers it.
+        claim no_less: w < 0.0 || 1.0 < w || good < wrong || (wrong <= c && c <= good);
+        // Two routes that share nothing, 1/3 and 1/4: what Subjective
+        // Logic says of two pieces of evidence, 2 / (2 + 2).
+        fact (1/3, 1.0, 1/4) -> 1/2;
+        // Two pieces both needed.
+        fact (1/3, 1/3, 0.0) -> 1/9;
+    }
+    subject enum Word { Fragile, Firm, Strong }
+    // The word for a number: a name for a range of it.
+    fn word(number: rational, firm: rational, strong: rational) -> w: Word {
+        if strong < number { Word::Strong } else { if firm < number { Word::Firm } else { Word::Fragile } }
+    } where {
+        claim by_the_number: match w { Word::Strong => strong < number, Word::Firm => firm < number && number <= strong, Word::Fragile => number <= firm && number <= strong };
+        fact (2/3, 7/10, 17/20) -> Word::Fragile;
+        fact (3/4, 7/10, 17/20) -> Word::Firm;
+        fact (11/12, 7/10, 17/20) -> Word::Strong;
+    }
+    ensure words: "an explained piece is called fragile, firm or strong by its number alone, each word a range of numbers the settings give: by Mitra's own, one test or one review is fragile, a test and a review firm, a proof strong, and so is an eval with a test and a review"
+        from (word::by_the_number, words_runs);
+    // Two proofs given one claim of the world are
+    // no better than that claim; a test that needs it no more adds to them.
+    ensure routes: "a piece is believed as much as the chance that one of its routes is good, each piece two routes share counted once, be it one run of a test that went through two functions: evidence that needs the same unshown claim adds nothing, and evidence that does not raises a piece above what it rests on"
+        from (split::no_less, routes_runs);
+    ensure voices: "each piece of evidence weighs what the settings give its kind, or its voice when they name it; one voice reviewing one thing twice counts once; each run of a call counts for that call, and of the runs that saw a claim kept the tests count as one for the claim and the evals as one, the heaviest of them"
+        from (added::in_unit, voices_runs);
+}

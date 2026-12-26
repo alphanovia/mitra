@@ -283,6 +283,7 @@ fn a_measured_value_is_checked() {
         world: Default::default(),
     };
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![
             measured(

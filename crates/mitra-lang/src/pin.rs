@@ -41,8 +41,20 @@ impl Proofs {
     pub fn pin(&self, at: &Path) -> Option<String> {
         let claim = self.says.get(&at.to_string())?;
         let owner = Path { names: at.names[..at.names.len() - 1].to_vec() }.to_string();
-        let mut read: std::collections::BTreeSet<&str> = [owner.as_str()].into();
-        let mut texts = vec![claim.as_str(), self.says.get(&owner)?];
+        let said = self.read(&owner, vec![claim.as_str(), self.says.get(&owner)?]);
+        Some(format!("{:016x}", hash(&format!("{at}: {claim}\n{said}"))))
+    }
+
+    /// The pin of the function at `path`, for what Mitra compiled of it:
+    /// what it says and all it names, claims aside.
+    pub fn function(&self, path: &str) -> Option<String> {
+        let said = self.read(path, vec![self.says.get(path)?.as_str()]);
+        Some(format!("{:016x}", hash(&said)))
+    }
+
+    /// What `owner` and `texts` name, and what that names.
+    fn read<'s>(&'s self, owner: &'s str, mut texts: Vec<&'s str>) -> String {
+        let mut read: std::collections::BTreeSet<&str> = [owner].into();
         while let Some(text) = texts.pop() {
             let words: std::collections::BTreeSet<&str> = text.split(|c: char| !(c.is_alphanumeric() || c == '_')).collect();
             for (path, says) in &self.says {
@@ -54,8 +66,7 @@ impl Proofs {
             }
         }
         let said: Vec<String> = read.iter().map(|p| format!("{p}: {}", self.says.get(*p).map_or("", String::as_str))).collect();
-        let h = hash(&format!("{at}: {claim}\n{}", said.join("\n")));
-        Some(format!("{h:016x}"))
+        said.join("\n")
     }
 }
 

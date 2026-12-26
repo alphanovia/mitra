@@ -75,6 +75,9 @@ pub struct Column {
     pub cases: Option<Cases>,
     /// Lent to the system: every case of it measured, agreeing.
     pub lent: bool,
+    /// Of a function Mitra compiled, with all it reaches: the proof is of
+    /// the code too, with no case to measure.
+    pub compiled: bool,
     /// When lent, a run that took each case, as explain names it.
     pub runs: Vec<Prop>,
 }
@@ -104,13 +107,14 @@ pub(crate) struct Way {
 
 /// The model column: the runs of `check` and `mc` over the model, the
 /// reviews of the model (`reviews`, places in the ledger), and the cases
-/// the system was measured on (`ways`).
+/// the system was measured on (`ways`); the functions compiled whole.
 pub(crate) fn side(
     model: &Model,
     index: &Index,
     ledger: &Ledger,
     reviews: &[usize],
     ways: &[Way],
+    whole: &BTreeMap<String, crate::explain::Through>,
     settings: &crate::explain::Settings,
 ) -> Side {
     let symbolic = &settings.agree.symbolic;
@@ -252,7 +256,8 @@ pub(crate) fn side(
             .filter(|_| lent)
             .filter_map(|c| agreeing.get(&(owner.to_string(), c.way.clone())).cloned())
             .collect();
-        columns.push(Column { at, said: s, by, cases: counted, lent, runs });
+        let compiled = function && s == Said::Proved && whole.contains_key(&owner.to_string());
+        columns.push(Column { at, said: s, by, cases: counted, lent, compiled, runs });
     }
     let mut asks = asks(model, index, &columns, &cases, &agreeing, symbolic);
     // An `as` no bound shows fits (A029): bound what it reads, or test
@@ -301,7 +306,7 @@ fn asks(
         let held: Vec<&Column> = columns
             .iter()
             .filter(|c| c.cases.is_some() && c.at.names.len() == f.names.len() + 1 && c.at.names.starts_with(&f.names))
-            .filter(|c| matches!(c.said, Said::Proved | Said::Read { .. }))
+            .filter(|c| matches!(c.said, Said::Proved | Said::Read { .. }) && !c.compiled)
             .collect();
         if held.is_empty() {
             continue;

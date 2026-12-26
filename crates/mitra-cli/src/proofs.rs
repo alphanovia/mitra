@@ -144,7 +144,7 @@ fn keep(dir: &Path, model: &Model, proofs: &[Proof]) -> Result<(), String> {
     std::fs::write(&file, format!("{old}{text}")).map_err(|e| format!("cannot write {}: {e}", file.display()))
 }
 
-fn code(dir: &Path) -> String {
+pub fn code(dir: &Path) -> String {
     std::fs::read_to_string(dir.join("src/lib.rs")).unwrap_or_default()
 }
 

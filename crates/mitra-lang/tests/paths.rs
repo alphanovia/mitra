@@ -293,6 +293,7 @@ fn a_nested_part_is_explained_and_blamed_by_its_whole_path() {
     let m = model(NESTED_DIV);
     let m = mitra_lang::store::tied(&m, "tie home::calc at \"src/lib.rs\";").unwrap().0;
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(7, 2, 4), divided(6, 2, 3)],
         reviews: vec![],

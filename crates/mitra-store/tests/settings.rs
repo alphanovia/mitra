@@ -35,8 +35,12 @@ rests = 32
 [numbers]
 base_rate = 0.25
 prior_weight = 4.0
-checker = 10.0
-link = 0.25
+firm = 0.6
+strong = 0.7
+[numbers.weights]
+eval = 3.5
+proof = 20.0
+compiler = 5.0
 [numbers.voices]
 \"human:ana\" = 2.5
 [blame]
@@ -65,15 +69,14 @@ stack = 0
         (8, 16, 32)
     );
     assert_eq!(
-        (
-            s.numbers.base_rate,
-            s.numbers.prior_weight,
-            s.numbers.checker
-        ),
-        (0.25, 4.0, 10.0)
+        (s.numbers.base_rate, s.numbers.prior_weight, s.numbers.firm, s.numbers.strong),
+        (0.25, 4.0, 0.6, 0.7)
     );
-    assert_eq!(s.numbers.link, 0.25);
+    // The strengths are read with the project's numbers.
+    assert_eq!(s.explain.numbers, s.numbers);
     assert_eq!(s.numbers.voices["human:ana"], 2.5);
+    let w = &s.numbers.weights;
+    assert_eq!((w.test, w.review, w.eval, w.proof, w.compiler), (1.0, 1.0, 3.5, 20.0, 5.0));
     assert_eq!((s.blame.diagnoses, s.blame.tries), (3, 7));
     let t = s.toolchain();
     assert_eq!(t.system, ["cargo", "test", "--release"]);
@@ -179,10 +182,10 @@ fn a_value_is_of_its_kind_no_number_becomes_another() {
             "`numbers.prior_weight` takes a number above 0, with its point (`2.0`), not `2`",
         ),
         (
-            "[numbers]\nchecker = 0.0\n",
-            "`numbers.checker` takes a number above 0",
+            "[numbers]\nprior_weight = 0.0\n",
+            "`numbers.prior_weight` takes a number above 0",
         ),
-        ("[numbers]\nchecker = inf\n", "not `inf`"),
+        ("[numbers]\nprior_weight = inf\n", "not `inf`"),
         (
             "[numbers]\nbase_rate = 1.5\n",
             "`numbers.base_rate` takes a number from 0.0 to 1.0, not `1.5`",
@@ -190,6 +193,18 @@ fn a_value_is_of_its_kind_no_number_becomes_another() {
         (
             "[numbers.voices]\n\"human:ana\" = 0.0\n",
             "`numbers.voices.\"human:ana\"` takes a number above 0",
+        ),
+        (
+            "[numbers.voices]\n\"assumed:link\" = 4.0\n",
+            "`numbers.voices.\"assumed:link\"` is what no one reviewed",
+        ),
+        (
+            "[numbers]\nweights = 2.0\n",
+            "`numbers.weights` is a section: `[numbers.weights]`",
+        ),
+        (
+            "[numbers.weights]\nguess = 2.0\n",
+            "`numbers.weights.guess` is no kind of evidence: `test`, `review`, `eval`, `proof` or `compiler`",
         ),
         (
             "[numbers]\nvoices = 2.0\n",

@@ -114,12 +114,12 @@ pub fn check(model: &str, comparisons: usize, hold: usize, open: usize, errors: 
 pub fn explain(model: &str, says: &BTreeMap<String, String>, e: &Explanation, n: &Numbers, ladder: &Ladder, errors: &[Error], found: &[ReaderFinding]) -> Json {
     let word = |v: &Verdict| match v {
         Verdict::Explained => "explained",
-        Verdict::Assumed { .. } => "assumed",
+        Verdict::Assumed => "assumed",
         Verdict::Contradicted { .. } => "contradicted",
         Verdict::Unsupported => "unsupported",
     };
     let count = |w: &str| Json::Count(e.verdicts.iter().filter(|v| word(&v.verdict) == w).count());
-    let waiting = e.verdicts.iter().filter(|v| matches!(&v.verdict, Verdict::Assumed { links, tests, .. } if !links.is_empty() || !tests.is_empty())).count();
+    let waiting = e.waiting.len();
     let propositions = e.verdicts.iter().map(|v| {
         let b = n.prop(&v.prop);
         let strength = e.strengths.iter().find(|s| v.prop == Prop::Named(s.at.to_string()));
@@ -127,9 +127,10 @@ pub fn explain(model: &str, says: &BTreeMap<String, String>, e: &Explanation, n:
             ("at", text(&v.at)),
             ("says", text(mitra_lang::print::print_prop(&v.prop))),
             ("verdict", text(word(&v.verdict))),
-            ("strength", strength.map_or(Json::Null, |s| text(&s.strength))),
+            ("strength", n.strength(&v.prop, &v.verdict).map_or(Json::Null, |s| text(&s))),
+            ("weakest", strength.and_then(|s| s.weakest.as_ref()).map_or(Json::Null, |(n, b)| Json::Object(vec![("piece", text(n)), ("confidence", Json::Number(*b))]))),
             ("missing", Json::List(strength.map(|s| s.missing().iter().map(text).collect()).unwrap_or_default())),
-            ("expected", Json::Number(b.expected())),
+            ("confidence", Json::Number(n.confidence(&v.prop, &v.verdict))),
             ("belief", Json::Number(b.b)),
             ("disbelief", Json::Number(b.d)),
             ("uncertainty", Json::Number(b.u)),
@@ -150,6 +151,7 @@ pub fn explain(model: &str, says: &BTreeMap<String, String>, e: &Explanation, n:
             ("by", Json::List(c.by.iter().map(text).collect())),
             ("cases", c.cases.as_ref().map_or(Json::Null, |k| share((k.measured, k.read)))),
             ("lent", Json::Bool(c.lent)),
+            ("compiled", Json::Bool(c.compiled)),
         ])
     });
     let (contradicted, contradicted_model) = ladder.contradicted;

@@ -116,6 +116,9 @@ pub struct Ledger {
     /// The ties the store writes, `tie a::b at "src/lib.rs/b";`: the
     /// model writes none, and the code's are its `implements` comments.
     pub ties: Vec<Tie>,
+    /// The ties to code Mitra compiled from the body the model gives, as
+    /// it wrote it: its compiler says that code does what the body does.
+    pub compiled: Vec<Tie>,
 }
 
 /// What a port names: the function, its path, the port's type, and
@@ -160,7 +163,7 @@ pub const KINDS: [&str; 5] = ["human", "agent", "machine", "test", "checker"];
 
 /// What is wrong with a voice the ledger gives, if anything: none, one
 /// not of a kind, or one of Mitra's own (`model`, `machine:mitra-check`,
-/// `machine:verus`, `assumed:link`),
+/// `machine:mitra-compile`, `machine:verus`, `assumed:link`),
 /// which only explain takes with.
 fn voice_error(by: &str) -> Option<String> {
     if by.is_empty() {
@@ -169,9 +172,11 @@ fn voice_error(by: &str) -> Option<String> {
     if [
         crate::explain::MODEL,
         crate::explain::CHECK,
+        crate::explain::COMPILER,
         crate::explain::VERUS,
         crate::explain::LINK,
         crate::explain::PATH,
+        crate::explain::WORLD,
         crate::explain::SHOWS,
     ]
     .contains(&by)
@@ -310,6 +315,17 @@ pub fn check(model: &Model, ledger: &Ledger) -> Vec<Error> {
                     errors.push(error(V006, format!("`{f}::{name}` is not given")));
                 }
             }
+        }
+    }
+    for (i, t) in ledger.compiled.iter().enumerate() {
+        let body = index.functions.get(&t.item.to_string()).is_some_and(|f| f.body.is_some());
+        let generic = model.generics.written(&t.item.to_string()).is_some_and(|f| f.body.is_some());
+        if !(body || generic) || !model.ties.contains(t) {
+            errors.push(Error {
+                code: V009,
+                at: Path::to(&["compiled", &i.to_string()]),
+                message: format!("`{}` is no function with a body tied to `{}`: only the Rust Mitra compiles from a body is compiled code", t.item, t.at.path.join("/")),
+            });
         }
     }
     for (i, s) in ledger.rulings.iter().enumerate() {

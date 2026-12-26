@@ -24,9 +24,15 @@
 //! stores = ["evidence.mitra"]   # read when no `--store` is given
 //! [numbers]
 //! base_rate = 0.5
-//! prior_weight = 2.0
-//! checker = 1000.0
-//! link = 0.5              # a link no one reviewed
+//! prior_weight = 2.0      # how many tests uncertainty weighs as
+//! firm = 0.7              # above it, a number is firm
+//! strong = 0.85           # above it, strong
+//! [numbers.weights]       # what a piece of evidence weighs, by its kind
+//! test = 1.0
+//! review = 1.0
+//! eval = 2.0
+//! proof = 10.0
+//! compiler = 10.0
 //! [numbers.voices]
 //! "human:ana" = 2.0
 //! [blame]
@@ -304,7 +310,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("explain", &["rounds", "cases", "rests", "runs", "asks", "e2e", "strength", "stores"]),
     (
         "numbers",
-        &["base_rate", "prior_weight", "checker", "link", "voices"],
+        &["base_rate", "prior_weight", "weights", "voices", "firm", "strong"],
     ),
     ("blame", &["diagnoses", "tries"]),
     ("symbolic", &["runs", "length", "shown", "depth", "spread", "reach", "order", "values"]),
@@ -452,8 +458,29 @@ pub fn read(text: &str) -> Result<Settings> {
                 ("numbers", "prior_weight") => {
                     s.numbers.prior_weight = weight(value, &at, false, &fail)?
                 }
-                ("numbers", "checker") => s.numbers.checker = weight(value, &at, false, &fail)?,
-                ("numbers", "link") => s.numbers.link = weight(value, &at, false, &fail)?,
+                ("numbers", "firm") => s.numbers.firm = weight(value, &at, true, &fail)?,
+                ("numbers", "strong") => s.numbers.strong = weight(value, &at, true, &fail)?,
+                ("numbers", "weights") => {
+                    let DeValue::Table(kinds) = value.get_ref() else {
+                        return Err(fail(
+                            value.span(),
+                            "`numbers.weights` is a section: `[numbers.weights]`, a kind of evidence and its weight on each line, `test = 1.0`".to_string(),
+                        ));
+                    };
+                    for (kind, v) in kinds {
+                        let at = format!("numbers.weights.{}", kind.get_ref());
+                        let w = weight(v, &at, false, &fail)?;
+                        let weights = &mut s.numbers.weights;
+                        match kind.get_ref().as_ref() {
+                            "test" => weights.test = w,
+                            "review" => weights.review = w,
+                            "eval" => weights.eval = w,
+                            "proof" => weights.proof = w,
+                            "compiler" => weights.compiler = w,
+                            _ => return Err(fail(v.span(), format!("`{at}` is no kind of evidence: `test`, `review`, `eval`, `proof` or `compiler`"))),
+                        }
+                    }
+                }
                 ("numbers", _) => {
                     let DeValue::Table(voices) = value.get_ref() else {
                         return Err(fail(
@@ -465,6 +492,10 @@ pub fn read(text: &str) -> Result<Settings> {
                     };
                     for (voice, v) in voices {
                         let at = format!("numbers.voices.\"{}\"", voice.get_ref());
+                        // Mitra's own word for what no one looked at.
+                        if voice.get_ref().starts_with("assumed:") {
+                            return Err(fail(v.span(), format!("`{at}` is what no one reviewed: it weighs nothing, and takes no weight; a review does")));
+                        }
                         let w = weight(v, &at, false, &fail)?;
                         s.numbers.voices.insert(voice.get_ref().to_string(), w);
                     }
@@ -627,6 +658,7 @@ pub fn read(text: &str) -> Result<Settings> {
     s.agree.symbolic.budget = s.agree.budget;
     s.explain.agree = s.agree.clone();
     s.explain.points = s.agree.points;
+    s.explain.numbers = s.numbers.clone();
     s.parse.depth = depth.unwrap_or(2 * s.agree.budget.depth);
     Ok(s)
 }

@@ -180,6 +180,7 @@ subject calc {
     assert_eq!(check_model(&model), vec![]);
     let at = |p: &str| Path::to(&p.split("::").collect::<Vec<_>>());
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![Measurement {
             inputs: vec![(at("sensor::read::v"), Value::Int(140.into()))],

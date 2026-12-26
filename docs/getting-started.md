@@ -67,25 +67,25 @@ mitra explain model.mitra --code src
 Each line is a verdict on one thing the model says:
 
 ```text
-explained    correct(calc::div, (6, 2)) 0.67 (b 0.33, d 0.00, u 0.67: 1 for, 0 against, test:tests::div_by_two)
-unsupported  calc::div::bounded 0.50 (b 0.00, d 0.00, u 1.00: 0 for, 0 against, 1 only the model says)
-assumed      calc::inputs 0.50 (b 0.00, d 0.00, u 1.00: 0 for, 0 against, assuming 1 require the world gives)
+explained fragile correct(calc::div, (6, 2)) 0.67 (b 0.33, d 0.00, u 0.67: 1 for, 0 against, test:tests::div_by_two)
+unsupported  calc::divides 0.50 (b 0.00, d 0.00, u 1.00: 1 for, 0 against, 1 link to review, test:tests::div_by_two)
+assumed      calc::inputs 0.50 (b 0.00, d 0.00, u 1.00: 0 for, 0 against)
 …
-ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides` as written, with no review: what rests on it is assumed; review the link
+ask[X012]: Mitra takes that (calc::div::spec, calc::inputs) together give `calc::divides` as written, with no review: what rests on it is unsupported; review the link
  --> calc::divides
   = help: once reviewed, write in the store `review calc::divides from holds by "human:<name>" at "ada2ee";`
 
-explain: 17 propositions, 9 explained, 2 assumed (1 waiting on a review), 0 contradicted, 6 unsupported; 0 findings, 0 hints, 1 reviews asked
+explain: 17 propositions, 12 explained, 1 assumed, 0 contradicted, 4 unsupported (2 waiting on a review); 0 findings, 0 hints, 1 reviews asked
 ```
 
 - **explained**: the evidence supports it. Here, one passing test says
   `div(6, 2)` is right.
-- **unsupported**: only the model says it. No test or review speaks of
-  the claim `bounded` yet. That is not an error, it is a place where
-  trust is missing.
-- **assumed**: it holds if what it assumes holds. `inputs` is a
-  require said in words, what the world must give; a link no one
-  reviewed yet is the other assumption, and the line says "to review".
+- **unsupported**: a piece of it is only our word. The promise `divides`
+  rests on a claim the tests agree with, and no one yet read that the
+  claim gives the promise: the line says "1 link to review". That is not
+  an error, it is a place where trust is missing.
+- **assumed**: it speaks of the world, which we can't change, only look
+  at again. `inputs` is what whoever calls must give.
 - **contradicted**: the evidence goes against it.
 
 The `ask[X012]` line before the summary is a statement only a person
@@ -93,15 +93,15 @@ can settle: that `div::spec` and `inputs` together really give the
 ensure `divides`. It shows the review line to write in the store once
 you have checked it.
 
-A promise (an ensure) also shows a **strength**: `assumed fragile
-calc::divides`. Fragile means one kind of evidence carries it, or no one
-read its `from`. Firm is two kinds and one reader; strong is a proof, a
-measure and a scenario of its own run on the real system, and two
-readers. `divides` has no `evals` test of its own, and the `ask[X023]`
-line writes one to start from
+What is explained also shows a **strength**. Write that
+review, and the line of the promise reads `explained fragile calc::divides 0.50 (…
+given `calc::inputs` …)`: it holds given `inputs`, and is no surer than
+that, as nothing else shows it. Fragile, firm and strong are names for
+ranges of the number; the `ask[X023]` line writes the next piece of
+evidence that would raise it, here a scenario of its own
 ([chapter 5](reference/5-ties-and-evidence.md#strength-fragile-firm-strong)).
 
-The number after the verdict is how much to trust it, from 0 to 1. One
+The number after the verdict is how sure that verdict is, from 0 to 1. One
 test gives 0.67; more tests at the same point raise it. The numbers in
 brackets are explained in [the reference](reference/1-ideas.md#trust-numbers).
 
@@ -248,29 +248,29 @@ mitra explain model.mitra --code src
 ran `cargo test --no-fail-fast -- --show-output` in .: 3 tests, 3 passed, 0 failed, 0 ignored
 
 evidence: 3 measurements, 1 reviews, 3 ties
-assumed fragile Shop::fair 0.55 (…)
-explained    correct(Shop::shipping, (5000)) 0.67 (… 1 for, 0 against, test:tests::big_orders_ship_free)
+unsupported  Shop::fair 0.50 (… 1 link to review, proved in the model …)
+explained fragile correct(Shop::shipping, (5000)) 0.67 (… 1 for, 0 against, test:tests::big_orders_ship_free)
 …
-explain: 14 propositions, 8 explained, 4 assumed (2 waiting on a review), 0 contradicted, 2 unsupported; 0 findings, 0 hints, 1 reviews asked
+explain: 14 propositions, 12 explained, 0 assumed, 0 contradicted, 2 unsupported (2 waiting on a review); 0 findings, 0 hints, 1 reviews asked
 ```
 
 Your three tests are three measurements, and the promise `fair` rests on
-them. It is assumed until you review that its two claims cover its
-sentence (the `ask[X012]` gives the line to write), and fragile until a
-scenario of its own runs (the `ask[X023]` writes one to start from).
+them. It is unsupported until you review that its two claims cover its
+sentence (the `ask[X012]` gives the line to write), and then as strong
+as the evidence below (the `ask[X023]` says what would raise it).
 
 **Break it, and blame.** Write `>` for `>=` in `shipping`: an order of
 exactly 50.00 now pays. One test fails, and Mitra says what that means:
 
 ```text
 mitra explain model.mitra --code src
-contradicted Shop::shipping::free 0.41 (…)
-contradicted Shop::shipping at src/lib.rs/shipping 0.32 (…)
+contradicted Shop::shipping::free 0.37 (…)
+contradicted Shop::shipping at src/lib.rs/shipping 0.53 (…)
 …
 
 mitra blame model.mitra --code src
-diagnosis 1 (doubt 0.50): drop Shop::shipping at src/lib.rs/shipping (only the model says it)
-diagnosis 2 (doubt 0.33): drop measurements::2 (test:tests::big_orders_ship_free, saw Shop::shipping::fee = 499)
+diagnosis 1 (doubt 0.17): drop Shop::shipping at src/lib.rs/shipping (only the model says it)
+diagnosis 2 (doubt 0.17): drop measurements::2 (test:tests::big_orders_ship_free, saw Shop::shipping::fee = 499)
 ```
 
 The first place to look is `shipping` in `src/lib.rs`: it is not the

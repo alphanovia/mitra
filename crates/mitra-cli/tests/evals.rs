@@ -602,6 +602,30 @@ fn from_rests_runs() {
     play("numbers::from_rests_runs", "says", says);
 }
 
+// mitra: implements numbers::confidence_runs
+#[test]
+fn confidence_runs() {
+    play("numbers::confidence_runs", "says", says);
+}
+
+// mitra: implements trust::words_runs
+#[test]
+fn words_runs() {
+    play("trust::words_runs", "says", says);
+}
+
+// mitra: implements trust::routes_runs
+#[test]
+fn routes_runs() {
+    play("trust::routes_runs", "says", says);
+}
+
+// mitra: implements trust::voices_runs
+#[test]
+fn voices_runs() {
+    play("trust::voices_runs", "says", says);
+}
+
 // mitra: implements explain::same_runs_runs
 #[test]
 fn same_runs_runs() {
@@ -618,6 +642,12 @@ fn leaves_taken_runs() {
 #[test]
 fn model_column_runs() {
     play("explain::model_column_runs", "says", says);
+}
+
+// mitra: implements explain::compiled_runs
+#[test]
+fn compiled_runs() {
+    play("explain::compiled_runs", "says", says);
 }
 
 // mitra: implements explain::lent_runs

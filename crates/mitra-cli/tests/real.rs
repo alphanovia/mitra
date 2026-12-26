@@ -296,8 +296,8 @@ fn proofs(p: &Project) -> Proofs {
     said.dedup();
     let mut counted: Vec<String> = text
         .lines()
-        .filter(|l| l.starts_with("explained ") && l.ends_with(", machine:verus)"))
-        .map(|l| l.split_whitespace().nth(1).unwrap().to_string())
+        .filter(|l| l.starts_with("explained ") && (l.contains(", machine:verus") || l.contains(" machine:verus,")))
+        .map(|l| l.split_whitespace().find(|w| w.contains("::")).unwrap().to_string())
         .filter(|at| lock.lines().any(|l| l.strip_prefix("proved-claim ").is_some_and(|l| l.split(' ').take(2).collect::<Vec<_>>().join("::") == *at)))
         .collect();
     counted.sort();

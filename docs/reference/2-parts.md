@@ -50,10 +50,11 @@ you rely on can be claimed on its functions, as `light::bright` is, and
 then measured by tests that call the real thing, or replay it
 ([evals](#evals-scenarios-in-given-when-then)).
 
-A require in words is a hypothesis:
-what rests on it is **assumed**, and the verdict says so, so a
-hypothesis is never hidden. The `from` of an ensure is a link someone
-should review: until then, what rests on it is assumed too
+A require in words is a hypothesis on the world: it is **assumed**, as is
+a claim on what an environment's function gives, and what rests on it is
+explained *given* it: the line says so, so a hypothesis is never hidden.
+The `from` of an ensure is a link someone must review: until then, the
+ensure is unsupported
 ([chapter 1](1-ideas.md#verdicts)).
 
 Inside a part, a short path starts from the part: in `stone`,
@@ -366,7 +367,7 @@ the row of each call its `when`s make (`mitra::given!`,
 proposition: an ensure rests on it with `from (Timer::five)`, or on all
 the tests of a block, in any file of the part, with `from (timing)`. It is explained when every
 row of it was measured right, contradicted when one was measured wrong,
-and is the scenario a promise needs to be strong (X021 when never
+and is the evidence closest to a promise (X021 when never
 measured, [chapter 5](5-ties-and-evidence.md#strength-fragile-firm-strong)).
 
 ### How the world is played: stub, replay, live

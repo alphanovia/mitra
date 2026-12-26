@@ -44,15 +44,15 @@ fn explain_gives_a_verdict_on_each_proposition() {
         out.contains("evidence: 4 measurements, 1 reviews, 1 ties"),
         "{out}"
     );
-    assert!(out.contains("explained    correct(calc::div, (6, 2)) 0.67 (b 0.33, d 0.00, u 0.67: 1 for, 0 against, test:tests::div_by_two)"), "{out}");
+    assert!(out.contains("explained fragile correct(calc::div, (6, 2)) 0.67 (b 0.33, d 0.00, u 0.67: 1 for, 0 against, test:tests::div_by_two)"), "{out}");
     assert!(out.contains("contradicted calc::div::spec "), "{out}");
-    // What rests on a link no one reviewed, and on a require said in
-    // words, is assumed: the line says which, and what a review lifts.
-    assert!(out.contains("assumed      {calc::div::spec, calc::inputs} calc::divides {calc::divides} 0.60 (b 0.20, d 0.00, u 0.80: 0 for, 0 against, assuming 1 link to review)"), "{out}");
+    // A link no one reviewed is unsupported, and a review lifts it; what a
+    // require says of the world is assumed.
+    assert!(out.contains("unsupported  {calc::div::spec, calc::inputs} calc::divides {calc::divides} 0.50 (b 0.00, d 0.00, u 1.00: 0 for, 0 against, 1 link to review)"), "{out}");
     // A promise falls with the claim it rests on, and the line says which.
-    assert!(out.contains("contradicted calc::divides 0.42 (b 0.09, d 0.24, u 0.68: 1 for, 2 against, 2 only the model says, human:bo, it rests on `calc::div::spec`, contradicted)"), "{out}");
-    assert!(out.contains("assumed      calc::inputs 0.50 (b 0.00, d 0.00, u 1.00: 0 for, 0 against, assuming 1 require the world gives)"), "{out}");
-    assert!(out.contains("explain: 20 propositions, 10 explained, 2 assumed (1 waiting on a review), 7 contradicted, 1 unsupported; 0 findings, 0 hints, 1 reviews asked"), "{out}");
+    assert!(out.contains("contradicted calc::divides 0.63 (b 0.00, d 0.26, u 0.74: 1 for, 2 against, human:bo, it rests on `calc::div::spec`, contradicted)"), "{out}");
+    assert!(out.contains("assumed      calc::inputs 0.50 (b 0.00, d 0.00, u 1.00: 0 for, 0 against)"), "{out}");
+    assert!(out.contains("explain: 20 propositions, 11 explained, 1 assumed, 7 contradicted, 1 unsupported (1 waiting on a review); 0 findings, 0 hints, 1 reviews asked"), "{out}");
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn asks_lists_every_ask_by_kind() {
     assert!(out.contains("        evals divides_scenarios {\n            test div_runs {\n                when let r = calc::div(6, 2);\n                then r == 3;\n            }\n        }\n        ensure divides: \"div gives a / b rounded down, and 0 when b is 0\" from (div::spec, inputs, divides_scenarios);"), "{out}");
     assert!(out.contains("asks: 2 (1 X012, 1 X023); not shown here: 0 findings of explain"), "{out}");
     // No verdict: only the asks.
-    assert!(!out.contains("explained    "), "{out}");
+    assert!(!out.contains("\nexplained "), "{out}");
 }
 
 #[test]
@@ -320,7 +320,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     let (code, out) = mitra(&["check", "crates/mitra-cli/src/main.mitra"]);
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.contains("check: not well formed, 6 promises rest on nothing (M043), the model says nothing of 5 functions (M044); agree: 410 comparisons, 319 hold, 91 findings"),
+        out.contains("check: not well formed, 6 promises rest on nothing (M043), the model says nothing of 5 functions (M044); agree: 452 comparisons, 360 hold, 93 findings"),
         "{out}"
     );
     // Its ties (`src/simulation.rs/…`) are read from the root, not from
@@ -345,7 +345,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     // functions it says nothing (M044).
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 318 ties")),
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 330 ties")),
         "{out}"
     );
 }
@@ -432,11 +432,11 @@ fn rows_and_reviews_seeing_a_test() {
         out.contains("evidence: 4 measurements, 4 reviews, 4 ties"),
         "{out}"
     );
-    assert!(out.contains("explained    correct(Heater::decide, (Heater { target: 20, on: false }, 18)) 0.67 (b 0.33, d 0.00, u 0.67: 1 for, 0 against, test:tests::heats_below_the_target)"), "{out}");
+    assert!(out.contains("explained fragile correct(Heater::decide, (Heater { target: 20, on: false }, 18)) 0.67 (b 0.33, d 0.00, u 0.67: 1 for, 0 against, test:tests::heats_below_the_target)"), "{out}");
     assert!(out.contains(", 0 reviews asked\nladder: "), "{out}");
     // What the fake room gave its test, `mitra::given!`: the world of the
     // row (finding 16).
-    assert!(out.contains("explained    correct(Heater::tick, (Heater { target: 20, on: false }) given Room::temperature() -> 18) 0.67"), "{out}");
+    assert!(out.contains("explained fragile correct(Heater::tick, (Heater { target: 20, on: false }) given Room::temperature() -> 18) 0.67"), "{out}");
     // A copy whose test of `steady` fails.
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let dir = std::env::temp_dir().join(format!("mitra-heater-{}", std::process::id()));
@@ -838,7 +838,7 @@ fn each_verdict_is_of_its_own_ensure_and_each_store_is_read() {
     assert!(said.contains("\"file\":\"reviews.mitra\",\"line\":3,"), "{said}");
     // One store alone: what the other says is not read.
     let (_, one) = mitra_in(&dir, &["explain", "m.mitra", "--store", "ties.mitra"]);
-    assert!(one.contains("\nassumed fragile Web::named "), "{one}");
+    assert!(one.contains("\nunsupported  Web::named "), "{one}");
     // A file that does not read is said where it is, and leaves no JSON
     // of a run before.
     write("reviews.mitra", "// Read by hand.\nreview nonsense;\n");

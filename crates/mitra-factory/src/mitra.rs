@@ -107,7 +107,7 @@ fn unread(why: String) -> Tally {
 }
 
 /// The tally of `explain`'s last line: `explain: N propositions, E
-/// explained, A assumed (...), C contradicted, U unsupported; ...`.
+/// explained, A assumed, C contradicted, U unsupported (...); ...`.
 pub fn read(out: &str) -> Option<Tally> {
     let line = out.lines().rev().find(|l| l.starts_with("explain:"))?;
     let head = line.split(';').next()?;
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn the_tally_is_read_from_explains_last_line() {
-        let out = "explained x\nexplain: 8 propositions, 1 explained, 2 assumed (1 waiting on a review), 3 contradicted, 2 unsupported; 0 findings\n";
+        let out = "explained x\nexplain: 8 propositions, 1 explained, 2 assumed, 3 contradicted, 2 unsupported (1 waiting on a review); 0 findings\n";
         let t = read(out).unwrap();
         assert_eq!((t.explained, t.assumed, t.contradicted, t.unsupported), (1, 2, 3, 2));
         assert!(read("nothing").is_none());

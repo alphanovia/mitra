@@ -176,14 +176,15 @@ with `tie s::half at "src/lib.rs/half";` and `tie s::quarter at
 "src/lib.rs/quarter";` in its store.
 
 ```text
-contradicted s::half::smaller at (-8.0) on the way of s::quarter at (-8.0) … assuming 1 way the code went as the model reads it
-contradicted s::half::smaller … assuming 1 way the code went as the model reads it
+contradicted s::half::smaller at (-8.0) on the way of s::quarter at (-8.0) … 1 way the code went, as the model reads it
+contradicted s::half::smaller … 1 way the code went, as the model reads it
 ```
 
 The test did not see `half` called: that the code went the model's way
-is assumed, taken by Mitra's own voice `assumed:path` (weighed as a
-link no one reviewed, `[numbers] link`), and each line that rests on it
-says so. A point a test saw itself (`half` at -8.0, measured) is read
+is read from the model, by Mitra's own voice `assumed:path`, and each
+line that rests on it says so. It weighs as the run it is: the claims of
+`half` and of its caller, seen by one test only, are one piece of evidence.
+A point a test saw itself (`half` at -8.0, measured) is read
 from what it saw instead. Where the system gave another value than the
 model, or the test failed, nothing is read on the way.
 
@@ -342,8 +343,8 @@ mitra: missing no key `webapp` in deploy/local/compose.yaml
 - **holds** and **fails** name an ensure of the item: **holds** counts
   for it, **fails** against it, and is loud (X015). A verdict counts for
   the ensure it names only: one that fails says nothing of the others.
-  That the checker shows the ensure is assumed until a review
-  says so, `seeing "checker:compose"` (X012); the review counts only while
+  That the checker shows the ensure is a link: the ensure is unsupported
+  until a review says so, `seeing "checker:compose"` (X012); the review counts only while
   the checker says that the ensure holds (R008). A checker measures; it is
   never a reviewer (V007).
 - **missing** says the place inside the file is not there: R015, with
@@ -362,6 +363,43 @@ judges stays an actor's to check. The example's checker,
 [checks/compose.py](../../examples/deploy/checks/compose.py), is about
 fifty lines of Python.
 
+## Code Mitra compiled
+
+That the code does what the model says is a tie, and a tie needs evidence.
+Code written by hand or by an agent has none until a test runs it or
+someone reviews it. Code `mitra generate` compiled from the body the model
+gives ([chapter 8](8-commands.md)) has some from the start: Mitra's
+compiler, the voice `machine:mitra-compile`, says that it does what the
+body does. The tie is a tie like any other; only its evidence differs.
+
+So what the model proves of a body holds of the code compiled from it,
+with no test:
+
+```text
+compiled by Mitra 0.0.0 in gen: 7 functions, their code as it wrote it
+
+explained firm Judgement::told::back 0.85 (b 0.69, d 0.00, u 0.31: 2 for, 0 against, machine:mitra-compile, machine:mitra-check)
+explained strong Judgement::told at gen/src/lib.rs/Judgement/told 0.92 (b 0.83, d 0.00, u 0.17: 1 for, 0 against, machine:mitra-compile)
+```
+
+The number needs both to be right, the proof and the compiler, so it is
+below that of each. A test of the code is another way to the same claim,
+and raises it.
+
+- The compiler can be wrong, and then the same way wherever it writes the
+  same: all it compiled is **one** piece of evidence. Its weight is a
+  setting, `compiler` in `[numbers.weights]`.
+- All the function calls counts too. A function with a body must be
+  compiled as well; one without must keep its own claims, by what shows
+  them, and the proof is no better than that.
+- A run that disagrees with the model contradicts the tie all the same.
+- `DIR/generate.lock` keeps what was compiled, once every function of the
+  crate is written and its tests pass. Edited since, or its body changed in
+  the model, the code is no longer what Mitra compiled:
+  [R021](codes/R021.md), and only tests and reviews speak for it. A
+  function overridden (`--override`) is not compiled, nor is a body an
+  agent wrote for a function the model leaves open.
+
 ## Proofs of the code
 
 With `[generate] prove = true`, `mitra generate` writes claims on the Rust
@@ -371,14 +409,14 @@ crate, explain runs Verus on it, each time, as it runs the tests:
 ```text
 ran `cargo verus focus -- --output-json --time-expanded` in gen: 7 claims proved on the code, 0 not proved
 
-explained    Lists::last_or::last 1.00 (b 1.00, d 0.00, u 0.00: 1 for, 0 against, machine:verus)
+explained strong Lists::last_or::last 0.92 (b 0.83, d 0.00, u 0.17: 1 for, 0 against, machine:verus)
 ```
 
 A claim proved is **explained**: it holds of the real code, for every
 input. A test says it for the inputs it tried. No one reviews the proof,
-since Mitra wrote what Verus read. Its voice, `machine:verus`, weighs as
-Mitra's own checker does (`[numbers] checker`), and no store can speak
-with it.
+since Mitra wrote what Verus read. Its voice, `machine:verus`, weighs a
+proof's weight ([chapter 1](1-ideas.md#trust-numbers)), and no store can
+speak with it.
 
 A proof counts only for what was proved. The rest is said first, and never
 counts against a claim: Verus failing to prove it does not show it false.
@@ -491,32 +529,34 @@ proof:
 | plays a live world, or needs what the model doesn't say | only the system can run it: the line says `left to the system: Timer::five`. An ensure from such tests alone is `unknown` |
 
 ```text
-proved       Sign::sign::bounded (system: assumed; check, mc; 3 of 3 cases measured on the system; lent to the system)
+proved       Sign::sign::bounded (system: explained; check, mc; 3 of 3 cases measured on the system; lent to the system)
 contradicted Store::record::once (system: unsupported; mc)
              claim `once` is false on 1 of 4 paths; the first: given … when Store::record(…) then …
 model: 40 statements, 31 proved, 2 true on the paths read, 1 contradicted, 3 reviewed, 3 unknown; 1 lent to the system; 12 tests asked
 ```
 
 A run on the model never moves the system's verdict, up or down, with
-one exception, case by case. A **case** of a function is a way through
+one exception, case by case (code Mitra compiled from the model needs no
+case measured: [above](#code-mitra-compiled)). A **case** of a function is a way through
 its own `if`s and `match`es. A claim the model proves lends itself to
 the system once a measured run of the system took **each** case of its
-function, giving what the model gives there. What is lent is taken by
-`assumed:path`: that the code decides as the model does is assumed,
-weighed as a link, until a review of the tie says so. So the system's
-verdict of a proved claim depends on both:
+function, giving what the model gives there. Then the claim is held twice
+over, by what the runs saw of it and by its proof (`assumed:path`: the
+code was seen to decide as the model does).
 
-| Cases measured, agreeing | Ties reviewed | System |
-|---|---|---|
-| not all | either | unsupported |
-| all | no | assumed |
-| all | yes | explained |
+| Cases measured, agreeing | System |
+|---|---|
+| none | unsupported |
+| some | explained, by those runs alone |
+| all | explained, by those runs and by the proof |
 
-The ties are the function's own and those of the functions its body
-calls: `review Sign::sign holds by "human:ana";`. A run that took a
+A claim is explained once a run of the system was seen to keep it and
+none to break it: its number says how much that is. A run that took a
 case and disagreed is a contradiction of the system, as always, and the
 case lends nothing, whatever other runs of it gave; nor does a case no
-run took.
+run took. The ties are held the same way, by the runs that agree, and
+need no review; a review that says a tie does not hold undoes what the
+runs of that function show.
 
 The model also says which tests to run on the system, after the reviews
 it asks for:
@@ -550,44 +590,55 @@ blocks).
 
 ## Strength: fragile, firm, strong
 
-A verdict says whether the evidence carries a promise. **Strength**
-says how much of it there is, and how varied. Explain gives it to each
-ensure whose verdict is explained or assumed: `assumed fragile`,
-`explained firm`, `explained strong`. Three kinds of evidence count:
+A verdict says what the evidence gives. Its **number** says how sure that
+verdict is, read through all that it rests on
+([chapter 1](1-ideas.md#trust-numbers)), and **strength** is a word for
+the number, with no rule of its own:
 
-| Kind | What gives it |
-|---|---|
-| proof | a claim in the ensure's `from` that the model proves (check, mc), or Verus on the code |
-| measure | a unit test or a fact measured on the system, through a tie; a proof alone is none |
-| scenario | the promise's own evals test, run on the system |
+| Strength | Number | For example, a claim with |
+|---|---|---|
+| fragile | up to 0.70 | a test, or a review: 0.67 |
+| firm | above 0.70 | a test and a review: 0.75; evals and a test: 0.83 |
+| strong | above 0.85 | a proof: 0.92; evals, a test and a review: 0.86 |
+
+The two limits are settings, `[numbers] firm` and `strong`. Explain gives
+a strength to each piece that is explained: `explained firm`.
+
+A promise is a chain: its link, then what is below it. So it is less sure
+than either, and one with a single reader of its link is fragile whatever
+is below.
 
 An ensure is prose, and its `from` narrows it to what can be checked:
 someone must read that the narrowing covers the sentence. That is a
 review of the ensure's link, `review Timer::counts from (twice::even,
-five) holds by "human:ann";`, and each person who writes one is a
-**voice**; the same person twice is one voice.
+five) holds by "human:ann";`. No other evidence replaces it: with no such
+review the ensure is unsupported. Each person who writes one is a
+**voice**; the same person twice is one voice, and so is an agent of one
+model, whatever its session (`agent:anthropic/opus-5.6/night` and
+`…/day`).
 
-| Strength | When |
+The routes that show a promise, its link reviewed, are:
+
+| Route | What it needs |
 |---|---|
-| fragile | one kind of evidence, or no voice read the `from` |
-| firm | two kinds and one voice |
-| strong | all three kinds and two voices |
+| its claims | every claim and promise in its `from`, each held by its own evidence: tests that saw it, reviews, a proof of the model lent to the code, Verus on the code |
+| its scenario | one evals test of its own, run on the system. On a stub, it also needs what the stub plays of the world |
 
-A kind that cannot apply (no claim to prove) leaves a promise firm at
-best. A promise that rests on a require only in words, or on another
-promise, is never stronger than it: the weakest rest caps it. An
-environment's promise gets its scenario only from a test played `live`
-or on `replay`, never on stubs: a stub is the model's own guess of the
-world.
+They share the link, so they add up below it. An environment's promise
+gets its scenario only from a test played `live` or on `replay`, never on
+stubs: a stub is the model's own guess of the world.
 
-No evals, no trust: a promise with no evals test of its own measured on
-the system is never strong, however many unit tests it has. Explain asks
-for the next piece, with the text to write ([X023](codes/X023.md)):
-first a scenario, then a review, a measure, a proof, a second voice.
-`mitra check` ends with how many promises rest on no evals at all. With
-`[explain] strength = "blocking"`, X023 is a blocking ask: `explain` and
-`asks` exit with 3 while one stands. Strength changes no verdict and no
-number.
+A promise that needs a claim of the world nothing shows, on every route,
+is `explained … 0.50, given …`: it follows, and is worth what that claim
+is. Test the claim live, and the promise rises with it.
+
+The line of a promise says its **weakest piece**, the one that more
+evidence would raise it most by. Explain asks for the next piece, with
+the text to write ([X023](codes/X023.md)): first the review of its link,
+then a scenario, a measure, a proof, a second voice. `mitra check` ends
+with how many promises rest on no evals at all. With `[explain] strength
+= "blocking"`, X023 is a blocking ask: `explain` and `asks` exit with 3
+while one stands.
 
 ## The ladder
 
@@ -630,7 +681,7 @@ someone reviews it. `mitra explain` ends with each one no review
 answers (X012), and the line to write once you have:
 
 ```text
-ask[X012]: Mitra takes that `Heater::decide::settled` gives `Heater::steady` as written, with no review: what rests on it is assumed; review the link
+ask[X012]: Mitra takes that `Heater::decide::settled` gives `Heater::steady` as written, with no review: what rests on it is unsupported; review the link
  --> Heater::steady
   = help: once reviewed, write in the store `review Heater::steady from holds by "human:<name>" at "c612c9";`
 ```

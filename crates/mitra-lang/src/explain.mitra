@@ -5,8 +5,11 @@
 subject record Explanation;
 
 subject explain {
+    // How much each piece is trusted, and the word for it.
+    require worded: trust::words;
+    require weighed: trust::routes;
     // The settings, as Rust has them: `explain::Settings`.
-    subject record Settings { rounds: integer, cases: integer, rests: integer, budget: Budget, points: integer, runs: bool, asks: integer, agree: agree::Settings, e2e_blocking: bool, strength_blocking: bool }
+    subject record Settings { rounds: integer, cases: integer, rests: integer, budget: Budget, points: integer, runs: bool, asks: integer, agree: agree::Settings, e2e_blocking: bool, strength_blocking: bool, .. }
     require in_part: simulation::known_in_part;
     require checked: check::sound;
     // What a measurement saw an opaque function give is read first.
@@ -16,8 +19,8 @@ subject explain {
     require read: reader::nothing_dropped;
     require linked: evidence::links;
 
-    fn explain_defaults() -> s: Settings {
-        Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64, runs: true, asks: 20, agree: agree::agree_defaults(), e2e_blocking: false, strength_blocking: false }
+    fn explain_defaults() -> s: Settings where {
+        fact defaults: () -> Settings { rounds: 64, cases: 1024, rests: 1024, budget: Budget { steps: 100000, depth: 1000 }, points: 64, runs: true, asks: 20, agree: agree::Settings { points: 64, splits: 4, budget: Budget { steps: 100000, depth: 1000 }, length: 3, height: 3, .. }, e2e_blocking: false, strength_blocking: false, .. };
     }
     ensure drift: "a value measured outside the range of its type is a taking against the function at that point, by its ties, and X011 says which value; a failed test there takes nothing" from (fits, drift_runs);
 
@@ -39,84 +42,68 @@ subject explain {
     ensure worlds: "what the environment gave a run is part of the point it is judged at: two worlds are two points, and a point in a world is an instance or a witness of an all, never one of its cases"
         from (worlds_runs);
     ensure only_known: "a measurement known in part is a taking only where what it knows decides; elsewhere X010 says which field" from (in_part);
-    ensure verdicts: "each proposition is explained, assumed, contradicted or unsupported, as judgement gives it from the model and the ledger; assumed names the links no one reviewed and the requires in words it rests on"
+    ensure verdicts: "each proposition is explained, assumed, contradicted or unsupported, as judgement gives it from the model and the ledger; only what the world is claimed to do is assumed, and a claim of ours that runs were seen to hold, with nothing against it or its tie, is explained"
         from (checked, fits, kernel, read, given, verdicts_runs);
     // A review can be wrong as any piece can (the user, 2026-12-23).
     ensure pieces: "a promise stands only as far as the pieces it rests on, whatever review says it holds: false when each list it is from has a piece found false, unsupported when each has a gap; what a failed promise says of its own pieces makes no other promise false"
         from (pieces_runs);
-    // The verdict rule (review semantics-in-code, row 1). A taking as
-    // the verdict reads it: evidence (a test, a review, a measurement,
-    // Mitra's checker, Verus on the code written), what only the model says, a require said in
-    // words, or an assumption no one reviewed: a link, the path a run
-    // went, that a test shows its ensure.
-    subject enum Voice { Evidence, Model, Said, Link, Path, Test }
-    // A verdict; an assumed one counts the links, requires in words,
-    // paths and tests of the rest it is assumed from. (Rust's `Verdict`
-    // lists them, where the model counts them: not tied.)
-    subject enum Verdict {
-        Explained,
-        Assumed { links: integer, requires: integer, paths: integer, tests: integer },
-        Contradicted,
-        Unsupported,
-    }
+    // The verdict rule (the user's foundations, 2026-12-24). A piece is of
+    // one of two families. A boundary speaks of what we can't change, only
+    // see again: what the world is claimed to do. It is assumed, or
+    // contradicted. Any other is ours to show: unsupported, explained, or
+    // contradicted; explained means given what it rests on.
+    //
+    // A taking as the verdict reads it: evidence (a voice and what it says:
+    // a test, a review, a checker), what is assumed of the world, what only
+    // the model says, or a link of ours no one reviewed.
+    subject enum Voice { Evidence, World, Model, Link }
+    // A verdict. (Rust's `Verdict` keeps what a contradicted one rests
+    // on: not tied.)
+    subject enum Verdict { Explained, Assumed, Contradicted, Unsupported }
 
-    // Whose voice a taking is, `in_words` when it is a require said in words.
-    fn voice(by: [~char], in_words: bool) -> v: Voice {
-        if by == "model" { if in_words { Voice::Said } else { Voice::Model } }
-        else { if by == "assumed:link" { Voice::Link }
-        else { if by == "assumed:path" { Voice::Path }
-        else { if by == "assumed:judge" { Voice::Test } else { Voice::Evidence } } } }
+    // Whose voice a taking is. A run through a caller (`assumed:path`) is
+    // a run: evidence. That a run shows a promise in words
+    // (`assumed:judge`) is a link.
+    fn voice(by: [~char]) -> v: Voice {
+        if by == "model" { Voice::Model }
+        else { if by == "assumed:link" || by == "assumed:judge" { Voice::Link }
+        else { if by == "assumed:world" { Voice::World } else { Voice::Evidence } } }
     } where {
-        fact ("machine:mitra-check", false) -> Voice::Evidence;
-        fact ("machine:verus", false) -> Voice::Evidence;
-        fact ("test:div", false) -> Voice::Evidence;
-        fact ("model", true) -> Voice::Said;
-        fact ("model", false) -> Voice::Model;
-        fact ("assumed:link", false) -> Voice::Link;
+        fact ("machine:mitra-check") -> Voice::Evidence;
+        fact ("machine:mitra-compile") -> Voice::Evidence;
+        fact ("machine:verus") -> Voice::Evidence;
+        fact ("test:div") -> Voice::Evidence;
+        fact ("assumed:path") -> Voice::Evidence;
+        fact ("model") -> Voice::Model;
+        fact ("assumed:link") -> Voice::Link;
+        fact ("assumed:world") -> Voice::World;
     }
-    fn count(rest: [Voice], v: Voice) -> n: integer {
-        rest.fold(k: 0) { x -> if x == v { k + 1 } else { k } }
-    }
-    // A rest of evidence and checks alone.
+    // A rest with nothing in it that is only our own word.
     fn evidenced(rest: [Voice]) -> e: bool {
-        count(rest, Voice::Model) + count(rest, Voice::Said) + count(rest, Voice::Link) + count(rest, Voice::Path) + count(rest, Voice::Test) == 0
+        rest.fold(own: false) { v -> own || v == Voice::Model || v == Voice::Link } == false
     }
-    // (l, s, p, t) before (m, r, q, u): fewer links, then requires, paths, tests.
-    fn fewer(a: (integer, integer, integer, integer), b: (integer, integer, integer, integer)) -> f: bool {
-        a.0 < b.0 || (a.0 == b.0 && (a.1 < b.1 || (a.1 == b.1 && (a.2 < b.2 || (a.2 == b.2 && a.3 < b.3)))))
-    }
-    // The verdict of a proposition from its rests for and against, each
-    // rest the voices of its takings.
-    fn verdict(fors: [[Voice]], againsts: [[Voice]]) -> v: Verdict {
+    // The verdict of a piece from its rests for and against, each rest the
+    // voices of its takings.
+    fn verdict(fors: [[Voice]], againsts: [[Voice]], boundary: bool) -> v: Verdict {
         if againsts.len() != 0 { Verdict::Contradicted }
-        else { if fors.fold(e: false) { r -> e || evidenced(r) } { Verdict::Explained }
-        else {
-            fors.fold(best: Verdict::Unsupported) { r ->
-                if count(r, Voice::Model) != 0 { best } else {
-                    let c = (count(r, Voice::Link), count(r, Voice::Said), count(r, Voice::Path), count(r, Voice::Test));
-                    match best {
-                        Verdict::Assumed { links, requires, paths, tests } =>
-                            if fewer(c, (links, requires, paths, tests)) { Verdict::Assumed { links: c.0, requires: c.1, paths: c.2, tests: c.3 } } else { best },
-                        Verdict::Explained => best,
-                        Verdict::Contradicted => best,
-                        Verdict::Unsupported => Verdict::Assumed { links: c.0, requires: c.1, paths: c.2, tests: c.3 },
-                    }
-                }
-            }
-        } }
+        else { if boundary { Verdict::Assumed }
+        else { if fors.fold(some: false) { r -> some || evidenced(r) } { Verdict::Explained } else { Verdict::Unsupported } } }
     } where {
-        // Voice::Evidence against always wins, even over evidence for.
+        // Evidence against always wins, even over evidence for.
         claim contradiction_wins: againsts.len() == 0 || v == Verdict::Contradicted;
-        claim nothing_known: fors.len() != 0 || againsts.len() != 0 || v == Verdict::Unsupported;
-        fact ([[Voice::Evidence]], [[Voice::Evidence]]) -> Verdict::Contradicted;
-        fact ([[Voice::Evidence, Voice::Evidence]], []) -> Verdict::Explained;
-        fact ([[Voice::Link, Voice::Evidence], [Voice::Link, Voice::Link]], []) -> Verdict::Assumed { links: 1, requires: 0, paths: 0, tests: 0 };
-        fact ([[Voice::Said, Voice::Evidence], [Voice::Link]], []) -> Verdict::Assumed { links: 0, requires: 1, paths: 0, tests: 0 };
-        fact ([[Voice::Model, Voice::Evidence]], []) -> Verdict::Unsupported;
+        claim nothing_known: fors.len() != 0 || againsts.len() != 0 || boundary || v == Verdict::Unsupported;
+        // Only a boundary is assumed, and it is never explained.
+        claim families: match v { Verdict::Assumed => boundary, Verdict::Contradicted => true, _ => !boundary };
+        fact ([[Voice::Evidence]], [[Voice::Evidence]], false) -> Verdict::Contradicted;
+        fact ([[Voice::Evidence, Voice::Evidence]], [], false) -> Verdict::Explained;
+        fact ([[Voice::World, Voice::Evidence]], [], false) -> Verdict::Explained;
+        fact ([[Voice::Link, Voice::Evidence]], [], false) -> Verdict::Unsupported;
+        fact ([[Voice::Model, Voice::Evidence]], [], false) -> Verdict::Unsupported;
+        fact ([[Voice::Evidence]], [], true) -> Verdict::Assumed;
     }
     // Shown by the tests of explain (tests/explain.rs, tests/cli.rs).
-    ensure verdict_rule: "a proposition with any rest against is contradicted; else explained when one rest holds only evidence and checks; else assumed from the rest with the fewest links no one reviewed, then requires in words, paths and tests, when one holds no leaf only the model says; else unsupported"
-        from (verdict::contradiction_wins, verdict::nothing_known, verdict_rule_runs);
+    ensure verdict_rule: "a piece with any rest against is contradicted; else a boundary is assumed; else a piece is explained when one rest holds nothing that is only our own word, what the model alone says or a link no one reviewed; else it is unsupported"
+        from (verdict::contradiction_wins, verdict::nothing_known, verdict::families, verdict_rule_runs);
 
     // How many rungs it stands on: those complete, from the first, up to
     // the first that is not.
@@ -129,27 +116,6 @@ subject explain {
         // A rung complete above one that is not counts for nothing.
         fact ([true, false, true]) -> 1;
         fact ([true, true]) -> 2;
-    }
-
-    // How firmly a promise stands, from the weakest up.
-    subject enum Strength { Fragile, Firm, Strong }
-    fn rank(s: Strength) -> r: 0..=2 {
-        match s { Strength::Fragile => 0, Strength::Firm => 1, Strength::Strong => 2 }
-    }
-    // The kinds of evidence under one `from` list, how many voices reviewed
-    // it, whether a require it holds is said in words, and the weakest
-    // promise it holds, `Strong` when it holds none.
-    fn strength_of(proof: bool, measure: bool, scenario: bool, voices: integer, in_words: bool, weakest: Strength) -> s: Strength {
-        let kinds = (if proof { 1 } else { 0 }) + (if measure { 1 } else { 0 }) + (if scenario { 1 } else { 0 });
-        let own = if kinds == 3 && 2 <= voices { Strength::Strong }
-            else { if 2 <= kinds && 1 <= voices { Strength::Firm } else { Strength::Fragile } };
-        if in_words { Strength::Fragile } else { if rank(weakest) < rank(own) { weakest } else { own } }
-    } where {
-        claim no_stronger: rank(s) <= rank(weakest);
-        claim words_fragile: !in_words || s == Strength::Fragile;
-        claim strong_needs: s != Strength::Strong || (proof && measure && scenario && 2 <= voices);
-        claim firm_needs: s == Strength::Fragile || (1 <= voices && ((proof && measure) || (proof && scenario) || (measure && scenario)));
-        claim enough: in_words || weakest != Strength::Strong || !(proof && measure && scenario && 2 <= voices) || s == Strength::Strong;
     }
 
     // What the model gives at a measured point, against what the
@@ -215,22 +181,26 @@ subject explain {
     ensure same_runs: "measurements alike, by one voice, with the same inputs, outputs and calls, are read as one, their counts added"
         from (read_once::each_read, read_once::apart, read_once::added, same_runs_runs);
     // Shown by tests/links.rs.
-    ensure leaves_taken: "what only the model says is taken true once with no weight; a rule its proof shows, and a require that names an ensure, by Mitra's checker; an ensure's link by `assumed:link` until a review answers it"
+    ensure leaves_taken: "what only the model says is taken true once with no weight; a rule its proof shows, and a require that names an ensure, by Mitra's checker; an ensure's link by `assumed:link` until a review answers it, and what the world is claimed to do by `assumed:world`"
         from (leaves_taken_runs);
     // Shown by tests/model_column.rs (the user's A to I, 2026-12-05, and
     // their go on finding 45 Y5, 2026-12-23).
     ensure model_column: "what Mitra's runs on the model say is kept in a column of its own, where a proof counts by itself, with no run of the system and no review; a test or a review beside a proof never hides it, and tests alone prove nothing"
         from (model_column_runs);
-    ensure lent: "a proof in the model counts for the system only once measured runs that agree with the model took each of its cases: assumed then, and explained once the ties of the function and of what it calls are reviewed; until then the model asks for the tests that are missing"
+    ensure lent: "a proof in the model counts for code someone wrote only once measured runs that agree with the model took each of its cases; until then the model asks for the tests that are missing"
         from (lent_runs);
+    // Shown by tests/compiled.rs (the user's choice, 2026-12-25): evidence
+    // of the tie of that code, by a voice of its own, the tie as any other.
+    ensure compiled: "code Mitra compiled from the body the model gives does what that body does, by the word of Mitra's compiler, the same word for all it compiled: so a proof in the model counts for that code with no test, once all it calls is compiled too or keeps its own claims; code edited since, or whose body changed in the model, is no longer what it compiled, and is said"
+        from (compiled_runs);
     // Shown by tests/end_to_end.rs and tests/cli.rs (the user's A to E, 2026-12-06).
     ensure end_to_end: "a test of an evals block runs on the system when a test of the code tied to it measured each call of its whens in its world, its thens read on what the system gave, or printed its own rows; each test no such run took is asked for, first of all, and blocks when the project says so"
         from (end_to_end_runs);
     ensure ladder: "explain ends with how far the evidence climbs, rung by rung, each counted only once those below are complete: clean, tested, consistent, cases, reviewed, strong"
         from (stands::nothing_below, stands::to_the_top, ladder_runs);
-    // Shown by tests/strength.rs (settled with the user, 2026-12-22).
-    ensure strength: "a promise explained or assumed is fragile, firm or strong by the kinds of evidence under it (proof, measure, its own scenario run on the system) and the distinct voices that reviewed its from, never stronger than what it rests on; X023 says what would make it stronger, and a promise with no evals of its own measured on the system is never strong"
-        from (strength_of::no_stronger, strength_of::words_fragile, strength_of::strong_needs, strength_of::firm_needs, strength_of::enough, strength_runs);
+    // Shown by tests/strength.rs (the user's choice, 2026-12-24).
+    ensure strength: "an explained piece is fragile, firm or strong by its number alone, each word a range of it the settings give; the line of a promise names the piece under it that evidence would raise it most by, or the first of those it needs shown together, and X023 says what one short of strong lacks"
+        from (worded, strength_runs);
     // Shown by tests/cli.rs.
     ensure all_asks: "`mitra asks` lists every ask explain makes, by kind, none left out"
         from (all_asks_runs);

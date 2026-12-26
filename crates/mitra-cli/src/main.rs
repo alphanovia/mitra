@@ -36,7 +36,7 @@ use mitra_lang::blame::{self, Suspect};
 use mitra_lang::catalogue::{Error, Finding, R004, R005};
 use mitra_lang::check::check;
 use mitra_lang::evidence;
-use mitra_lang::explain::{self, Explanation, Source, Verdict, LINK, MODEL, PATH, SHOWS};
+use mitra_lang::explain::{self, Explanation, Source, Verdict, LINK, MODEL, PATH, SHOWS, WORLD};
 use mitra_lang::judgement::Taking;
 use mitra_lang::model::Model;
 use mitra_lang::numbers::Numbers;
@@ -63,6 +63,7 @@ macro_rules! out {
 }
 
 mod bodies;
+mod compiled;
 mod crates;
 mod diff;
 mod json;
@@ -1050,6 +1051,13 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     }
     ledger.rulings.extend(proofs.rulings);
     reader_findings.splice(0..0, proofs.findings);
+    // What Mitra compiled, as it wrote it: its compiler's word.
+    let compiled = compiled::read(&crates, &model, &ties, &place);
+    for line in &compiled.lines {
+        out!("{line}\n");
+    }
+    ledger.compiled = compiled.ties;
+    reader_findings.splice(0..0, compiled.findings);
     if let Some((name, text)) = store {
         reader_findings.extend(mitra_rust_reader::checked::unseen(&mut ledger, name, text));
     }
@@ -1343,7 +1351,7 @@ fn check_out(model: &Model, settings: &agree::Settings, dangling: &[Error], json
     // design, 2026-12-22): no finding, no exit code.
     let (none, all) = mitra_lang::strength::without_evals(model);
     if none > 0 {
-        out!("{none} of {all} promises rest on no evals, so none of them can be strong: `mitra asks` writes a first scenario for each");
+        out!("{none} of {all} promises rest on no evals of their own: `mitra asks` writes a first scenario for each");
     }
     if let Some((file, name)) = json {
         write_json(file, &json::check(name, agreed.len(), holds, open, dangling, &findings))?;
@@ -1355,8 +1363,7 @@ fn check_out(model: &Model, settings: &agree::Settings, dangling: &[Error], json
 }
 
 /// What a set of takings rests on, for a person: counts for the
-/// ledger's, voices, and how many only the model says (a link no one
-/// reviewed among them).
+/// ledger's, voices, and how many only the model says.
 fn rest_summary(rest: Option<&std::collections::BTreeSet<Taking>>) -> (u64, Vec<String>, usize) {
     let Some(rest) = rest else {
         return (0, vec![], 0);
@@ -1364,13 +1371,13 @@ fn rest_summary(rest: Option<&std::collections::BTreeSet<Taking>>) -> (u64, Vec<
     let mut voices: Vec<String> = Vec::new();
     let (mut runs, mut assumed) = (0, 0);
     for t in rest {
-        if t.by == MODEL || t.by == LINK {
+        if t.by == MODEL {
             assumed += 1;
             continue;
         }
-        // Said on its own: a way the code went, as the model reads it,
-        // and a run assumed to show the ensure it judged.
-        if t.by == PATH || t.by == SHOWS {
+        // Said on their own: a way the code went, as the model reads it,
+        // what is assumed of the world, and the links no one reviewed.
+        if [PATH, WORLD, LINK, SHOWS].contains(&t.by.as_str()) {
             continue;
         }
         runs += t.count;
@@ -1384,18 +1391,17 @@ fn rest_summary(rest: Option<&std::collections::BTreeSet<Taking>>) -> (u64, Vec<
 /// Question 2.
 fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
     let (mut explained, mut contradicted, mut unsupported) = (0, 0, 0);
-    let (mut assumed_n, mut waiting) = (0, 0);
+    let mut assumed_n = 0;
+    // What is assumed of the world, and how many promises stand on it.
+    let mut world: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for v in &e.verdicts {
         let word = match &v.verdict {
             Verdict::Explained => {
                 explained += 1;
                 "explained"
             }
-            Verdict::Assumed { links, tests, .. } => {
+            Verdict::Assumed => {
                 assumed_n += 1;
-                if !links.is_empty() || !tests.is_empty() {
-                    waiting += 1;
-                }
                 "assumed"
             }
             Verdict::Contradicted { .. } => {
@@ -1410,10 +1416,29 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
         let b = n.prop(&v.prop);
         let (r_for, r_against) = n.strongest_rests(&v.prop);
         let (runs, mut voices, assumed) = rest_summary(r_for);
+        // A piece shown more than one way: the other evidence that says it.
+        if v.verdict == Verdict::Explained {
+            for t in e.sources.keys().filter(|t| t.value && t.prop == v.prop) {
+                if ![MODEL, PATH, WORLD, LINK, SHOWS].contains(&t.by.as_str()) && !voices.contains(&t.by) {
+                    voices.push(t.by.clone());
+                }
+            }
+            // Each kind once before any twice: a proof, a review, a test.
+            let kind = |v: &str| v.split(':').next().unwrap_or_default().to_string();
+            let mut met: std::collections::BTreeMap<String, usize> = Default::default();
+            let mut ranked: Vec<(usize, String)> = vec![];
+            for v in voices {
+                let n = met.entry(kind(&v)).or_default();
+                ranked.push((*n, v));
+                *n += 1;
+            }
+            ranked.sort_by_key(|(n, _)| *n);
+            voices = ranked.into_iter().map(|(_, v)| v).collect();
+        }
         let (against, _, _) = rest_summary(r_against);
-        if voices.len() > 3 {
-            let more = voices.len() - 3;
-            voices.truncate(3);
+        if voices.len() > 4 {
+            let more = voices.len() - 4;
+            voices.truncate(4);
             voices.push(format!("{more} more"));
         }
         let mut said = vec![format!("{runs} for"), format!("{against} against")];
@@ -1427,63 +1452,25 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
             .count();
         let ways_said = match ways {
             0 => None,
-            1 => Some("assuming 1 way the code went as the model reads it".to_string()),
-            n => Some(format!(
-                "assuming {n} ways the code went as the model reads it"
-            )),
+            1 => Some("1 way the code went, as the model reads it".to_string()),
+            n => Some(format!("{n} ways the code went, as the model reads it")),
         };
-        // A run that judged an ensure, no one reviewed (finding 1).
-        let tests = [r_for, r_against]
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|t| t.by == SHOWS)
-            .count();
-        let tests_said = match tests {
-            0 => None,
-            1 => Some("assuming 1 run shows the promise it judged".to_string()),
-            n => Some(format!("assuming {n} runs show the promise they judged")),
-        };
-        match &v.verdict {
-            // What it assumes, and what a review would lift.
-            Verdict::Assumed {
-                links,
-                requires,
-                paths,
-                ..
-            } => {
-                let many = |n: usize, one: &str, more: &str| match n {
-                    1 => format!("1 {one}"),
-                    _ => format!("{n} {more}"),
-                };
-                let mut what = Vec::new();
-                if !links.is_empty() {
-                    let n = many(links.len(), "link", "links");
-                    what.push(format!("{n} to review"));
-                }
-                if !requires.is_empty() {
-                    let n = many(requires.len(), "require", "requires");
-                    what.push(format!("{n} the world gives"));
-                }
-                if !paths.is_empty() && what.is_empty() {
-                    said.extend(ways_said.clone());
-                } else if !what.is_empty() {
-                    said.push(format!("assuming {}", what.join(" and ")));
-                    if !paths.is_empty() {
-                        said.extend(ways_said.clone());
-                    }
-                }
-                said.extend(tests_said.clone());
-            }
-            _ if ways > 0 || tests > 0 => {
-                said.extend(ways_said.clone());
-                said.extend(tests_said.clone());
-                if assumed > 0 {
-                    said.push(format!("{assumed} only the model says"));
-                }
-            }
-            _ if assumed > 0 => said.push(format!("{assumed} only the model says")),
-            _ => {}
+        said.extend(ways_said);
+        if assumed > 0 && v.verdict != Verdict::Explained {
+            said.push(format!("{assumed} only the model says"));
+        }
+        // What a review would lift.
+        match e.waiting.get(&v.prop).map_or(0, Vec::len) {
+            0 => {}
+            1 => said.push("1 link to review".to_string()),
+            k => said.push(format!("{k} links to review")),
+        }
+        // What it is explained given.
+        let given = e.trust.assumes(&v.prop);
+        match given.as_slice() {
+            [] => {}
+            [one] => said.push(format!("given `{one}`")),
+            more => said.push(format!("given {} claims of the world", more.len())),
         }
         // Proved, and still not shown of the system: the two are apart.
         let proved = |c: &mitra_lang::columns::Column| {
@@ -1503,17 +1490,20 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
         let strength = e.strengths.iter().find(|s| v.prop == mitra_lang::judgement::Prop::Named(s.at.to_string()));
         let word = match strength {
             Some(s) => {
+                for w in given {
+                    *world.entry(w).or_default() += 1;
+                }
                 if let Some(first) = s.missing().first() {
                     said.push(format!("{}: {first}", s.strength));
                 }
                 format!("{word} {}", s.strength)
             }
-            None => word.to_string(),
+            None => n.strength(&v.prop, &v.verdict).map_or(word.to_string(), |s| format!("{word} {s}")),
         };
         out!(
             "{word:<12} {} {:.2} (b {:.2}, d {:.2}, u {:.2}: {})",
             print::print_prop(&v.prop),
-            b.expected(),
+            n.confidence(&v.prop, &v.verdict),
             b.b,
             b.d,
             b.u,
@@ -1521,6 +1511,18 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
         );
     }
     out!();
+    if !world.is_empty() {
+        out!("the world: what promises stand on, the least shown first");
+        let mut world: Vec<(f64, usize, &str)> = world
+            .into_iter()
+            .map(|(name, k)| (n.prop(&mitra_lang::judgement::Prop::Named(name.to_string())).expected(), k, name))
+            .collect();
+        world.sort_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)).then(a.2.cmp(b.2)));
+        for (number, k, name) in world {
+            out!("  `{name}` {number:.2}, under {k} promise{}", if k == 1 { "" } else { "s" });
+        }
+        out!();
+    }
     findings_out(&e.findings);
     for h in &e.hints {
         out!("{h}\n");
@@ -1534,8 +1536,9 @@ fn explain_out(e: &Explanation, n: &Numbers, read: usize, ignored: usize) {
         k => format!("; {}", explain::ignored(k)),
     };
     out!(
-        "explain: {} propositions, {explained} explained, {assumed_n} assumed ({waiting} waiting on a review), {contradicted} contradicted, {unsupported} unsupported; {} findings, {} hints, {} reviews asked{ignored}",
+        "explain: {} propositions, {explained} explained, {assumed_n} assumed, {contradicted} contradicted, {unsupported} unsupported ({} waiting on a review); {} findings, {} hints, {} reviews asked{ignored}",
         e.verdicts.len(),
+        e.waiting.len(),
         // Of explain and of reading the code and the report, both
         // printed above (finding 58 B).
         e.findings.len() + read,
@@ -1559,14 +1562,14 @@ fn model_out(e: &Explanation) {
         .map(|v| {
             let word = match v.verdict {
                 Verdict::Explained => "explained",
-                Verdict::Assumed { .. } => "assumed",
+                Verdict::Assumed => "assumed",
                 Verdict::Contradicted { .. } => "contradicted",
                 Verdict::Unsupported => "unsupported",
             };
             (print::print_prop(&v.prop), word)
         })
         .collect();
-    let (mut proved, mut read, mut broken, mut reviewed, mut unknown, mut lent) = (0, 0, 0, 0, 0, 0);
+    let (mut proved, mut read, mut broken, mut reviewed, mut unknown, mut lent, mut compiled) = (0, 0, 0, 0, 0, 0, 0);
     out!("model column: what Mitra's runs on the model say, apart from the system");
     for c in &side.columns {
         let (word, why) = match &c.said {
@@ -1603,6 +1606,10 @@ fn model_out(e: &Explanation) {
             lent += 1;
             said.push("lent to the system".to_string());
         }
+        if c.compiled {
+            compiled += 1;
+            said.push("its code compiled".to_string());
+        }
         let at = c.at.to_string();
         let sys = system.get(&at).copied().unwrap_or("-");
         out!("{word:<12} {at} (system: {sys}; {})", said.join("; "));
@@ -1623,8 +1630,12 @@ fn model_out(e: &Explanation) {
         out!("{a}\n");
     }
     out!(
-        "model: {} statements, {proved} proved, {read} true on the paths read, {broken} contradicted, {reviewed} reviewed, {unknown} unknown; {lent} lent to the system; {} tests asked{}",
+        "model: {} statements, {proved} proved, {read} true on the paths read, {broken} contradicted, {reviewed} reviewed, {unknown} unknown; {lent} lent to the system{}; {} tests asked{}",
         side.columns.len(),
+        match compiled {
+            0 => String::new(),
+            n => format!(", {n} of compiled code"),
+        },
         side.asks.len(),
         match side.asks.len().saturating_sub(side.shown) {
             0 => String::new(),
@@ -1731,7 +1742,9 @@ fn suspect_text(ledger: &evidence::Ledger, e: &Explanation, s: &Suspect) -> Stri
                 Some(Source::Model) | None => "only the model says it",
                 Some(Source::Proof) => "a proof the checker took",
                 Some(Source::Prover(_)) => "Verus proved it on the code written, for every input",
+                Some(Source::Compiler(_)) => "Mitra compiled this code from the body the model gives",
                 Some(Source::Named) => "a require naming an ensure, the checker took",
+                Some(Source::World) => "assumed of the world",
                 Some(Source::Link) => "a link no one reviewed, taken as written",
                 Some(Source::Path(_)) => {
                     "read where the model's run called it: the code assumed to go that way"
@@ -2418,6 +2431,11 @@ fn emit_out(
             emitted.bodies.iter().filter(|b| !b.facts.is_empty()).count(),
             shown().count() - claims
         );
+    }
+    // Every function written, and its tests passed: what Mitra compiled is
+    // its word that the code does what the body does.
+    if done.pending + done.failed == 0 && done.faults.is_empty() && done.cargo.is_empty() {
+        compiled::keep(dir, pinned, &emitted)?;
     }
     // Every function written: Verus proves the claims it was given, on
     // the Rust written. One it does not prove is said, and is no reason to

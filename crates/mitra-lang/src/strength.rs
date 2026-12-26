@@ -1,33 +1,22 @@
-//! Strength (the user's design, 2026-12-22): how firmly a promise stands,
-//! beside its verdict. The verdict says whether the evidence holds the
-//! promise; the strength says how varied that evidence is.
+//! Strength: a word for a promise's number (the user's choice,
+//! 2026-12-24): fragile, firm above `[numbers] firm`, strong above
+//! `[numbers] strong`. It has no rule of its own: the number is the
+//! calculus' (`src/trust.rs`).
 //!
-//! Three kinds of evidence count:
+//! Beside it, what evidence there is under the promise, of three kinds,
+//! for the ask that says how to make it stronger (X023):
 //!
 //! - **proof**: a claim or rule the promise rests on (`from`) that the
 //!   model proves (the model column says `proved`), or that Verus proves
 //!   on the Rust Mitra wrote;
 //! - **measure**: a claim or rule it rests on that the system's
-//!   measurements hold (unit tests, facts measured through ties): its
-//!   own verdict is explained or assumed, and not by proofs alone;
+//!   measurements hold;
 //! - **scenario**: a test of an `evals` block it rests on, measured
 //!   right on the system. For a promise of an environment, only a test
 //!   that plays that environment live or on replays counts: a stub says
-//!   what the world answers, not that it answers so.
+//!   what the world answers, not that it answers so;
 //!
-//! The `from` of a promise narrows its sentence to what Mitra reads; a
-//! review of that link (`review E from (…) holds by …`) says the
-//! narrowing covers the sentence. Each distinct voice counts once.
-//!
-//! - **fragile**: one kind at most, or the narrowing reviewed by no one;
-//! - **firm**: two kinds, and one voice;
-//! - **strong**: all three kinds, and two voices.
-//!
-//! A kind that cannot apply leaves the promise firm: nothing waives it.
-//! A promise is never stronger than the weakest require or ensure it
-//! rests on; a require said in words leaves it fragile. The kinds of
-//! proof and measure of what it rests on count for it; a scenario
-//! counts only when it is its own.
+//! and the voices that reviewed its link.
 
 use crate::evidence::Ledger;
 use crate::explain::{Source, Verdict, Verdicted};
@@ -82,11 +71,11 @@ pub struct Strengthened {
     pub voices: Vec<String>,
     /// The `from` list it was read from: the one that gives it the most.
     pub from: Vec<Path>,
-    /// What it rests on that is weaker than it would be on its own: the
-    /// require or ensure, and how strong that is.
-    pub limited: Option<(Path, Strength)>,
-    /// Requires said in words it rests on: they leave it fragile.
-    pub words: Vec<Path>,
+    /// Its number, which the word names.
+    pub number: f64,
+    /// The statement under it that evidence would raise it most by, and
+    /// that statement's number.
+    pub weakest: Option<(String, f64)>,
     /// The functions its claims are of, first first: where a first
     /// scenario comes from.
     pub functions: Vec<Path>,
@@ -96,6 +85,9 @@ impl Strengthened {
     /// What it lacks to be strong, the next piece first, each said.
     pub fn missing(&self) -> Vec<String> {
         let mut out = vec![];
+        if let Some((name, number)) = &self.weakest {
+            out.push(format!("its weakest piece is {}, {number:.2}", said(name)));
+        }
         if !self.kinds.contains(&Kind::Scenario) {
             out.push("no evals of its own measured on the system".to_string());
         }
@@ -109,15 +101,18 @@ impl Strengthened {
             out.push("nothing it rests on is proved".to_string());
         }
         if self.voices.len() == 1 {
-            out.push(format!("one voice reviewed its `from` ({}): strong takes two", self.voices[0]));
-        }
-        for w in &self.words {
-            out.push(format!("it rests on `{w}`, said in words"));
-        }
-        if let Some((at, s)) = &self.limited {
-            out.push(format!("it rests on `{at}`, which is {s}"));
+            out.push(format!("one voice reviewed its `from` ({}), and no other", self.voices[0]));
         }
         out
+    }
+}
+
+/// A statement's name on a line: a path in quotes, words as they are.
+fn said(name: &str) -> String {
+    match name.rsplit_once(' ') {
+        None => format!("`{name}`"),
+        Some((words, path)) if path.contains("::") => format!("{words} `{path}`"),
+        Some(_) => name.to_string(),
     }
 }
 
@@ -128,8 +123,8 @@ pub(crate) struct Judged<'a> {
     pub(crate) sources: &'a BTreeMap<Taking, Source>,
 }
 
-/// The strength of every promise the verdicts find explained or assumed,
-/// in the order of the model.
+/// The strength of every promise that stands, in the order of the model.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn strengths(
     model: &Model,
     index: &Index,
@@ -137,7 +132,10 @@ pub(crate) fn strengths(
     refused: &BTreeSet<Path>,
     judged: &Judged,
     proved: &BTreeSet<Path>,
+    trust: &crate::trust::Trust,
+    numbers: &crate::numbers::Settings,
 ) -> Vec<Strengthened> {
+    let mut weighed = trust.weighed(numbers);
     let held: BTreeMap<Prop, &Verdict> = judged.verdicts.iter().map(|v| (v.prop.clone(), &v.verdict)).collect();
     let mut on = On {
         model,
@@ -153,12 +151,14 @@ pub(crate) fn strengths(
     };
     let mut out = vec![];
     for at in promises(model, index) {
-        let standing = matches!(
-            on.held.get(&Prop::Named(at.to_string())),
-            Some(Verdict::Explained | Verdict::Assumed { .. })
-        );
-        if standing {
-            out.push(on.of(&at));
+        if on.stands(&at) {
+            let prop = Prop::Named(at.to_string());
+            let mut s = on.of(&at);
+            let b = weighed.belief(&prop).unwrap_or(0.0);
+            s.number = b + numbers.base_rate * (1.0 - b);
+            s.strength = numbers.word(s.number);
+            s.weakest = weighed.weakest(&prop);
+            out.push(s);
         }
     }
     out
@@ -294,7 +294,7 @@ impl On<'_, '_> {
     fn stands(&self, at: &Path) -> bool {
         matches!(
             self.held.get(&Prop::Named(at.to_string())),
-            Some(Verdict::Explained | Verdict::Assumed { .. })
+            Some(Verdict::Explained | Verdict::Assumed)
         )
     }
 
@@ -371,8 +371,8 @@ impl On<'_, '_> {
             kinds: BTreeSet::new(),
             voices: vec![],
             from,
-            limited: None,
-            words: vec![],
+            number: 0.0,
+            weakest: None,
             functions: vec![],
         };
         if !self.open.insert(at.clone()) {
@@ -386,7 +386,7 @@ impl On<'_, '_> {
         let mut best = fragile(vec![]);
         for list in &lists {
             let s = self.list(at, &part, list);
-            if (s.strength, s.kinds.len(), s.voices.len()) > (best.strength, best.kinds.len(), best.voices.len())
+            if (s.kinds.len(), s.voices.len()) > (best.kinds.len(), best.voices.len())
                 || best.from.is_empty()
             {
                 best = s;
@@ -400,13 +400,6 @@ impl On<'_, '_> {
     /// The strength `at` gets from one of its lists.
     fn list(&mut self, at: &Path, part: &str, list: &[Path]) -> Strengthened {
         let mut kinds = BTreeSet::new();
-        let mut limited: Option<(Path, Strength)> = None;
-        let mut words = vec![];
-        let weakest = |p: &Path, s: Strength, limited: &mut Option<(Path, Strength)>| {
-            if limited.as_ref().is_none_or(|(_, w)| s < *w) {
-                *limited = Some((p.clone(), s));
-            }
-        };
         for p in list {
             match self.index.items.get(p) {
                 Some(Item::Test) => {
@@ -423,43 +416,28 @@ impl On<'_, '_> {
                     }
                 }
                 Some(Item::Require(r)) => match &r.from {
-                    crate::model::Source::Prose(_) => words.push(p.clone()),
+                    crate::model::Source::Prose(_) => {}
                     crate::model::Source::Ensure(e) => {
                         let inner = self.of(e);
                         kinds.extend(inner.kinds.iter().filter(|k| **k != Kind::Scenario));
-                        weakest(p, inner.strength, &mut limited);
                     }
                 },
                 Some(Item::Ensure(_)) => {
                     let inner = self.of(p);
                     kinds.extend(inner.kinds.iter().filter(|k| **k != Kind::Scenario));
-                    weakest(p, inner.strength, &mut limited);
                 }
                 _ => {}
             }
         }
         let voices = self.voices(at, list);
-        let own = match (kinds.len(), voices.len()) {
-            (3, v) if v >= 2 => Strength::Strong,
-            (k, v) if k >= 2 && v >= 1 => Strength::Firm,
-            _ => Strength::Fragile,
-        };
-        let mut strength = own;
-        if !words.is_empty() {
-            strength = Strength::Fragile;
-        }
-        let limited = limited.filter(|(_, s)| *s < Strength::Strong);
-        if let Some((_, s)) = &limited {
-            strength = strength.min(*s);
-        }
         Strengthened {
             at: at.clone(),
-            strength,
+            strength: Strength::Fragile,
             kinds,
             voices,
             from: list.to_vec(),
-            limited,
-            words,
+            number: 0.0,
+            weakest: None,
             functions: functions_of(self.index, list),
         }
     }

@@ -39,7 +39,7 @@ fn tests_tally_and_diffs_are_read_as_the_factory_reads_them() {
     assert_eq!((t.run, t.failed), (4, 1));
     assert_eq!(tests_of(false, "").failed, 1);
     let y =
-        tally_of("explained x\nexplain: 8 propositions, 1 explained, 2 assumed (1 waiting on a review), 3 contradicted, 2 unsupported; 0 findings\n").unwrap();
+        tally_of("explained x\nexplain: 8 propositions, 1 explained, 2 assumed, 3 contradicted, 2 unsupported (1 waiting on a review); 0 findings\n").unwrap();
     assert_eq!((y.explained, y.assumed, y.contradicted, y.unsupported), (1, 2, 3, 2));
     let a = "--- a/model/m.mitra\n+++ b/model/m.mitra\n@@ -1 +1 @@\n-claim x: a;\n+claim x: b;\n";
     let b = "diff --git old/m.mitra new/m.mitra\n--- old/m.mitra\n+++ new/m.mitra\n@@ -3 +3 @@\n+claim x: b;\n-claim x: a;\n";

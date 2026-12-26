@@ -1,12 +1,13 @@
-//! Strength (the user's design, 2026-12-22, `src/strength.rs`): beside
-//! its verdict, how firmly a promise stands. Three kinds of evidence
-//! (proof, measure, scenario) and the voices that reviewed its `from`:
-//! fragile, firm, strong. Never stronger than what it rests on. X023
-//! says what would make it stronger, the next piece first.
+//! Strength (the user's design, 2026-12-24, `src/strength.rs`): beside
+//! its verdict, how firmly a promise stands: fragile, firm or strong, a
+//! word for its number (`src/trust.rs`). Three kinds of evidence (proof,
+//! measure, scenario) and the voices that reviewed its `from` raise it.
+//! X023 says what would make it stronger, the next piece first.
 
 use mitra_lang::check::check;
 use mitra_lang::evidence::Ledger;
-use mitra_lang::explain::{explain, Ladder, Settings};
+use mitra_lang::explain::{explain, Ladder, Settings, Verdict};
+use mitra_lang::judgement::Prop;
 use mitra_lang::model::{Model, Path};
 use mitra_lang::parse::parse;
 use mitra_lang::strength::{Kind, Strength, Strengthened};
@@ -92,26 +93,36 @@ const COUNTS: [&str; 2] = ["Timer::twice::even", "Timer::five"];
 #[test]
 fn proof_measure_scenario_and_two_voices_make_a_promise_strong() {
     let m = model(TIMER);
-    // Measured, its tests run, no one reviewed its `from`: fragile.
+    // Measured, its tests run, no one reviewed its `from`: it does not
+    // stand, and that review is what it waits for.
     let e = explain(&m, &ledger_of(&m, vec![doubled(2), ran("five", true)], vec![]), &Settings::default());
-    let s = of(&e, "Timer::counts");
-    assert_eq!(s.kinds, [Kind::Proof, Kind::Measure, Kind::Scenario].into_iter().collect(), "{s:?}");
-    assert_eq!(s.strength, Strength::Fragile);
+    assert!(e.strengths.iter().all(|s| s.at != path("Timer::counts")));
+    assert_eq!(e.waiting.values().filter(|links| links.len() == 1).count(), e.waiting.len(), "{:?}", e.waiting);
     assert!(x023(&e, "Timer::counts").unwrap().contains(
         "= help: once you read that its `from` covers its sentence, write in the store `review Timer::counts from (Timer::twice::even, Timer::five) holds by \"human:<name>\" at \""
     ));
-    // One voice: firm, and the next piece is a second voice.
+    // One voice: fragile, and the next piece is a second voice.
     let one = vec![reviewed("Timer::counts", &COUNTS, "human:ann")];
     let e = explain(&m, &ledger_of(&m, vec![doubled(2), ran("five", true)], one.clone()), &Settings::default());
-    assert_eq!(of(&e, "Timer::counts").strength, Strength::Firm);
+    let s = of(&e, "Timer::counts");
+    assert_eq!(s.kinds, [Kind::Proof, Kind::Measure, Kind::Scenario].into_iter().collect(), "{s:?}");
+    assert_eq!(s.strength, Strength::Fragile);
     assert!(x023(&e, "Timer::counts").unwrap().contains("a second voice reads its `from`"));
     // The same voice twice is one voice.
     let twice = vec![one[0].clone(), one[0].clone()];
     let e = explain(&m, &ledger_of(&m, vec![doubled(2), ran("five", true)], twice), &Settings::default());
     assert_eq!(of(&e, "Timer::counts").voices, ["human:ann"]);
-    // Two voices: strong, and nothing is asked.
+    // Two voices: surer, and what still holds it back is its link.
     let two = vec![one[0].clone(), reviewed("Timer::counts", &COUNTS, "human:bo")];
     let e = explain(&m, &ledger_of(&m, vec![doubled(2), ran("five", true)], two.clone()), &Settings::default());
+    assert!(of(&e, "Timer::counts").number > s.number);
+    assert!(x023(&e, "Timer::counts").unwrap().contains("another voice reads its `from`"));
+    // Where the project trusts its readers and its evals more: strong, and
+    // nothing is asked.
+    let mut trusting = Settings::default();
+    trusting.numbers.weights.review = 20.0;
+    trusting.numbers.weights.eval = 10.0;
+    let e = explain(&m, &ledger_of(&m, vec![doubled(2), ran("five", true)], two.clone()), &trusting);
     assert_eq!(of(&e, "Timer::counts").strength, Strength::Strong);
     assert_eq!(x023(&e, "Timer::counts"), None);
     // Its test not run on the system: `five` does not stand, so neither
@@ -130,39 +141,42 @@ fn proof_measure_scenario_and_two_voices_make_a_promise_strong() {
 /// on replays: a stub says what the world answers, not that it does.
 #[test]
 fn an_environment_promise_needs_its_world_played_for_real() {
+    let read = reviewed("Clock::ticks", &["Clock::read"], "human:ann");
     let m = model(TIMER);
-    let e = explain(&m, &ledger_of(&m, vec![ran("read", true)], vec![]), &Settings::default());
+    let e = explain(&m, &ledger_of(&m, vec![ran("read", true)], vec![read.clone()]), &Settings::default());
     let s = of(&e, "Clock::ticks");
     assert!(!s.kinds.contains(&Kind::Scenario), "{s:?}");
     assert!(x023(&e, "Clock::ticks").unwrap().contains("play `Clock` live or on replays in the evals of `read` (`live Clock;`)"));
     let live = TIMER.replace("stub Clock;", "live Clock;");
     let m = model(&live);
-    let e = explain(&m, &ledger_of(&m, vec![ran("read", true)], vec![]), &Settings::default());
+    let e = explain(&m, &ledger_of(&m, vec![ran("read", true)], vec![read]), &Settings::default());
     assert!(of(&e, "Clock::ticks").kinds.contains(&Kind::Scenario));
 }
 
-/// Never stronger than what it rests on: an ensure a require names caps
-/// it, and a require said in words leaves it fragile; the line says so.
+/// Its number is the chance that one of its routes is good: a promise
+/// can be stronger than a piece only one of its routes needs, and not
+/// than what all of them need, its link.
 #[test]
-fn a_promise_is_never_stronger_than_what_it_rests_on() {
+fn a_promise_is_as_weak_as_what_all_its_routes_need() {
     let m = model(TIMER);
-    let reviews = vec![
-        reviewed("Timer::lasts", &["Timer::clock", "Timer::five"], "human:ann"),
-        reviewed("Timer::wakes", &["Timer::steady", "Timer::twice::even", "Timer::five"], "human:ann"),
-        reviewed("Timer::wakes", &["Timer::steady", "Timer::twice::even", "Timer::five"], "human:bo"),
-        reviewed("Clock::ticks", &["Clock::read"], "human:ann"),
-    ];
-    let e = explain(&m, &ledger_of(&m, vec![doubled(2), ran("five", true), ran("read", true)], reviews), &Settings::default());
-    // `ticks` is fragile (a stub plays its world), so `lasts` is too.
-    let lasts = of(&e, "Timer::lasts");
-    assert_eq!(lasts.strength, Strength::Fragile, "{lasts:?}");
-    assert_eq!(lasts.limited, Some((path("Timer::clock"), Strength::Fragile)));
-    assert!(lasts.missing().contains(&"it rests on `Timer::clock`, which is fragile".to_string()), "{:?}", lasts.missing());
-    // `wakes` has every kind and two voices, but rests on words.
-    let wakes = of(&e, "Timer::wakes");
-    assert_eq!(wakes.kinds.len(), 3, "{wakes:?}");
-    assert_eq!(wakes.strength, Strength::Fragile);
-    assert_eq!(wakes.missing(), ["it rests on `Timer::steady`, said in words"]);
+    let runs = || vec![doubled(2), ran("five", true), ran("read", true)];
+    let wakes = ["Timer::steady", "Timer::twice::even", "Timer::five"];
+    let one = vec![reviewed("Timer::wakes", &wakes, "human:ann")];
+    let e = explain(&m, &ledger_of(&m, runs(), one.clone()), &Settings::default());
+    // `steady` is only assumed: nothing holds that route. The other, the
+    // test `five`, does not need it.
+    let first = of(&e, "Timer::wakes");
+    assert_eq!(first.strength, Strength::Fragile, "{first:?}");
+    let steady = Prop::Named("Timer::steady".to_string());
+    assert_eq!(e.verdicts.iter().find(|v| v.prop == steady).map(|v| &v.verdict), Some(&Verdict::Assumed), "{:?}", e.verdicts);
+    let settings = mitra_lang::numbers::Settings::default();
+    let belief = e.trust.weighed(&settings).belief(&steady).unwrap_or(0.0);
+    assert!(first.number > settings.base_rate * (1.0 - belief) + belief, "{first:?}");
+    // The link is what each route needs: a second voice raises it.
+    let two = vec![one[0].clone(), reviewed("Timer::wakes", &wakes, "human:bo")];
+    let e = explain(&m, &ledger_of(&m, runs(), two), &Settings::default());
+    let second = of(&e, "Timer::wakes");
+    assert!(second.number > first.number, "{second:?}");
 }
 
 /// A promise with no evals in its `from`: X023 writes a first scenario
@@ -174,7 +188,11 @@ fn a_promise_with_no_evals_is_given_a_first_scenario() {
     let m = model(&text);
     let e = explain(&m, &ledger_of(&m, vec![doubled(2)], vec![]), &Settings::default());
     let ask = x023(&e, "Timer::counts").unwrap();
-    assert!(ask.starts_with("ask[X023]: the promise `Timer::counts` is fragile: no evals of its own measured on the system; no one reviewed that its `from` covers its sentence"), "{ask}");
+    assert!(ask.starts_with("ask[X023]: the promise `Timer::counts` is unsupported: no one reviewed that its `from` covers its sentence\n"), "{ask}");
+    let e = explain(&m, &ledger_of(&m, vec![doubled(2)], vec![reviewed("Timer::counts", &["Timer::twice::even"], "human:ann")]), &Settings::default());
+    let ask = x023(&e, "Timer::counts").unwrap();
+    assert!(ask.starts_with("ask[X023]: the promise `Timer::counts` is fragile: its weakest piece is "), "{ask}");
+    assert!(ask.contains("; no evals of its own measured on the system"), "{ask}");
     assert!(ask.contains("  = help: write a scenario and rest the promise on it:\n        evals counts_scenarios {\n            test twice_runs {\n                when let r = Timer::twice(2);\n                then r == 4;\n            }\n        }\n        ensure counts: \"twice doubles what it is given\" from (twice::even, counts_scenarios);"), "{ask}");
     // Givens of the fact become the test's, its environment stubbed.
     let text = TIMER.replace("from (steady, twice::even, five);", "from (steady, twice::even);").replace("claim even: y == x + x;", "claim even: y == x + x;\n    }\n    fn wait(d: integer) -> r: integer { d - now() } where {\n        claim before: r <= d || now() < 0;\n        fact given Clock::now() -> 1 when (5) then 4;");
@@ -211,12 +229,12 @@ fn check_counts_the_promises_on_no_evals() {
 fn a_proof_is_no_measure() {
     use mitra_lang::catalogue::V009;
     use mitra_lang::evidence::{self, Ruling};
-    use mitra_lang::explain::{Verdict, VERUS};
+    use mitra_lang::explain::VERUS;
     let m = model(TIMER);
     let mut ledger = ledger_of(&m, vec![], vec![reviewed("Timer::counts", &["Timer::twice::even", "Timer::five"], "human:ann")]);
     ledger.rulings = vec![Ruling { prop: path("Timer::twice::even"), by: VERUS.to_string(), passed: true }];
     let e = explain(&m, &ledger, &Settings::default());
-    let claim = mitra_lang::judgement::Prop::Named("Timer::twice::even".to_string());
+    let claim = Prop::Named("Timer::twice::even".to_string());
     assert_eq!(e.verdicts.iter().find(|v| v.prop == claim).unwrap().verdict, Verdict::Explained);
     assert!(!e.asks.iter().any(|a| a.at == path("Timer::twice::even")), "{:?}", e.asks);
     let kinds = e.strengths.iter().find(|s| s.at == path("Timer::counts")).map(|s| s.kinds.clone()).unwrap_or_default();
@@ -245,72 +263,6 @@ subject Timer {",
     let e = explain(&m, &ledger_of(&m, vec![], vec![reviewed("Lamp::lit", &["Lamp::on::six"], "human:ann")]), &Settings::default());
     let s = of(&e, "Lamp::lit");
     assert_eq!((s.strength, s.kinds), (Strength::Fragile, [Kind::Proof].into_iter().collect()));
-}
-
-/// The claims of `strength_of` in src/explain.mitra, of every promise of a
-/// model at every choice of measures, runs, reviews and one weak ground.
-#[test]
-fn strength_keeps_its_claims() {
-    let live = TIMER.replace("ensure lasts: \"a timer runs out\" from (clock, five);", "ensure lasts: \"a timer runs out\" from (clock, twice::even, five);").replace("stub Clock;", "live Clock;");
-    let m = model(&live);
-    let lasts = ["Timer::clock", "Timer::twice::even", "Timer::five"];
-    let wakes = ["Timer::steady", "Timer::twice::even", "Timer::five"];
-    let mut met = std::collections::BTreeSet::new();
-    let (mut lowered, mut unsaid) = (0, 0);
-    for bits in 0..32u32 {
-        for (promises, grounds) in [(0, 0), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2)] {
-            let on = |k: u32| bits >> k & 1 == 1;
-            let mut measured = vec![];
-            for (k, line) in [doubled(2), ran("five", true), ran("read", true)].into_iter().enumerate() {
-                if on(k as u32) {
-                    measured.push(line);
-                }
-            }
-            let mut reviews = vec!["review Timer::steady holds by \"human:ann\";".to_string()];
-            if on(3) {
-                reviews.push("review Timer::twice::even holds by \"human:ann\";".to_string());
-            }
-            if on(4) {
-                reviews.push("review Clock::ticks holds by \"human:ann\";".to_string());
-            }
-            for by in ["human:ann", "human:bo"].iter().take(promises) {
-                reviews.push(reviewed("Timer::counts", &COUNTS, by));
-                reviews.push(reviewed("Timer::lasts", &lasts, by));
-                reviews.push(reviewed("Timer::wakes", &wakes, by));
-            }
-            for by in ["human:ann", "human:bo"].iter().take(grounds) {
-                reviews.push(reviewed("Clock::ticks", &["Clock::read"], by));
-            }
-            let e = explain(&m, &ledger_of(&m, measured, reviews), &Settings::default());
-            for s in &e.strengths {
-                let has = |k: Kind| s.kinds.contains(&k);
-                let (proof, measure, scenario) = (has(Kind::Proof), has(Kind::Measure), has(Kind::Scenario));
-                // The weakest it rests on, read from the promise itself.
-                let ground = |g: &str| e.strengths.iter().find(|o| o.at == path(g)).map(|o| o.strength);
-                let weakest = match s.at.to_string().as_str() {
-                    "Timer::lasts" => ground("Clock::ticks").unwrap_or(Strength::Fragile),
-                    _ => Strength::Strong,
-                };
-                let in_words = s.at == path("Timer::wakes");
-                assert_eq!(in_words, !s.words.is_empty());
-                // strength_of::no_stronger, words_fragile
-                assert!(s.strength <= weakest, "{s:?}");
-                assert!(!in_words || s.strength == Strength::Fragile, "{s:?}");
-                // strength_of::strong_needs, firm_needs
-                let whole = proof && measure && scenario && s.voices.len() >= 2;
-                assert!(s.strength != Strength::Strong || whole, "{s:?}");
-                let two = (proof && measure) || (proof && scenario) || (measure && scenario);
-                assert!(s.strength == Strength::Fragile || (!s.voices.is_empty() && two), "{s:?}");
-                // strength_of::enough
-                assert!(in_words || weakest != Strength::Strong || !whole || s.strength == Strength::Strong, "{s:?}");
-                met.insert(s.strength);
-                lowered += usize::from(whole && weakest < Strength::Strong);
-                unsaid += usize::from(whole && in_words);
-            }
-        }
-    }
-    assert_eq!(met.len(), 3, "{met:?}");
-    assert!(lowered > 0 && unsaid > 0, "{lowered} {unsaid}");
 }
 
 /// The claims of `stands` in src/explain.mitra, at every ladder: each

@@ -78,7 +78,7 @@ pub fn tests_of(ok: bool, out: &str) -> Tests {
 }
 
 /// `explain`'s last line: `explain: N propositions, E explained, A
-/// assumed (...), C contradicted, U unsupported; ...`.
+/// assumed, C contradicted, U unsupported (...); ...`.
 pub fn tally_of(out: &str) -> Option<Tally> {
     let line = out.lines().rev().find(|l| l.starts_with("explain:"))?;
     let head = line.split(';').next()?;

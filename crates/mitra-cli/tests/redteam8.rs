@@ -123,6 +123,7 @@ fn codes(e: &Explanation) -> Vec<String> {
 }
 fn ledger(measurements: Vec<Measurement>) -> Ledger {
     Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements,
         reviews: vec![],
@@ -415,6 +416,7 @@ subject calc {
 "#,
     );
     let given = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![
             divided(0, 1, 0, "test:a"),

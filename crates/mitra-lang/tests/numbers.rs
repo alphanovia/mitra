@@ -76,16 +76,22 @@ fn takings_fused() {
     assert!(near(h.b, 2.0 / 4.0));
 }
 
-/// Mitra's checker weighs 1,000 runs, a link, path or test no one
-/// reviewed half a run, unless the settings weigh that voice.
+/// Each kind of evidence weighs what the settings say: a checker's proof
+/// 10, a review or a run 1; a link or a checker's verdict no one reviewed,
+/// nothing. The settings weigh a kind, and a voice, otherwise.
 #[test]
-fn the_checker_and_what_is_assumed_weigh_as_set() {
+fn a_piece_of_evidence_weighs_by_its_kind() {
     let s = Settings::default();
-    let c = fused(&[taking(true, 1, CHECK)], &s);
-    assert!(near(c.b, 1000.0 / 1002.0), "{c:?}");
-    for by in [LINK, PATH, SHOWS] {
-        let l = fused(&[taking(true, 1, by)], &s);
-        assert!(near(l.b, 0.5 / 2.5), "{by}: {l:?}");
+    for (by, weighs) in [(CHECK, 10.0), (PATH, 1.0), ("test:a", 1.0), ("human:ana", 1.0)] {
+        let b = fused(&[taking(true, 1, by)], &s);
+        assert!(near(b.b, weighs / (weighs + 2.0)), "{by}: {b:?}");
+    }
+    let mut proofs = Settings::default();
+    proofs.weights.proof = 4.0;
+    assert!(near(fused(&[taking(true, 1, CHECK)], &proofs).b, 4.0 / 6.0));
+    for by in [LINK, SHOWS] {
+        let b = fused(&[taking(true, 1, by)], &s);
+        assert_eq!(b.b, 0.0, "{by}: {b:?}");
     }
     let told = Settings {
         voices: [(CHECK.to_string(), 3.0)].into(),
@@ -133,6 +139,7 @@ fn propositions_from_their_rests() {
 fn a_contradiction_through_what_the_model_alone_says() {
     let model = div();
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(7, 2, 4, 1)],
         reviews: vec![],
@@ -145,13 +152,14 @@ fn a_contradiction_through_what_the_model_alone_says() {
     assert!(near(spec.b + spec.d + spec.u, 1.0));
 }
 
-/// Blame by doubt: one failed run is less doubtful than the tie and the
-/// rule only the model says; a failed test of one run against 97 that
+/// Blame by doubt: one failed run is more doubtful than a tie another run
+/// agreed with and a rule nothing shows, both wrong; a failed test of one run against 97 that
 /// passed at the same point is the first suspect.
 #[test]
 fn blame_ranked_by_doubt() {
     let model = div();
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(7, 2, 4, 1), divided(6, 2, 3, 1)],
         reviews: vec![],
@@ -166,11 +174,14 @@ fn blame_ranked_by_doubt() {
         BTreeSet::from([Suspect::Measurement(0)])
     );
     assert!(near(ranked[0].1, 1.0 / 3.0), "{}", ranked[0].1);
+    // The tie another run agreed with, and the rule nothing shows.
+    assert!(near(ranked[1].1, 1.0 / 3.0 * 1.0 / 2.0), "{ranked:?}");
     // Now 97 runs at the failed point say div gives 3: the one that saw
     // 4 is the least likely right, and the first suspect.
     let mut many = divided(7, 2, 3, 97);
     many.by = "test:div_7_2_again".to_string();
     let ledger = Ledger {
+        compiled: vec![],
         ties: vec![],
         measurements: vec![divided(7, 2, 4, 1), many],
         reviews: vec![],

@@ -1,14 +1,14 @@
 //! Links between parts (finding 4): an ensure's `from` list no one
-//! reviewed is taken as written by `assumed:link`, with little weight,
-//! and what rests on it is assumed, not explained; a review answers it.
-//! A require that names an ensure is that ensure: the checker takes the
-//! link. A require said in words is what the world must give: what rests
-//! on it is assumed too, and no review of a link lifts it.
+//! reviewed is taken as written by `assumed:link`, with no weight, and
+//! what rests on it is unsupported; a review answers it. A require that
+//! names an ensure is that ensure: the checker takes the link. A require
+//! said in words is what the world must give: it is assumed, and what
+//! rests on it is explained given it.
 
 use mitra_lang::blame::{blame, Settings as BlameSettings, Suspect};
 use mitra_lang::check::check;
 use mitra_lang::evidence::{self, Ledger};
-use mitra_lang::explain::{explain, Explanation, Settings, Source, Verdict, CHECK, LINK, MODEL};
+use mitra_lang::explain::{explain, Explanation, Settings, Source, Verdict, CHECK, LINK, WORLD};
 use mitra_lang::judgement::Prop;
 use mitra_lang::model::Model;
 use mitra_lang::numbers::{self, Numbers};
@@ -72,7 +72,8 @@ fn takings_of<'e>(e: &'e Explanation, p: &Prop) -> Vec<(&'e str, u64, Source)> {
 const SOUND: &str = r#"review low::sound holds by "human:ana" seeing "test:sound";"#;
 
 /// An unreviewed link is taken by `assumed:link`, once; a require that
-/// names an ensure, by the checker; a require in words, by `model`.
+/// names an ensure, by the checker; a require in words, by
+/// `assumed:world`.
 #[test]
 fn each_link_is_taken_by_its_voice() {
     let m = model();
@@ -87,81 +88,52 @@ fn each_link_is_taken_by_its_voice() {
     );
     assert_eq!(
         takings_of(&e, &named("high::world")),
-        vec![(MODEL, 0, Source::Model)]
+        vec![(WORLD, 0, Source::World)]
     );
 }
 
-/// Resting on the evidence and a link no one reviewed: assumed, the
-/// link named. On a require in words too: both named, the fewest.
+/// Resting on the evidence and a link no one reviewed: unsupported, and
+/// waiting on that link, the fewest that would lift it.
 #[test]
-fn what_rests_on_a_link_is_assumed() {
+fn what_rests_on_an_unreviewed_link_is_unsupported() {
     let m = model();
     let e = explain(&m, &ledger(&m, SOUND), &Settings::default());
+    let waits = |at: &str| {
+        assert_eq!(of(&e, &named(at)), Verdict::Unsupported, "{at}");
+        e.waiting.get(&named(at)).cloned().unwrap_or_default()
+    };
     assert_eq!(of(&e, &named("low::sound")), Verdict::Explained);
     assert_eq!(of(&e, &named("high::named")), Verdict::Explained);
-    assert_eq!(
-        of(&e, &named("high::uses")),
-        Verdict::Assumed {
-            links: vec![link(&["high::named"], "high::uses")],
-            requires: vec![],
-            paths: vec![],
-            tests: vec![],
-        }
-    );
-    assert_eq!(
-        of(&e, &named("high::needs")),
-        Verdict::Assumed {
-            links: vec![link(&["high::named", "high::world"], "high::needs")],
-            requires: vec![named("high::world")],
-            paths: vec![],
-            tests: vec![],
-        }
-    );
-    // Of two lists, the one that assumes the least.
-    assert_eq!(
-        of(&e, &named("high::both")),
-        Verdict::Assumed {
-            links: vec![link(&["high::named"], "high::both")],
-            requires: vec![],
-            paths: vec![],
-            tests: vec![],
-        }
-    );
-    // Fewest links first, then fewest requires: a review is what the
-    // person can do.
-    assert_eq!(
-        of(&e, &named("high::either")),
-        Verdict::Assumed {
-            links: vec![link(&["high::named", "high::world"], "high::either")],
-            requires: vec![named("high::world")],
-            paths: vec![],
-            tests: vec![],
-        }
-    );
-    // Through two links, both named.
-    let Verdict::Assumed {
-        links, requires, ..
-    } = of(&e, &named("high::top"))
-    else {
-        panic!("top is not assumed");
-    };
-    assert_eq!(links.len(), 3, "{links:?}");
-    assert_eq!(requires, vec![named("high::world")]);
-    // A require in words alone: assumed, with no link to review.
-    assert_eq!(
-        of(&e, &named("high::world")),
-        Verdict::Assumed {
-            links: vec![],
-            requires: vec![named("high::world")],
-            paths: vec![],
-            tests: vec![],
-        }
-    );
-    // An ensure said only in words is no assumption: unsupported.
-    assert_eq!(of(&e, &named("high::words")), Verdict::Unsupported);
-    // Without the evidence below, nothing is assumed: unsupported.
+    assert_eq!(waits("high::uses"), vec![link(&["high::named"], "high::uses")]);
+    assert_eq!(waits("high::needs"), vec![link(&["high::named", "high::world"], "high::needs")]);
+    // Of two lists, one of them; of one link or two, the one.
+    assert_eq!(waits("high::both").len(), 1);
+    assert_eq!(waits("high::either"), vec![link(&["high::named", "high::world"], "high::either")]);
+    // Through two links: all three.
+    assert_eq!(waits("high::top").len(), 3);
+    // An ensure said only in words waits for no link.
+    assert_eq!(waits("high::words"), vec![]);
+    // A require in words: assumed, with or without evidence.
+    assert_eq!(of(&e, &named("high::world")), Verdict::Assumed);
     let bare = explain(&m, &Ledger::default(), &Settings::default());
+    assert_eq!(of(&bare, &named("high::world")), Verdict::Assumed);
+    // Without the evidence below, a review of the link would lift nothing.
     assert_eq!(of(&bare, &named("high::uses")), Verdict::Unsupported);
+    assert_eq!(bare.waiting.get(&named("high::uses")), None);
+}
+
+/// What rests on the world, its link reviewed, is explained given it: the
+/// world is said, and evidence of it is what would raise its number.
+#[test]
+fn what_rests_on_the_world_is_explained_given_it() {
+    let m = model();
+    let text = format!("{SOUND}\nreview high::needs from holds by \"human:ana\";");
+    let e = explain(&m, &ledger(&m, &text), &Settings::default());
+    assert_eq!(of(&e, &named("high::needs")), Verdict::Explained);
+    assert_eq!(of(&e, &named("high::world")), Verdict::Assumed);
+    assert_eq!(e.trust.assumes(&named("high::needs")), vec!["high::world"]);
+    let belief = e.trust.weighed(&numbers::Settings::default()).belief(&named("high::needs"));
+    assert_eq!(belief, Some(0.0));
 }
 
 /// A review of the link answers it: it is not taken as written, and
@@ -196,7 +168,7 @@ fn a_review_answers_the_link() {
     );
     assert!(matches!(of(&e, &uses), Verdict::Contradicted { .. }));
     assert_eq!(of(&e, &named("high::uses")), Verdict::Unsupported);
-    // A test is never a review voice: refused, the link stays assumed.
+    // A test is never a review voice: refused, the link stays unreviewed.
     let (l, _) = read_store(
         "s",
         &format!("{SOUND}\nreview high::uses from holds by \"test:t\";"),
@@ -206,10 +178,7 @@ fn a_review_answers_the_link() {
     .unwrap();
     let e = explain(&m, &l, &Settings::default());
     assert_eq!(takings_of(&e, &uses), vec![(LINK, 1, Source::Link)]);
-    assert!(matches!(
-        of(&e, &named("high::uses")),
-        Verdict::Assumed { .. }
-    ));
+    assert_eq!(of(&e, &named("high::uses")), Verdict::Unsupported);
 }
 
 /// `assumed:link` is Mitra's own voice: no ledger says it.
@@ -234,36 +203,18 @@ fn the_link_voice_is_mitras_own() {
     );
 }
 
-/// A link weighs `numbers.link` runs: 0.5 when not said, less than a
-/// run of a test.
+/// A link no one reviewed weighs nothing, unless the settings weigh its
+/// voice.
 #[test]
-fn a_link_weighs_little() {
+fn an_unreviewed_link_weighs_nothing() {
     let m = model();
     let e = explain(&m, &Ledger::default(), &Settings::default());
-    let n = Numbers::of(&e, &numbers::Settings::default());
-    let b = n.prop(&link(&["high::named"], "high::uses"));
-    assert!((b.b - 0.2).abs() < 1e-9, "{b:?}");
-    assert!((b.expected() - 0.6).abs() < 1e-9, "{b:?}");
-    let settings = numbers::Settings {
-        link: 2.0,
-        ..Default::default()
-    };
-    let n = Numbers::of(&e, &settings);
-    let b = n.prop(&link(&["high::named"], "high::uses"));
-    assert!((b.b - 0.5).abs() < 1e-9, "{b:?}");
-    // A voice's own weight still wins.
+    let uses = link(&["high::named"], "high::uses");
+    let b = Numbers::of(&e, &numbers::Settings::default()).prop(&uses);
+    assert_eq!((b.b, b.expected()), (0.0, 0.5));
     let mut settings = numbers::Settings::default();
-    settings.voices.insert(LINK.to_string(), 0.0);
-    let n = Numbers::of(&e, &settings);
-    let b = n.prop(&link(&["high::named"], "high::uses"));
-    assert_eq!(b.b, 0.0);
-    // A weight that is no number is read as 0.
-    let settings = numbers::Settings {
-        link: f64::NAN,
-        ..Default::default()
-    };
-    let b = Numbers::of(&e, &settings).prop(&link(&["high::named"], "high::uses"));
-    assert_eq!(b.b, 0.0);
+    settings.voices.insert(LINK.to_string(), f64::NAN);
+    assert_eq!(Numbers::of(&e, &settings).prop(&uses).b, 0.0);
 }
 
 /// A link no one reviewed is a prime suspect: blame doubts it before a
@@ -294,7 +245,7 @@ fn blame_doubts_an_unreviewed_link_first() {
     assert_eq!(mitra_lang::blame::kind(&e, &named_link), 4);
 }
 
-/// The links to review first are those the most verdicts assume.
+/// The links to review first are those the most pieces wait for.
 #[test]
 fn asks_come_by_what_a_review_lifts() {
     let m = model();
@@ -324,21 +275,16 @@ fn asks_come_by_what_a_review_lifts() {
     // No voice lifts what rests on nothing: `check` refuses it (M043).
     assert!(!order.iter().any(|o| o == "high::words"), "{order:?}");
     // The order is by what each lifts, most first.
-    let lifts = |a: &mitra_lang::catalogue::Ask| {
+    let waits = |a: &mitra_lang::catalogue::Ask| {
         let Some(from) = &a.from else { return 0 };
         let link = Prop::Implies {
             pre: from.iter().map(|p| named(&p.to_string())).collect(),
             subject: a.at.to_string(),
             post: vec![named(&a.at.to_string())],
         };
-        e.verdicts
-            .iter()
-            .filter(
-                |v| matches!(&v.verdict, Verdict::Assumed { links, .. } if links.contains(&link)),
-            )
-            .count()
+        e.waiting.values().filter(|links| links.contains(&link)).count()
     };
-    let counts: Vec<usize> = e.asks.iter().map(lifts).collect();
+    let counts: Vec<usize> = e.asks.iter().map(waits).collect();
     let mut sorted = counts.clone();
     sorted.sort_by(|a, b| b.cmp(a));
     assert_eq!(counts, sorted);

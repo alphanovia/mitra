@@ -21,13 +21,36 @@ subject Belief {
     }
 }
 
+// A kind of evidence, which has a weight of its own: the tests that saw a
+// claim kept, a review, the evals run on the system, a checker's proof, and
+// Mitra's compiler, that the code it wrote does what the model's body does.
+subject enum Evidence { Test, Review, Eval, Proof, Compiler }
+
+// What one piece of evidence of each kind weighs, a setting: 1, 1, 2, 10
+// and 10 unless the project says otherwise.
+subject Weights {
+    record { test: rational, review: rational, eval: rational, proof: rational, compiler: rational }
+
+    fn of(self, kind: Evidence) -> w: rational {
+        match kind {
+            Evidence::Test => self.test,
+            Evidence::Review => self.review,
+            Evidence::Eval => self.eval,
+            Evidence::Proof => self.proof,
+            Evidence::Compiler => self.compiler
+        }
+    } where {
+        fact (Weights { test: 1.0, review: 1.0, eval: 2.0, proof: 10.0, compiler: 10.0 }, Evidence::Eval) -> 2.0;
+    }
+}
+
 // The voices' weights are a map: opaque.
 subject record Voices;
 
 subject numbers {
     // The settings, as Rust has them: `numbers::Settings`.
     subject record Settings {
-        base_rate: rational, prior_weight: rational, checker: rational, link: rational, voices: Voices
+        base_rate: rational, prior_weight: rational, weights: Weights, voices: Voices, firm: rational, strong: rational
     }
     require explained: explain::verdicts;
     require near: float::near;
@@ -93,31 +116,28 @@ subject numbers {
                    -> Belief { b: 1/2, d: 1/4, u: 1/4, a: 1/2 };
     }
 
-    // How many runs `count` takings by `by` weigh, `given` what the
-    // settings' `voices` give that voice, `checker` and `link` the
-    // settings' own. Workaround: Rust reads the three from `Settings`;
-    // here they are inputs, as a row can't write a value of the opaque
-    // map `Voices` (finding 45 J7). Rust also caps a weight at 1e300,
-    // which a rational never needs.
-    fn weight(checker: rational, link: rational, given: Option<rational>, by: [~char], count: rational) -> w: rational {
-        match given {
-            Some(x) => x * count,
-            None => if by == "machine:mitra-check" || by == "machine:verus" { checker * count }
-                else { if by == "assumed:link" || by == "assumed:path" || by == "assumed:judge" { link * count } else { count } },
-        }
+    // What `count` takings by `by` weigh, `given` what the settings'
+    // `voices` give that voice, and `usual` what its kind of evidence
+    // weighs. Workaround: Rust reads it from
+    // `Settings`; here it is an input, as a row can't write a value of the
+    // opaque map `Voices` (finding 45 J7). Rust also caps a weight at
+    // 1e300, which a rational never needs.
+    fn weight(given: Option<rational>, by: [~char], usual: rational, count: rational) -> w: rational {
+        if by == "assumed:link" || by == "assumed:judge" { 0.0 } else { match given { Some(x) => x * count, None => usual * count } }
     } where {
-        claim told: match given { Some(x) => w == x * count, None => true };
-        claim unreviewed: given != None || !(by == "assumed:link" || by == "assumed:path" || by == "assumed:judge") || w == link * count;
-        claim trusted: given != None || !(by == "machine:mitra-check" || by == "machine:verus") || w == checker * count;
-        fact (1000.0, 1/2, None, "machine:mitra-check", 1.0) -> 1000.0;
-        fact (1000.0, 1/2, None, "machine:verus", 1.0) -> 1000.0;
-        fact (1000.0, 1/2, None, "assumed:judge", 2.0) -> 1.0;
-        fact (1000.0, 1/2, None, "test:a", 3.0) -> 3.0;
-        fact (1000.0, 1/2, Some(2.0), "machine:mitra-check", 1.0) -> 2.0;
+        claim told: match given { Some(x) => by == "assumed:link" || by == "assumed:judge" || w == x * count, None => true };
+        claim unreviewed: !(by == "assumed:link" || by == "assumed:judge") || w == 0.0;
+        claim by_kind: given != None || by == "assumed:link" || by == "assumed:judge" || w == usual * count;
+        fact (None, "machine:mitra-check", 10.0, 1.0) -> 10.0;
+        fact (None, "machine:verus", 10.0, 1.0) -> 10.0;
+        fact (None, "machine:mitra-compile", 10.0, 1.0) -> 10.0;
+        fact (None, "assumed:judge", 1.0, 2.0) -> 0.0;
+        fact (None, "test:a", 1.0, 3.0) -> 3.0;
+        fact (Some(2.0), "machine:mitra-check", 10.0, 1.0) -> 2.0;
     }
     // Shown by tests/numbers.rs.
-    ensure weights: "a count weighs as many runs as the settings give its voice; with none given, Mitra's checker and Verus weigh `checker` runs (1,000), a link, a path or a checker's verdict no one reviewed `link` runs (0.5), any other voice 1 run"
-        from (weight::told, weight::unreviewed, weight::trusted, weights_runs);
+    ensure weights: "a piece of evidence weighs what the settings give its voice, and what they give its kind when they name no voice: a test, a review, an eval, a proof or Mitra's compiler; a link or a checker's verdict no one reviewed weighs nothing, and the settings can't give it a weight"
+        from (weight::told, weight::unreviewed, weight::by_kind, weights_runs);
 
     // What a taking says: its proposition's opinion, all its takings
     // fused, or, taken false, that of its negation.
@@ -175,10 +195,22 @@ subject numbers {
         claim alone: doubts.len() != 1 || x == doubts[0];
         fact ([1/3, 1/2]) -> 1/6;
     }
-    // Shown by tests/numbers.rs: a test at one point is a third of a
-    // belief; blame ranks the most doubtful diagnosis first.
-    ensure from_rests: "a proposition's belief is its strongest rest for, its disbelief its strongest rest against, a rest as strong as its takings' opinions multiplied; a suspect is as doubtful as its most doubtful taking, suspects that make one statement as the most doubtful of them, a diagnosis as the product of its mistakes', and blame's diagnoses are ranked most doubtful first"
+    // Shown by tests/numbers.rs: a test at one point is believed a
+    // third; blame ranks the most doubtful diagnosis first.
+    ensure from_rests: "a piece of the model is believed as the network that holds it says, and what a run says at one point as its strongest rest for; its disbelief is its strongest rest against, a rest as strong as its takings' opinions multiplied; a suspect is as doubtful as its most doubtful taking, suspects that make one statement as the most doubtful of them, a diagnosis as the product of its mistakes', and blame's diagnoses are ranked most doubtful first"
         from (strongest::largest, strongest::reached, rest::alone, doubt::largest, diagnosis_doubt::alone, from_rests_runs);
+
+    // How sure a verdict is, from what is expected of its piece: a verdict
+    // is the best the evidence gives, and this says how easily it breaks.
+    fn confidence(expected: rational, contradicted: bool) -> c: rational {
+        if contradicted { 1.0 - expected } else { expected }
+    } where {
+        claim turned: !contradicted || c + expected == 1.0;
+        fact (0.75, false) -> 0.75;
+        fact (0.25, true) -> 0.75;
+    }
+    ensure confidence_in_the_verdict: "the number beside a verdict is how sure that verdict is: that the piece holds, or, when it is contradicted, that it does not"
+        from (confidence::turned, confidence_runs);
 
     ensure in_unit: "every number given is between 0 and 1, and belief, disbelief and uncertainty add to 1, up to floating point rounding"
         from (opinion::sums_to_one, opinion::in_unit, fused::clean_rate, times::in_unit, near);

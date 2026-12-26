@@ -47,3 +47,4 @@ pub mod strength;
 pub mod structure;
 pub mod tactic;
 pub mod together;
+pub mod trust;
