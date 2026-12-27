@@ -289,11 +289,17 @@ fn explained(source: &str, evidence: &str) -> (Model, Ledger, Explanation) {
 }
 
 // mitra: implements Mitra::explain_says
-/// The verdict on one statement of a model, given a store.
+/// The verdict on one statement of a model, or on what `explain` itself
+/// says, a tie or a claim at a point, as it prints it, given a store.
 pub fn explain_says(a: &[Value]) -> Value {
     let (m, _, e) = explained(text(&a[0]), text(&a[1]));
-    let of = parse_prop(text(&a[2]), &m).unwrap_or_else(|e| panic!("the table's statement does not read: {e}"));
-    let found = e.verdicts.iter().find(|v| v.prop == of);
+    let found = match parse_prop(text(&a[2]), &m) {
+        Ok(of) => e.verdicts.iter().find(|v| v.prop == of),
+        Err(why) => {
+            let printed = e.verdicts.iter().find(|v| print::print_prop(&v.prop) == text(&a[2]));
+            Some(printed.unwrap_or_else(|| panic!("the table's statement does not read, and explain prints none: {why}")))
+        }
+    };
     written(match found.map(|v| &v.verdict) {
         None => "none",
         Some(Verdict::Explained) => "explained",

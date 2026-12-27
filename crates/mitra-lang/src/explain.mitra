@@ -156,7 +156,7 @@ subject explain {
     // Shown by tests/explain.rs and tests/calls.rs.
     ensure measured: "a measurement is for the function at its point when the system gave what the model gives, and against it when it gave another value, the model has none there, a test expected the model's value and didn't get it, or it made a call the model's run doesn't; with no body and no row, the claims decide: against when one breaks, for when all hold"
         from (correct::failed_where_model_gives, correct::unmade_against, measured_runs);
-    ensure by_ties: "a measurement holds a function correct at its point only through the ties of every function its run went through, so a missing tie weakens it; a claim at the point the same, through the ties of what the claim reads"
+    ensure by_ties: "a run of a tied function is evidence of its own at its point: right, it holds the function correct there, and each claim it keeps, whatever else is tied; wrong, it is against the tie of every function it went through, and a claim it breaks against the ties of those the claim reads"
         from (by_ties_runs);
 
     // Runs read as one when they say the same, `says`, by one voice, their
