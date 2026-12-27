@@ -10,6 +10,30 @@ environment Mitra {
 }
 
 subject expression {
+    evals scoping_scenarios {
+        live Mitra;
+
+        test scoping_runs for (t: [~char], e: [~char], x: [~char], w: [~char], want: ([~char], [~char], [~char])) in [
+            // The inputs x = 5 and y = 7, written over by themselves. The nearest binding, whatever stands between; with none, the input.
+            ("integer", "let x = 1; let x = 2; let z = 3; 10 * x + z", "x", "x", ("{ let x = 1; let x = 2; let z = 3; 10 * x + z }", "integer", "23")),
+            ("integer", "let z = 3; let y = 4; 10 * x + y", "x", "x", ("{ let z = 3; let y = 4; 10 * x + y }", "integer", "54")),
+            // Past its body a binding is gone; the value of a `let` is not in its body.
+            ("integer", "(if true { let x = 2; x } else { 0 }) + 10 * x", "x", "x", ("(if true { let x = 2; x } else { 0 }) + 10 * x", "integer", "52")),
+            ("integer", "let x = x + 1; x", "x", "x", ("{ let x = x + 1; x }", "integer", "6")),
+            // Bound in one place, it is free in the other: only there is it written over.
+            ("integer", "[1, 2].fold(x: 0) { k -> x + k } + x", "x", "y + 1", ("[1, 2].fold(x: 0) { k -> x + k } + (y + 1)", "integer", "11")),
+            // A fault bound to a name is met only where the name is read.
+            ("integer", "let z = 1 / 0; 5", "x", "x", ("{ let z = 1 / 0; 5 }", "integer", "5")),
+            ("integer", "let z = 1 / 0; if false { z } else { 5 }", "x", "x", ("{ let z = 1 / 0; if false { z } else { 5 } }", "integer", "5")),
+            ("integer", "let z = 1 / 0; z + 5", "x", "x", ("{ let z = 1 / 0; z + 5 }", "integer", "none: division by zero")),
+            // Its value is computed once, however often it is read: here, else, 2 to the 40 times.
+            ("integer", "let x0 = 1; let x1 = x0 + x0; let x2 = x1 + x1; let x3 = x2 + x2; let x4 = x3 + x3; let x5 = x4 + x4; let x6 = x5 + x5; let x7 = x6 + x6; let x8 = x7 + x7; let x9 = x8 + x8; let x10 = x9 + x9; let x11 = x10 + x10; let x12 = x11 + x11; let x13 = x12 + x12; let x14 = x13 + x13; let x15 = x14 + x14; let x16 = x15 + x15; let x17 = x16 + x16; let x18 = x17 + x17; let x19 = x18 + x18; let x20 = x19 + x19; let x21 = x20 + x20; let x22 = x21 + x21; let x23 = x22 + x22; let x24 = x23 + x23; let x25 = x24 + x24; let x26 = x25 + x25; let x27 = x26 + x26; let x28 = x27 + x27; let x29 = x28 + x28; let x30 = x29 + x29; let x31 = x30 + x30; let x32 = x31 + x31; let x33 = x32 + x32; let x34 = x33 + x33; let x35 = x34 + x34; let x36 = x35 + x35; let x37 = x36 + x36; let x38 = x37 + x37; let x39 = x38 + x38; let x40 = x39 + x39; x40", "x", "x", ("{ let x0 = 1; let x1 = x0 + x0; let x2 = x1 + x1; let x3 = x2 + x2; let x4 = x3 + x3; let x5 = x4 + x4; let x6 = x5 + x5; let x7 = x6 + x6; let x8 = x7 + x7; let x9 = x8 + x8; let x10 = x9 + x9; let x11 = x10 + x10; let x12 = x11 + x11; let x13 = x12 + x12; let x14 = x13 + x13; let x15 = x14 + x14; let x16 = x15 + x15; let x17 = x16 + x16; let x18 = x17 + x17; let x19 = x18 + x18; let x20 = x19 + x19; let x21 = x20 + x20; let x22 = x21 + x21; let x23 = x22 + x22; let x24 = x23 + x23; let x25 = x24 + x24; let x26 = x25 + x25; let x27 = x26 + x26; let x28 = x27 + x27; let x29 = x28 + x28; let x30 = x29 + x29; let x31 = x30 + x30; let x32 = x31 + x31; let x33 = x32 + x32; let x34 = x33 + x33; let x35 = x34 + x34; let x36 = x35 + x35; let x37 = x36 + x36; let x38 = x37 + x37; let x39 = x38 + x38; let x40 = x39 + x39; x40 }", "integer", "1099511627776"))
+        ] {
+            when let got = Mitra::expression_writes(t, e, x, w);
+            then got == want;
+        }
+    }
+
     evals substitution_scenarios {
         live Mitra;
 

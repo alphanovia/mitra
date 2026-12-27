@@ -345,7 +345,7 @@ fn the_dogfood_model_is_whole_and_checks() {
     // functions it says nothing (M044).
     assert_eq!(code, 1, "{out}");
     assert!(
-        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 344 ties")),
+        out.lines().any(|l| l.starts_with("evidence: 0 measurements,") && l.ends_with(" reviews, 348 ties")),
         "{out}"
     );
 }
@@ -874,7 +874,8 @@ fn a_capture_bug_in_substitute_is_refuted() {
     let source = include_str!("../../mitra-lang/src/expression.mitra")
         .replace("\n        from (determinism_runs);", ";")
         .replace("\n        from (sharing_runs);", ";")
-        .replace(", substitution_runs", "");
+        .replace(", substitution_runs", "")
+        .replace(", scoping_runs", "");
     assert!(source.contains("let zs = renames(l, a);"));
     std::fs::write(dir.join("mitra.toml"), "").unwrap();
     let model = dir.join("expression.mitra");

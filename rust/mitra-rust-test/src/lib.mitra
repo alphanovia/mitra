@@ -10,6 +10,6 @@ subject checks {
         from (observed_runs);
     // The tests a project already has: one `use` in their module, and no
     // assert to write again.
-    ensure asserts_alike: "with `use mitra::{assert, assert_eq};` a test passes, fails and says what it said before, and each call it asserts on is printed, by the path Rust resolved, before it asserts"
+    ensure asserts_alike: "with `use mitra::{assert, assert_eq};` a test passes, fails and says what it said before, and the call it asserts on, `f(a)`, `!f(a)` or `name.f(a)` with up to eight arguments and none a closure written there, is printed, by the path Rust resolved, before it asserts; anything else is asserted as before"
         from (asserts_alike_runs);
 }

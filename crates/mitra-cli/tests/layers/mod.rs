@@ -423,6 +423,13 @@ pub fn findings(a: &[Value]) -> Value {
     texts(all.lines().filter_map(|l| l.strip_prefix("finding[")?.split_once(']')).map(|(code, _)| code.to_string()))
 }
 
+// mitra: implements Mitra::asked
+/// The code of each ask `mitra` prints, the first first.
+pub fn asked(a: &[Value]) -> Value {
+    let all = String::from_utf8(mitra(&a[0], &a[1]).stdout).unwrap();
+    texts(all.lines().filter_map(|l| l.strip_prefix("ask[")?.split_once(']')).map(|(code, _)| code.to_string()))
+}
+
 // mitra: implements cargo::prints
 /// What `cargo test` prints in a folder of these files, but for what cargo
 /// says of building and of failing, how long it took and the hashes.

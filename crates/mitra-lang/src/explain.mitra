@@ -194,8 +194,8 @@ subject explain {
     ensure compiled: "code Mitra compiled from the body the model gives does what that body does, by the word of Mitra's compiler, the same word for all it compiled: so a proof in the model counts for that code with no test, once all it calls is compiled too or keeps its own claims; code edited since, or whose body changed in the model, is no longer what it compiled, and is said"
         from (compiled_runs);
     // Shown by tests/end_to_end.rs and tests/cli.rs (the user's A to E, 2026-12-06).
-    ensure end_to_end: "a test of an evals block runs on the system when a test of the code tied to it measured each call of its whens in its world, its thens read on what the system gave, or printed its own rows; each test no such run took is asked for, first of all, and blocks when the project says so"
-        from (end_to_end_runs);
+    ensure end_to_end: "a test of an evals block runs on the system when a test of the code tied to it measured each call of its whens in its world, its thens read on what the system gave, or printed its own rows; each test no such run took is asked for, first of the tests explain asks for, and blocks when the project says so"
+        from (end_to_end_runs, e2e_blocks_runs, e2e_first_runs);
     ensure ladder: "explain ends with how far the evidence climbs, rung by rung, each counted only once those below are complete: clean, tested, consistent, cases, reviewed, strong"
         from (stands::nothing_below, stands::to_the_top, ladder_runs);
     // Shown by tests/strength.rs (the user's choice, 2026-12-24).

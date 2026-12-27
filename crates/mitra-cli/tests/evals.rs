@@ -740,6 +740,18 @@ fn end_to_end_runs() {
     play("explain::end_to_end_runs", "says", says);
 }
 
+// mitra: implements explain::e2e_blocks_runs
+#[test]
+fn e2e_blocks_runs() {
+    play("explain::e2e_blocks_runs", "exits", exits);
+}
+
+// mitra: implements explain::e2e_first_runs
+#[test]
+fn e2e_first_runs() {
+    play("explain::e2e_first_runs", "asked", asked);
+}
+
 // mitra: implements explain::ladder_runs
 #[test]
 fn ladder_runs() {
@@ -1073,4 +1085,10 @@ fn what_a_model_names_is_named_once() {
         assert!(!levels.is_empty());
         assert_eq!(paths.len(), levels.len());
     }
+}
+
+// mitra: implements expression::scoping_runs
+#[test]
+fn scoping_runs() {
+    play("expression::scoping_runs", "expression_writes", expression_writes);
 }

@@ -9,7 +9,7 @@ environment cargo {
 
     ensure reports: "`cargo test` prints one line `test NAME ... ok`, `FAILED` or `ignored` for each test it runs"
         from (reports_runs);
-    ensure binaries: "`cargo test` prints `Running FILE` before each test binary and `test result:` after it, and with `--show-output` each test's output under `---- NAME stdout ----`"
+    ensure binaries: "`cargo test` prints `Running FILE` before each test binary and `test result:` after each that runs to its end, and with `--show-output` each test's output under `---- NAME stdout ----`"
         from (binaries_runs);
     ensure kinds: "`cargo test` runs unit tests in `src/` as `Running unittests FILE (…/deps/CRATE-HASH)`, an example as `Running unittests FILE (…/examples/NAME-HASH)`, `tests/` and benches as `Running FILE`, doc tests after `Doc-tests CRATE`, and its `test result:` counts the tests it ran"
         from (kinds_runs);
