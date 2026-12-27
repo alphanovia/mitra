@@ -77,6 +77,9 @@ fn project(name: &str) -> Project {
         "product" => ("examples/product", vec!["model/product.mitra", "--code", ".", "--store", "evidence/deploy.store"]),
         "semver" => ("examples/semver", vec!["semver.mitra", "--code", ".", "--store", "evidence.mitra"]),
         "tickets" => ("examples/tickets", vec!["tickets.mitra", "--code", ".", "--store", "evidence.mitra"]),
+        "div" => ("examples/div", vec!["model.mitra", "--code", ".", "--store", "evidence.mitra"]),
+        "heater" => ("examples/heater", vec!["model.mitra", "--code", ".", "--store", "evidence.mitra"]),
+        "shop" => ("examples/shop", vec!["model.mitra", "--code", "."]),
         "assistant" => ("examples/assistant", vec!["src/system.mitra", "--code", "src", "--store", "evidence.mitra"]),
         "linked" => ("examples/linked", vec!["model.mitra", "--code", "."]),
         "evals-only" => ("examples/evals-only", vec!["model.mitra"]),
@@ -132,6 +135,7 @@ fn project(name: &str) -> Project {
             ("examples/proved", vec!["model.mitra"])
         }
         "factory" => ("crates/mitra-factory", vec!["src/factory.mitra", "--code", "."]),
+        "factory-eval" => ("crates/mitra-factory-eval", vec!["src/eval.mitra", "--code", "."]),
         // Mitra's own crates, not the factory's: it is a project of its
         // own, whose ties name its own model's parts.
         "mitra" => (
@@ -192,7 +196,7 @@ fn generate(p: &Project) -> Ending {
 /// is asserted, so that a failure says every row.
 #[test]
 fn ends() {
-    let rows: [(&str, Ending); 18] = [
+    let rows: [(&str, Ending); 22] = [
         ("wc", Ending::TasksLeft(1)),
         ("wc, held to clippy's pedantic lints", Ending::Refused(vec!["G012".into()])),
         ("wc, its lines overridden", Ending::TasksLeft(2)),
@@ -208,8 +212,12 @@ fn ends() {
         ("product", Ending::TasksLeft(3)),
         ("semver", Ending::Refused(vec!["G011".into()])),
         ("tickets", Ending::Refused(vec!["G009".into()])),
+        ("div", Ending::Refused(vec!["G009".into()])),
+        ("heater", Ending::Refused(vec!["G009".into()])),
+        ("shop", Ending::Refused(vec!["G009".into()])),
         ("assistant", Ending::Refused(vec!["M043".into(), "M044".into(), "G009".into()])),
         ("factory", Ending::Refused(vec!["G010".into()])),
+        ("factory-eval", Ending::Refused(vec!["M044".into(), "G009".into()])),
         ("mitra", Ending::Refused(vec!["M043".into(), "M044".into(), "G009".into(), "G004".into()])),
     ];
     let mut wrong = vec![];
@@ -351,13 +359,21 @@ fn count(text: &str, line: &str, before: &str) -> i64 {
 }
 
 // mitra: implements Dogfood::errors
-/// What check refuses: its errors.
-fn errors(p: &Project) -> i64 {
+/// What check refuses: the code and the place of each error, in order.
+fn errors(p: &Project) -> Vec<String> {
     let (code, text) = mitra(&Project { folder: p.folder.clone(), args: p.args[..1].to_vec() }, "check", &[]);
-    match code {
-        Some(0) => 0,
-        _ => text.lines().filter(|l| l.starts_with("error[")).count() as i64,
+    assert!(matches!(code, Some(0) | Some(1)), "check ended {code:?}:\n{text}");
+    let mut lines = text.lines();
+    let mut found = vec![];
+    while let Some(line) = lines.next() {
+        if let Some((code, _)) = line.strip_prefix("error[").and_then(|l| l.split_once(']')) {
+            // An error with no place under it is said whole.
+            let place = lines.next().and_then(|l| l.trim_start().strip_prefix("--> ")).unwrap_or(line);
+            found.push(format!("{code} {place}"));
+        }
     }
+    assert_eq!(code == Some(0), found.is_empty(), "check ended {code:?}:\n{text}");
+    found
 }
 
 /// explain on the project, its tests not run: the tests are what runs it.
@@ -378,16 +394,30 @@ fn contradicted_in_model(p: &Project) -> i64 {
 }
 
 // mitra: implements Dogfood::holds
-/// Mitra's own model, checked and explained beside Mitra's code.
+/// Mitra's own model, checked and explained beside Mitra's code: the
+/// promises known to rest on nothing, the functions it says nothing of.
 #[test]
 fn holds() {
     let p = project("mitra");
+    let known = [
+        "M043 catalogue::never_reused",
+        "M043 expression::termination",
+        "M043 float::near",
+        "M043 judgement::taken_only",
+        "M043 simulation::kept_sound",
+        "M043 simulation::known_in_part",
+        "M044 settings::read",
+        "M044 simulation::lies",
+        "M044 Simulation::binds",
+        "M044 Simulation::gives",
+        "M044 check::check",
+    ];
     let (e, c, m) = (errors(&p), contradicted(&p), contradicted_in_model(&p));
     println!("mitra: given Repository::project (\"mitra\") -> #mitra");
-    println!("mitra: given Dogfood::errors (#mitra) -> {e}");
+    println!("mitra: given Dogfood::errors (#mitra) -> {e:?}");
     println!("mitra: given Dogfood::contradicted (#mitra) -> {c}");
     println!("mitra: given Dogfood::contradicted_in_model (#mitra) -> {m}");
-    let got = (e == 11, c == 0, m == 0);
+    let got = (e == known, c == 0, m == 0);
     println!("mitra: row Dogfood::holds () -> ({}, {}, {})", got.0, got.1, got.2);
-    assert_eq!(got, (true, true, true), "errors {e}, contradicted {c}, in the model {m}");
+    assert_eq!(got, (true, true, true), "errors {e:?}, contradicted {c}, in the model {m}");
 }

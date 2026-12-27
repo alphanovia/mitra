@@ -6,22 +6,34 @@
 
 subject Dogfood {
 
-    // What `mitra check` refuses (its errors).
-    fn errors(p: Project) -> n: i64 where { claim counted: n >= 0; }
+    // What `mitra check` refuses: the code and the place of each error.
+    fn errors(p: Project) -> es: [[~char]] where { claim placed: es.all { e -> e.len() > 0 }; }
     // What `mitra explain` says is contradicted: in the system, and in
     // the model.
     fn contradicted(p: Project) -> n: i64 where { claim counted: n >= 0; }
     fn contradicted_in_model(p: Project) -> n: i64 where { claim counted: n >= 0; }
 
-    ensure own: "what check refuses of Mitra's own model is only the promises known to rest on nothing and the functions known to have nothing said of them, whose number may only go down, and nothing contradicts it, in Mitra's code or in the model" from (own);
+    ensure own: "what check refuses of Mitra's own model is only the promises its row lists as resting on nothing and the functions it lists as having nothing said of them; and with no test run, nothing contradicts it, in the evidence on Mitra's code or in the model" from (own);
 
     evals own {
         live Repository;
         test holds {
             when let p = Repository::project("mitra");
             // 6 promises that rest on nothing, and 5 functions the model
-            // says nothing of. Down to 0, never up.
-            then Dogfood::errors(p) == 11;
+            // says nothing of. One mended leaves the list; none enters it.
+            then Dogfood::errors(p) == [
+                "M043 catalogue::never_reused",
+                "M043 expression::termination",
+                "M043 float::near",
+                "M043 judgement::taken_only",
+                "M043 simulation::kept_sound",
+                "M043 simulation::known_in_part",
+                "M044 settings::read",
+                "M044 simulation::lies",
+                "M044 Simulation::binds",
+                "M044 Simulation::gives",
+                "M044 check::check"
+            ];
             then Dogfood::contradicted(p) == 0;
             then Dogfood::contradicted_in_model(p) == 0;
         }

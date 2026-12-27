@@ -125,12 +125,21 @@ subject Generate {
             // functions take more inputs than the model's, and `Board`
             // takes `i64` ids where the model has `integer`.
             ("tickets", Ending::Refused(["G009"])),
+            // Their code counts in `u32` or `i64`, where the model has any
+            // `integer`.
+            ("div", Ending::Refused(["G009"])),
+            ("heater", Ending::Refused(["G009"])),
+            ("shop", Ending::Refused(["G009"])),
             // `Cli::send` takes the server's address, which the model
             // leaves to the network. Promises of it rest on nothing, and
             // of some functions it says nothing.
             ("assistant", Ending::Refused(["M043", "M044", "G009"])),
             // A harness is a value of a trait (`Rc<dyn Coder>`).
             ("factory", Ending::Refused(["G010"])),
+            // Its evaluation: `play` takes six inputs where the model's
+            // `Binary::run` takes two, and of two functions the model says
+            // nothing.
+            ("factory-eval", Ending::Refused(["M044", "G009"])),
             // `Judgement::binds` takes a `usize` where the model has an
             // `integer`; functions as values. Promises of it rest on nothing, and
             // of some functions it says nothing.
